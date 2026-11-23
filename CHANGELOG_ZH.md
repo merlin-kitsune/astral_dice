@@ -4,6 +4,18 @@
 > 两个文件按版本号一一对应：同一版本号在两边各出现一次，每次改动必须同时更新中英两份，禁止只改一侧。
 > 约定：对当前版本已记录条目的后续改动，直接合并进原条目，仅保留改动后的最终版本，不追加“再次修改”条目。
 
+## 26.4-SNAPSHOT.101
+
+### 本线
+
+- 魔渊触须第二版（从主线 pre.5 移植）：五线 `SykeTentacleEntity` 移除攻击触手时的 1 点反伤；普通敌对生物保持对触手的仇恨；精英/Boss 攻击触手时先施加/叠加渊蚀印记，再把仇恨转给印记实际绑定者（该玩家在线、存活且同维度时）。owner 离线、死亡或跨维度时不改目标。
+- 修复触须攻击动画不停止：五线 `sykestentacle.animation.json` 的 `animation.tentacleattack` 由 `loop: true` 改为 `false`，攻击动画只播放一次。
+- 修复 NeoForge 1.21.1 星愿铁砧界面不显示物品 tooltip：`AstralAnvilScreen.render` 在 `super.render` 后补 `this.renderTooltip(guiGraphics, mouseX, mouseY)`，输入槽与背包槽恢复原版提示；26.1.2 不受影响。
+- 修复快捷栏移出工具后攻击力读数短暂包含武器加成：五线 `DiceCombatModifiers.attackDamageExcludingHeldWeapon` 始终从 `AttributeInstance` 重算，并排除当前与上一 tick 的手持武器修饰器（`LAST_HELD_WEAPON_MODIFIERS`，`WeakHashMap`）；fabric-1.21.1 的 `heldWeaponModifierIds` 改用 `ItemStack.forEachModifier`，修复组件化后武器修饰器枚举为空。
+- 修复 NeoForge 26.1.2 触须无法被敌对生物选为目标：构造器 `setInvulnerable(true)` 会使 `canBeSeenAsEnemy` 返回 false；新增 `canBeSeenAsEnemy()` 返回 `isAlive() && !isRemoved()`，保留伤害免疫并恢复可被选为目标。
+- 版本号：五线 `mod_version` 统一 `26.4-SNAPSHOT.100+<loader>` → `26.4-SNAPSHOT.101+<loader>`；`starengine_version` 保持 `26.4-SNAPSHOT.18`。
+- 本批验收：五线 `:neoforge-1.21.1:build` / `:forge-1.20.1:build` / `:neoforge-26.1.2:build` / `:fabric-1.20.1:build` / `:fabric-1.21.1:build` BUILD SUCCESSFUL（25 s，44 actionable tasks，37 executed），根 `build/libs` 产出五份 `astral_dice-26.4-SNAPSHOT.101+<loader>.jar`。未跑实机；未 push、未打 tag、未发布。
+
 ## 26.4-SNAPSHOT.100
 
 ### 本线

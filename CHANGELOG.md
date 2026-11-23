@@ -4,6 +4,18 @@
 > The two files correspond one-to-one by version number: each version appears once in both files, and every change must update both together — never only one side.
 > Convention: later edits to an entry already recorded for this version are merged into that entry — only the final version is kept, no “updated again” follow-ups.
 
+## 26.4-SNAPSHOT.101
+
+### This line
+
+- Abyss Tentacle second pass (ported from mainline pre.5): on all five lines, `SykeTentacleEntity` no longer deals the 1-point retaliation damage when the tentacle is attacked. Normal hostile mobs keep their aggro on the tentacle; elites/bosses that attack it first receive/stack an Abyss Mark, then their aggro is redirected to the mark's actual owner (only if that player is online, alive, and in the same dimension). If the owner is offline, dead, or in another dimension, the target is left unchanged.
+- Fixed the tentacle attack animation never stopping: on all five lines, `animation.tentacleattack` in `sykestentacle.animation.json` changes from `loop: true` to `false`, so the attack plays once.
+- Fixed missing item tooltips in the NeoForge 1.21.1 Astral Anvil screen: `AstralAnvilScreen.render` now calls `this.renderTooltip(guiGraphics, mouseX, mouseY)` after `super.render`, restoring vanilla item tooltips for the input slot and the player inventory. The 26.1.2 line is unaffected.
+- Fixed the attack-power readout briefly counting the old weapon after moving a tool out of the hotbar: all five `DiceCombatModifiers.attackDamageExcludingHeldWeapon` copies always recompute from the `AttributeInstance` and exclude both the current and previous tick's held-weapon modifiers (`LAST_HELD_WEAPON_MODIFIERS`, a `WeakHashMap`); on fabric-1.21.1, `heldWeaponModifierIds` now uses `ItemStack.forEachModifier`, fixing an empty weapon-modifier set after the 1.21.1 component migration.
+- Fixed the NeoForge 26.1.2 tentacle being unselectable by hostile mobs: `setInvulnerable(true)` in the constructor made `canBeSeenAsEnemy` return false. Added `canBeSeenAsEnemy()` returning `isAlive() && !isRemoved()`, keeping damage immunity while restoring targetability.
+- Version: all five `mod_version` values bump from `26.4-SNAPSHOT.100+<loader>` to `26.4-SNAPSHOT.101+<loader>`; `starengine_version` stays `26.4-SNAPSHOT.18`.
+- Verification for this batch: all five `:...:build` tasks BUILD SUCCESSFUL (25 s, 44 actionable tasks, 37 executed); the root `build/libs` contains five `astral_dice-26.4-SNAPSHOT.101+<loader>.jar` artifacts. No live-game run; not pushed, tagged, or released.
+
 ## 26.4-SNAPSHOT.100
 
 ### This line
