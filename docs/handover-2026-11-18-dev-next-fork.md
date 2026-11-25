@@ -19,7 +19,7 @@
 |---|---|---|
 | `multi-dev-next`（当前） | `7c37e99f` | 独立开发线；本批起点 |
 | `multi-main` | `ce6e85f4` | 1.6.0-pre.1 发布线，自本次起**只出不进**（本线修好的东西可拣选回去） |
-| `release/1.6.0-pre.1` | `fdd08f9e` | 发布线工作树 `F:/MCProject/astral_dice_release_merge` |
+| `release/1.6.0-pre.1` | `fdd08f9e` | 发布线工作树 `D:/MCProject/astral_dice_release_merge` |
 | `multi-26.1.2-neoforge` | `f29f51a3` | 26.1.2 线历史锚点 |
 
 ## 3. 本次合并带入了什么
@@ -65,10 +65,10 @@
 
 | 工作树 | 分支 | 角色 |
 |---|---|---|
-| `F:/MCProject/astral_dice_multiloader-next` | `multi-dev-next` | 星之骰戏主开发线（本文件所在） |
-| `F:/MCProject/touhou_little_maid_astraldice-next` | `dev-next` | TLMDice（女仆前哨）。下游消费方，前置已钉 `.78` + `1.2.0-pre.1` |
-| `F:/MCProject/astral_dice_multiloader` | `multi-main` | 主线工作树（发布线） |
-| `F:/MCProject/astral_dice_release_merge` | `release/1.6.0-pre.1` | 发布线工作树 |
+| `D:/MCProject/astral_dice_multiloader-next` | `multi-dev-next` | 星之骰戏主开发线（本文件所在） |
+| `D:/MCProject/touhou_little_maid_astraldice-next` | `dev-next` | TLMDice（女仆前哨）。下游消费方，前置已钉 `.78` + `1.2.0-pre.1` |
+| `D:/MCProject/astral_dice_multiloader` | `multi-main` | 主线工作树（发布线） |
+| `D:/MCProject/astral_dice_release_merge` | `release/1.6.0-pre.1` | 发布线工作树 |
 
 TLMDice 侧本次换件要点：`libs/astra/dist/` 归档件由 `.11` 换成 `.78`（`SHA256SUMS` 重钉、`README.md` 整篇重写），
 根 `gradle.properties` 四处版本、两子项目 `mod_version`、`AGENTS.md` §1/§2、`tools/install-astra-maven-local.sh`、

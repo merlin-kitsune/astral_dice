@@ -47,7 +47,7 @@
 五线 `gradle.properties` `mod_version` → `26.4-SNAPSHOT.79(...)`；`CHANGELOG.md` / `CHANGELOG_ZH.md` 新增 .79 段；`docs/features/api-facade-gap.md` 回写实施偏差（String id、平台层激活）。
 
 ### T8 验证
-- `cd /f/MCProject/astral_dice_multiloader-next && ./gradlew.bat assemble --offline --console=plain`，要求五线全绿。
+- `cd /d/MCProject/astral_dice_multiloader-next && ./gradlew.bat assemble --offline --console=plain`，要求五线全绿。
 - 门禁 grep：`com.merlinkitsune.astral_dice.(target|item|effect|combat|compat|shop)` 在 TLMDice（重写后）零命中。
 - 既有 KubeJS 读数不回退：`signs=36;chips=70;diceTiers=13;frozen=true`。
 
