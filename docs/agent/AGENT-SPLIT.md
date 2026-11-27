@@ -1,7 +1,7 @@
 # AGENT-SPLIT —— Codex 与 DSH 的操作模式分离（2026-10-22 用户裁决）
 
 适用：`D:\MCProject\astral_dice_multiloader`（分支 `multi-main`，版本 1.5.0-pre.4）。
-> 2026-11-28 起，Codex 的执行范围、工具和 Agent Review 见 `AGENTS-codex.md`。第一至三节保留 2026-10-22 的分工和交接记录。现行互斥与冲突裁决以根 `AGENTS.md` 为准，冲突记录格式沿用第四节。
+> 2026-11-28 起，Codex 的执行范围、工具和 Agent Review 见 `AGENTS-codex.md`。第一至三节保留 2026-10-22 的分工和交接记录。现行互斥与冲突裁决以根 `AGENTS.md` 为准。第四节给出 Codex 与 DSH 的冲突记录流程。
 
 ## 一、职责矩阵
 
@@ -44,7 +44,7 @@ find D:/MCProject/astral_dice_multiloader -maxdepth 3 -type d -name build -print
 2. Codex **只消费不回写**：可读上述两文件作为事实源，不得修改 §4 / §5，也不得代填读数。
 3. 交接正本行号会漂移 ⇒ 引用一律「§号 + 标题」，不写死行号。
 
-## 四、冲突处理
+## 四、Codex 与 DSH 的冲突记录
 
 1. 任一方发现 `git status --short -uall` 里有**不属于自己**的改动（含未跟踪文件）⇒ **立即停手**：
    不 `add`、不 `commit`、不 `stash`、不 `checkout`、不删文件。
@@ -66,7 +66,7 @@ python docs/agent/verify-split.py                                      # 动过�
 1. 各宿主按根 `AGENTS.md` 的宿主分派和共同安全红线执行。旧互斥流程见第二节历史记录。
 2. 各宿主在工作树外创建并清理自己的锁，内容为 `PID=` / `TIME=` / `TASK=` 三行。
    写文件或启动 Gradle 前，检查其他宿主的 `kimi.lock`、`dsh.lock` 和 `codex.lock`。发现活跃锁则等待或询问用户，陈旧锁原样保留并交用户裁决。
-3. 冲突处理依旧按第四节：发现不属于自己的改动即停手，追加到 `docs/agent/CONFLICT.md`，交用户裁决。
+3. 发现他人改动时，各宿主按根规则停手并报告，等待用户裁决。Codex 与 DSH 按第四节追加冲突记录。Kimi 按 `docs/agent/AGENTS-kimi.md` 的流程处理。
 4. 交接互不覆盖：DSH 仍按第三节维护自己的交接正本；Kimi 的对接文档为 `docs/handover-2026-10-24-kimi-takeover.md`
    （每批新建，不覆盖旧交接文件）。
 5. 收尾时检查该次任务创建的锁已清理，并保留其他宿主的锁。
