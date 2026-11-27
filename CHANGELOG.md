@@ -9,6 +9,7 @@
 - Fix Forge 1.20.1 loot injection timing: inject during loot table load, before the table is finalized. This restores blank chips and the other injected pools that were lost in 1.6.0-rc.1.
 - The other four lines (NeoForge 1.21.1 / 26.1.2, Fabric 1.20.1 / 1.21.1) keep their existing injection paths; all five lines compile.
 - Fix the 1.6.0 data-pack refactor's loot-rate regression on all five lines: `chests/common` blank chip 1%→3% and star plate 5%→1%; `chests/end_city` blank chip 1%→3%. The injected loot rates now match the pre-refactor values.
+- StarEngine prerequisite raised from 1.2.0 to 1.2.1, which carries GeckoLib 4.8.6 (1.20.1), 4.9.5 (1.21.1) and 5.5.3 (26.1.2) along with it. The five jars in this batch are repacked against that pin, so each one now declares `[1.2.1,2.0.0)` (`>=1.2.1 <2.0.0` on Fabric) instead of the 1.2.0 range the previous builds still carried.
 
 ## 1.6.0-rc.1 (2026-11-25)
 

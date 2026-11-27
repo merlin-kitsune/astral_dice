@@ -118,7 +118,7 @@ Astral Dice 是一个以骰子为核心的生存扩展。戴上骰子后，每�
 
 | 依赖 | 要求 |
 |---|---|
-| 必需，需单独安装 | **StarEngine**（mod id `starengine`）。**四条发布线全部不再内置**该库，玩家需自行为自己那条线装上对应的库 jar。本版五线统一钉 **1.2.0**：`starengine-neoforge-1.21.1-1.2.0.jar`（NeoForge 1.21.1）/ `starengine-forge-1.20.1-1.2.0.jar`（Forge 1.20.1）/ `starengine-neoforge-26.1.2-1.2.0.jar`（NeoForge 26.1.2）/ `starengine-fabric-1.20.1-1.2.0.jar`（Fabric 1.20.1）/ `starengine-fabric-1.21.1-1.2.0.jar`（Fabric 1.21.1，非发布线），与本模组一起放进 `mods`，版本须与本构建编译时所用的一致；下载源是 CurseForge 上的 StarEngine 项目（id `1755415`）。版本区间：NeoForge 两线在 `neoforge.mods.toml` 里声明 `versionRange="[${starengine_version},2.0.0)"`，Forge 线在 `mods.toml` 里声明同一区间，Fabric 线在 `fabric.mod.json` 的 `depends.starengine` 里声明 `>=1.2.0 <2.0.0`；缺库或版本越出区间都会以「Missing or unsupported mandatory dependencies」拒绝启动。 |
+| 必需，需单独安装 | **StarEngine**（mod id `starengine`）。**四条发布线全部不再内置**该库，玩家需自行为自己那条线装上对应的库 jar。本版五线统一钉 **1.2.1**：`starengine-neoforge-1.21.1-1.2.1.jar`（NeoForge 1.21.1）/ `starengine-forge-1.20.1-1.2.1.jar`（Forge 1.20.1）/ `starengine-neoforge-26.1.2-1.2.1.jar`（NeoForge 26.1.2）/ `starengine-fabric-1.20.1-1.2.1.jar`（Fabric 1.20.1）/ `starengine-fabric-1.21.1-1.2.1.jar`（Fabric 1.21.1，非发布线），与本模组一起放进 `mods`，版本须与本构建编译时所用的一致；下载源是 CurseForge 上的 StarEngine 项目（id `1755415`）。版本区间：NeoForge 两线在 `neoforge.mods.toml` 里声明 `versionRange="[${starengine_version},2.0.0)"`，Forge 线在 `mods.toml` 里声明同一区间，Fabric 线在 `fabric.mod.json` 的 `depends.starengine` 里声明 `>=1.2.1 <2.0.0`；缺库或版本越出区间都会以「Missing or unsupported mandatory dependencies」拒绝启动。 |
 | 必需 | Curios API：1.20.1 用 5.x，1.21.1 用 9+，26.1.2 用 15+。缺失或版本过旧会在依赖排序阶段被拒绝。这项前置由本模组声明，StarEngine 只在 Forge 侧把它当编译期依赖。 |
 | 必需 | **GeckoLib**：NeoForge 1.21.1 用 `[4.9,5)`，Forge 1.20.1 用 `[4.8,5)`，Fabric 1.20.1 用 `4.8.4+`，26.1.2 用 `[5,6)`。本模组含 GeckoLib 动画实体；缺失或超出区间会在依赖排序阶段被拒绝，GeckoLib 不会被内嵌进 jar。 |
 | 必需，仅 1.20.1 | Mixin 运行时二选一：**Mixin Booster 0.1.3 或更新**，或者 **Sinytra Connector**。整合包已带 Connector 时无需额外安装，因为 Connector 自带同一套运行时，Mixin Booster 会自动让位。两者都不在时模组拒绝启动，并提示安装方式。旧版 Mixin Booster 会被拒绝。 |
@@ -133,7 +133,7 @@ Astral Dice 是一个以骰子为核心的生存扩展。戴上骰子后，每�
 | 1 | Fabric Loader | 0.19.5+（0.19.x） |
 | 2 | Fabric API | 1.20.1 用 0.92.12 |
 | 3 | Fabric Data Attachment API | 随 Fabric API 提供 | `depends`：`fabric-data-attachment-api-v1`（任意版本） |
-| 4 | StarEngine | 1.2.0 | `depends`：`starengine >=1.2.0 <2.0.0`；本线**不再内嵌**（Loom `include` 已移除），必须单独安装 `starengine-fabric-1.20.1-1.2.0.jar`（CurseForge 项目 id `1755415`） |
+| 4 | StarEngine | 1.2.1 | `depends`：`starengine >=1.2.1 <2.0.0`；本线**不再内嵌**（Loom `include` 已移除），必须单独安装 `starengine-fabric-1.20.1-1.2.1.jar`（CurseForge 项目 id `1755415`） |
 | 5 | GeckoLib（动画实体） | 4.8.4+ | `depends`：`geckolib >=4.8.4` |
 | 6 | 饰品栏提供者，二选一 | Trinkets 3.7.2+ 或 Accessories 1.0.0-beta.48+ | 两者都在 `recommends`，启动时自检 |
 | 7 | 可选 | 帕秋莉手册（游戏内手册）、JEI 15.62.0+ | 两者都在 `recommends` |
@@ -149,7 +149,7 @@ Astral Dice 是一个以骰子为核心的生存扩展。戴上骰子后，每�
 
 - **GitHub Releases**：[merlin-kitsune/astral_dice/releases](https://github.com/merlin-kitsune/astral_dice/releases)。每个 Release 同时带四个 jar：`neoforge_1.21.1`、`forge_1.20.1`、`neoforge_26.1.2` 与 `fabric_1.20.1` 各一个。
 - **标签规则**：tag 一律使用不带后缀的基础版本号（本版 `1.6.0-rc.1`）——不加 `v` 前缀、不加平台前缀、不加加载器后缀。四个 jar 同属这一个 Release；本次 1.6.0-rc.1 按预发布类型发布，后续 1.6.0 稳定版才用不带后缀的基础版本号。Fabric 线不单独发预发布，也不占用独立 tag。
-- **CurseForge**：构建发布到主项目（`astral-dice`，project id `1662159`）。StarEngine 有独立项目（`starengine`，id `1755415`）；**各线全部不再内置**该库，玩家需自行安装对应平台的那份独立 jar：`starengine-neoforge-1.21.1-1.2.0.jar` / `starengine-forge-1.20.1-1.2.0.jar` / `starengine-neoforge-26.1.2-1.2.0.jar` / `starengine-fabric-1.20.1-1.2.0.jar`。版本号保留 `+<加载器>_<MC版本>` 后缀（例如 `1.6.0-pre.4+neoforge_1.21.1`），发布渠道由版本后缀决定。Modrinth 发布链路已于 2026-10-23 永久移除，唯一商店通道是 CurseForge。
+- **CurseForge**：构建发布到主项目（`astral-dice`，project id `1662159`）。StarEngine 有独立项目（`starengine`，id `1755415`）；**各线全部不再内置**该库，玩家需自行安装对应平台的那份独立 jar：`starengine-neoforge-1.21.1-1.2.1.jar` / `starengine-forge-1.20.1-1.2.1.jar` / `starengine-neoforge-26.1.2-1.2.1.jar` / `starengine-fabric-1.20.1-1.2.1.jar`。版本号保留 `+<加载器>_<MC版本>` 后缀（例如 `1.6.0-pre.4+neoforge_1.21.1`），发布渠道由版本后缀决定。Modrinth 发布链路已于 2026-10-23 永久移除，唯一商店通道是 CurseForge。
 - **构建产物**：`astral_dice-1.6.0-rc.1+neoforge_1.21.1.jar`、`astral_dice-1.6.0-rc.1+forge_1.20.1.jar`、`astral_dice-1.6.0-rc.1+neoforge_26.1.2.jar`、`astral_dice-1.6.0-rc.1+fabric_1.20.1.jar`，各自位于对应子项目的 `build/libs/` 下；jar 内元数据版本与文件名同号（1.6.0-rc.1）。
 
 ## 构建溯源（1.6.0-pre.4）

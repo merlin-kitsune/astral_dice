@@ -115,7 +115,7 @@ API 兼容层：GeoEntity#triggerAnim(controller, anim) 保持原签名（消费
 
 ### Phase 0 — 取源与指纹（只读为主）
 - clone 上游到 temp/geckolib-upstream/（不进仓），checkout 1.20.1 / 1.21.1 / 26.1 三个分支。
-- 用【发布 jar 的类名清单 vs 源码目录文件清单】对账（脚本比对 FQN 集合），确认分支与 4.8.4 / 4.9.3 / 5.5.2 对齐；把 commit SHA、jar sha1、class 计数写进 vendored/SOURCE.md。
+- 用【发布 jar 的类名清单 vs 源码目录文件清单】对账（脚本比对 FQN 集合），确认分支与 4.8.6 / 4.9.5 / 5.5.3 对齐；把 commit SHA、jar sha1、class 计数写进 vendored/SOURCE.md。
 - 闸门：三份对账 FQN 差集为空（或差集全部落在 example/network/mixin 这些要排除的目录内）。
 
 ### Phase 1 — 重定位工具（tools/vendor_geckolib.py）
