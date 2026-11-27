@@ -16,6 +16,7 @@ public final class AstralDiceDataStore {
     private static volatile ShopData shop = ShopData.empty();
     private static volatile boolean anvilLoaded;
     private static volatile boolean lootLoaded;
+    private static volatile boolean lootResolved;
     private static volatile boolean shopLoaded;
 
     private AstralDiceDataStore() {
@@ -46,6 +47,11 @@ public final class AstralDiceDataStore {
         return lootLoaded;
     }
 
+    /** 战利品规则是否已经过一次 reload listener 解析（含零规则）。 */
+    public static boolean lootResolved() {
+        return lootResolved;
+    }
+
     /** 商店池是否来自数据包。 */
     public static boolean shopLoaded() {
         return shopLoaded;
@@ -59,6 +65,7 @@ public final class AstralDiceDataStore {
     public static void replaceLoot(LootInjectionData data) {
         loot = data == null ? LootInjectionData.empty() : data;
         lootLoaded = data != null;
+        lootResolved = true;
     }
 
     public static void replaceShop(ShopData data) {
@@ -76,6 +83,7 @@ public final class AstralDiceDataStore {
     public static void clearLoot() {
         loot = LootInjectionData.empty();
         lootLoaded = false;
+        lootResolved = true;
     }
 
     /** 重载时没找到任何商店文件 ⇒ 退回内置池。 */

@@ -4,6 +4,11 @@
 > The two files correspond one-to-one by version number: each version appears once in both files, and every change must update both together — never only one side.
 > Convention: later edits to an entry already recorded for this version are merged into that entry — only the final version is kept, no “updated again” follow-ups.
 
+## 1.6.0-rc.2 (2026-11-27)
+
+- Fix Forge 1.20.1 loot injection timing: inject during loot table load, before the table is finalized. This restores blank chips and the other injected pools that were lost in 1.6.0-rc.1.
+- The other four lines (NeoForge 1.21.1 / 26.1.2, Fabric 1.20.1 / 1.21.1) keep their existing injection paths; all five lines compile.
+
 ## 1.6.0-rc.1 (2026-11-25)
 
 ### This release
