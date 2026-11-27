@@ -78,48 +78,13 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Checkout StarEngine (required prerequisite)
-        # ✅ **2026-10-20 现行口径**:库已改名 StarEngine(mod id `starengine`,maven `starengine-<平台>`,
-        #    仓库 https://github.com/merlin-kitsune/StarEngine),版本 `1.1.0-pre.1`;四线 gradle.properties 的
-        #    `starengine_version` 必须与本 ref 指向的提交一致。
-        #    ⚠️ 本 ref 是库 `main` 的提交 `63e2329`(含 `553195a` 改名+下沉、`03d6a6c` 升号);
-        #    **库 `main` 未推送前,本 job 必断在 Checkout**。推库之后请核对 SHA 未变。
-        # 前置库 starengine 只在 mavenLocal 发布(无远程 maven),CI 上必须先从源码构建。
-        # ⚠️ ref **不得**停在浮动的 main(2026-09-17 修正):main 每推一个提交都向前走,而消费方在这里
-        # 构建出的库必须**恰好**是 `starengine_version` 指定的那一版 —— 浮动 main 会让
-        # 「区间下界 [1.0.3,2.0)」与「CI 实际 publishToMavenLocal 出的版本」脱钩,
-        # 一旦库在两次 CI 之间 bump 或改动坐标,断在依赖解析(本地不可复现,只在 CI 暴露)。
-        # 本 ref 一律用提交 SHA 钉死 —— **不依赖 tag**,避免 tag 建立时序问题;
-        # **库版本 bump 时本行必须同步更新**(与四线 gradle.properties 的 starengine_version
-        # 在同一提交里一起改)。
-        # 沿革(以下均为历史记录,旧钉值勿再当现行值):`.5`=d5b0776;`.6`=716f976;`.10`=ec28415
-        # (`.7` 只发过 mavenLocal、从未入库,故并入 `.10`);`.16`=f706be0(快照系列终态);
-        # `1.0.0`=205eed8(首个正式版 = `.16` 的**规范化**结果:库内 Java 源码零改动、仅去掉
-        # -SNAPSHOT,并带着两批修复 —— ① **库自身被 FML 拒载**的根因:1.21.1 的 loaderVersion 槽
-        # 曾误填 NeoForge 版本带 [21.1,21.2),而该槽比的是 javafml 语言提供者版本(本机报 4.0.42)
-        # ⇒ 改回语言区间 [1,),forge-1.20.1 的 loaderVersion 同时由 [47,) 收敛为 [47,48)、其 forge
-        # 依赖改用从 forge_version 派生的精确区间 [47.4.10,48);② forge-1.20.1 缺失 `pack.mcmeta`
-        # (缺它时 Forge 加载界面告警且该模组资源包不注册);两批「原拟 1.0.1」的内容也并入 1.0.0)。
-        # `1.0.1`=**从未推送、从未发布**;`1.0.2`=**从未推送、从未发布**(内容 = HostileTargets 新增
-        # 「额外敌对判定」注入 seam,库提交 cd579e7)⇒ 按「未发布版本的改动并入原条目」并入 `1.0.3`。
-        # 发布线 ref = StarEngine `main` 提交 26ab1df(= 库版本 `1.2.0-pre.1`,五平台)。
-        # ⚠️ 本 SHA 必须与五线 `starengine_version=1.2.0-pre.1` 同提交更新;库必须先推到远端,否则 Checkout 失败。
-        # 下方开发线历史注记保留,仅供追溯。
-        # ⚠️ 本 workflow 的 `on.push.branches` 同时含 multi-main 与 multi-dev-next,但 GitHub 用的是
-        #    **被推分支各自那份 build.yml** ⇒ 本文件的 ref 只需服务开发线;发布线那份另行钉 1.x 的 SHA。
-        # （历史）1.0.3 = 库提交 e407844(= 「额外敌对判定」seam + **敌对目标口径重写**)。
-        # ✅ **2026-09-24:库已推送**(远端 `main` = e407844;其 CI 自动打 tag `1.0.3` 并发布三平台 jar
-        #    的 Release;消费方 CI 同日跑绿)⇒ 本 ref 可被 CI 检出,不再存在「库推送前必然断在
-        #    Checkout」的窗口。跳号的由来:`1.0.1` 从未发布,但 mavenLocal 留有已撤销版本的残留目录,
-        #    复用会「同号覆盖」而让本地构建静默解析到旧 jar ⇒ 故逐次另起新号。
-        # ✅ **2026-09-28(当时现行):ref = `1.0.5`**(库提交 4bea9e7 = 「会被激怒的可驯服动物计入敌对目标」;
-        #    库远端 main 已推送、其 CI 自动打 tag `1.0.5` 并发布三平台 jar 的 Release)。
-        #    三线 gradle.properties 的 `starengine_version` / `_range` 同步为 `1.0.5` / `[1.0.5,2.0)`。
-        #    ⚠️ 再提醒一次:库版本 bump(或语义变更收紧区间下界)时,**本行的 SHA 必须与三线 properties 在同一提交里一起改**
-        #    —— 否则 CI 从源码 publish 出的库版本会低于消费方区间下界,直接断在依赖解析(本地不复现)。
+        # CI builds the five platform artifacts from source and publishes them to mavenLocal.
+        # Pin the commit whose lib_version matches starengine_version on all five consumer lines.
+        # Verify this SHA is fetchable from the StarEngine remote before pushing Astral Dice.
         uses: actions/checkout@v4
         with:
           repository: merlin-kitsune/StarEngine
-          ref: 26ab1df946b15cd7824ca7b24e1f6e07291144d3   # = 库 `main` 提交 `26ab1df`（= 库版本 `1.2.0-pre.1`，五平台）。⚠️ 本 SHA 必须与五线 `starengine_version=1.2.0-pre.1` 同提交更新。
+          ref: 9308f71bb40d0fe2c345d15366c4450be8c15b1f # StarEngine 1.2.1
           path: .ci/StarEngine
           fetch-depth: 1
 
