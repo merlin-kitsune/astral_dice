@@ -1,7 +1,7 @@
 # AGENT-SPLIT —— Codex 与 DSH 的操作模式分离（2026-10-22 用户裁决）
 
 适用：`D:\MCProject\astral_dice_multiloader`（分支 `multi-main`，版本 1.5.0-pre.4）。
-一句话：**DSH 是唯一执行者，Codex 只做只读验证**；两种模式并行时互不踩踏。
+> 2026-11-28 起，Codex 的执行范围、工具和 Agent Review 见 `AGENTS-codex.md`。第一至三节保留 2026-10-22 的分工和交接记录。现行互斥与冲突裁决以根 `AGENTS.md` 为准，冲突记录格式沿用第四节。
 
 ## 一、职责矩阵
 
