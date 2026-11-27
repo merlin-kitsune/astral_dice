@@ -13327,7 +13327,7 @@ function doMamuDie(ctx, tag, keepText) {
 //    hp        = 最大生命调到 60(> 40 ⇒ 精英阈值)
 //    armor     = 护甲调到 25(> 20 ⇒ 精英阈值)
 // ══════════════════════════════════════════════════════════════════════════════
-var EliteTargetsClass = Java.loadClass("com.merlinkitsune.astral_dice.combat.EliteTargets");
+var EliteTargetsClass = Java.loadClass("com.merlinkitsune.starengine.combat.EliteTargets");
 var ShootingStarManagerClass = Java.loadClass("com.merlinkitsune.astral_dice.combat.ShootingStarManager");
 var StarLightManagerClass = Java.loadClass("com.merlinkitsune.astral_dice.item.StarLightManager");
 var BossEntityUtilClass = Java.loadClass("com.merlinkitsune.starengine.item.BossEntityUtil");

@@ -266,3 +266,18 @@ bash scripts/test/win/launch.sh --version fabric-1.20.1 --side server --dry-run
 
 **零外部脚本资产**：fabric 的四个阶段（launch / cases / report / preflight）全部走 `lib/fabric.sh` 的 bash 实现，
 不委托任何已退役脚本；`scripts/test/fabric/` 保留为只读参考（语义与机器行契约来源）。
+
+## 11. 1.21.1 Fabric 线：没有 KubeJS 通道，官方战利品用例不适用
+
+`fabric-1.21.1` 出现在 `scripts/test/win/lib/common.sh:26` 的 `MT_ALL_VERSIONS` 里，但该线**没有 KubeJS 运行时**：
+
+- `fabric-1.21.1/build.gradle` 未声明 KubeJS（对比 `fabric-1.20.1/build.gradle:195` 的 `modRuntimeOnly "maven.modrinth:kubejs:Pu0Ygbq6"`），
+  `fabric-1.21.1/run/client` 下没有 `kubejs/` 目录，`run/client/mods` 只有 `astral_embedded` / `starengine` 两个 jar。
+- Modrinth 的 `kubejs` 项目在 `game_versions=["1.21.1"]` 下的 29 个版本**全部只标 neoforge**（2026-11-27 查询
+  `https://api.modrinth.com/v2/project/kubejs/version?game_versions=["1.21.1"]`），不存在可用的 Fabric 1.21.1 构建。
+- `scripts/test/lib/mt_case.py:1117-1140` 按用例自身的 `version` 字段选例；`scripts/test/cases/LOOT-POOL-*.json` 的 version 是
+  `1.20.1 / 1.21.1 / 26.1.2`，因此 `--version fabric-1.21.1` **不会**选中它们（不是用例失败，而是用例集合为空）。
+
+结论：`LOOT-POOL-*` 只覆盖 `forge-1.20.1 / neoforge-1.21.1 / neoforge-26.1.2`。若要在 `fabric-1.21.1` 上取证战利品池，最小后续方案二选一：
+① 等/补 KubeJS Fabric 1.21.1 构建，再加一条 `version: fabric-1.21.1` 的 KubeJS 用例（探针部署口径同 `fabric-1.20.1`）；
+② 新写 `channel: autojs` 的 Fabric 1.21.1 用例，注入与读数走 AutoJS `eval_js`（`mt_case.py` 已支持该通道）。
