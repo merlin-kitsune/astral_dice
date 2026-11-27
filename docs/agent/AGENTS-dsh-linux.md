@@ -374,7 +374,7 @@
 
 ## 互斥锁与并发
 
-- 锁目录 `/mnt/d/MCProject/.agent-locks/`；DSH 动工作树前建 `dsh.lock`，收尾必删。**锁文件为三行口径**：`PID=` / `TIME=` / `TASK=`（正本 `docs/agent/AGENT-SPLIT.md` L25），可附加 `NOTE=` 说明行。
+- 锁目录 `/mnt/d/MCProject/.agent-locks/`；DSH 动工作树前建 `dsh.lock`，收尾必删。**锁文件为三行口径**：`PID=` / `TIME=` / `TASK=`（见根 `AGENTS.md` 共同安全红线及 `docs/agent/AGENT-SPLIT.md` 第六节），可附加 `NOTE=` 说明行。
 - 2026-11-10 实读：目录里只有 `dsh.lock`（`PID` 写的是当次 `bash -c` 的 shell，命令结束即变陈旧），`kill -0 <PID>` ⇒ 已退出，`env.sh` 报 `locks_stale=WARN`。⇒ **锁的 PID 字段不要写一次性 shell 的 PID**（写长驻会话/agent 主进程），否则每次刚建锁就被判陈旧、误导后续会话。
   - **教训（本会话踩到）**：锁里的 `PID=` 若写的是「执行 `bash -c` 那条命令的 shell PID」，命令一结束就变成陈旧锁；应写**长驻进程**（会话/agent 主进程）。陈旧锁按规则**不自行删除**，报用户后接管并改写，收尾再删。
 - 动工作树或起 gradle 前：① 看锁是否存在、`kill -0 <pid>` 是否存活（`env.sh` 的 `locks_stale` 会自动报）；② 看 `build/` 最近 30 分钟有无修改；③ 存在他宿主的活跃锁（`kimi.lock` 等）⇒ 停手等待，**陈旧锁不自行删除**，报用户。

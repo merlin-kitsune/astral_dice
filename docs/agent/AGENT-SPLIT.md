@@ -19,7 +19,9 @@
 复制 jar 到整合包）一律归 DSH；Codex 只做读取、`grep`、`dsh_code_review`、`docs/**` 写作。
 Codex 私有副本的编译结果**不作为验收证据**（副本与工作树可能不同步），只用于它自己判断可行性。
 
-## 二、互斥（同一工作树只允许一个执行者）
+## 二、历史互斥流程（2026-10-22）
+
+以下记录旧工作方式。当前工作树的锁检查和清理统一执行第六节与根 `AGENTS.md` 的共同规则。
 
 1. 锁目录：`D:\MCProject\.agent-locks\`（在仓库之外，不入 git）。
 2. DSH **每次动工作树前**创建 `dsh.lock`，内容三行：`PID=<进程号>` / `TIME=<ISO8601>` / `TASK=<任务名>`；
@@ -59,17 +61,12 @@ test -f D:/MCProject/.agent-locks/dsh.lock || echo 'no dsh.lock（收尾后应�
 python docs/agent/verify-split.py                                      # 动过规则文件后四项全 [OK]
 ```
 
-## 六、Kimi Code 兼容说明（2026-10-24 追加；第一至五节原文不变）
+## 六、现行跨宿主互斥与冲突处理（2026-11-28）
 
-1. 第一至五节的矩阵、互斥与冲突处理仍属 **Codex / DSH** 口径，Kimi Code 不据此执行；Kimi 的规则正本是
-   `docs/agent/AGENTS-kimi.md`，公共分派见根 `AGENTS.md`。
+1. 各宿主按根 `AGENTS.md` 的宿主分派和共同安全红线执行。旧互斥流程见第二节历史记录。
 2. 各宿主在工作树外创建并清理自己的锁，内容为 `PID=` / `TIME=` / `TASK=` 三行。
    写文件或启动 Gradle 前，检查其他宿主的 `kimi.lock`、`dsh.lock` 和 `codex.lock`。发现活跃锁则等待或询问用户，陈旧锁原样保留并交用户裁决。
 3. 冲突处理依旧按第四节：发现不属于自己的改动即停手，追加到 `docs/agent/CONFLICT.md`，交用户裁决。
 4. 交接互不覆盖：DSH 仍按第三节维护自己的交接正本；Kimi 的对接文档为 `docs/handover-2026-10-24-kimi-takeover.md`
    （每批新建，不覆盖旧交接文件）。
-5. 追加到第五节的自查口径（只读，双方可跑）：
-
-```bash
-test -f D:/MCProject/.agent-locks/kimi.lock || echo 'no kimi.lock（收尾后应为不存在）'
-```
+5. 收尾时检查该次任务创建的锁已清理，并保留其他宿主的锁。
