@@ -63,9 +63,8 @@ python docs/agent/verify-split.py                                      # 动过�
 
 1. 第一至五节的矩阵、互斥与冲突处理仍属 **Codex / DSH** 口径，Kimi Code 不据此执行；Kimi 的规则正本是
    `docs/agent/AGENTS-kimi.md`，公共分派见根 `AGENTS.md`。
-2. 锁目录新增 Kimi 的 `kimi.lock`：Kimi 每次动工作树前创建（`PID=` / `TIME=` / `TASK=` 三行），收尾删除。
-   **Codex / DSH 启动写入或构建前，除 `dsh.lock` 外也必须检查 `kimi.lock`**：存在且 PID 存活 ⇒ 等待或询问用户，
-   **不得删除、不得覆盖**；陈旧锁同样不自行删除，记录后交用户裁决。
+2. 各宿主在工作树外创建并清理自己的锁，内容为 `PID=` / `TIME=` / `TASK=` 三行。
+   写文件或启动 Gradle 前，检查其他宿主的 `kimi.lock`、`dsh.lock` 和 `codex.lock`。发现活跃锁则等待或询问用户，陈旧锁原样保留并交用户裁决。
 3. 冲突处理依旧按第四节：发现不属于自己的改动即停手，追加到 `docs/agent/CONFLICT.md`，交用户裁决。
 4. 交接互不覆盖：DSH 仍按第三节维护自己的交接正本；Kimi 的对接文档为 `docs/handover-2026-10-24-kimi-takeover.md`
    （每批新建，不覆盖旧交接文件）。
