@@ -8,6 +8,7 @@
 
 - Fix Forge 1.20.1 loot injection timing: inject during loot table load, before the table is finalized. This restores blank chips and the other injected pools that were lost in 1.6.0-rc.1.
 - The other four lines (NeoForge 1.21.1 / 26.1.2, Fabric 1.20.1 / 1.21.1) keep their existing injection paths; all five lines compile.
+- Fix the 1.6.0 data-pack refactor's loot-rate regression on all five lines: `chests/common` blank chip 1%→3% and star plate 5%→1%; `chests/end_city` blank chip 1%→3%. The injected loot rates now match the pre-refactor values.
 
 ## 1.6.0-rc.1 (2026-11-25)
 
