@@ -57,21 +57,9 @@ public final class ResourceConversion {
      * 关闭开关时行为与改动前**逐字一致**。
      */
     public static void giveItem(Player player, ItemStack stack) {
-        if (stack.is(ModItems.STAR_COIN.get())) {
-            int walletAmount = (int) Math.min(stack.getCount(), Long.MAX_VALUE - StarEngineEconomy.getBalance(player));
-            if (walletAmount > 0 && StarCoinCurrency.tryAbsorbIntoWallet(player, stack.copyWithCount(walletAmount))) {
-                stack.shrink(walletAmount);
-            }
-            int stackLimit = stack.getMaxStackSize();
-            long inventoryLimit = (long) player.getInventory().getContainerSize() * stackLimit;
-            // 超大 API 奖励沿用一次入包和掉落，避免在同一 tick 生成大量实体。
-            if (stack.getCount() > inventoryLimit) {
-                givePhysicalCoins(player, stack);
-                return;
-            }
-            while (!stack.isEmpty()) {
-                givePhysicalCoins(player, stack.split(Math.min(stack.getCount(), stackLimit)));
-            }
+        if (stack.is(ModItems.STAR_COIN.get()) && stack.getCount() <= stack.getMaxStackSize()) {
+            depositStarCoins(player, stack);
+            givePhysicalCoins(player, stack);
             return;
         }
         if (StarCoinCurrency.tryAbsorbIntoWallet(player, stack)) {
@@ -82,7 +70,25 @@ public final class ResourceConversion {
         }
     }
 
+    /** 发放主动技能按实际入包战斗牌数结算的星币。 */
+    public static void giveBattleCardReward(Player player, int amount) {
+        if (amount <= 0) return;
+        ItemStack coins = new ItemStack(ModItems.STAR_COIN.get(), amount);
+        depositStarCoins(player, coins);
+        while (!coins.isEmpty()) {
+            givePhysicalCoins(player, coins.split(Math.min(coins.getCount(), coins.getMaxStackSize())));
+        }
+    }
+
+    private static void depositStarCoins(Player player, ItemStack coins) {
+        int walletAmount = (int) Math.min(coins.getCount(), Long.MAX_VALUE - StarEngineEconomy.getBalance(player));
+        if (walletAmount > 0 && StarCoinCurrency.tryAbsorbIntoWallet(player, coins.copyWithCount(walletAmount))) {
+            coins.shrink(walletAmount);
+        }
+    }
+
     private static void givePhysicalCoins(Player player, ItemStack stack) {
+        if (stack.isEmpty()) return;
         player.getInventory().add(stack);
         if (!stack.isEmpty()) {
             player.drop(stack, false);

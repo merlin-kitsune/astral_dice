@@ -76,7 +76,7 @@ public class MimiSignItem extends BaseSignItem {
         // 被动:返还的战斗牌每张 +1 星币
         int battleGained = countBattleCards(player) - battleBefore;
         if (battleGained > 0 && isEquipped(player)) {
-            ResourceConversion.giveItem(player, new ItemStack(ModItems.STAR_COIN.get(), battleGained));
+            ResourceConversion.giveBattleCardReward(player, battleGained);
         }
         // ⚠️ 筹码计数必须**整批**结算,不能逐张 —— 逐张会在玩家持有大量卡牌时
         //    一次连发多个筹码(见 onBattleCardsReturned 的说明)。
