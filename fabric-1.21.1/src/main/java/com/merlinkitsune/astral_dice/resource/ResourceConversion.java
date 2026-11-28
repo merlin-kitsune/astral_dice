@@ -62,13 +62,15 @@ public final class ResourceConversion {
             if (walletAmount > 0 && StarCoinCurrency.tryAbsorbIntoWallet(player, stack.copyWithCount(walletAmount))) {
                 stack.shrink(walletAmount);
             }
-            // 按堆叠上限发实物，并保留未能入包的余量。
+            int stackLimit = stack.getMaxStackSize();
+            long inventoryLimit = (long) player.getInventory().getContainerSize() * stackLimit;
+            // 超大 API 奖励沿用一次入包和掉落，避免在同一 tick 生成大量实体。
+            if (stack.getCount() > inventoryLimit) {
+                givePhysicalCoins(player, stack);
+                return;
+            }
             while (!stack.isEmpty()) {
-                ItemStack physical = stack.split(Math.min(stack.getCount(), stack.getMaxStackSize()));
-                player.getInventory().add(physical);
-                if (!physical.isEmpty()) {
-                    player.drop(physical, false);
-                }
+                givePhysicalCoins(player, stack.split(Math.min(stack.getCount(), stackLimit)));
             }
             return;
         }
@@ -76,6 +78,13 @@ public final class ResourceConversion {
             return;
         }
         if (!player.getInventory().add(stack)) {
+            player.drop(stack, false);
+        }
+    }
+
+    private static void givePhysicalCoins(Player player, ItemStack stack) {
+        player.getInventory().add(stack);
+        if (!stack.isEmpty()) {
             player.drop(stack, false);
         }
     }
