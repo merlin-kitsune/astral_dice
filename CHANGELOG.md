@@ -4,6 +4,22 @@
 > The two files correspond one-to-one by version number: each version appears once in both files, and every change must update both together — never only one side.
 > Convention: later edits to an entry already recorded for this version are merged into that entry — only the final version is kept, no “updated again” follow-ups.
 
+## 1.6.0-rc.3
+
+### Bug Fixes
+
+#### Signs & Skills
+
+- Fixed Star Coin rewards from the Mimi Sign active skill. Each returned attack or defense card that reaches the inventory or offhand awards one Star Coin. With automatic deposit enabled, coins go into the wallet up to its capacity. Any remainder is given as physical coins. The action bar counts coins added to the wallet, inventory, or offhand.
+
+#### UI & Interaction
+
+- Restored the original proportions of the combat HUD’s full and half defense icons. The entity tooltip continues to display its full, half, and empty defense icons.
+
+### Requirements
+
+- Requires StarEngine 1.2.1 or later, below 2.0.0.
+
 ## 1.6.0-rc.2 (2026-11-27)
 
 - Fix Forge 1.20.1 loot injection timing: inject during loot table load, before the table is finalized. This restores blank chips and the other injected pools that were lost in 1.6.0-rc.1.

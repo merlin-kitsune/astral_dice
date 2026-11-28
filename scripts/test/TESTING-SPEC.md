@@ -208,3 +208,11 @@ mt_channel.plan(): [ send_command(client) ] + [ autojs_command(server console), 
 3. **`.mt_keep_alive` 在 bash 链路上无人消费**：只有 `mt_preflight.py` 与 `mt_cleanup.py` 读它，`win/**` 不读。
 4. **历史用例含退役原语**：`wait` / `vision` / `on_fail: keep_game_running` 在既有用例里仍大量存在，`audit` 会如实统计；迁移按需逐条进行，不做一次性改写。
 
+## 附录 A：工具链与发布工程变更记录（自 CHANGELOG 移出）
+
+### 1.6.0-rc.3（2026-11-29）
+
+- 同步到 `multi-dev-next` 时，按顺序移植 `8b9d7c08^..b97ebae8` 的七笔星币修复。检查 `MimiSignItem` 的动作栏统计、`ResourceConversion` 的统一发放、两条 NeoForge 线 `StarCoinCurrency` 的钱包上限保护。
+- 随后移植 `4e886879` 的防御图标修复。带上公共 HUD 贴图 `defense_full_hud.png`、`defense_half_hud.png` 和五线 `CombatPowerHud` 的改动，实机同屏检查 HUD 与 Jade。
+- 同步时沿用目标分支的快照版本。主线使用 StarEngine 1.2.1，CI 改动为 `0500bb36`，库源码固定到 `9308f71b`。目标分支的库版本与 CI 引用按其快照基线核对。
+- 五线实机验证基线为升版前的 `4e886879`。自动入账模式下，Forge 1.20.1、NeoForge 1.21.1、NeoForge 26.1.2、Fabric 1.20.1、Fabric 1.21.1 的战斗牌数量、钱包增量和动作栏读数分别一致为 6、10、4、6、7。取证截图保存在本地 `build/verification/mimi-hud-jade-4e886879`。
