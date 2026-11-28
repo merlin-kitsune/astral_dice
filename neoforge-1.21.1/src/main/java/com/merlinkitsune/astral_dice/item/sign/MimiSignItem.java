@@ -76,7 +76,7 @@ public class MimiSignItem extends BaseSignItem {
         // 被动:返还的战斗牌每张 +1 星币
         int battleGained = countBattleCards(player) - battleBefore;
         if (battleGained > 0 && isEquipped(player)) {
-            ResourceConversion.giveStarCoins(player, battleGained);
+            ResourceConversion.giveItem(player, new ItemStack(ModItems.STAR_COIN.get(), battleGained));
         }
         // ⚠️ 筹码计数必须**整批**结算,不能逐张 —— 逐张会在玩家持有大量卡牌时
         //    一次连发多个筹码(见 onBattleCardsReturned 的说明)。
@@ -103,13 +103,17 @@ public class MimiSignItem extends BaseSignItem {
         return count;
     }
 
-    // 统计物品栏中的战斗牌数量
+    // 统计主物品栏与副手中的战斗牌。
     private static int countBattleCards(Player player) {
         int count = 0;
         for (ItemStack s : player.getInventory().items) {
             if (!s.isEmpty() && com.merlinkitsune.astral_dice.combat.CardRegistry.itemToType(s) != null) {
                 count += s.getCount();
             }
+        }
+        ItemStack offhand = player.getOffhandItem();
+        if (!offhand.isEmpty() && com.merlinkitsune.astral_dice.combat.CardRegistry.itemToType(offhand) != null) {
+            count += offhand.getCount();
         }
         return count;
     }

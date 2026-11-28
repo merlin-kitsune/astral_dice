@@ -57,25 +57,26 @@ public final class ResourceConversion {
      * 关闭开关时行为与改动前**逐字一致**。
      */
     public static void giveItem(Player player, ItemStack stack) {
+        if (stack.is(ModItems.STAR_COIN.get())) {
+            int walletAmount = (int) Math.min(stack.getCount(), Long.MAX_VALUE - StarEngineEconomy.getBalance(player));
+            if (walletAmount > 0 && StarCoinCurrency.tryAbsorbIntoWallet(player, stack.copyWithCount(walletAmount))) {
+                stack.shrink(walletAmount);
+            }
+            // 按堆叠上限发实物，并保留未能入包的余量。
+            while (!stack.isEmpty()) {
+                ItemStack physical = stack.split(Math.min(stack.getCount(), stack.getMaxStackSize()));
+                player.getInventory().add(physical);
+                if (!physical.isEmpty()) {
+                    player.drop(physical, false);
+                }
+            }
+            return;
+        }
         if (StarCoinCurrency.tryAbsorbIntoWallet(player, stack)) {
             return;
         }
         if (!player.getInventory().add(stack)) {
             player.drop(stack, false);
-        }
-    }
-
-    /** 批量发星币。钱包可接收的部分一次入账，其余逐枚发放实物。 */
-    public static void giveStarCoins(Player player, int amount) {
-        if (amount <= 0) return;
-        int walletAmount = (int) Math.min(amount, Long.MAX_VALUE - StarEngineEconomy.getBalance(player));
-        // 批量栈只传给入账钩子，实物仍用单枚栈，保留原有入包和掉落行为。
-        if (walletAmount > 0 && StarCoinCurrency.tryAbsorbIntoWallet(
-                player, new ItemStack(ModItems.STAR_COIN.get(), walletAmount))) {
-            amount -= walletAmount;
-        }
-        for (int i = 0; i < amount; i++) {
-            giveItem(player, new ItemStack(ModItems.STAR_COIN.get()));
         }
     }
 }
