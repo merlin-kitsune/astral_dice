@@ -57,9 +57,15 @@ public final class ResourceConversion {
      * 关闭开关时行为与改动前**逐字一致**。
      */
     public static void giveItem(Player player, ItemStack stack) {
-        if (stack.is(ModItems.STAR_COIN.get()) && stack.getCount() <= stack.getMaxStackSize()) {
+        giveItem(player, stack, false);
+    }
+
+    private static void giveItem(Player player, ItemStack stack, boolean splitCoinRemainder) {
+        if (stack.is(ModItems.STAR_COIN.get()) && (splitCoinRemainder || stack.getCount() <= stack.getMaxStackSize())) {
             depositStarCoins(player, stack);
-            givePhysicalCoins(player, stack);
+            while (!stack.isEmpty()) {
+                givePhysicalCoins(player, stack.split(Math.min(stack.getCount(), stack.getMaxStackSize())));
+            }
             return;
         }
         if (StarCoinCurrency.tryAbsorbIntoWallet(player, stack)) {
@@ -73,11 +79,7 @@ public final class ResourceConversion {
     /** 发放主动技能按实际入包战斗牌数结算的星币。 */
     public static void giveBattleCardReward(Player player, int amount) {
         if (amount <= 0) return;
-        ItemStack coins = new ItemStack(ModItems.STAR_COIN.get(), amount);
-        depositStarCoins(player, coins);
-        while (!coins.isEmpty()) {
-            givePhysicalCoins(player, coins.split(Math.min(coins.getCount(), coins.getMaxStackSize())));
-        }
+        giveItem(player, new ItemStack(ModItems.STAR_COIN.get(), amount), true);
     }
 
     private static void depositStarCoins(Player player, ItemStack coins) {
