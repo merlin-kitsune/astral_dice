@@ -205,7 +205,7 @@ public final class StarCoinCurrency {
         long unit = valueOf(stack);
         if (unit <= 0L) return false;
         long total = unit * stack.getCount();
-        if (total <= 0L) return false;
+        if (total <= 0L || total > Long.MAX_VALUE - StarEngineEconomy.getBalance(player)) return false;
         if (!StarEngineEconomy.deposit(player, total)) return false;
         stack.setCount(0);
         // 拾取 / 发币漏斗吸收 ⇒ 立刻推给客户端（余额条同 tick 跟上）

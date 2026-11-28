@@ -3,6 +3,7 @@ package com.merlinkitsune.astral_dice.resource;
 import com.merlinkitsune.astral_dice.economy.StarCoinCurrency;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.StarLightManager;
+import com.merlinkitsune.starengine.economy.StarEngineEconomy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
@@ -61,6 +62,20 @@ public final class ResourceConversion {
         }
         if (!player.getInventory().add(stack)) {
             player.drop(stack, false);
+        }
+    }
+
+    /** 批量发星币。钱包可接收的部分一次入账，其余逐枚发放实物。 */
+    public static void giveStarCoins(Player player, int amount) {
+        if (amount <= 0) return;
+        int walletAmount = (int) Math.min(amount, Long.MAX_VALUE - StarEngineEconomy.getBalance(player));
+        // 批量栈只传给入账钩子，实物仍用单枚栈，保留原有入包和掉落行为。
+        if (walletAmount > 0 && StarCoinCurrency.tryAbsorbIntoWallet(
+                player, new ItemStack(ModItems.STAR_COIN.get(), walletAmount))) {
+            amount -= walletAmount;
+        }
+        for (int i = 0; i < amount; i++) {
+            giveItem(player, new ItemStack(ModItems.STAR_COIN.get()));
         }
     }
 }

@@ -7,6 +7,7 @@ import com.merlinkitsune.astral_dice.item.card.RandomCardHandler;
 import com.merlinkitsune.astral_dice.item.chip.BaseChipItem;
 import com.merlinkitsune.astral_dice.item.AstralRarities;
 import com.merlinkitsune.astral_dice.item.Rarity;
+import com.merlinkitsune.astral_dice.resource.ResourceConversion;
 import com.merlinkitsune.starengine.economy.StarEngineEconomy;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -67,27 +68,29 @@ public class MimiSignItem extends BaseSignItem {
         // 回收物品栏中所有卡牌(含专属牌),返还 N+1 张随机卡牌(不含专属)
         int recycled = recycleAllCards(player);
         int battleBefore = countBattleCards(player);
-        long coinsBefore = countReceivedStarCoins(player);
+        long walletBefore = StarEngineEconomy.getBalance(player);
+        int coinsBefore = countCarriedStarCoins(player);
         for (int i = 0; i < recycled + 1; i++) {
             RandomCardHandler.giveCardTo(player, RandomCardHandler.CardCategory.ALL);
         }
-        // 被动:返还的战斗牌每张 +1 星币(逐张结算)
+        // 被动:返还的战斗牌每张 +1 星币
         int battleGained = countBattleCards(player) - battleBefore;
-        for (int i = 0; i < battleGained; i++) {
-            onBattleCardGained(player);
+        if (battleGained > 0 && isEquipped(player)) {
+            ResourceConversion.giveStarCoins(player, battleGained);
         }
         // ⚠️ 筹码计数必须**整批**结算,不能逐张 —— 逐张会在玩家持有大量卡牌时
         //    一次连发多个筹码(见 onBattleCardsReturned 的说明)。
         onBattleCardsReturned(player, battleGained);
         // 主动技能 ActionBar:新卡牌数(回收数+1)与被动触发的星币数
-        sendSignActionBar(player, "msg.astral_dice.mimi_active",
-                recycled + 1, countReceivedStarCoins(player) - coinsBefore);
+        long walletGained = StarEngineEconomy.getBalance(player) - walletBefore;
+        int carriedGained = countCarriedStarCoins(player) - coinsBefore;
+        sendSignActionBar(player, "msg.astral_dice.mimi_active", recycled + 1, walletGained + carriedGained);
         return InteractionResultHolder.success(stack);
     }
 
-    // 统计钱包余额、主物品栏和副手里的星币。
-    private static long countReceivedStarCoins(Player player) {
-        long count = StarEngineEconomy.getBalance(player);
+    // 统计主物品栏和副手里的实物星币。
+    private static int countCarriedStarCoins(Player player) {
+        int count = 0;
         for (ItemStack s : player.getInventory().items) {
             if (s.is(ModItems.STAR_COIN.get())) {
                 count += s.getCount();
@@ -179,7 +182,7 @@ public class MimiSignItem extends BaseSignItem {
     private static void giveStarCoin(Player player) {
         ItemStack coin = new ItemStack(ModItems.STAR_COIN.get());
         // 用户裁决 2026-10-11：发币优先入钱包（中央漏斗），钱包关闭才给物品
-        com.merlinkitsune.astral_dice.resource.ResourceConversion.giveItem(player, coin);
+        ResourceConversion.giveItem(player, coin);
     }
 
     // 随机筹码:蓝色 60%,紫色 35%,金色 5%
