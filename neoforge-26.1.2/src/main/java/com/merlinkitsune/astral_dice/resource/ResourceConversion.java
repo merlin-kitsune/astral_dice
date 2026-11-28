@@ -63,6 +63,10 @@ public final class ResourceConversion {
     private static void giveItem(Player player, ItemStack stack, boolean splitCoinRemainder) {
         if (stack.is(ModItems.STAR_COIN.get()) && (splitCoinRemainder || stack.getCount() <= stack.getMaxStackSize())) {
             depositStarCoins(player, stack);
+            if (!splitCoinRemainder) {
+                givePhysicalCoins(player, stack);
+                return;
+            }
             while (!stack.isEmpty()) {
                 givePhysicalCoins(player, stack.split(Math.min(stack.getCount(), stack.getMaxStackSize())));
             }
