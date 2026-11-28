@@ -8,6 +8,7 @@ import com.merlinkitsune.astral_dice.item.card.RandomCardHandler;
 import com.merlinkitsune.astral_dice.item.chip.BaseChipItem;
 import com.merlinkitsune.astral_dice.item.AstralRarities;
 import com.merlinkitsune.astral_dice.item.Rarity;
+import com.merlinkitsune.starengine.economy.StarEngineEconomy;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.player.Player;
@@ -67,7 +68,7 @@ public class MimiSignItem extends BaseSignItem {
         // 回收物品栏中所有卡牌(含专属牌),返还 N+1 张随机卡牌(不含专属)
         int recycled = recycleAllCards(player);
         int battleBefore = countBattleCards(player);
-        int coinsBefore = countStarCoins(player);
+        long coinsBefore = countReceivedStarCoins(player);
         for (int i = 0; i < recycled + 1; i++) {
             RandomCardHandler.giveCardTo(player, RandomCardHandler.CardCategory.ALL);
         }
@@ -81,17 +82,21 @@ public class MimiSignItem extends BaseSignItem {
         onBattleCardsReturned(player, battleGained);
         // 主动技能 ActionBar:新卡牌数(回收数+1)与被动触发的星币数
         sendSignActionBar(player, "msg.astral_dice.mimi_active",
-                recycled + 1, countStarCoins(player) - coinsBefore);
+                recycled + 1, countReceivedStarCoins(player) - coinsBefore);
         return InteractionResultHolder.success(stack);
     }
 
-    // 统计物品栏中的星币数量
-    private static int countStarCoins(Player player) {
-        int count = 0;
+    // 统计钱包余额、主物品栏和副手里的星币。
+    private static long countReceivedStarCoins(Player player) {
+        long count = StarEngineEconomy.getBalance(player);
         for (ItemStack s : player.getInventory().items) {
             if (s.is(ModItems.STAR_COIN.get())) {
                 count += s.getCount();
             }
+        }
+        ItemStack offhand = player.getOffhandItem();
+        if (offhand.is(ModItems.STAR_COIN.get())) {
+            count += offhand.getCount();
         }
         return count;
     }
