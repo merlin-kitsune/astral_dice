@@ -62,16 +62,13 @@ import net.minecraft.world.entity.LivingEntity;
  */
 public final class CombatPowerHud {
 
-    /**
-     * 三态防御图标。**public**：供将来 Jade 兼容复用同一套贴图。
-     *
-     * <p>{@code defense_empty} 是「外形与满图标一致、内芯换成深灰 {@code #3D3D3D}」的**第三态**
-     * （照原版 {@code icons.png} 里 {@code EMPTY_ARMOR} 的派生规则生成）。HUD 的空态按裁决
-     * **保持透明**、不画，所以这一张目前只对 Jade 的图标位有意义。
-     */
+    /** Jade 护甲行的满、半、空三态贴图，保留原有资源路径。 */
     public static final ResourceLocation DEFENSE_FULL = texture("defense_full");
     public static final ResourceLocation DEFENSE_HALF = texture("defense_half");
     public static final ResourceLocation DEFENSE_EMPTY = texture("defense_empty");
+
+    private static final ResourceLocation HUD_DEFENSE_FULL = texture("defense_full_hud");
+    private static final ResourceLocation HUD_DEFENSE_HALF = texture("defense_half_hud");
 
     private static final ResourceLocation ATTACK_FULL = texture("attack_full");
     private static final ResourceLocation ATTACK_HALF = texture("attack_half");
@@ -107,7 +104,7 @@ public final class CombatPowerHud {
         if (player == null) return;
         refreshValues(player);
         int y = height - gui.leftHeight;
-        drawRow(guiGraphics, DEFENSE_FULL, DEFENSE_HALF, width / 2 - 91, y, defense, false);
+        drawRow(guiGraphics, HUD_DEFENSE_FULL, HUD_DEFENSE_HALF, width / 2 - 91, y, defense, false);
         // 防御条恒显 ⇒ 无条件占一行（原版 renderArmor 的 += 10 已随护甲绘制被取消）
         gui.leftHeight += ROW_HEIGHT;
     };
