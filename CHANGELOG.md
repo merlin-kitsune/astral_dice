@@ -4,7 +4,7 @@
 > The two files correspond one-to-one by version number: each version appears once in both files, and every change must update both together — never only one side.
 > Convention: later edits to an entry already recorded for this version are merged into that entry — only the final version is kept, no “updated again” follow-ups.
 
-## 1.6.0（2026-11-29）
+## 1.6.0 (2026-11-29)
 
 [Player changes since 1.5.1](release/1.6.0/PLAYER_CHANGELOG.md). Requires StarEngine 1.2.1 or later, below 2.0.0.
 

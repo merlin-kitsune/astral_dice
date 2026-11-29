@@ -11,7 +11,7 @@ These notes cover the player-facing changes since **1.5.1**.
 
 - **Install StarEngine separately.** When upgrading from 1.5.1, replace the old library with **StarEngine 1.2.1** for your loader. This release accepts 1.2.1 and later versions below 2.0.0. StarEngine includes the GeckoLib components Astral Dice uses.
 - **Forge 1.20.1** requires Forge 47.1.47 or later, Curios 5.x, and either **Mixin Booster ≥0.1.3 or Sinytra Connector**. **NeoForge** requires Curios 9 or later on 1.21.1 and Curios 15 or later on 26.1.2.
-- **Fabric** requires Fabric API. The minimum Fabric Loader version is 0.19.5 on Minecraft 1.20.1 and 0.20.1 on Minecraft 1.21.1.
+- **Fabric** requires Fabric API. The minimum Fabric Loader version is 0.19.5 on Minecraft 1.20.1 and 0.20.1 on Minecraft 1.21.1. The Fabric 1.21.1 JAR is built locally. The current GitHub Release and CurseForge workflows publish the other four builds.
 - **Multiplayer** now uses protocol **1.6**. Clients and servers running 1.5.x need to upgrade together.
 - **Modpack compatibility** — Magic Coins and SG-Economy are incompatible even when the Star Coin wallet is disabled. Remove them from the pack before launching.
 
