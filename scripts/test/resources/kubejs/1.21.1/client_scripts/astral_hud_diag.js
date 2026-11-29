@@ -79,9 +79,24 @@ function hudDefAtk(mc) {
         var p = mc.player;
         if (p == null) return "def=-:atk=-";
         var C = Java.loadClass("com.merlinkitsune.astral_dice.combat.DiceCombatModifiers");
-        var Snapshot = Java.loadClass("com.merlinkitsune.astral_dice.combat.CombatPowerSnapshot");
-        var stats = Snapshot.forHud(p);
-        return "def=" + stats.defense() + ":atk=" + stats.attack()
+        // 旧客户端用自身的 HUD 计算入口，混版本测试可以复用这份探针。
+        var Snapshot = null;
+        try { Snapshot = Java.loadClass("com.merlinkitsune.astral_dice.combat.CombatPowerSnapshot"); }
+        catch (ignored) {}
+        var stats = Snapshot == null ? null : Snapshot.forHud(p);
+        var defense, attack;
+        if (stats != null) {
+            defense = stats.defense();
+            attack = stats.attack();
+        } else {
+            // 较早的 1.6 客户端用 defensePowerOf 渲染 HUD。
+            var hasDefenseDisplay = false;
+            try { hasDefenseDisplay = typeof C.defensePowerDisplayOf === "function"; }
+            catch (ignored) {}
+            defense = hasDefenseDisplay ? C.defensePowerDisplayOf(p) : C.defensePowerOf(p);
+            attack = C.attackPowerDisplayOf(p);
+        }
+        return "def=" + defense + ":atk=" + attack
             + ":atkraw=" + C.attackPowerOf(p)
             + ":" + hudRaw(mc, p);
     } catch (e) { return out + "=ERR:" + ("" + e).substring(0, 120); }
