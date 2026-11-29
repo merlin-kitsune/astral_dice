@@ -79,7 +79,7 @@ function hudDefAtk(mc) {
         var p = mc.player;
         if (p == null) return "def=-:atk=-";
         var C = Java.loadClass("com.merlinkitsune.astral_dice.combat.DiceCombatModifiers");
-        return "def=" + C.defensePowerOf(p) + ":atk=" + C.attackPowerDisplayOf(p)
+        return "def=" + C.defensePowerDisplayOf(p) + ":atk=" + C.attackPowerDisplayOf(p)
             + ":atkraw=" + C.attackPowerOf(p)
             + ":" + hudRaw(mc, p);
     } catch (e) { return out + "=ERR:" + ("" + e).substring(0, 120); }

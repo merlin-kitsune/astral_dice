@@ -16,6 +16,7 @@
 
 - Restored the original proportions of the combat HUD’s full and half defense icons. The entity tooltip continues to display its full, half, and empty defense icons.
 - New cards can be placed in an empty attack or defense slot when its cost limit permits. Copies of the same card retain their own remaining uses, and placing a card leaves equipped cards in their slots.
+- The combat HUD includes the minimum bonus from each equipped attack or defense card. Fixed-value cards contribute their listed value, and Meito displays its higher minimum during the relevant sign skill.
 
 ### Requirements
 

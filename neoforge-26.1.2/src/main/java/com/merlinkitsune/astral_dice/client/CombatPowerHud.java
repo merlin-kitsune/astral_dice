@@ -24,7 +24,7 @@ import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
  * 战斗数值 HUD（NeoForge 26.1.2 客户端）：**防御力条**替换原版护甲条，**攻击力条**固定在饱食度正上方。
  *
  * <h2>数值口径</h2>
- * 直接复用结算口径：防御力 = {@link DiceCombatModifiers#defensePowerOf}，攻击力 =
+ * 计入装备卡牌的最低加成：防御力 = {@link DiceCombatModifiers#defensePowerDisplayOf}，攻击力 =
  * {@link DiceCombatModifiers#attackPowerDisplayOf}（**手持武器不参与显示**，用户需求；
  * 与战斗口径 {@code attackPowerOf} 的差异见该方法注释）。两者下限为 2 / 1，恒 &gt; 0 ⇒ **两条 bar 永远显示**。
  *
@@ -174,7 +174,7 @@ public final class CombatPowerHud {
         if (player == cachedPlayer && player.tickCount == cachedTick) return;
         cachedPlayer = player;
         cachedTick = player.tickCount;
-        defense = DiceCombatModifiers.defensePowerOf(player);
+        defense = DiceCombatModifiers.defensePowerDisplayOf(player);
         attack = DiceCombatModifiers.attackPowerDisplayOf(player);
     }
 

@@ -5,7 +5,7 @@
   "target": { "type": "feature", "ref": "combat-power-hud" },
   "on_fail": "keep_game_running",
   "steps": [
-    { "op": "note", "text": "需求（2026-09-26 用户指令）：「玩家手持的武器不参与攻击力条数值显示」。落地方式 = **显式化独立显示口径**：`DiceCombatModifiers#attackPowerOf`（战斗口径，含武器）**保持不动**，新增 `#attackPowerDisplayOf`（显示口径，剔除主手 + 副手物品的 ATTACK_DAMAGE 修饰器）供 HUD 使用；武器范围 = 主手 + 副手。\n\n【为什么判据必须落在服务端】\n客户端 `ATTACK_DAMAGE` 未开同步（`Attribute#syncable` 默认 false，源 `Attributes:27-29`）⇒ 客户端两个方法**都返回 1**，无法区分新旧口径。服务端才有真实装备修饰器。\n\n【为什么锚「差值 d」而不是绝对值】\n玩家身上可能有其它攻击力来源（curio 立牌 / 筹码 / 效果 / 骰战修饰器链的加算），绝对值会被整体抬高 ⇒ 写死 `atk=6` 会假红。两个口径的**差**恰好只剩「手持武器贡献的量」：`attackPowerBase` 除起点外全是加算常量（无乘法），故 `d = atk - atkd` 经两次 floor 后仍精确等于武器加成 ⇒ **与玩家其它状态无关**。\n\n【预期】空手 d=0；主手铁剑 d=5；主手钻石剑 d=6；副手铁剑（主手空）d=5。" },
+    { "op": "note", "text": "需求（2026-09-26 用户指令）：「玩家手持的武器不参与攻击力条数值显示」。落地方式 = **显式化独立显示口径**：`DiceCombatModifiers#attackPowerOf`（战斗口径，含武器）**保持不动**，新增 `#attackPowerDisplayOf`（显示口径，剔除主手 + 副手物品的 ATTACK_DAMAGE 修饰器）供 HUD 使用；武器范围 = 主手 + 副手。\n\n【为什么判据必须落在服务端】\n客户端 `ATTACK_DAMAGE` 未开同步（`Attribute#syncable` 默认 false，源 `Attributes:27-29`）⇒ 客户端两个方法**都返回 1**，无法区分新旧口径。服务端才有真实装备修饰器。\n\n【为什么锚「差值 d」而不是绝对值】\n玩家身上可能有其它攻击力来源（curio 立牌 / 筹码 / 效果 / 骰战修饰器链的加算），绝对值会被整体抬高 ⇒ 写死 `atk=6` 会假红。清理骰子饰品槽后，两个口径的**差**恰好只剩「手持武器贡献的量」：`attackPowerBase` 除起点外全是加算常量（无乘法），故 `d = atk - atkd` 经两次 floor 后仍精确等于武器加成 ⇒ **与玩家其它状态无关**。\n\n【预期】空手 d=0；主手铁剑 d=5；主手钻石剑 d=6；副手铁剑（主手空）d=0。" },
 
     { "op": "inject_command", "command": "/gamemode survival", "no_esc": true },
     { "op": "wait", "ms": 700 },
@@ -15,6 +15,8 @@
     { "op": "wait", "ms": 400 },
     { "op": "inject_command", "command": "/kill @e[type=!player,distance=..64]", "no_esc": true },
     { "op": "wait", "ms": 500 },
+    { "op": "note", "text": "清理骰子饰品槽，避免旧存档上的战斗牌最低加成进入武器差值。" },
+    { "op": "inject_command", "command": "/curios clear @s dice", "no_esc": true },
     { "op": "inject_command", "command": "/clear @s", "no_esc": true },
     { "op": "wait", "ms": 900 },
 

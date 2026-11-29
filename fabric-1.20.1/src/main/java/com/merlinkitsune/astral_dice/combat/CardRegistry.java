@@ -151,6 +151,17 @@ public final class CardRegistry {
         };
     }
 
+    /** 名刀点数下限。护法爆发的下限按骰子实际星级提高。 */
+    static int meitoMinRoll(boolean misakiBurst, int starLevel) {
+        if (!misakiBurst) return minRoll("meito");
+        return minRoll("meito") + switch (starLevel) {
+            case 1 -> 2;
+            case 2 -> 3;
+            case 3 -> 5;
+            default -> 0;
+        };
+    }
+
     /** 卡牌点数范围文本,格式:最低/最高 */
     public static String rangeText(String typeId) {
         return minRoll(typeId) + "/" + maxRoll(typeId);
@@ -208,19 +219,7 @@ public final class CardRegistry {
                 }));
         register(new CardType("meito", false, 5, 4,
                 com.merlinkitsune.astral_dice.item.ModItems.ATTACK_CARD_MEITO.get(),
-                ctx -> {
-                    // 护法立牌(misaki):爆发期间名刀伤害加成下限按星级增加(1星+2,2星+3,3星+5)
-                    int min = 1;
-                    if (ctx.misakiBurst) {
-                        min += switch (ctx.misakiStar) {
-                            case 1 -> 2;
-                            case 2 -> 3;
-                            case 3 -> 5;
-                            default -> 0;
-                        };
-                    }
-                    return rollCard(min, 20);
-                }));
+                ctx -> rollCard(meitoMinRoll(ctx.misakiBurst, ctx.misakiStar), 20)));
         register(new CardType("charge", false, 1, 5,
                 com.merlinkitsune.astral_dice.item.ModItems.ATTACK_CARD_CHARGE.get(),
                 ctx -> 5));

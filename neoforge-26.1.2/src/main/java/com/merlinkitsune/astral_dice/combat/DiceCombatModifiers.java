@@ -15,6 +15,7 @@ import com.merlinkitsune.astral_dice.item.chip.AdvancedPeripheralsChipItem;
 import com.merlinkitsune.astral_dice.item.chip.CutterChipItem;
 import com.merlinkitsune.astral_dice.item.chip.CutterBladeChipItem;
 import com.merlinkitsune.astral_dice.item.sign.FenSignItem;
+import com.merlinkitsune.astral_dice.item.sign.MisakiSignItem;
 import com.merlinkitsune.astral_dice.item.sign.NancyLuSignItem;
 import com.merlinkitsune.astral_dice.item.sign.MosesSignItem;
 import com.merlinkitsune.astral_dice.effect.WeaknessRevealEffect;
@@ -902,6 +903,11 @@ public final class DiceCombatModifiers {
     public record PowerRange(int min, int max) {
     }
 
+    /** HUD 显示的攻击基值与装备攻击牌的最低加成。 */
+    public static int attackPowerDisplayOf(Player player) {
+        return attackPowerOf(player, true);
+    }
+
     /**
      * 玩家的**攻击力**(与 GUI/tooltip 同源的口径):属性攻击力 + 全部已注册攻击修饰器。
      *
@@ -916,15 +922,11 @@ public final class DiceCombatModifiers {
      * <p><b>本口径含手持武器</b>:属性起点是 {@code ATTACK_DAMAGE} 原值,已含主/副手物品的修饰器。
      * HUD 攻击力条要的是**不含武器**的版本 ⇒ 用 {@link #attackPowerDisplayOf}。
      */
-    public static int attackPowerDisplayOf(Player player) {
-        return attackPowerOf(player, true);
-    }
-
     public static int attackPowerOf(Player player) {
         return attackPowerOf(player, false);
     }
 
-    private static int attackPowerOf(Player player, boolean excludeHeldWeapon) {
+    private static int attackPowerOf(Player player, boolean forHud) {
         if (player == null) return 0;
         WeaponEnhancement enhancement = WeaponEnhancement.EMPTY;
         ItemStack diceStack = ItemStack.EMPTY;
@@ -938,10 +940,11 @@ public final class DiceCombatModifiers {
         }
         // 显示口径（HUD 攻击力条）剔除手持武器；战斗口径保留属性原值（含武器 + 附魔加伤）
         // ⚠️ 含武器口径才含附魔：附魔加伤来自武器本身 ⇒ HUD 的「不含手持武器」口径自然也不含它。
-        double start = excludeHeldWeapon
+        double start = forHud
                 ? attackDamageExcludingHeldWeapon(player)
                 : enchantedAttackDamage(player);
-        return (int) Math.floor(attackPowerBase(player, diceStack, enhancement, start));
+        int base = (int) Math.floor(attackPowerBase(player, diceStack, enhancement, start));
+        return base + (forHud ? minimumCardPower(player, enhancement, false) : 0);
     }
 
     /**
@@ -952,6 +955,15 @@ public final class DiceCombatModifiers {
      * 「当前实际防御力」。与 {@link #getDisplayDefenseRange} 的基础项逐字同源。
      */
     public static int defensePowerOf(Player player) {
+        return defensePowerOf(player, false);
+    }
+
+    /** HUD 显示的防御基值与装备防御牌的最低加成。 */
+    public static int defensePowerDisplayOf(Player player) {
+        return defensePowerOf(player, true);
+    }
+
+    private static int defensePowerOf(Player player, boolean forHud) {
         if (player == null) return 0;
         WeaponEnhancement enhancement = WeaponEnhancement.EMPTY;
         var curios = CuriosApi.getCuriosInventory(player);
@@ -963,7 +975,20 @@ public final class DiceCombatModifiers {
             }
         }
         // +1e-6 防浮点尘埃:系数倒数换算(如 3/0.30 = 9.999999999999998)会让 floor 少算 1 点。
-        return (int) Math.floor(defensePowerBase(player, enhancement) + 1.0E-6D);
+        return (int) Math.floor(defensePowerBase(player, enhancement) + 1.0E-6D)
+                + (forHud ? minimumCardPower(player, enhancement, true) : 0);
+    }
+
+    private static int minimumCardPower(Player player, WeaponEnhancement enhancement, boolean defense) {
+        boolean misakiBurst = !defense && player.hasEffect(ModEffects.MISAKI_BURST) && MisakiSignItem.hasMisakiEquipped(player);
+        int total = 0;
+        for (AppliedStone stone : enhancement.appliedStones()) {
+            String type = stone.type();
+            if (stone.uses() <= 0 || !CardRegistry.exists(type) || CardRegistry.isDefense(type) != defense) continue;
+            total += "meito".equals(type) ? CardRegistry.meitoMinRoll(misakiBurst, enhancement.starLevel())
+                    : CardRegistry.minRoll(type);
+        }
+        return total;
     }
 
     /**
