@@ -1,6 +1,7 @@
 package com.merlinkitsune.astral_dice.component;
 
 import com.merlinkitsune.astral_dice.AstralDiceMod;
+import com.merlinkitsune.astral_dice.combat.CombatPowerSnapshot;
 import com.merlinkitsune.astral_dice.shop.CardShopShelf;
 import com.mojang.serialization.Codec;
 import net.minecraft.core.UUIDUtil;
@@ -58,6 +59,18 @@ public class ModAttachments {
     public static void ensureRegistered() {
         AstralDiceMod.LOGGER.info("AP_FAB_ATTACHMENTS: 附件键已注册 {} 个(必须先于任何玩家数据反序列化)",
                 registeredCount);
+    }
+
+    private static final AttachedDataKey<CombatPowerSnapshot> COMBAT_POWER_SNAPSHOT =
+            register(AttachedDataKey.builder("combat_power_snapshot", CombatPowerSnapshot.CODEC,
+                    () -> CombatPowerSnapshot.UNAVAILABLE).inMemory().sync().build());
+
+    public static CombatPowerSnapshot getCombatPowerSnapshot(Player player) {
+        return COMBAT_POWER_SNAPSHOT.get(player);
+    }
+
+    public static void setCombatPowerSnapshot(ServerPlayer player, CombatPowerSnapshot snapshot) {
+        COMBAT_POWER_SNAPSHOT.set(player, snapshot);
     }
 
     public static final AttachedDataKey<Integer> PLAYER_STARLIGHT =
@@ -1563,6 +1576,7 @@ public class ModAttachments {
     static List<AttachedDataKey<?>> syncedKeys() {
         if (SYNCED_KEYS.isEmpty()) {
             SYNCED_KEYS.add(PLAYER_STARLIGHT);
+            SYNCED_KEYS.add(COMBAT_POWER_SNAPSHOT);
             SYNCED_KEYS.add(DAMAGE_EFFECT_BONUS);
             SYNCED_KEYS.add(EFFECT_CARD_PLAY_COUNT);
             SYNCED_KEYS.add(EFFECT_CARD_BONUS_PLAYS);

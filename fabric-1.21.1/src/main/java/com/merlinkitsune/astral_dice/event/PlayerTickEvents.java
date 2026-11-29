@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.event;
 
+import com.merlinkitsune.astral_dice.combat.CombatPowerSnapshot;
 import com.merlinkitsune.starengine.event.EffectTimerGuard;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.compat.curios.CuriosApi;
@@ -125,6 +126,9 @@ public class PlayerTickEvents {
         }
         if (!diceGated && player.tickCount % 10 == 0) {
             com.merlinkitsune.astral_dice.item.sign.LinglingSignManager.tickPassive(player);
+        }
+        if (player instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
+            CombatPowerSnapshot.tick(serverPlayer);
         }
         if (player.tickCount % 20 != 0) return;
         // 历史常驻时长残留归一(旧存档里的 Integer.MAX_VALUE 递减值 ⇒ ∞);见方法 javadoc

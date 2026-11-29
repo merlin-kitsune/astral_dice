@@ -1,7 +1,7 @@
 package com.merlinkitsune.astral_dice.client;
 
 import com.merlinkitsune.astral_dice.AstralDiceMod;
-import com.merlinkitsune.astral_dice.combat.DiceCombatModifiers;
+import com.merlinkitsune.astral_dice.combat.CombatPowerSnapshot;
 import com.merlinkitsune.astral_dice.screen.CardInventoryMenu;
 
 import net.minecraft.client.DeltaTracker;
@@ -172,17 +172,13 @@ public final class CombatPowerHud {
     }
 
     private static void refreshValues(LocalPlayer player) {
-        if (player.containerMenu instanceof CardInventoryMenu menu && menu.hasDisplayStats()) {
-            defense = menu.getDisplayDefenseMin();
-            attack = menu.getDisplayAttackMin();
-            cachedPlayer = null;
-            return;
-        }
-        if (player == cachedPlayer && player.tickCount == cachedTick) return;
-        cachedPlayer = player;
+        boolean cardMenuOpen = player.containerMenu instanceof CardInventoryMenu;
+        if (!cardMenuOpen && player == cachedPlayer && player.tickCount == cachedTick) return;
+        cachedPlayer = cardMenuOpen ? null : player;
         cachedTick = player.tickCount;
-        defense = DiceCombatModifiers.defensePowerDisplayOf(player);
-        attack = DiceCombatModifiers.attackPowerDisplayOf(player);
+        CombatPowerSnapshot snapshot = CombatPowerSnapshot.forHud(player);
+        defense = snapshot.defense();
+        attack = snapshot.attack();
     }
 
     /**

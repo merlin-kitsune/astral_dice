@@ -79,12 +79,9 @@ function hudDefAtk(mc) {
         var p = mc.player;
         if (p == null) return "def=-:atk=-";
         var C = Java.loadClass("com.merlinkitsune.astral_dice.combat.DiceCombatModifiers");
-        var CardMenu = Java.loadClass("com.merlinkitsune.astral_dice.screen.CardInventoryMenu");
-        var menu = p.containerMenu;
-        var preview = menu instanceof CardMenu && menu.hasDisplayStats();
-        var defense = preview ? menu.getDisplayDefenseMin() : C.defensePowerDisplayOf(p);
-        var attack = preview ? menu.getDisplayAttackMin() : C.attackPowerDisplayOf(p);
-        return "def=" + defense + ":atk=" + attack
+        var Snapshot = Java.loadClass("com.merlinkitsune.astral_dice.combat.CombatPowerSnapshot");
+        var stats = Snapshot.forHud(p);
+        return "def=" + stats.defense() + ":atk=" + stats.attack()
             + ":atkraw=" + C.attackPowerOf(p)
             + ":" + hudRaw(mc, p);
     } catch (e) { return out + "=ERR:" + ("" + e).substring(0, 120); }

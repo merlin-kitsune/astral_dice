@@ -31,7 +31,7 @@ H3 显示口径标记贯通
 H4 骰战随机点数不进显示
    H4-a 攻击卡掷骰修饰器内有 if (ctx.displaySnapshot) return ap;
 H5 手持武器仍被剔除
-   H5-a CombatPowerHud 走 attackPowerDisplayOf(
+   H5-a CombatPowerHud 读取 CombatPowerSnapshot，快照由 attackPowerDisplayOf 计算
    H5-b 链上仍存在 attackDamageExcludingHeldWeapon(
 H6 两条线对等
    H6-a 每线 skipOnClient(ctx) 出现次数 >= 20
@@ -59,6 +59,7 @@ LINES = ["neoforge-1.21.1", "forge-1.20.1"]   # P0;P1(26.1.2 / fabric)1.5.0 正�
 BASE = os.path.join("src", "main", "java", "com", "merlinkitsune", "astral_dice", "combat")
 MODIFIERS = os.path.join(BASE, "DiceCombatModifiers.java")
 CONTEXT = os.path.join(BASE, "DiceCombatContext.java")
+SNAPSHOT = os.path.join("common", BASE, "CombatPowerSnapshot.java")
 HUD = os.path.join("src", "main", "java", "com", "merlinkitsune", "astral_dice",
                    "client", "CombatPowerHud.java")
 
@@ -119,12 +120,14 @@ def check_line(g, line):
     g.run("if (ctx.displaySnapshot) return ap;" in mod,
           "%s H4-a: 攻击卡掷骰修饰器未在显示口径下直接返回(随机点数会污染 HUD)" % line)
 
-    if hud is None:
-        g.run(None, "%s H5-a: 找不到 client/CombatPowerHud.java, 无法判定" % line)
+    snapshot = read(os.path.join(ROOT, SNAPSHOT))
+    if hud is None or snapshot is None:
+        g.run(None, "%s H5-a: 缺少 CombatPowerHud.java 或 CombatPowerSnapshot.java" % line)
     else:
-        g.run("attackPowerDisplayOf(" in hud,
-              "%s H5-a: CombatPowerHud 未走 attackPowerDisplayOf(" % line)
-    g.run("attackDamageExcludingHeldWeapon(" in mod,
+        g.run("CombatPowerSnapshot.forHud(player)" in hud and
+              "DiceCombatModifiers.attackPowerDisplayOf(player)" in snapshot,
+              "%s H5-a: HUD 快照没有使用排除手持武器的攻击计算入口" % line)
+    g.run("enhancement, attackDamageExcludingHeldWeapon(player), true)" in mod,
           "%s H5-b: 链上已无 attackDamageExcludingHeldWeapon(, 手持武器可能被重复计入" % line)
 
     return count(r"skipOnClient\(ctx\)", mod)

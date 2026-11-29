@@ -200,6 +200,14 @@ public class PlayerLifecycleHandler {
     // 使「Curios 重放」与「本次显式触发」二选一(fabric 侧的派发见
     // mixin/bridge/ServerPlayerDimensionTravelBridgeMixin 的 RETURN 注入)。
     @SubscribeEvent
+    public static void onPlayerChangedDimensionRefreshCombatPower(PlayerEvent.PlayerChangedDimensionEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            // 客户端切换维度时会重建玩家，下一次 tick 刷新需要重发相同的数值。
+            ModAttachments.resetCombatPowerSnapshot(player);
+        }
+    }
+
+    @SubscribeEvent
     public static void onPlayerChangedDimensionTriggerMedkit(
             PlayerEvent.PlayerChangedDimensionEvent event) {
         if (!(event.getEntity() instanceof Player player)) return;

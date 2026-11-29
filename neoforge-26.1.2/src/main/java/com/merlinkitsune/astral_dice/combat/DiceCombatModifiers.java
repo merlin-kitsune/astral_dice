@@ -488,7 +488,7 @@ public final class DiceCombatModifiers {
                 if (blessed && ctx.event != null) MarkManager.apply(ctx.target);
             }
             if (hasCurio(ctx.attacker, ModItems.EAGLE_SCOPE_CHIP.get())) {
-                if (blessed) {
+                if (blessed && !ctx.displaySnapshot) {
                     int markLevel = MarkManager.getLevel(ctx.target);
                     ap += markLevel * 2;
                     if (ctx.event != null) MarkManager.apply(ctx.target);
@@ -651,7 +651,7 @@ public final class DiceCombatModifiers {
 
         // === 内置:秘密侦探立牌(bonnie)被动(攻击带"标记"目标攻击力+3) ===
         registerAttackModifier((ctx, ap) -> {
-            if (skipOnClient(ctx)) return ap;
+            if (ctx.displaySnapshot || skipOnClient(ctx)) return ap;
             if (MarkManager.getLevel(ctx.target) > 0 && hasCurio(ctx.attacker, ModItems.BONNIE_SIGN.get())) {
                 ap += 3;
             }

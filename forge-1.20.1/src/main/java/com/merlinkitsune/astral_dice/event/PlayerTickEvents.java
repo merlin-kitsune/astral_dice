@@ -1,4 +1,5 @@
 package com.merlinkitsune.astral_dice.event;
+import com.merlinkitsune.astral_dice.combat.CombatPowerSnapshot;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.starengine.item.CuriosCompat;
 
@@ -121,6 +122,9 @@ public class PlayerTickEvents {
         }
         if (!diceGated && player.tickCount % 10 == 0) {
             com.merlinkitsune.astral_dice.item.sign.LinglingSignManager.tickPassive(player);
+        }
+        if (player instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
+            CombatPowerSnapshot.tick(serverPlayer);
         }
         if (player.tickCount % 20 != 0) return;
         // 「历史常驻写法」残留归一(2026-10-04):把旧版本写入存档、仍是 Integer.MAX_VALUE

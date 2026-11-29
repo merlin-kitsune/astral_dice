@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.event;
 
+import com.merlinkitsune.astral_dice.combat.CombatPowerSnapshot;
 
 import com.merlinkitsune.astral_dice.item.card.TemporaryCardUtil;
 import com.merlinkitsune.starengine.event.EffectTimerGuard;
@@ -213,6 +214,9 @@ public class PlayerTickEvents {
             } else if (com.merlinkitsune.astral_dice.item.sign.LinglingSignManager.hasSurge(player)) {
                 com.merlinkitsune.astral_dice.item.sign.LinglingSignManager.clearAll(player);
             }
+        }
+        if (player instanceof ServerPlayer serverPlayer) {
+            CombatPowerSnapshot.tick(serverPlayer);
         }
         if (player.tickCount % 20 != 0) return;
         // 「历史常驻写法」残留归一(2026-10-04):把旧版本写入存档、仍是 Integer.MAX_VALUE

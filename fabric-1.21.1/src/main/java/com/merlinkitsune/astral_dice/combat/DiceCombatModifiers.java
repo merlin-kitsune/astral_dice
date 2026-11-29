@@ -514,7 +514,7 @@ public final class DiceCombatModifiers {
                 if (blessed && ctx.event != null) MarkManager.apply(ctx.target);
             }
             if (hasCurio(ctx.attacker, ModItems.EAGLE_SCOPE_CHIP.get())) {
-                if (blessed) {
+                if (blessed && !ctx.displaySnapshot) {
                     // 2026-10-15:加伤不再进攻击力 —— 这里只记录**命中前**的层数(必须在下方
                     // MarkManager.apply 之前读,否则会读到本次新施加的那 1 层),供额外加伤修饰器消费。
                     ctx.eagleScopeMarkLevel = MarkManager.getLevel(ctx.target);
@@ -699,7 +699,7 @@ public final class DiceCombatModifiers {
 
         // === 内置:秘密侦探立牌(bonnie)被动(攻击带"标记"目标攻击力+3) ===
         registerAttackModifier((ctx, ap) -> {
-            if (skipOnClient(ctx)) return ap;
+            if (ctx.displaySnapshot || skipOnClient(ctx)) return ap;
             if (MarkManager.getLevel(ctx.target) > 0 && hasCurio(ctx.attacker, ModItems.BONNIE_SIGN.get())) {
                 ap += 3;
             }

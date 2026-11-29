@@ -1,6 +1,11 @@
 package com.merlinkitsune.astral_dice.component;
 
 import com.merlinkitsune.astral_dice.AstralDiceMod;
+import com.merlinkitsune.astral_dice.combat.CombatPowerSnapshot;
+import com.merlinkitsune.astral_dice.network.CombatPowerSnapshotPayload;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
+import net.neoforged.neoforge.network.PacketDistributor;
 import com.mojang.serialization.Codec;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -32,6 +37,27 @@ public class ModAttachments {
 
     public static final DeferredRegister<AttachmentType<?>> ATTACHMENTS =
             DeferredRegister.create(NeoForgeRegistries.ATTACHMENT_TYPES, AstralDiceMod.MODID);
+
+    private static final DeferredHolder<AttachmentType<?>, AttachmentType<CombatPowerSnapshot>> COMBAT_POWER_SNAPSHOT =
+            ATTACHMENTS.register("combat_power_snapshot", () -> AttachmentType.builder(() -> CombatPowerSnapshot.UNAVAILABLE)
+                    .build());
+
+    public static CombatPowerSnapshot getCombatPowerSnapshot(Player player) {
+        return player.getData(COMBAT_POWER_SNAPSHOT.get());
+    }
+
+    public static void resetCombatPowerSnapshot(ServerPlayer player) {
+        player.removeData(COMBAT_POWER_SNAPSHOT.get());
+    }
+
+    public static void setCombatPowerSnapshot(Player player, CombatPowerSnapshot snapshot) {
+        player.setData(COMBAT_POWER_SNAPSHOT.get(), snapshot);
+        if (player instanceof ServerPlayer serverPlayer && serverPlayer.connection != null
+                && serverPlayer.connection.hasChannel(CombatPowerSnapshotPayload.TYPE)) {
+            PacketDistributor.sendToPlayer(serverPlayer,
+                    new CombatPowerSnapshotPayload(snapshot.attack(), snapshot.defense()));
+        }
+    }
 
     public static final DeferredHolder<AttachmentType<?>, AttachmentType<Integer>> PLAYER_STARLIGHT =
             ATTACHMENTS.register("player_starlight", () -> AttachmentType.builder(() -> 0)

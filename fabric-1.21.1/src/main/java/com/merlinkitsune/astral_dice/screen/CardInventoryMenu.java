@@ -1,6 +1,7 @@
 package com.merlinkitsune.astral_dice.screen;
 
 import com.merlinkitsune.astral_dice.combat.CardRegistry;
+import com.merlinkitsune.astral_dice.combat.CombatPowerSnapshot;
 import com.merlinkitsune.astral_dice.combat.DiceCombatModifiers;
 import com.merlinkitsune.astral_dice.component.AppliedStone;
 import com.merlinkitsune.astral_dice.component.AstralGameplayConstants;
@@ -16,6 +17,7 @@ import com.merlinkitsune.astral_dice.item.card.TemporaryCardPermissiveSlot;
 import com.merlinkitsune.astral_dice.item.card.TemporaryCardUtil;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.DataSlot;
@@ -181,7 +183,7 @@ public class CardInventoryMenu extends AbstractContainerMenu {
     }
 
     private void refreshDisplayStats() {
-        if (player.level().isClientSide()) return;
+        if (!(player instanceof ServerPlayer serverPlayer)) return;
         WeaponEnhancement enh = buildEnhancementFromContainer();
         DiceCombatModifiers.PowerRange atk = DiceCombatModifiers.getDisplayAttackRange(player, equippedDice, enh);
         DiceCombatModifiers.PowerRange def = DiceCombatModifiers.getDisplayDefenseRange(player, enh);
@@ -189,6 +191,7 @@ public class CardInventoryMenu extends AbstractContainerMenu {
         this.displayAttackMax = atk.max();
         this.displayDefenseMin = def.min();
         this.displayDefenseMax = def.max();
+        CombatPowerSnapshot.publish(serverPlayer, atk.min(), def.min());
     }
 
     // 根据当前卡牌栏实时构建临时强化数据,确保放入/移除卡牌后数值立即刷新
@@ -442,8 +445,9 @@ public class CardInventoryMenu extends AbstractContainerMenu {
 
     @Override
     public void removed(Player player) {
-        if (!player.level().isClientSide()) {
+        if (player instanceof ServerPlayer serverPlayer) {
             saveToDice();
+            CombatPowerSnapshot.refresh(serverPlayer);
         }
         cardContainer.clearContent();
         super.removed(player);
