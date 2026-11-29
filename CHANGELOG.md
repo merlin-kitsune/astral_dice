@@ -15,6 +15,7 @@
 #### UI & Interaction
 
 - Restored the original proportions of the combat HUD’s full and half defense icons. The entity tooltip continues to display its full, half, and empty defense icons.
+- New cards can be placed in an empty attack or defense slot when its cost limit permits. Copies of the same card retain their own remaining uses, and placing a card leaves equipped cards in their slots.
 
 ### Requirements
 

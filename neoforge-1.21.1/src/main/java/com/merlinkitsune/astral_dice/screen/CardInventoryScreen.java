@@ -125,8 +125,8 @@ public class CardInventoryScreen extends AbstractContainerScreen<CardInventoryMe
             }
         }
 
-        // 右键取消选择:若当前手上持有卡牌且未放入上方槽位,则放回物品栏
-        if (button == 1 && !this.menu.getCarried().isEmpty()) {
+        // 右键装备槽走原版点击；槽位以外的右键仍可取消选择。
+        if (button == 1 && !this.menu.getCarried().isEmpty() && !isOverCardSlot(mouseX, mouseY)) {
             Slot empty = this.menu.getFirstEmptyInventorySlot();
             if (empty != null) {
                 this.slotClicked(empty, empty.index, 0, ClickType.PICKUP);
@@ -168,6 +168,14 @@ public class CardInventoryScreen extends AbstractContainerScreen<CardInventoryMe
                 guiGraphics.renderItemDecorations(this.font, stack, sx, sy);
             }
         }
+    }
+
+    private boolean isOverCardSlot(double mouseX, double mouseY) {
+        for (int i = 0; i < this.menu.getCardSlots(); i++) {
+            Slot slot = this.menu.slots.get(i);
+            if (isHovering(slot.x, slot.y, 16, 16, mouseX, mouseY)) return true;
+        }
+        return false;
     }
 
     private boolean isInSelectorArea(double mouseX, double mouseY) {

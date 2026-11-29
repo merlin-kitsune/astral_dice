@@ -452,42 +452,66 @@ public class CardInventoryMenu extends AbstractContainerMenu {
         super.removed(player);
     }
 
-        // 骰神赐福期间卡牌栏锁定:禁止插入/移除卡牌(服务端权威;客户端同逻辑避免操作闪烁)
-        @Override
-        public void clicked(int slotId, int button, ContainerInput clickType, Player player) {
-            if (player.hasEffect(ModEffects.DICE_BLESSING)) {
-                return;
-            }
-            super.clicked(slotId, button, clickType, player);
+    // 骰神赐福期间卡牌栏锁定，客户端与服务端使用同一条件。
+    @Override
+    public void clicked(int slotId, int button, ContainerInput clickType, Player player) {
+        if (player.hasEffect(ModEffects.DICE_BLESSING)) {
+            return;
         }
+        // 原版 PICKUP 在拒收同组件的栈时可能反向取走槽里的牌。手持牌点击占用槽时保留旧牌。
+        if (clickType == ContainerInput.PICKUP && slotId >= 0 && slotId < cardSlots
+                && !getCarried().isEmpty() && this.slots.get(slotId).hasItem()) {
+            return;
+        }
+        super.clicked(slotId, button, clickType, player);
+    }
 
-        @Override
-        public ItemStack quickMoveStack(Player player, int index) {
-            // 骰神赐福期间禁止快捷移动卡牌(纵深防御;正常经 clicked 的 QUICK_MOVE 路由拦截)
-            if (player.hasEffect(ModEffects.DICE_BLESSING)) {
-                return ItemStack.EMPTY;
-            }
-            ItemStack stack = ItemStack.EMPTY;
+    @Override
+    public boolean canTakeItemForPickAll(ItemStack stack, Slot slot) {
+        return slot.index >= cardSlots && super.canTakeItemForPickAll(stack, slot);
+    }
+
+    @Override
+    public ItemStack quickMoveStack(Player player, int index) {
+        if (player.hasEffect(ModEffects.DICE_BLESSING)) {
+            return ItemStack.EMPTY;
+        }
+        // 持牌时 Shift 点击装备槽不能触发卸牌。
+        if (index < cardSlots && !getCarried().isEmpty()) return ItemStack.EMPTY;
+
         Slot slot = this.slots.get(index);
-        if (slot != null && slot.hasItem()) {
-            ItemStack slotStack = slot.getItem();
-            stack = slotStack.copy();
-            if (index < cardSlots) {
-                if (!this.moveItemStackTo(slotStack, cardSlots, this.slots.size(), true)) {
-                    return ItemStack.EMPTY;
-                }
-            } else {
-                if (!this.moveItemStackTo(slotStack, 0, cardSlots, false)) {
-                    return ItemStack.EMPTY;
-                }
-            }
-            if (slotStack.isEmpty()) {
-                slot.setByPlayer(ItemStack.EMPTY);
-            } else {
-                slot.setChanged();
+        if (!slot.hasItem()) return ItemStack.EMPTY;
+
+        ItemStack slotStack = slot.getItem();
+        ItemStack original = slotStack.copy();
+        boolean moved = index < cardSlots
+                ? this.moveItemStackTo(slotStack, cardSlots, this.slots.size(), true)
+                : moveIntoEmptyCardSlot(slotStack);
+        if (!moved) return ItemStack.EMPTY;
+
+        if (slotStack.isEmpty()) {
+            slot.setByPlayer(ItemStack.EMPTY);
+        } else {
+            slot.setChanged();
+        }
+        return original;
+    }
+
+    private boolean moveIntoEmptyCardSlot(ItemStack stack) {
+        String type = itemToStoneType(stack);
+        if (type == null) return false;
+
+        boolean defense = isDefenseType(type);
+        int start = defense ? attackSlots : 0;
+        int end = defense ? cardSlots : attackSlots;
+        for (int i = start; i < end; i++) {
+            Slot slot = this.slots.get(i);
+            if (slot.mayPlace(stack)) {
+                slot.setByPlayer(stack.split(1));
+                return true;
             }
         }
-        return stack;
+        return false;
     }
 
     class AttackCardSlot extends Slot implements TemporaryCardPermissiveSlot {
@@ -497,23 +521,14 @@ public class CardInventoryMenu extends AbstractContainerMenu {
 
         @Override
         public boolean mayPlace(ItemStack stack) {
+            if (hasItem()) return false;
             String type = itemToStoneType(stack);
             if (type == null || isDefenseType(type)) return false;
             // 专属牌守门(撕咬/龙之咆哮等):非获得者不得装备(无主时放行并首次绑定,与效果牌同语义)
             if (ExclusiveCardUtil.isExclusive(stack) && !ExclusiveCardUtil.canUse(player, stack)) return false;
             // 临时牌(绿洲女王 nardis):只能由获得者装备(装备即「使用」,2026-10-27 用户裁决)
             if (TemporaryCardUtil.isIllegalHold(stack, player)) return false;
-            int slotCost = stoneCost(type);
-            int usedWithoutThis = 0;
-            for (int i = 0; i < attackSlots; i++) {
-                if (i == this.getSlotIndex()) continue;
-                ItemStack s = cardContainer.getItem(i);
-                if (!s.isEmpty()) {
-                    String t = itemToStoneType(s);
-                    if (t != null && !isDefenseType(t)) usedWithoutThis += stoneCost(t);
-                }
-            }
-            return (usedWithoutThis + slotCost) <= maxAttackCost;
+            return getUsedAttackCost() + stoneCost(type) <= maxAttackCost;
         }
 
         @Override
@@ -529,23 +544,14 @@ public class CardInventoryMenu extends AbstractContainerMenu {
 
         @Override
         public boolean mayPlace(ItemStack stack) {
+            if (hasItem()) return false;
             String type = itemToStoneType(stack);
             if (type == null || !isDefenseType(type)) return false;
             // 专属牌守门(同攻击牌槽;当前专属战斗牌均为攻击牌,防御槽此行为纵深防御)
             if (ExclusiveCardUtil.isExclusive(stack) && !ExclusiveCardUtil.canUse(player, stack)) return false;
             // 临时牌(绿洲女王 nardis):只能由获得者装备(装备即「使用」,2026-10-27 用户裁决)
             if (TemporaryCardUtil.isIllegalHold(stack, player)) return false;
-            int slotCost = stoneCost(type);
-            int usedWithoutThis = 0;
-            for (int i = attackSlots; i < cardSlots; i++) {
-                if (i == this.getSlotIndex()) continue;
-                ItemStack s = cardContainer.getItem(i);
-                if (!s.isEmpty()) {
-                    String t = itemToStoneType(s);
-                    if (t != null && isDefenseType(t)) usedWithoutThis += stoneCost(t);
-                }
-            }
-            return (usedWithoutThis + slotCost) <= maxDefenseCost;
+            return getUsedDefenseCost() + stoneCost(type) <= maxDefenseCost;
         }
 
         @Override
