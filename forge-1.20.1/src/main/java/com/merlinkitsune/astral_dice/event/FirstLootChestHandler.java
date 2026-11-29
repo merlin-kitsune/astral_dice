@@ -1,17 +1,15 @@
 package com.merlinkitsune.astral_dice.event;
 
 import com.merlinkitsune.astral_dice.AstralDiceMod;
-import com.merlinkitsune.astral_dice.item.ModItems;
+import com.merlinkitsune.astral_dice.loot.FirstLootChestGift;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.Container;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.vehicle.ContainerEntity;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -19,14 +17,13 @@ import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.ChestType;
+import net.minecraft.world.level.storage.loot.BuiltInLootTables;
 
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Set;
 
 /**
@@ -87,13 +84,15 @@ public final class FirstLootChestHandler {
         // 箱子被方块压住 / 猫坐在箱子上 ⇒ 原版不会打开（ChestBlock#isChestBlockedAt），别抢先消费标记
         if (be instanceof ChestBlockEntity && ChestBlock.isChestBlockedAt(level, pos)) return;
 
-        RandomizableContainerBlockEntity target = isChestLootTable(lootTableOf(be))
+        ResourceLocation selfTable = lootTableOf(be);
+        RandomizableContainerBlockEntity target = isChestLootTable(selfTable)
                 ? self
                 : partnerChestWithLoot(level, pos);
         if (target == null) return;
 
+        boolean keepBlankChip = BuiltInLootTables.BURIED_TREASURE.equals(target == self ? selfTable : lootTableOf(target));
         target.unpackLootTable(player);
-        if (placeDice(target, level)) markDone(player);
+        if (FirstLootChestGift.placeDice(target, level.getRandom(), keepBlankChip)) markDone(player);
     }
 
     /** 实体容器（运输矿车）：原版同样在 createMenu 里补货，这里提前到右键时刻。 */
@@ -104,10 +103,12 @@ public final class FirstLootChestHandler {
         if (player.isSpectator()) return;
         if (isDone(player)) return;
         if (!(event.getTarget() instanceof ContainerEntity vehicle)) return;
-        if (!isChestLootTable(vehicle.getLootTable())) return;
+        ResourceLocation table = vehicle.getLootTable();
+        if (!isChestLootTable(table)) return;
 
+        boolean keepBlankChip = BuiltInLootTables.BURIED_TREASURE.equals(table);
         vehicle.unpackChestVehicleLootTable(player);
-        if (placeDice(vehicle, event.getLevel())) markDone(player);
+        if (FirstLootChestGift.placeDice(vehicle, event.getLevel().getRandom(), keepBlankChip)) markDone(player);
     }
 
     /**
@@ -138,27 +139,6 @@ public final class FirstLootChestHandler {
             }
         }
         return null;
-    }
-
-    /**
-     * 写入 1 个骰子：优先**随机空槽**（避免永远落在 0 号槽）；整箱已装满时按用户要求
-     * 「强行顶掉一个随机物品」—— {@code Container#setItem} 直接覆盖，被覆盖的那一份即被丢弃。
-     *
-     * @return 是否已成功写入
-     */
-    private static boolean placeDice(Container container, Level level) {
-        int size = container.getContainerSize();
-        if (size <= 0) return false;
-        List<Integer> empty = new ArrayList<>();
-        for (int i = 0; i < size; i++) {
-            if (container.getItem(i).isEmpty()) empty.add(i);
-        }
-        int slot = empty.isEmpty()
-                ? level.getRandom().nextInt(size)
-                : empty.get(level.getRandom().nextInt(empty.size()));
-        container.setItem(slot, new ItemStack(ModItems.DICE.get()));
-        container.setChanged();
-        return true;
     }
 
     /**

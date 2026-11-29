@@ -1,24 +1,23 @@
 package com.merlinkitsune.astral_dice.event;
 
 import com.merlinkitsune.astral_dice.AstralDiceMod;
-import com.merlinkitsune.astral_dice.item.ModItems;
+import com.merlinkitsune.astral_dice.loot.FirstLootChestGift;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.Container;
 import net.minecraft.world.RandomizableContainer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.vehicle.ContainerEntity;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.ChestType;
+import net.minecraft.world.level.storage.loot.BuiltInLootTables;
 import net.minecraft.world.level.storage.loot.LootTable;
 
 import net.neoforged.bus.api.SubscribeEvent;
@@ -26,8 +25,6 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Set;
 
 /**
@@ -52,7 +49,7 @@ import java.util.Set;
  * 顺序已被 {@code Util.shuffle} 打乱 ⇒ 装了很多模组、箱子被塞爆时，塞进去的骰子会被随机抽签抽掉，
  * 「必定出现」不成立。因此这里改为**容器侧注入**：在玩家真正打开箱子时，先按原版口径
  * {@code unpack(player)} 补齐战利品，再**直接写入**一个槽位 —— 优先随机空槽，整箱装满时按用户要求
- * 「强行顶掉一个随机物品」。写入的骰子不参与任何抽签 ⇒ 必定到手。
+ * 「强行顶掉一个随机物品」。埋藏宝箱会先保留一堆空白筹码。
  *
  * <p><b>为什么必须显式 {@code unpack}</b>：{@code RandomizableContainerBlockEntity#getItem/setItem}
  * 都会先调用 {@code unpackLootTable(null)}（该类源码 1.21.1 为 L50/L59/L68/L77/L86）⇒ 若不尽早用
@@ -111,8 +108,9 @@ public final class FirstLootChestHandler {
                 : partnerChestWithLoot(level, pos);
         if (target == null) return;
 
+        boolean keepBlankChip = BuiltInLootTables.BURIED_TREASURE.equals(target.getLootTable());
         target.unpackLootTable(player);
-        if (placeDice(target, level)) markDone(player);
+        if (FirstLootChestGift.placeDice(target, level.getRandom(), keepBlankChip)) markDone(player);
     }
 
     /** 实体容器（运输矿车）：原版同样在 createMenu 里补货，这里提前到右键时刻。 */
@@ -123,10 +121,12 @@ public final class FirstLootChestHandler {
         if (player.isSpectator()) return;
         if (isDone(player)) return;
         if (!(event.getTarget() instanceof ContainerEntity vehicle)) return;
-        if (!isChestLootTable(vehicle.getLootTable())) return;
+        ResourceKey<LootTable> table = vehicle.getLootTable();
+        if (!isChestLootTable(table)) return;
 
+        boolean keepBlankChip = BuiltInLootTables.BURIED_TREASURE.equals(table);
         vehicle.unpackChestVehicleLootTable(player);
-        if (placeDice(vehicle, event.getLevel())) markDone(player);
+        if (FirstLootChestGift.placeDice(vehicle, event.getLevel().getRandom(), keepBlankChip)) markDone(player);
     }
 
     /**
@@ -157,27 +157,6 @@ public final class FirstLootChestHandler {
             }
         }
         return null;
-    }
-
-    /**
-     * 写入 1 个骰子：优先**随机空槽**（避免永远落在 0 号槽）；整箱已装满时按用户要求
-     * 「强行顶掉一个随机物品」—— {@code Container#setItem} 直接覆盖，被覆盖的那一份即被丢弃。
-     *
-     * @return 是否已成功写入
-     */
-    private static boolean placeDice(Container container, Level level) {
-        int size = container.getContainerSize();
-        if (size <= 0) return false;
-        List<Integer> empty = new ArrayList<>();
-        for (int i = 0; i < size; i++) {
-            if (container.getItem(i).isEmpty()) empty.add(i);
-        }
-        int slot = empty.isEmpty()
-                ? level.getRandom().nextInt(size)
-                : empty.get(level.getRandom().nextInt(empty.size()));
-        container.setItem(slot, new ItemStack(ModItems.DICE.get()));
-        container.setChanged();
-        return true;
     }
 
     /** 判据：战利品表 id 在 {@code chests/} 下，且不是被排除的发射器表。 */
