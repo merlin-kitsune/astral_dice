@@ -16647,7 +16647,7 @@ var PubLootContextParamsClass = mamuLoadCls("net.minecraft.world.level.storage.l
 var PubLootContextParamSetsClass = mamuLoadCls("net.minecraft.world.level.storage.loot.parameters.LootContextParamSets");
 var PubVec3Class = mamuLoadCls("net.minecraft.world.phys.Vec3");
 
-/** 战利品池名（产品 LootInjectionHandler 里的四个 .name(...)） */
+/** 战利品池名：1.5.x 的四直挂池（产品旧 .name(...)）；1.6.0 起为 astral_dice:chest_* 嵌套池，doLootProbe 兼容两者 */
 var PUB_LOOT_POOLS = ["astral_dice:star_coin", "astral_dice:blank_chip",
                       "astral_dice:star_plate", "astral_dice:glass_dice"];
 var PUB_ID_COIN = "astral_dice:star_coin";
@@ -16789,7 +16789,7 @@ function doHammerBless(ctx, tag, coins) {
 }
 
 /**
- * lootprobe <tag> <tableId> <rolls>:① 表上是否挂着四个 astral_dice:* 池（确定性）
+ * lootprobe <tag> <tableId> <rolls>:① 表上是否挂着注入池（旧四直挂池或 1.6.0 嵌套池 astral_dice:chest_*，确定性）
  *                                    ② 实滚 rolls 次、按 id 计件（概率面）
  * ⚠️ empty 字段 = 掷出 0 件物品的次数，供负对照证明「表本身真的产出了东西」。
  */
@@ -16806,9 +16806,16 @@ function doLootProbe(ctx, tag, tableId, rolls) {
         send(ctx, "AP_" + tag + "_DONE");
         return 1;
     }
+    // 1.6.0 起注入改为「一个嵌套表池」：astral_dice:chest_common / chest_end_city / chest_buried_treasure；
+    // 旧四直挂池保留在兼容列表里，便于同时识别 1.5.x 数据包/旧世界。
+    var poolNames = PUB_LOOT_POOLS.concat([
+        "astral_dice:chest_common",
+        "astral_dice:chest_end_city",
+        "astral_dice:chest_buried_treasure"
+    ]);
     var pools = [];
-    for (var i = 0; i < PUB_LOOT_POOLS.length; i++) {
-        try { if (table.getPool(PUB_LOOT_POOLS[i]) != null) pools.push(PUB_LOOT_POOLS[i]); } catch (e1) { }
+    for (var i = 0; i < poolNames.length; i++) {
+        try { if (table.getPool(poolNames[i]) != null) pools.push(poolNames[i]); } catch (e1) { }
     }
     var params = null;
     try {

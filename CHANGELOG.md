@@ -4,6 +4,20 @@
 > The two files correspond one-to-one by version number: each version appears once in both files, and every change must update both together — never only one side.
 > Convention: later edits to an entry already recorded for this version are merged into that entry — only the final version is kept, no “updated again” follow-ups.
 
+## 26.4-SNAPSHOT.102
+
+### Bug Fixes
+
+- Restored the Astral Anvil sound when taking the result and reduced End portal sound volumes by 30%.
+- Updated the Abyss Larva Sign tooltip to describe the current tentacle aggro and Abyss Mark behavior.
+- Restored Forge 1.20.1 loot injection and corrected the blank chip and star plate rates on all five loaders. Common chests use 3% for blank chips and 1% for star plates. End City chests use 3% for blank chips.
+- Fixed the Mimi Sign’s active-skill rewards. Attack and defense cards that reach the inventory or offhand award one Star Coin each. Automatic deposits fill the available wallet capacity, with any remainder given as physical coins. The action bar counts coins received in the wallet, inventory, or offhand.
+- Restored the original proportions of the combat HUD defense icons while retaining the entity tooltip’s full, half, and empty icons.
+
+### Requirements
+
+- Requires StarEngine `26.4-SNAPSHOT.19` or later, below `27.0.0`.
+
 ## 26.4-SNAPSHOT.101
 
 ### This line

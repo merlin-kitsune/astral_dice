@@ -152,10 +152,11 @@ mt_conf_get() {
 mt_ok()   { MT_OKS=$(( ${MT_OKS:-0} + 1 ));         printf 'CHECK: %s=OK — %s\n' "$1" "$2"; }
 mt_warn() { MT_WARNS=$(( ${MT_WARNS:-0} + 1 ));     printf 'CHECK: %s=WARN — %s\n' "$1" "$2"; }
 mt_fail() { MT_FAILS=$(( ${MT_FAILS:-0} + 1 ));     printf 'CHECK: %s=FAIL — %s\n' "$1" "$2" >&2; }
-# cmd.exe launcher: MSYS arg conversion may rewrite /c to a path, or else leave //c unrecognized.
-# Excluding only the /c prefix makes the literal /c reach cmd.exe in both forms (verified 2026-11-06).
+# cmd.exe launcher: bash 的 MSYS 参数转换会把 /c 当 POSIX 路径改写（换机后 UCRT64 bash 实测：写成 /c 时
+# cmd 进入交互模式、只回显横幅，gradlew 根本没跑）。//c 由 bash 折成 /c 交给 cmd.exe，
+# 不再依赖调用方是否设置 MSYS2_ARG_CONV_EXCL（2026-11-26 新机实机验证）。
 mt_cmdwin() {
-    cmd.exe /c "$@"
+    cmd.exe //c "$@"
 }
 
 mt_info() { [ "${MT_QUIET:-0}" = 1 ] || printf 'INFO: %s — %s\n' "$1" "$2"; }
@@ -556,6 +557,23 @@ PY
 # 去掉 HTTP 响应头块（curl -D - 的产物），原样输出 body。
 mt_strip_headers() {
     awk 'BEGIN { h = 1 } h && /^\r?$/ { h = 0; next } !h { print }'
+}
+
+# 世界闸门（2026-11-26 用户指令）：实机世界必须是超平坦。
+# 只读校验 run/<线>/saves/testworld/level.dat（fabric 为子项目内 run/client）；
+# 返回 0=通过，11=BLOCKED（世界缺失或 generator!=flat），2=解释器不可用。
+mt_world_verify() {
+    local v="${1:-}" py rc
+    [ -n "$v" ] || { printf 'MT_WORLD: BLOCKED — 缺少版本号\n' >&2; return 2; }
+    py="${MT_PYTHON_EXE:-$(command -v python3 2>/dev/null || command -v python 2>/dev/null || true)}"
+    [ -n "$py" ] || { printf 'MT_WORLD: BLOCKED — PATH 里没有 python3/python\n' >&2; return 2; }
+    "$py" "${MT_REPO_ROOT:-$PWD}/scripts/test/mt_env.py" world --verify --version "$v"
+    rc=$?
+    case "$rc" in
+        0|11) return "$rc" ;;
+        49) printf 'MT_WORLD: BLOCKED — python3 是 Microsoft Store 占位符（rc=49）；把真实解释器加入 PATH 或设 MT_PYTHON_EXE\n' >&2; return 2 ;;
+        *)  printf 'MT_WORLD: BLOCKED — 世界校验失败（python rc=%s）\n' "$rc" >&2; return 2 ;;
+    esac
 }
 
 # 完整 AutoJS 客户端侧探测：health==ok 且 status(client available=true)。

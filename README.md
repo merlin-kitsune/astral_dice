@@ -28,6 +28,10 @@ Astral Dice is a survival expansion built around dice. Equip a dice and every me
 - Bountiful bounty board integration.
 - Jade shows defense instead of armor on all four lines.
 
+## Current development snapshot
+
+This development worktree builds Astral Dice **26.4-SNAPSHOT.102** for all five loaders, with StarEngine **26.4-SNAPSHOT.19** as an external prerequisite. The library supplies GeckoLib 4.8.6 (1.20.1), 4.9.5 (1.21.1), and 5.5.3 (26.1.2). See [the snapshot changelog](CHANGELOG.md) for the fixes ported from 1.6.0-rc.1–rc.3. The release and build provenance sections below are historical.
+
 ## What's new in 1.6.0-pre.1
 
 This pre-release folds the `26.4-SNAPSHOT.1`–`.76` development line into the release tree.

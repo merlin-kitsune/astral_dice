@@ -77,7 +77,17 @@ var ResourceLocation = Java.loadClass("net.minecraft.resources.ResourceLocation"
 var StringArg = Java.loadClass("com.mojang.brigadier.arguments.StringArgumentType");
 var IntegerArg = Java.loadClass("com.mojang.brigadier.arguments.IntegerArgumentType");
 var ItemStack = Java.loadClass("net.minecraft.world.item.ItemStack");
-var CuriosApi = Java.loadClass("top.theillusivec4.curios.api.CuriosApi");
+// 2026-11-27 跨线守卫（Fabric 1.20.1 无 Curios，走 Trinkets/Accessories）：顶层无保护 loadClass 会让
+// 整个探针脚本在加载期中止 ⇒ /astralprobe 不注册。缺失时降级成桩对象并记 warning，不中断其余注册。
+var CuriosApi = null;
+try {
+    CuriosApi = Java.loadClass("top.theillusivec4.curios.api.CuriosApi");
+} catch (eCurios) {
+    console.warn("[astralprobe] CuriosApi 不可用（本线无 Curios）：依赖 Curios 的 curio 辅助降级为 no_curios; 原因=" + eCurios);
+    CuriosApi = {
+        getCuriosInventory: function (player) { return null; }
+    };
+}
 var ModAttachments = Java.loadClass("com.merlinkitsune.astral_dice.component.ModAttachments");
 var ModEffects = Java.loadClass("com.merlinkitsune.astral_dice.effect.ModEffects");
 var ModEffectRemoval = Java.loadClass(// 2026-09-17 前置库下沉:本模组效果移除通道已迁到 StarEngine Lib(消费方副本已删),故改引用库包名。
@@ -16422,7 +16432,7 @@ var PubLootContextParamsClass = mamuLoadCls("net.minecraft.world.level.storage.l
 var PubLootContextParamSetsClass = mamuLoadCls("net.minecraft.world.level.storage.loot.parameters.LootContextParamSets");
 var PubVec3Class = mamuLoadCls("net.minecraft.world.phys.Vec3");
 
-/** 战利品池名（产品 LootInjectionHandler 里的四个 .name(...)） */
+/** 战利品池名：1.5.x 的四直挂池（产品旧 .name(...)）；1.6.0 起为 astral_dice:chest_* 嵌套池，doLootProbe 兼容两者 */
 var PUB_LOOT_POOLS = ["astral_dice:star_coin", "astral_dice:blank_chip",
                       "astral_dice:star_plate", "astral_dice:glass_dice"];
 var PUB_ID_COIN = "astral_dice:star_coin";
@@ -16564,10 +16574,84 @@ function doHammerBless(ctx, tag, coins) {
 }
 
 /**
- * lootprobe <tag> <tableId> <rolls>:① 表上是否挂着四个 astral_dice:* 池（确定性）
+ * lootprobe <tag> <tableId> <rolls>:① 表上是否挂着注入池（旧四直挂池或 1.6.0 嵌套池 astral_dice:chest_*，确定性）
  *                                    ② 实滚 rolls 次、按 id 计件（概率面）
  * ⚠️ empty 字段 = 掷出 0 件物品的次数，供负对照证明「表本身真的产出了东西」。
  */
+/**
+ * 1.20.1 Fabric 兼容：Forge 给 LootTable/LootPool 补过「池名 + getPool(String)」，原版 Fabric 没有池名概念，
+ * 只能靠池内 LootTableReference 引用的嵌套表 id 反推 1.6.0 池名（astral_dice:chests/common -> astral_dice:chest_common）。
+ * 先走 getPool(池名)（Forge 1.20.1 / 26.1.2 等有池名 API 的线，行为不变）；全部落空时再枚举引用兜底。
+ */
+var PROBE_NESTED_TABLE_POOL = {
+    "astral_dice:chests/common": "astral_dice:chest_common",
+    "astral_dice:chests/end_city": "astral_dice:chest_end_city",
+    "astral_dice:chests/buried_treasure": "astral_dice:chest_buried_treasure"
+};
+
+function probeEntryField(holder, fieldName) {
+    try {
+        var f = holder.getClass().getDeclaredField(fieldName);
+        f.setAccessible(true);
+        return f.get(holder);
+    } catch (e) { }
+    try { return holder[fieldName]; } catch (e2) { return null; }
+}
+
+function probePoolArray(table) {
+    try {
+        var a = table.pools;
+        if (a != null) return a;
+    } catch (e) { }
+    try { return table.getPools(); } catch (e2) { return null; }
+}
+
+function probePoolList(arr) {
+    var list = [];
+    if (arr == null) return list;
+    if (arr.length !== undefined) {
+        for (var i = 0; i < arr.length; i++) list.push(arr[i]);
+        return list;
+    }
+    try {
+        var n = arr.size();
+        for (var j = 0; j < n; j++) list.push(arr.get(j));
+    } catch (e) { }
+    return list;
+}
+
+function probeWalkEntry(entry, depth, found) {
+    if (entry == null || depth > 4) return;
+    var cn = String(entry.getClass().getName());
+    if (cn === "net.minecraft.world.level.storage.loot.entries.LootTableReference") {
+        var ref = probeEntryField(entry, "name");
+        var refId = ref == null ? null : String(ref);
+        if (refId != null && PROBE_NESTED_TABLE_POOL[refId] !== undefined) found[PROBE_NESTED_TABLE_POOL[refId]] = true;
+        return;
+    }
+    var kids = probeEntryField(entry, "children");
+    if (kids != null) for (var i = 0; i < kids.length; i++) probeWalkEntry(kids[i], depth + 1, found);
+}
+
+function probeMountedPools(table, poolNames) {
+    var pools = [];
+    for (var i = 0; i < poolNames.length; i++) {
+        try { if (table.getPool(poolNames[i]) != null) pools.push(poolNames[i]); } catch (e1) { }
+    }
+    if (pools.length > 0) return pools;
+    try {
+        var list = probePoolList(probePoolArray(table));
+        var found = {};
+        for (var p = 0; p < list.length; p++) {
+            var ents = probeEntryField(list[p], "entries");
+            if (ents == null) continue;
+            for (var k = 0; k < ents.length; k++) probeWalkEntry(ents[k], 0, found);
+        }
+        for (var n = 0; n < poolNames.length; n++) if (found[poolNames[n]] === true) pools.push(poolNames[n]);
+    } catch (e3) { console.warn("[astralprobe] lootprobe 池探测回退失败: " + e3); }
+    return pools;
+}
+
 function doLootProbe(ctx, tag, tableId, rolls) {
     var p = ctx.source.getPlayerOrException();
     var lvl = p.level;
@@ -16581,10 +16665,14 @@ function doLootProbe(ctx, tag, tableId, rolls) {
         send(ctx, "AP_" + tag + "_DONE");
         return 1;
     }
-    var pools = [];
-    for (var i = 0; i < PUB_LOOT_POOLS.length; i++) {
-        try { if (table.getPool(PUB_LOOT_POOLS[i]) != null) pools.push(PUB_LOOT_POOLS[i]); } catch (e1) { }
-    }
+    // 1.6.0 起注入改为「一个嵌套表池」：astral_dice:chest_common / chest_end_city / chest_buried_treasure；
+    // 旧四直挂池保留在兼容列表里，便于同时识别 1.5.x 数据包/旧世界。
+    var poolNames = PUB_LOOT_POOLS.concat([
+        "astral_dice:chest_common",
+        "astral_dice:chest_end_city",
+        "astral_dice:chest_buried_treasure"
+    ]);
+    var pools = probeMountedPools(table, poolNames);
     var params = null;
     try {
         var bp = p.blockPosition();

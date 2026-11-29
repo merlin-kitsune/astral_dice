@@ -6,7 +6,7 @@
 在新结构下必然 IndexError / 恒 FAIL ⇒ 换成与结构无关的四项：
   1. 全文快照：AGENTS-full.md 保序包含拆分前备份（不丢行、不乱序）；
      + 红线区的**新落点**（docs/agent/AGENTS-dsh.md 标记块）与快照 L2–L129 仍逐字一致；
-  2. 结构完整：宿主分派表 4 个宿主 / 共同安全红线 1–9 条 / 按需文档索引节；
+  2. 结构完整：宿主分派表 4 个宿主 / 共同安全红线 1–10 条 / 按需文档索引节；
   3. 引用有效：AGENTS.md 里引用的 docs/**.md 必须真实存在（默认只 WARN，--strict 才 FAIL）；
   4. 体量 + 驻留规则：AGENTS.md < 32K 字符；AGENTS-dsh.md 仍含用户裁决的 using-superpowers 段。
 
@@ -131,13 +131,14 @@ check('快照行数 ≥ 3480', norm(FULL).count('\n') >= 3480, f'lines={norm(FUL
 # AGENTS-full.md，故比较区间的下界随之后移 L2–L120 → L2–L129（判据仍是逐字节相等，未放宽）。
 # 2026-11-09：红线区〈命令执行规范〉新增第 9 条（进程/窗口/桌面归 dsh-windows-mcp，+1 行）并同步进
 # AGENTS-full.md ⇒ 下界再后移 L2–L129 → L2–L130（判据不变）。
+# 2026-11-28：同步 DSH 的超平坦世界闸门（+1 行）及 world 阶段，比较区间更新为 L2–L131。
 _dsh = norm(DSH)
 _dl = _dsh.split('\n')
-_exp = '\n'.join(norm(FULL).split('\n')[1:130]).strip('\n')
+_exp = '\n'.join(norm(FULL).split('\n')[1:131]).strip('\n')
 _s = next((i + 1 for i, l in enumerate(_dl) if l.startswith('## 📍 生效红线区')), None)
 _e = next((i for i, l in enumerate(_dl) if l.startswith('<!-- END 生效红线区')), None)
 _act = '\n'.join(_dl[_s:_e]).strip('\n') if (_s is not None and _e is not None and _e > _s) else None
-check('AGENTS-dsh.md 生效红线区块与 AGENTS-full.md L2–L130 逐字一致', _act == _exp,
+check('AGENTS-dsh.md 生效红线区块与 AGENTS-full.md L2–L131 逐字一致', _act == _exp,
       f'红线区 {len(_act):,} 字符' if _act is not None else '红线区标记缺失（## 📍 生效红线区 / <!-- END 生效红线区）')
 
 print('== 2. AGENTS.md 结构完整（宿主分派 / 共同红线 / 按需索引）==')
@@ -150,12 +151,12 @@ check('宿主分派表含 4 个宿主（' + ' / '.join(want_hosts) + '）',
 
 bolds = re.findall(r'^(\d+)\.\s+\*\*(.+?)\*\*', ag, re.M)
 nums = [int(n) for n, _ in bolds]
-want_red = ['默认不启动实机', '默认不部署', '默认不 commit', '保护素材与他人改动', '互斥锁', '不代改他人职责',
+want_red = ['默认不启动实机', '默认不部署', '默认不 push / 打 tag / 发布', '保护素材与他人改动', '互斥锁', '不代改他人职责',
             '没有详细测试就没有发布版本', '早提交、勤提交',
-            '单写者 + 实机互斥']
+            '单写者 + 实机互斥', '开发分支每次提交升一版']
 hit = [w for w in want_red if any(w in t for _, t in bolds)]
 miss_red = [w for w in want_red if w not in hit]
-check('共同安全红线 1–9 条齐全且编号连续', nums == [1, 2, 3, 4, 5, 6, 7, 8, 9] and not miss_red,
+check('共同安全红线 1–10 条齐全且编号连续', nums == list(range(1, len(want_red) + 1)) and not miss_red,
       f'编号={nums} / 命中 {len(hit)}/{len(want_red)} 条关键词' + (f' / 缺={miss_red}' if miss_red else ''))
 
 HEAD_IDX = '## 三、按需文档索引'

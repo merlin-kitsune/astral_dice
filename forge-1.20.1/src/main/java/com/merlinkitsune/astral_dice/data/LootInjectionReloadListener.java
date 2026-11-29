@@ -2,7 +2,6 @@ package com.merlinkitsune.astral_dice.data;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
-import com.merlinkitsune.astral_dice.event.LootInjectionHandler;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
@@ -12,11 +11,10 @@ import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
-/** 扫描 data/<namespace>/astral_dice/loot/*.json 并回填本次重载的已排队表。 */
+/** 扫描 data/<namespace>/astral_dice/loot/*.json 并写入数据包快照（1.20.1 从下次重载起生效）。 */
 public final class LootInjectionReloadListener extends SimpleJsonResourceReloadListener {
 
     public static final String DIRECTORY = "astral_dice/loot";
@@ -56,9 +54,7 @@ public final class LootInjectionReloadListener extends SimpleJsonResourceReloadL
             return;
         }
         AstralDiceDataStore.replaceLoot(LootInjectionData.of(new ArrayList<>(merged.values())));
-        List<LootInjectionHandler.PendingTable> pending = LootInjectionHandler.drainPending();
-        LootInjectionHandler.injectPending(pending, AstralDiceDataStore.loot());
-        LOGGER.info("[astral_dice] 战利品注入规则已加载 {} 条（来自 {} 个文件，回填 {} 张表）",
-                merged.size(), validFiles, pending.size());
+        LOGGER.info("[astral_dice] 战利品注入规则已加载 {} 条（来自 {} 个文件；1.20.1 从下次重载起生效）",
+                merged.size(), validFiles);
     }
 }

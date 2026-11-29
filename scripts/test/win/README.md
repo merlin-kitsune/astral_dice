@@ -133,6 +133,16 @@ bash scripts/test/win/stop.sh --all --purge-saves        # 收停 + 清测试世
 bash scripts/test/win/stop.sh --version 26.1.2 --stop-daemon
 ```
 
+### 5.1 世界规程（2026-11-26 修正，强制）
+
+- **实机世界必须是超平坦**（2026-11-02 用户裁决「建立存档一律使用超平坦」）：先跑
+  `bash scripts/test/win/mt.sh --version <线> --phase world`（等价
+  `python scripts/test/mt_env.py world --version <线>`；`1.20.1` / `26.1.2` 可加 `--seed` 用种子包快恢复）。
+- `--phase launch` 会先跑 `mt_env.py world --verify`：世界缺失或 `generator != flat` 一律
+  `BLOCKED(11)`。**不再允许** quickplay 自动创建默认世界来凑数。
+- 世界规格：`level-type=flat`、创造模式、`allow-cheats=true`、`keepInventory=true`、`max-players=2`；
+  `superflatworldnoslimes` + `collective` 压制史莱姆。
+
 线路映射（各线齐全；bash 侧版本表目前只有三条，本目录补齐 fabric）：
 
 | `--version` | Gradle 子项目 | 加载器 | toolchain | AutoJS 就绪判据 |
@@ -251,8 +261,69 @@ bash scripts/test/win/launch.sh --version fabric-1.20.1 --side server --dry-run
 | 进程 PID | `fabric-1.20.1/run/<side>/win-run.pid`，兼容旧 `scripts/test/fabric/.ft_launch_state.json` 的 `PID` |
 | 用例 | `scripts/test/cases/*-fabric-1.20.1.json`（9 条：启动就绪 / 饰品双后端 / 槽位尺寸 / 卡牌筹码 UI / tick 分发 / 立牌 / JAR 资源 / 平台桥 / 版本门槛） |
 
+**官方 LOOT-POOL 用例（手动 `--case` 入口，不在自动 phase 里）**：Fabric 1.20.1 的官方战利品池用例以
+`scripts/test/cases/fabric-manual/LOOT-POOL-fabric-1.20.1.json` 提供，与 `scripts/test/cases/LOOT-POOL-1.20.1.json`
+等价（12 条断言、`chest_common` / `chest_end_city` / `chest_buried_treasure` 嵌套池、3% `blank_chip` 兜底、
+BT `rolls=500` 全部一致），只改三处：`case_id`=`LOOT-POOL-fabric-1.20.1`、`version`=`fabric-1.20.1`（必须与
+传入的 `--version` 严格相等，`lib/fabric.sh:713-723`）、`channel`=`autojs`（决定 `lib/fabric.sh:725-758` 委派给
+`scripts/test/lib/mt_case.py run`）。**它不进入自动 phase**：`lib/fabric.sh:442-447` 的 `mt_fab_case_files` 只 glob
+`scripts/test/cases` 顶层，本文件落在 `fabric-manual/` 子目录。就算放顶层让 glob 命中，自动 phase 也跑不了：它走
+`lib/fabric.sh` 内嵌运行器，`inject_command` 在 `side != 'server'` 时直接 BLOCKED（`lib/fabric.sh:778-781`），而默认 side 是
+client（`lib/fabric.sh:34`、`:74-79`）；探针又只装在 client 侧（`fabric-1.20.1/run/server/kubejs/server_scripts` 没有
+`astral_bugfix_probe.js`），`/astralprobe` 由 client 集成服务端提供。两难 ⇒ 只能走 `channel: autojs` + `mt_case.py`，
+run 根取 client，日志断言读 `fabric-1.20.1/run/client/logs/latest.log`。
+
+```bash
+# 前置：client 带 AutoJS 启动（--enable-autojs ⇒ -PautojsTestMod=1），探针已在 run/client/kubejs
+bash scripts/test/win/mt.sh --version fabric-1.20.1 --side client --phase launch --enable-autojs
+# 手动跑该条（带 --case 即放行，不需要 --allow-auto）
+bash scripts/test/win/mt.sh --version fabric-1.20.1 --side client --phase cases \
+  --case scripts/test/cases/fabric-manual/LOOT-POOL-fabric-1.20.1.json
+```
+
+前置三条：① KubeJS 运行时 —— `fabric-1.20.1/build.gradle:195` 的 `modRuntimeOnly "maven.modrinth:kubejs:Pu0Ygbq6"`
+（Gradle dev classpath，**不落** `run/client/mods`）；② 探针 `fabric-1.20.1/run/client/kubejs/server_scripts/astral_bugfix_probe.js`
+（`python scripts/test/mt_env.py kubejs --version fabric-1.20.1` 从 `scripts/test/resources/kubejs/1.20.1` 同步；2026-11-27 修两处才对该线可用：
+Curios 缺失时顶层 `Java.loadClass("top.theillusivec4.curios.api.CuriosApi")` 用 try/catch 降级为 `no_curios` 且不中断脚本注册；
+池探测在 Fabric 无 `LootTable#getPool(String)` 时回退到 `pools` 数组 + 嵌套 `LootTableReference` 名映射。修复前表现是
+`Loaded 1/2 KubeJS server scripts ... 1 errors`、`/astralprobe` 未注册、且 `pools=none`）；③ 通道 = AutoJS（`127.0.0.1:25585`），
+因为 case 里是 `channel: autojs`。
+
+**2026-11-27 实测（PASS，手动入口）**：`--phase launch --enable-autojs` READY 24 s（game_pid 14164，bench 日志
+`scripts/test/win/logs/fabric-1.20.1-20261127-223804.log`）；KubeJS server.log `Loaded 2/2 KubeJS server scripts in 0.251 s with 0 errors and 1 warnings`
+（唯一 warning 是 Curios 降级提示）；版本 astral_dice `1.6.0-rc.2+fabric_1.20.1` / starengine `1.2.1` / kubejs `2001.6.5-build.26`。
+手动 `--case` 运行 `MT_CASE_RESULT: LOOT-POOL-fabric-1.20.1 = PASS`（12/12 断言，`MT_CASES: OK (39s)`；连跑两次均 PASS）。
+AP 读数（`fabric-1.20.1/run/client/logs/latest.log`，第二次运行窗口 22:39:40–22:40:15）：
+`:646 AP_SD_LOOT pools=astral_dice:chest_common:star_coin=66:blank_chip=24:star_plate=17:glass_dice=22`、
+`:649 AP_EC_LOOT pools=astral_dice:chest_end_city:star_coin=128:blank_chip=28:star_plate=46:glass_dice=44`、
+`:652 AP_BT_LOOT pools=astral_dice:chest_buried_treasure:rolls=500:blank_chip=500:glass_dice=0`、
+`:655 AP_NEG_LOOT`（dirt，全 0）、`:658/:661 AP_SELF_LOOT / AP_SELFG_LOOT`（rolls=1 empty=1 pools=none）；
+无 `AP_*_EX:` / `AP_*_ERR`，无中文未知命令报错。
+收停：`mt.sh --phase stop` → `MT_STOP: PENDING pid=14164,18944` → `taskkill /F /T /PID 14164 /PID 18944`，25565/25585/25575 无 LISTENING。
+
 **机器行**：`fabric.sh` 内部沿用旧 fabric 测试台的 `MT_FAB_*` 契约，但经 `mt_fab_normalize_stream`
 统一折叠成 `MT_*` 输出（`MT_FAB_PHASE:` → `MT_PHASE:` 等）。`MT_FAB_*` 只出现在 `MT_DEPRECATED:` 提示里。
 
 **零外部脚本资产**：fabric 的四个阶段（launch / cases / report / preflight）全部走 `lib/fabric.sh` 的 bash 实现，
 不委托任何已退役脚本；`scripts/test/fabric/` 保留为只读参考（语义与机器行契约来源）。
+
+## 11. 1.21.1 Fabric 线：没有 KubeJS 通道，官方战利品用例不适用
+
+`fabric-1.21.1` 出现在 `scripts/test/win/lib/common.sh:26` 的 `MT_ALL_VERSIONS` 里，但该线**没有 KubeJS 运行时**：
+
+- `fabric-1.21.1/build.gradle` 未声明 KubeJS（对比 `fabric-1.20.1/build.gradle:195` 的 `modRuntimeOnly "maven.modrinth:kubejs:Pu0Ygbq6"`），
+  `fabric-1.21.1/run/client` 下没有 `kubejs/` 目录；`run/client/mods` 实测 8 个 jar（7 个 `astral_embedded-*.jar` +
+  `starengine-fabric-1.21.1-1.2.1.jar`），也没有 KubeJS jar —— 但这条**不足以**当主证据：KubeJS 在 1.20.1 侧同样走
+  `modRuntimeOnly`（Gradle dev classpath），本来就不会落进 `mods`。主证据是 `fabric-1.21.1/build.gradle` 全文无 KubeJS 声明。
+- Modrinth 的 `kubejs` 项目在 `game_versions=["1.21.1"]` 下的 29 个版本**全部只标 neoforge**（2026-11-27 查询
+  `https://api.modrinth.com/v2/project/kubejs/version?game_versions=["1.21.1"]`），不存在可用的 Fabric 1.21.1 构建。
+- 选例口径分两条：非 fabric 线走 `scripts/test/lib/mt_case.py:1117-1140` 按用例自身的 `version` 字段选例；fabric 线走
+  `scripts/test/win/lib/fabric.sh:442-447` 的 `*-<version>.json` 文件名 glob（只扫 `scripts/test/cases` 顶层）。`LOOT-POOL-*.json`
+  的文件名后缀是 `1.20.1 / 1.21.1 / 26.1.2`、不以 `-fabric-1.21.1` 结尾，因此 `--version fabric-1.21.1` **不会**选中它们
+  （不是用例失败，而是命中集合为空）。
+
+结论：官方 `LOOT-POOL-*` **自动**用例只覆盖 `forge-1.20.1 / neoforge-1.21.1 / neoforge-26.1.2`；`fabric-1.20.1` 另有一条手动
+`--case` 入口（§10 的 `fabric-manual/LOOT-POOL-fabric-1.20.1.json`，不进自动 phase），`fabric-1.21.1` 仍不适用。
+若要在 `fabric-1.21.1` 上取证战利品池，最小后续方案二选一：
+① 等/补 KubeJS Fabric 1.21.1 构建，再加一条 `version: fabric-1.21.1` 的 KubeJS 用例（探针部署口径同 `fabric-1.20.1`）；
+② 新写 `channel: autojs` 的 Fabric 1.21.1 用例，注入与读数走 AutoJS `eval_js`（`mt_case.py` 已支持该通道）。

@@ -7,6 +7,8 @@ import com.merlinkitsune.astral_dice.item.card.RandomCardHandler;
 import com.merlinkitsune.astral_dice.item.chip.BaseChipItem;
 import com.merlinkitsune.astral_dice.item.AstralRarities;
 import com.merlinkitsune.astral_dice.item.Rarity;
+import com.merlinkitsune.astral_dice.resource.ResourceConversion;
+import com.merlinkitsune.starengine.economy.StarEngineEconomy;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.player.Player;
@@ -66,42 +68,52 @@ public class MimiSignItem extends BaseSignItem {
         // 回收物品栏中所有卡牌(含专属牌),返还 N+1 张随机卡牌(不含专属)
         int recycled = recycleAllCards(player);
         int battleBefore = countBattleCards(player);
-        int coinsBefore = countStarCoins(player);
+        long walletBefore = StarEngineEconomy.getBalance(player);
+        int coinsBefore = countCarriedStarCoins(player);
         for (int i = 0; i < recycled + 1; i++) {
             RandomCardHandler.giveCardTo(player, RandomCardHandler.CardCategory.ALL);
         }
-        // 被动:返还的战斗牌每张 +1 星币(逐张结算)
+        // 被动:返还的战斗牌每张 +1 星币
         int battleGained = countBattleCards(player) - battleBefore;
-        for (int i = 0; i < battleGained; i++) {
-            onBattleCardGained(player);
+        if (battleGained > 0 && isEquipped(player)) {
+            ResourceConversion.giveBattleCardReward(player, battleGained);
         }
         // ⚠️ 筹码计数必须**整批**结算,不能逐张 —— 逐张会在玩家持有大量卡牌时
         //    一次连发多个筹码(见 onBattleCardsReturned 的说明)。
         onBattleCardsReturned(player, battleGained);
         // 主动技能 ActionBar:新卡牌数(回收数+1)与被动触发的星币数
-        sendSignActionBar(player, "msg.astral_dice.mimi_active",
-                recycled + 1, countStarCoins(player) - coinsBefore);
+        long walletGained = StarEngineEconomy.getBalance(player) - walletBefore;
+        int carriedGained = countCarriedStarCoins(player) - coinsBefore;
+        sendSignActionBar(player, "msg.astral_dice.mimi_active", recycled + 1, walletGained + carriedGained);
         return InteractionResult.SUCCESS;
     }
 
-    // 统计物品栏中的星币数量
-    private static int countStarCoins(Player player) {
+    // 统计主物品栏和副手里的实物星币。
+    private static int countCarriedStarCoins(Player player) {
         int count = 0;
         for (ItemStack s : player.getInventory().getNonEquipmentItems()) {
             if (s.is(ModItems.STAR_COIN.get())) {
                 count += s.getCount();
             }
         }
+        ItemStack offhand = player.getOffhandItem();
+        if (offhand.is(ModItems.STAR_COIN.get())) {
+            count += offhand.getCount();
+        }
         return count;
     }
 
-    // 统计物品栏中的战斗牌数量
+    // 统计主物品栏与副手中的战斗牌。
     private static int countBattleCards(Player player) {
         int count = 0;
         for (ItemStack s : player.getInventory().getNonEquipmentItems()) {
             if (!s.isEmpty() && com.merlinkitsune.astral_dice.combat.CardRegistry.itemToType(s) != null) {
                 count += s.getCount();
             }
+        }
+        ItemStack offhand = player.getOffhandItem();
+        if (!offhand.isEmpty() && com.merlinkitsune.astral_dice.combat.CardRegistry.itemToType(offhand) != null) {
+            count += offhand.getCount();
         }
         return count;
     }
@@ -177,9 +189,7 @@ public class MimiSignItem extends BaseSignItem {
 
     private static void giveStarCoin(Player player) {
         ItemStack coin = new ItemStack(ModItems.STAR_COIN.get());
-        if (!player.getInventory().add(coin)) {
-            player.drop(coin, false);
-        }
+        ResourceConversion.giveItem(player, coin);
     }
 
     // 随机筹码:蓝色 60%,紫色 35%,金色 5%

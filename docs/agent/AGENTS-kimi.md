@@ -115,17 +115,17 @@
 
 ## 10. 互斥锁协议（可执行）
 
-锁目录：`D:/MCProject/.agent-locks/`（在仓库之外，不入 git）。DSH 用 `dsh.lock`，Kimi 用 `kimi.lock`，Codex 只读不加锁。
+锁目录：`D:/MCProject/.agent-locks/`（在仓库之外，不入 git）。DSH 用 `dsh.lock`，Kimi 用 `kimi.lock`，Codex 用 `codex.lock`。
 
 **写文件 / 跑 Gradle 之前先查：**
 
 ```bash
 ls -la /d/MCProject/.agent-locks/ 2>/dev/null
-cat /d/MCProject/.agent-locks/dsh.lock 2>/dev/null   # PID/TIME/TASK 三行
+cat /d/MCProject/.agent-locks/{dsh,codex}.lock 2>/dev/null   # PID/TIME/TASK 三行
 ```
 
-- `dsh.lock` **活跃**（PID 存活）⇒ 等待或询问用户；**不得删除、不得覆盖**。只读任务不受限。
-- `dsh.lock` 陈旧（PID 已不存在）⇒ **也不要自己删**；记录 PID 与时间，交用户裁决。
+- `dsh.lock` 或 `codex.lock` **活跃**（PID 存活）时，等待或询问用户。保留其他宿主的锁，只读任务可以继续。
+- `dsh.lock` 或 `codex.lock` 陈旧（PID 已不存在）时，保留锁并记录 PID 和时间，交用户裁决。
 - 自己的 `kimi.lock` 残留 ⇒ 说明上一轮未清理，先核对 TASK 是否为本轮再替换。
 
 **开始动工作树时创建自己的锁：**
@@ -140,7 +140,7 @@ printf 'PID=%s\nTIME=%s\nTASK=%s\n' "$$" "$(date -Iseconds)" "<任务名>" > /d/
 rm -f /d/MCProject/.agent-locks/kimi.lock
 ```
 
-- 只清理 `kimi.lock`；`dsh.lock` 与任何未知锁文件一律不碰。
+- 只清理 `kimi.lock`；`dsh.lock`、`codex.lock` 和未知锁文件均保留。
 - 本轮只执行协议检查，**不预先创建**锁文件：锁只在真正动工作树的那一轮创建。
 
 ## 11. 收尾自查清单
