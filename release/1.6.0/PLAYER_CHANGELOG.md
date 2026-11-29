@@ -94,7 +94,7 @@ These notes cover the player-facing changes since **1.5.1**.
 
 - **Mimi** — her active grants 1 Star Coin for each attack or defense card actually returned. Automatic deposits fill the wallet first, with any overflow paid as items. The action bar shows the amount actually received.
 - **Coin payouts** account for the amount actually delivered, including partial delivery and coins received in the offhand.
-- **Bonnie** draws from the public battle-card pool when killing a qualifying marked hostile. Rewards can include defense cards, Meito, and Charge.
+- **Bonnie** draws from the public battle-card pool when killing a qualifying marked hostile. Rewards can include defense cards, Meito, Charge, and Shadow Strike.
 - **Shops** skip invalid cards instead of stocking them, and chip shop refresh grants stop at the cap.
 - **Chests and vaults** — restored chest loot injection on Forge 1.20.1. The common pool has a **3%** Blank Chip chance and **1%** Star Plate chance, and the End City Blank Chip chance is **3%**. Fabric also gains the missing Trial Chamber chest and ominous vault injections.
 

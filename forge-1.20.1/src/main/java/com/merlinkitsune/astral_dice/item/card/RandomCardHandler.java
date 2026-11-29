@@ -19,7 +19,7 @@ import com.merlinkitsune.starengine.combat.PartyRelations;
  * 随机卡牌处理类:随机卡牌的类型筛选、专属牌强制排除与向其他玩家发放的统一逻辑。
  *
  * 设计:
- * - 卡牌类别:{@link CardCategory#ALL}(全部)/ {@link CardCategory#BATTLE}(8 张战斗牌:攻击-中/大/特大 +
+ * - 卡牌类别:{@link CardCategory#ALL}(全部)/ {@link CardCategory#BATTLE}(9 张战斗牌:攻击-中/大/特大 + 暗影突袭 +
  *   防御-中/大/特大 + 名刀 + 蓄力)/ {@link CardCategory#EFFECT}(仅效果牌:功能+伤害)/
  *   {@link CardCategory#HEALING}(仅治疗类效果牌)。
  * - 专属牌强制排除:通过 {@link #registerExclusiveCard} 注册的卡牌不会出现在任何随机池中
@@ -33,7 +33,7 @@ public final class RandomCardHandler {
     public enum CardCategory {
         /** 全部卡牌(战斗牌 + 效果牌) */
         ALL,
-        /** 仅战斗牌:8 张(攻击-中/大/特大 + 防御-中/大/特大 + 名刀 + 蓄力;不含暗袭/全力攻击) */
+        /** 仅战斗牌:9 张(攻击-中/大/特大 + 暗影突袭 + 防御-中/大/特大 + 名刀 + 蓄力) */
         BATTLE,
         /** 仅效果牌(功能效果牌 + 伤害效果牌) */
         EFFECT,
@@ -145,13 +145,13 @@ public final class RandomCardHandler {
                 ModItems.DEFENSE_CARD_EPIC.get());
     }
 
-    // 8 张战斗牌(2026-11-12 用户口径):攻击-中/大/特大 + 防御-中/大/特大 + 名刀 + 蓄力。
-    // 不含暗袭(SHADOW_STRIKE,仅进 ALL 公共池)与全力攻击(不在任何随机池)。
+    // 公共战斗牌包括暗影突袭。全力攻击由蓄力返还，仍由随机池统一排除。
     private static List<Item> battleCards() {
         return List.of(
                 ModItems.ATTACK_CARD_MEDIUM.get(),
                 ModItems.ATTACK_CARD_LARGE.get(),
                 ModItems.ATTACK_CARD_EPIC.get(),
+                ModItems.ATTACK_CARD_SHADOW_STRIKE.get(),
                 ModItems.DEFENSE_CARD_MEDIUM.get(),
                 ModItems.DEFENSE_CARD_LARGE.get(),
                 ModItems.DEFENSE_CARD_EPIC.get(),

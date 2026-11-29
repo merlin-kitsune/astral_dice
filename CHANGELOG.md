@@ -12,6 +12,8 @@
 
 - Fixed Star Coin rewards from the Mimi Sign active skill. Each returned attack or defense card that reaches the inventory or offhand awards one Star Coin. With automatic deposit enabled, coins go into the wallet up to its capacity. Any remainder is given as physical coins. The action bar counts coins added to the wallet, inventory, or offhand.
 
+- Added the missing Shadow Strike card to the random battle-card pool used by Bonnie’s kill reward and other random battle-card rewards.
+
 #### UI & Interaction
 
 - Restored the original proportions of the combat HUD’s full and half defense icons. The entity tooltip continues to display its full, half, and empty defense icons.
