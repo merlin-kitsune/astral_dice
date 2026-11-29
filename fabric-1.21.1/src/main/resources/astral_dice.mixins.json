@@ -5,6 +5,7 @@
   "package": "com.merlinkitsune.astral_dice.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "BuriedTreasureLootMixin",
     "EntityThunderHitMixin",
     "LightningBoltStrikeScopeMixin",
     "PiglinAiMixin",

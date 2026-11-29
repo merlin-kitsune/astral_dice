@@ -96,7 +96,7 @@ These notes cover the player-facing changes since **1.5.1**.
 - **Coin payouts** account for the amount actually delivered, including partial delivery and coins received in the offhand.
 - **Bonnie** draws from the public battle-card pool when killing a qualifying marked hostile. Rewards can include defense cards, Meito, Charge, and Shadow Strike.
 - **Shops** skip invalid cards instead of stocking them, and chip shop refresh grants stop at the cap.
-- **Chests and vaults** — restored chest loot injection on Forge 1.20.1. The common pool has a **3%** Blank Chip chance and **1%** Star Plate chance, and the End City Blank Chip chance is **3%**. Fabric also gains the missing Trial Chamber chest and ominous vault injections.
+- **Chests and vaults** — restored chest loot injection on Forge 1.20.1. Buried treasure chests reserve space for **1 Blank Chip** even when the loot overflows. The Blank Chip chance rises from **3%** to **6%** in common and End City chests. The common Star Plate chance is **1%**. Fabric also gains the missing Trial Chamber chest and ominous vault injections.
 
 ### Skills, crafting, and platform fixes
 

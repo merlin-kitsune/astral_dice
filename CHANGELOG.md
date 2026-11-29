@@ -20,6 +20,10 @@
 - New cards can be placed in an empty attack or defense slot when its cost limit permits. Copies of the same card retain their own remaining uses, and placing a card leaves equipped cards in their slots.
 - The card menu and combat HUD use the same attack and defense values. The HUD shows the lower end of the menu’s range and updates as cards are equipped or removed. Fixed-value cards contribute their listed value, and Meito’s displayed minimum is 1.
 
+#### Items, Chips & Trading
+
+- Buried treasure chests reserve space for one Blank Chip even when generated loot exceeds the available slots. The Blank Chip chance in common and End City loot chests rises from 3% to 6%.
+
 ### Requirements
 
 - Requires StarEngine 1.2.1 or later, below 2.0.0.
