@@ -17,7 +17,6 @@ import com.merlinkitsune.astral_dice.item.chip.CutterChipItem;
 import com.merlinkitsune.astral_dice.item.chip.CutterBladeChipItem;
 import com.merlinkitsune.astral_dice.item.chip.EagleScopeChipItem;
 import com.merlinkitsune.astral_dice.item.sign.FenSignItem;
-import com.merlinkitsune.astral_dice.item.sign.MisakiSignItem;
 import com.merlinkitsune.astral_dice.item.sign.NancyLuSignItem;
 import com.merlinkitsune.astral_dice.item.sign.MosesSignItem;
 import com.merlinkitsune.astral_dice.effect.WeaknessRevealEffect;
@@ -277,11 +276,15 @@ public final class DiceCombatModifiers {
      * {@code defensePoints} ⇒ 文案「防御力 +X」与实机读数不符(数值口径失真)。现按系数倒数换算:
      * 玩家 +X 防御力落 +X 防御力(≈3.33X 护甲),生物按 0.40 系数(2.5X 护甲)。
      */
+    private static boolean skipOnClient(DiceCombatContext ctx) {
+        return ctx.attacker.level().isClientSide() && !ctx.displaySnapshot;
+    }
+
     static {
         // 石中剑-精良「圣剑守护」: 攻击力 +2
         // 完美树枝「超强精力」: 每层攻击力 +2(最多 10 层)
         registerAttackModifier((ctx, ap) -> {
-            if (ctx.attacker.level().isClientSide()) return ap;
+            if (skipOnClient(ctx)) return ap;
             if (ctx.attacker.hasEffect(Effects.holder(ModEffects.HOLY_SWORD_GUARD.get()))) {
                 ap += 2;
             }
@@ -434,6 +437,7 @@ public final class DiceCombatModifiers {
         // === 内置:攻击卡掷骰(仅收集结果写入上下文,不直接修改攻击力;
         //       骰点+卡牌总和作为 diceAttackBonus 统一经七咒减益后在主方法加入) ===
         registerAttackModifier((ctx, ap) -> {
+            if (ctx.displaySnapshot) return ap;
             int sum = 0;
             for (AppliedStone stone : ctx.enhancement.appliedStones()) {
                 // 掷骰逻辑统一由 CardRegistry 提供(含 shadow_strike/charge/full_power/meito 等特殊卡)
@@ -474,7 +478,7 @@ public final class DiceCombatModifiers {
         //   后的必然结果,不是缺陷(2026-09-26 用户明确选择「进攻击力,快照含它」)。
         // ⚠️ ②「每枚各计 1 份」同样是 2026-09-26 用户裁决:两枚美工刀同时装备 ⇒ 治愈部分**叠加两次**。
         registerAttackModifier((ctx, ap) -> {
-            if (ctx.attacker.level().isClientSide()) return ap;
+            if (skipOnClient(ctx)) return ap;
             if (!CutterChipItem.isActive(ctx.attacker)) return ap;
             if (hasCurio(ctx.attacker, ModItems.CUTTER_CHIP.get())) ap += CutterChipItem.BASE_ATTACK;
             if (hasCurio(ctx.attacker, ModItems.CUTTER_BLADE_CHIP.get())) ap += CutterBladeChipItem.BASE_ATTACK;
@@ -501,7 +505,7 @@ public final class DiceCombatModifiers {
         // ⚠️ 2026-10-15 用户裁决:**鹰眼瞄具的加成已从本修饰器移出**(攻击力通道 → 额外加伤通道,
         //   见下方同件筹码的专属块)—— 本处只负责「施加 1 层标记」与「记录命中前的标记层数」。
         registerAttackModifier((ctx, ap) -> {
-            if (ctx.attacker.level().isClientSide()) return ap;
+            if (skipOnClient(ctx)) return ap;
             // ⚠️ 本线(forge)必须 .get():此处 ModEffects 暴露的是 RegistryObject,hasEffect 只收 MobEffect 实例;
             //    neo 两线是 DeferredHolder(实现 Holder<MobEffect>)⇒ 可直接传给 hasEffect(Holder)。勿互相照抄。
             boolean blessed = ctx.attacker.hasEffect(Effects.holder(ModEffects.DICE_BLESSING.get()));
@@ -561,7 +565,7 @@ public final class DiceCombatModifiers {
 
         // === 内置:电流剑(每 4 点充能 +1 攻击力) ===
         registerAttackModifier((ctx, ap) -> {
-            if (ctx.attacker.level().isClientSide()) return ap;
+            if (skipOnClient(ctx)) return ap;
             Player __pl2 = playerOrNull(ctx);
             if (__pl2 == null) return ap;
             ap += ElectricSwordChipItem.getAttackBonus(__pl2);
@@ -570,7 +574,7 @@ public final class DiceCombatModifiers {
 
         // === 内置:高级外设(充能 ≥ 4 时攻击力 +4) ===
         registerAttackModifier((ctx, ap) -> {
-            if (ctx.attacker.level().isClientSide()) return ap;
+            if (skipOnClient(ctx)) return ap;
             Player __pl3 = playerOrNull(ctx);
             if (__pl3 == null) return ap;
             ap += AdvancedPeripheralsChipItem.getAttackBonus(__pl3);
@@ -581,7 +585,7 @@ public final class DiceCombatModifiers {
         registerAttackModifier((ctx, ap) -> {
             Player p = playerOrNull(ctx);
             if (p == null) return ap;
-            if (p.level().isClientSide()) return ap;
+            if (skipOnClient(ctx)) return ap;
             if (hasCurio(p, ModItems.SANDWICH_HIGH.get())) {
                 ap += com.merlinkitsune.astral_dice.item.chip.SandwichChipItem.getAttackBonus(p);
             }
@@ -590,7 +594,7 @@ public final class DiceCombatModifiers {
 
         // === 内置:扫地机立牌(jasmine)攻击力增益 ===
         registerAttackModifier((ctx, ap) -> {
-            if (ctx.attacker.level().isClientSide()) return ap;
+            if (skipOnClient(ctx)) return ap;
             var curios = CuriosApi.getCuriosInventory(ctx.attacker);
             if (curios.isPresent()) {
                 var r = curios.get().findFirstCurio(s -> s.is(ModItems.JASMINE_SIGN.get()));
@@ -605,7 +609,7 @@ public final class DiceCombatModifiers {
         registerAttackModifier((ctx, ap) -> {
             Player p = playerOrNull(ctx);
             if (p == null) return ap;
-            if (p.level().isClientSide()) return ap;
+            if (skipOnClient(ctx)) return ap;
             boolean active = p.getHealth() <= p.getMaxHealth() / 2.0f || p.hasEffect(Effects.holder(ModEffects.PAPARA_BITE.get()));
             if (active && hasCurio(p, ModItems.PAPARA_SIGN.get())) {
                 ap += 3;
@@ -647,7 +651,7 @@ public final class DiceCombatModifiers {
 
         // === 内置:复仇之戟(拥有指定负面/诅咒效果时攻击力 +6,只触发一次不叠加) ===
         registerAttackModifier((ctx, ap) -> {
-            if (ctx.attacker.level().isClientSide()) return ap;
+            if (skipOnClient(ctx)) return ap;
             if (RevengeHalberdChipItem.isEquipped(ctx.attacker)
                     && ctx.attacker instanceof Player __pb
                     && RevengeHalberdChipItem.hasAttackTriggerEffect(__pb)) {
@@ -658,7 +662,7 @@ public final class DiceCombatModifiers {
 
         // === 内置:大当家立牌(boss)被动:拥有养精蓄锐时攻击力 +2 ===
         registerAttackModifier((ctx, ap) -> {
-            if (ctx.attacker.level().isClientSide()) return ap;
+            if (skipOnClient(ctx)) return ap;
             if (ctx.attacker instanceof Player __pc
                     && FenSignItem.isEquipped(__pc)
                     && ModAttachments.getFenRecharge(__pc) > 0) {
@@ -680,14 +684,14 @@ public final class DiceCombatModifiers {
         // 在"赐福结束 / 被移除 / 死亡 / 重登"四处幂等调用),
         // 故效果不存在时附件必为 0(回收彻底、与本表其它来源互不影响)。
         registerAttackModifier((ctx, ap) -> {
-            if (ctx.attacker.level().isClientSide()) return ap;
+            if (skipOnClient(ctx)) return ap;
             ap += ctx.attacker instanceof Player __pd ? ModAttachments.getZhaoOverflowBonus(__pd) : 0;
             return ap;
         });
 
         // === 内置:骇客立牌(nancy_lu)被动攻击/主动远程侵入攻击力 ===
         registerAttackModifier((ctx, ap) -> {
-            if (ctx.attacker.level().isClientSide()) return ap;
+            if (skipOnClient(ctx)) return ap;
             ap += ctx.attacker instanceof Player __pe ? NancyLuSignItem.getAttackBonus(__pe) : 0;
             ap += ctx.attacker instanceof Player __pf ? NancyLuSignItem.getActiveAttackBonus(__pf) : 0;
             return ap;
@@ -695,7 +699,7 @@ public final class DiceCombatModifiers {
 
         // === 内置:秘密侦探立牌(bonnie)被动(攻击带"标记"目标攻击力+3) ===
         registerAttackModifier((ctx, ap) -> {
-            if (ctx.attacker.level().isClientSide()) return ap;
+            if (skipOnClient(ctx)) return ap;
             if (MarkManager.getLevel(ctx.target) > 0 && hasCurio(ctx.attacker, ModItems.BONNIE_SIGN.get())) {
                 ap += 3;
             }
@@ -703,7 +707,7 @@ public final class DiceCombatModifiers {
         });
         // === 内置:枪匠立牌(moses)弱点识破攻击力(每层 +1) ===
         registerAttackModifier((ctx, ap) -> {
-            if (ctx.attacker.level().isClientSide()) return ap;
+            if (skipOnClient(ctx)) return ap;
             if (ctx.attacker instanceof Player __pg && MosesSignItem.isEquipped(__pg)) {
                 ap += WeaknessRevealEffect.getStacks(__pg);
             }
@@ -749,7 +753,7 @@ public final class DiceCombatModifiers {
 
         // === 内置:上班族立牌(padman)攻击力增益 + 破防标志 ===
         registerAttackModifier((ctx, ap) -> {
-            if (ctx.attacker.level().isClientSide()) return ap;
+            if (skipOnClient(ctx)) return ap;
             var curios = CuriosApi.getCuriosInventory(ctx.attacker);
             if (curios.isPresent()) {
                 var r = curios.get().findFirstCurio(s -> s.is(ModItems.PADMAN_SIGN.get()));
@@ -770,7 +774,7 @@ public final class DiceCombatModifiers {
         // (所以不需要第二条链路)。临时牌**同样计入**它只是一张普通战斗牌,只是被打了标记;
         // 被动防御力(+2/防御牌)走真实护甲折算,见 NardisSignItem#onCurioTick。
         registerAttackModifier((ctx, ap) -> {
-            if (ctx.attacker.level().isClientSide()) return ap;
+            if (skipOnClient(ctx)) return ap;
             if (!(ctx.attacker instanceof Player __pi) || !NardisSignItem.isEquipped(__pi)) return ap;
             WeaponEnhancement enh = ctx.enhancement != null
                     ? ctx.enhancement
@@ -782,7 +786,7 @@ public final class DiceCombatModifiers {
         registerAttackModifier((ctx, ap) -> {
             Player p = playerOrNull(ctx);
             if (p == null) return ap;
-            if (p.level().isClientSide()) return ap;
+            if (skipOnClient(ctx)) return ap;
             if (!com.merlinkitsune.astral_dice.item.chip.AdrenalineChipItem.isLowHp(p)) return ap;
             if (hasCurio(p, ModItems.ADRENALINE_LOW.get())) ap += AdrenalineChipItem.BONUS_LOW;
             if (hasCurio(p, ModItems.ADRENALINE_HIGH.get())) ap += AdrenalineChipItem.BONUS_HIGH;
@@ -793,7 +797,7 @@ public final class DiceCombatModifiers {
         registerAttackModifier((ctx, ap) -> {
             Player p = playerOrNull(ctx);
             if (p == null) return ap;
-            if (p.level().isClientSide()) return ap;
+            if (skipOnClient(ctx)) return ap;
             return ap + com.merlinkitsune.astral_dice.item.chip.PrimordialCoreChipItem.getAttackBonus(p);
         });
 
@@ -801,7 +805,7 @@ public final class DiceCombatModifiers {
         registerAttackModifier((ctx, ap) -> {
             Player p = playerOrNull(ctx);
             if (p == null) return ap;
-            if (p.level().isClientSide()) return ap;
+            if (skipOnClient(ctx)) return ap;
             return ap + com.merlinkitsune.astral_dice.item.chip.RailgunChipItem.getAttackBonus(p);
         });
 
@@ -809,7 +813,7 @@ public final class DiceCombatModifiers {
         registerAttackModifier((ctx, ap) -> {
             Player p = playerOrNull(ctx);
             if (p == null) return ap;
-            if (p.level().isClientSide()) return ap;
+            if (skipOnClient(ctx)) return ap;
             return ap + com.merlinkitsune.astral_dice.item.chip.WhetstoneChipItem.getAttackBonus(p);
         });
 
@@ -818,7 +822,7 @@ public final class DiceCombatModifiers {
         // (见 item/sign/TeruSignItem#tickCasterSide):目标效果结束/死亡/登出 ⇒ 同 tick 归 0,不留残留。
         // 防御加成同源,但走真实护甲(setDefenseArmorBonus),不在攻击修饰器内。
         registerAttackModifier((ctx, ap) -> {
-            if (ctx.attacker.level().isClientSide()) return ap;
+            if (skipOnClient(ctx)) return ap;
             return ap + (ctx.attacker instanceof Player __pj ? ModAttachments.getTeruAtkBonusCache(__pj) : 0);
         });
 
@@ -839,7 +843,7 @@ public final class DiceCombatModifiers {
         // 实时谓词:判据 = isEquipped(p) && getAwakening(p) >= AWAKEN_MAX,不落地任何状态
         // (卸下立牌/觉醒归零当刻立即失效)。
         registerAttackModifier((ctx, ap) -> {
-            if (ctx.attacker.level().isClientSide()) return ap;
+            if (skipOnClient(ctx)) return ap;
             if (!(ctx.attacker instanceof Player __pm)
                     || !com.merlinkitsune.astral_dice.item.sign.MamushiSignItem.isDragonForm(__pm)) return ap;
             return ap + com.merlinkitsune.astral_dice.item.sign.MamushiSignItem.DRAGON_FORM_ATTACK_BONUS;
@@ -849,7 +853,7 @@ public final class DiceCombatModifiers {
         // 锁存口径:触发赐福时有装备撕咬(bite_bonus_active)且此刻仍在骰神赐福内 ⇒ +min(觉醒, 4);
         // 层数变化立即体现、赐福结束即失效(清锁存在 onDiceBlessingExpired / 立牌 tick 兜底)。
         registerAttackModifier((ctx, ap) -> {
-            if (ctx.attacker.level().isClientSide()) return ap;
+            if (skipOnClient(ctx)) return ap;
             if (!(ctx.attacker instanceof Player __pn)
                     || !com.merlinkitsune.astral_dice.item.sign.MamushiSignItem.getBiteBonusActive(__pn)) return ap;
             if (!ctx.attacker.hasEffect(Effects.holder(ModEffects.DICE_BLESSING.get()))) return ap;
@@ -861,7 +865,7 @@ public final class DiceCombatModifiers {
         // 层数真值在附件(死亡不清),这里以**实时谓词**读取、不落地任何状态 ⇒ 层数变化立即体现,
         // 卸下立牌(clearSignData 归零)后即刻失效。与「弱点识破」同款写法。
         registerAttackModifier((ctx, ap) -> {
-            if (ctx.attacker.level().isClientSide()) return ap;
+            if (skipOnClient(ctx)) return ap;
             return ap + (ctx.attacker instanceof Player __pq
                     ? com.merlinkitsune.astral_dice.item.sign.SherrySignItem.getLayers(__pq) : 0);
         });
@@ -901,7 +905,7 @@ public final class DiceCombatModifiers {
         // 葫芦饮 +3、仙酿 +4(定值,效果壳不带原版修饰符);金鲤化龙后每层金鳞 +1。
         // 全部按**效果/附件实时取值** ⇒ 效果到期或卸下立牌后立即失效,不落地任何修饰符。
         registerAttackModifier((ctx, ap) -> {
-            if (ctx.attacker.level().isClientSide()) return ap;
+            if (skipOnClient(ctx)) return ap;
             if (!(ctx.attacker instanceof Player __souri)) return ap;
             if (__souri.hasEffect(Effects.holder(ModEffects.GOURD_DRINK.get()))) {
                 ap += com.merlinkitsune.astral_dice.effect.GourdDrinkEffect.ATTACK_BONUS;
@@ -952,13 +956,8 @@ public final class DiceCombatModifiers {
                 enhancement = ModDataComponents.WEAPON_ENHANCEMENT.getOrDefault(diceStack, WeaponEnhancement.EMPTY);
             }
         }
-        // 显示口径（HUD 攻击力条）剔除手持武器；战斗口径保留属性原值（含武器 + 附魔加伤）
-        // ⚠️ 含武器口径才含附魔：附魔加伤来自武器本身 ⇒ HUD 的「不含手持武器」口径自然也不含它。
-        double start = forHud
-                ? attackDamageExcludingHeldWeapon(player)
-                : enchantedAttackDamage(player);
-        int base = (int) Math.floor(attackPowerBase(player, diceStack, enhancement, start));
-        return base + (forHud ? minimumCardPower(player, enhancement, false) : 0);
+        if (forHud) return getDisplayAttackRange(player, diceStack, enhancement).min();
+        return (int) Math.floor(attackPowerBase(player, diceStack, enhancement, enchantedAttackDamage(player)));
     }
 
     /**
@@ -987,31 +986,8 @@ public final class DiceCombatModifiers {
                 enhancement = ModDataComponents.WEAPON_ENHANCEMENT.getOrDefault(r.get().stack(), WeaponEnhancement.EMPTY);
             }
         }
-        return (int) Math.floor(defensePowerBase(player, enhancement) + 1.0E-6D)
-                + (forHud ? minimumCardPower(player, enhancement, true) : 0);
-    }
-
-    private static int minimumCardPower(Player player, WeaponEnhancement enhancement, boolean defense) {
-        boolean misakiBurst = !defense && player.hasEffect(Effects.holder(ModEffects.MISAKI_BURST.get())) && MisakiSignItem.hasMisakiEquipped(player);
-        int total = 0;
-        for (AppliedStone stone : enhancement.appliedStones()) {
-            String type = stone.type();
-            if (stone.uses() <= 0 || !CardRegistry.exists(type) || CardRegistry.isDefense(type) != defense) continue;
-            total += "meito".equals(type) ? CardRegistry.meitoMinRoll(misakiBurst, enhancement.starLevel())
-                    : CardRegistry.minRoll(type);
-        }
-        return total;
-    }
-
-    /**
-     * 攻击力基础值(属性 + 攻击修饰器链，**不含附魔加伤**)。
-     *
-     * <p>用于 {@link #getDisplayAttackRange}（tooltip 区间）。该值在**客户端**求值，
-     * 而附魔加伤在客户端取不到（见 {@link #enchantedAttackDamage}）⇒ 此处刻意不含附魔，
-     * 与**原版客户端 tooltip 同样不显示武器附魔加伤**的行为一致。战斗/降神口径（含附魔）见 {@link #attackPowerOf}。
-     */
-    private static double attackPowerBase(Player player, ItemStack diceStack, WeaponEnhancement enhancement) {
-        return attackPowerBase(player, diceStack, enhancement, player.getAttributeValue(Attributes.ATTACK_DAMAGE));
+        if (forHud) return getDisplayDefenseRange(player, enhancement).min();
+        return (int) Math.floor(defensePowerBase(player, enhancement) + 1.0E-6D);
     }
 
     /**
@@ -1038,12 +1014,14 @@ public final class DiceCombatModifiers {
                 player.damageSources().playerAttack(player), (float) base);
     }
 
-    /**
-     * 同 {@link #attackPowerBase(Player, ItemStack, WeaponEnhancement)},但**起点**(属性攻击力)由调用方给定。
-     * 唯一用途是让 HUD 显示口径传入「已剔除手持武器」的起点(见 {@link #attackDamageExcludingHeldWeapon})。
-     */
+    /** 从调用方提供的属性起点计算攻击力。 */
     private static double attackPowerBase(Player player, ItemStack diceStack, WeaponEnhancement enhancement,
                                           double attackDamageStart) {
+        return attackPowerBase(player, diceStack, enhancement, attackDamageStart, false);
+    }
+
+    private static double attackPowerBase(Player player, ItemStack diceStack, WeaponEnhancement enhancement,
+                                          double attackDamageStart, boolean displaySnapshot) {
         if (enhancement == null) enhancement = WeaponEnhancement.EMPTY;
         int misakiStar = enhancement.starLevel();
         int misakiStacks = 0;
@@ -1058,6 +1036,7 @@ public final class DiceCombatModifiers {
         DiceCombatContext ctx = new DiceCombatContext(
                 player, player, null, 0, diceStack, enhancement, false,
                 misakiBurst, misakiStar, misakiStacks);
+        ctx.displaySnapshot = displaySnapshot;
         double ap = attackDamageStart;
         for (AttackPowerModifier modifier : attackModifiers()) {
             ap = modifier.apply(ctx, ap);
@@ -1155,36 +1134,30 @@ public final class DiceCombatModifiers {
         return com.merlinkitsune.starengine.combat.CombatFormula.playerDefense(effectiveArmor, toughness);
     }
 
-    // === GUI 显示用:攻击/防御范围(基础值+修饰器+卡牌下限/上限) ===
+    // 菜单显示上下限，HUD 读取同一区间的下限。
     public static PowerRange getDisplayAttackRange(Player player, ItemStack diceStack, WeaponEnhancement enhancement) {
         if (player == null) return new PowerRange(0, 0);
-        if (enhancement == null) enhancement = WeaponEnhancement.EMPTY;
-        double ap = attackPowerBase(player, diceStack, enhancement);
-        int base = (int) Math.floor(ap);
-        int min = base;
-        int max = base;
-        for (AppliedStone stone : enhancement.appliedStones()) {
-            if (CardRegistry.isDefense(stone.type())) continue;
-            min += CardRegistry.minRoll(stone.type());
-            max += CardRegistry.maxRoll(stone.type());
-        }
-        return new PowerRange(min, max);
+        double base = attackPowerBase(player, diceStack, enhancement, attackDamageExcludingHeldWeapon(player), true);
+        return displayCardRange((int) Math.floor(base), enhancement, false);
     }
 
     public static PowerRange getDisplayDefenseRange(Player player, WeaponEnhancement enhancement) {
         if (player == null) return new PowerRange(0, 0);
-        if (enhancement == null) enhancement = WeaponEnhancement.EMPTY;
-        double dp = defensePowerBase(player, enhancement);
-        int base = (int) Math.floor(dp);
+        int base = (int) Math.floor(defensePowerBase(player, enhancement) + 1.0E-6D);
+        return displayCardRange(base, enhancement, true);
+    }
+
+    private static PowerRange displayCardRange(int base, WeaponEnhancement enhancement, boolean defense) {
+        if (enhancement == null) return new PowerRange(base, base);
         int min = base;
         int max = base;
-        // 防御卡仅在骰神赐福期间作为防御点生效
-        if (player.hasEffect(Effects.holder(ModEffects.DICE_BLESSING.get()))) {
-            for (AppliedStone stone : enhancement.appliedStones()) {
-                if (!CardRegistry.isDefense(stone.type())) continue;
-                min += CardRegistry.minRoll(stone.type());
-                max += CardRegistry.maxRoll(stone.type());
-            }
+        for (AppliedStone stone : enhancement.appliedStones()) {
+            if (stone.uses() <= 0) continue;
+            String type = stone.type();
+            CardRegistry.CardType card = CardRegistry.get(type);
+            if (card == null || card.isDefense() != defense) continue;
+            min += CardRegistry.minRoll(type);
+            max += CardRegistry.maxRoll(type);
         }
         return new PowerRange(min, max);
     }

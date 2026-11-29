@@ -17,7 +17,6 @@ import com.merlinkitsune.astral_dice.item.chip.CutterChipItem;
 import com.merlinkitsune.astral_dice.item.chip.CutterBladeChipItem;
 import com.merlinkitsune.astral_dice.item.chip.EagleScopeChipItem;
 import com.merlinkitsune.astral_dice.item.sign.FenSignItem;
-import com.merlinkitsune.astral_dice.item.sign.MisakiSignItem;
 import com.merlinkitsune.astral_dice.item.sign.NancyLuSignItem;
 import com.merlinkitsune.astral_dice.item.sign.MosesSignItem;
 import com.merlinkitsune.astral_dice.effect.WeaknessRevealEffect;
@@ -249,7 +248,7 @@ public final class DiceCombatModifiers {
     // 石中剑-精良 / 完美树枝(2026-11-14):圣剑守护攻击 +2;超强精力每层攻击 +2(最多 10 层)
     static {
         registerAttackModifier((ctx, ap) -> {
-            if (ctx.attacker.level().isClientSide()) return ap;
+            if (skipOnClient(ctx)) return ap;
             if (ctx.attacker.hasEffect(ModEffects.HOLY_SWORD_GUARD.get())) {
                 ap += 2;
             }
@@ -957,13 +956,8 @@ public final class DiceCombatModifiers {
                 enhancement = ModDataComponents.WEAPON_ENHANCEMENT.getOrDefault(diceStack, WeaponEnhancement.EMPTY);
             }
         }
-        // 显示口径（HUD 攻击力条）剔除手持武器；战斗口径保留属性原值（含武器 + 附魔加伤）
-        // ⚠️ 含武器口径才含附魔：附魔加伤来自武器本身 ⇒ HUD 的「不含手持武器」口径自然也不含它。
-        double start = forHud
-                ? attackDamageExcludingHeldWeapon(player)
-                : enchantedAttackDamage(player);
-        int base = (int) Math.floor(attackPowerBase(player, diceStack, enhancement, start));
-        return base + (forHud ? minimumCardPower(player, enhancement, false) : 0);
+        if (forHud) return getDisplayAttackRange(player, diceStack, enhancement).min();
+        return (int) Math.floor(attackPowerBase(player, diceStack, enhancement, enchantedAttackDamage(player)));
     }
 
     /**
@@ -992,32 +986,8 @@ public final class DiceCombatModifiers {
                 enhancement = ModDataComponents.WEAPON_ENHANCEMENT.getOrDefault(r.get().stack(), WeaponEnhancement.EMPTY);
             }
         }
-        // +1e-6 防浮点尘埃:系数倒数换算(如 3/0.30 = 9.999999999999998)会让 floor 少算 1 点。
-        return (int) Math.floor(defensePowerBase(player, enhancement) + 1.0E-6D)
-                + (forHud ? minimumCardPower(player, enhancement, true) : 0);
-    }
-
-    private static int minimumCardPower(Player player, WeaponEnhancement enhancement, boolean defense) {
-        boolean misakiBurst = !defense && player.hasEffect(ModEffects.MISAKI_BURST.get()) && MisakiSignItem.hasMisakiEquipped(player);
-        int total = 0;
-        for (AppliedStone stone : enhancement.appliedStones()) {
-            String type = stone.type();
-            if (stone.uses() <= 0 || !CardRegistry.exists(type) || CardRegistry.isDefense(type) != defense) continue;
-            total += "meito".equals(type) ? CardRegistry.meitoMinRoll(misakiBurst, enhancement.starLevel())
-                    : CardRegistry.minRoll(type);
-        }
-        return total;
-    }
-
-    /**
-     * 攻击力基础值(属性 + 攻击修饰器链，**不含附魔加伤**)。
-     *
-     * <p>用于 {@link #getDisplayAttackRange}（tooltip 区间）。该方法实际在服务端求值（菜单 broadcastChanges），
-     * 而附魔加伤在客户端取不到（见 {@link #enchantedAttackDamage}）⇒ 此处刻意不含附魔，
-     * 与**原版客户端 tooltip 同样不显示武器附魔加伤**的行为一致。战斗/降神口径（含附魔）见 {@link #attackPowerOf}。
-     */
-    private static double attackPowerBase(Player player, ItemStack diceStack, WeaponEnhancement enhancement) {
-        return attackPowerBase(player, diceStack, enhancement, player.getAttributeValue(Attributes.ATTACK_DAMAGE));
+        if (forHud) return getDisplayDefenseRange(player, enhancement).min();
+        return (int) Math.floor(defensePowerBase(player, enhancement) + 1.0E-6D);
     }
 
     /**
@@ -1040,10 +1010,7 @@ public final class DiceCombatModifiers {
                 .getDamageBonus(player.getMainHandItem(), player.getMobType());
     }
 
-    /**
-     * 同 {@link #attackPowerBase(Player, ItemStack, WeaponEnhancement)},但**起点**(属性攻击力)由调用方给定。
-     * 唯一用途是让 HUD 显示口径传入「已剔除手持武器」的起点(见 {@link #attackDamageExcludingHeldWeapon})。
-     */
+    /** 从调用方提供的属性起点计算攻击力。 */
     private static double attackPowerBase(Player player, ItemStack diceStack, WeaponEnhancement enhancement,
                                           double attackDamageStart) {
         return attackPowerBase(player, diceStack, enhancement, attackDamageStart,
@@ -1167,37 +1134,30 @@ public final class DiceCombatModifiers {
         return com.merlinkitsune.starengine.combat.CombatFormula.playerDefense(effectiveArmor, toughness);
     }
 
-    // === GUI 显示用:攻击/防御范围(基础值+修饰器+卡牌下限/上限) ===
+    // 菜单显示上下限，HUD 读取同一区间的下限。
     public static PowerRange getDisplayAttackRange(Player player, ItemStack diceStack, WeaponEnhancement enhancement) {
         if (player == null) return new PowerRange(0, 0);
-        if (enhancement == null) enhancement = WeaponEnhancement.EMPTY;
-        // 2026-10-21 用户裁决：骰子界面的攻击力与 HUD 同口径 ⇒ **剔除手持武器**
-        // （war 里 attackPowerBase 的默认起点是 ATTACK_DAMAGE，含武器；HUD 用 attackPowerDisplayOf 的起点）。
-        double ap = attackPowerBase(player, diceStack, enhancement, attackDamageExcludingHeldWeapon(player));
-        int base = (int) Math.floor(ap);
-        int min = base;
-        int max = base;
-        for (AppliedStone stone : enhancement.appliedStones()) {
-            if (CardRegistry.isDefense(stone.type())) continue;
-            min += CardRegistry.minRoll(stone.type());
-            max += CardRegistry.maxRoll(stone.type());
-        }
-        return new PowerRange(min, max);
+        double base = attackPowerBase(player, diceStack, enhancement, attackDamageExcludingHeldWeapon(player), true);
+        return displayCardRange((int) Math.floor(base), enhancement, false);
     }
 
     public static PowerRange getDisplayDefenseRange(Player player, WeaponEnhancement enhancement) {
         if (player == null) return new PowerRange(0, 0);
-        if (enhancement == null) enhancement = WeaponEnhancement.EMPTY;
-        double dp = defensePowerBase(player, enhancement);
-        int base = (int) Math.floor(dp);
+        int base = (int) Math.floor(defensePowerBase(player, enhancement) + 1.0E-6D);
+        return displayCardRange(base, enhancement, true);
+    }
+
+    private static PowerRange displayCardRange(int base, WeaponEnhancement enhancement, boolean defense) {
+        if (enhancement == null) return new PowerRange(base, base);
         int min = base;
         int max = base;
-        // 2026-10-21 修复：结算侧自 2026-09-26 起**不再要求** DICE_BLESSING 才掷防御骰
-        // （DiceCombatEvents「防御方装备骰子即掷」）⇒ 显示口径同步去掉该闸门，否则非赐福时少算全部防御牌。
         for (AppliedStone stone : enhancement.appliedStones()) {
-            if (!CardRegistry.isDefense(stone.type())) continue;
-            min += CardRegistry.minRoll(stone.type());
-            max += CardRegistry.maxRoll(stone.type());
+            if (stone.uses() <= 0) continue;
+            String type = stone.type();
+            CardRegistry.CardType card = CardRegistry.get(type);
+            if (card == null || card.isDefense() != defense) continue;
+            min += CardRegistry.minRoll(type);
+            max += CardRegistry.maxRoll(type);
         }
         return new PowerRange(min, max);
     }

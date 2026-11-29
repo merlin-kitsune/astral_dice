@@ -9,6 +9,7 @@ import com.merlinkitsune.astral_dice.component.ModDataComponents;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
 import com.merlinkitsune.astral_dice.component.WeaponEnhancement;
 import com.merlinkitsune.astral_dice.item.dice.DiceCurioItem;
+import com.merlinkitsune.astral_dice.item.dice.DiceLoadoutAccess;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.card.ExclusiveCardUtil;
 import com.merlinkitsune.astral_dice.item.card.TemporaryCardPermissiveSlot;
@@ -58,6 +59,7 @@ public class CardInventoryMenu extends AbstractContainerMenu {
     private int displayAttackMax;
     private int displayDefenseMin;
     private int displayDefenseMax;
+    private boolean displayStatsReady;
 
     public CardInventoryMenu(int containerId, Inventory playerInventory) {
         super(ModMenuTypes.CARD_INVENTORY.get(), containerId);
@@ -119,7 +121,10 @@ public class CardInventoryMenu extends AbstractContainerMenu {
             @Override
             public int get() { return displayDefenseMax; }
             @Override
-            public void set(int value) { displayDefenseMax = value; }
+            public void set(int value) {
+                displayDefenseMax = value;
+                displayStatsReady = true;
+            }
         });
 
 
@@ -136,6 +141,10 @@ public class CardInventoryMenu extends AbstractContainerMenu {
 
     public List<Slot> getDefenseSelectorSlots() {
         return getSelectorSlots(true);
+    }
+
+    public boolean hasDisplayStats() {
+        return displayStatsReady;
     }
 
     public int getDisplayAttackMin() {
@@ -202,7 +211,8 @@ public class CardInventoryMenu extends AbstractContainerMenu {
                 }
             }
         }
-        return new WeaponEnhancement(totalAttackCost, maxAttackCost, totalDefenseCost, maxDefenseCost, starLevel, stones);
+        int actualStar = DiceLoadoutAccess.enhancement(equippedDice).starLevel();
+        return new WeaponEnhancement(totalAttackCost, maxAttackCost, totalDefenseCost, maxDefenseCost, actualStar, stones);
     }
 
 

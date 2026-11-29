@@ -8,6 +8,7 @@ import com.merlinkitsune.astral_dice.component.ModDataComponents;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
 import com.merlinkitsune.astral_dice.component.WeaponEnhancement;
 import com.merlinkitsune.astral_dice.item.dice.DiceCurioItem;
+import com.merlinkitsune.astral_dice.item.dice.DiceLoadoutAccess;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.card.ExclusiveCardUtil;
 import com.merlinkitsune.astral_dice.item.card.TemporaryCardPermissiveSlot;
@@ -55,10 +56,12 @@ public class CardInventoryMenu extends AbstractContainerMenu {
     private int displayAttackMax;
     private int displayDefenseMin;
     private int displayDefenseMax;
-    // 显示数值刷新节流:完整修饰器链(含 Curios 查询/属性读取)只需每秒刷新一次
+    private boolean displayStatsReady;
+    // 显示数值刷新节流:完整修饰器链(含 Curios 查询/属性读取)在卡牌变化时刷新，未换牌时每秒刷新一次
     // ⚠️ 2026-10-21 修复：原先用 Long.MIN_VALUE 当哨兵，`now - Long.MIN_VALUE` 会 long 溢出成负数
     // ⇒ 节流条件恒假，攻防数字只在构造时算过一次，之后永不刷新（换卡/换骰/换立牌全不跟手）。
     private long lastStatsRefreshTick = -1000L;
+    private boolean displayStatsDirty;
 
     public CardInventoryMenu(int containerId, Inventory playerInventory) {
         super(ModMenuTypes.CARD_INVENTORY.get(), containerId);
@@ -72,7 +75,13 @@ public class CardInventoryMenu extends AbstractContainerMenu {
         this.cardSlots = totalCardSlots;
         this.attackSlots = totalCardSlots / 2;
         this.defenseSlots = totalCardSlots / 2;
-        this.cardContainer = new SimpleContainer(cardSlots);
+        this.cardContainer = new SimpleContainer(cardSlots) {
+            @Override
+            public void setChanged() {
+                super.setChanged();
+                displayStatsDirty = true;
+            }
+        };
 
         for (int i = 0; i < attackSlots; i++) {
             addSlot(new AttackCardSlot(i, CARD_SLOT_X_START + i * CARD_SLOT_SPACING, CARD_SLOT_ATTACK_Y));
@@ -126,7 +135,10 @@ public class CardInventoryMenu extends AbstractContainerMenu {
             @Override
             public int get() { return displayDefenseMax; }
             @Override
-            public void set(int value) { displayDefenseMax = value; }
+            public void set(int value) {
+                displayDefenseMax = value;
+                displayStatsReady = true;
+            }
         });
 
 
@@ -143,6 +155,10 @@ public class CardInventoryMenu extends AbstractContainerMenu {
 
     public List<Slot> getDefenseSelectorSlots() {
         return getSelectorSlots(true);
+    }
+
+    public boolean hasDisplayStats() {
+        return displayStatsReady;
     }
 
     public int getDisplayAttackMin() {
@@ -173,10 +189,11 @@ public class CardInventoryMenu extends AbstractContainerMenu {
     public void broadcastChanges() {
         if (!player.level().isClientSide()) {
             // 完整攻击/防御修饰器链每 tick 重算代价高(Curios 查询/属性读取/卡牌范围);
-            // 显示数值按 20 tick(1 秒)节流刷新,点击/放入卡牌后最迟 1 秒内更新
+            // 有换牌时本次广播直接刷新，平时按 20 tick 更新其它攻防修饰器
             long now = player.level().getGameTime();
-            if (now - lastStatsRefreshTick >= 20) {
+            if (displayStatsDirty || now - lastStatsRefreshTick >= 20) {
                 refreshDisplayStats();
+                displayStatsDirty = false;
                 lastStatsRefreshTick = now;
             }
         }
@@ -215,7 +232,8 @@ public class CardInventoryMenu extends AbstractContainerMenu {
                 }
             }
         }
-        return new WeaponEnhancement(totalAttackCost, maxAttackCost, totalDefenseCost, maxDefenseCost, starLevel, stones);
+        int actualStar = DiceLoadoutAccess.enhancement(equippedDice).starLevel();
+        return new WeaponEnhancement(totalAttackCost, maxAttackCost, totalDefenseCost, maxDefenseCost, actualStar, stones);
     }
 
 

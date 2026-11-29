@@ -44,6 +44,8 @@ public class DiceCombatContext {
     public WeaponEnhancement targetEnhancement;
     /** 攻击卡掷骰总和(攻击卡修饰器写入) */
     public int attackCardSum;
+    /** 显示攻防预览时不掷牌，允许读取本地同步的攻击修饰器。 */
+    public boolean displaySnapshot;
     /** 防御卡掷骰总和(防御卡修饰器写入) */
     public int defenseCardSum;
     /** 是否装备了暗影突袭(修饰器写入) */

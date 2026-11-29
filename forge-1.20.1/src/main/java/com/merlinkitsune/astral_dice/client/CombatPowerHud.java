@@ -2,6 +2,7 @@ package com.merlinkitsune.astral_dice.client;
 
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.astral_dice.combat.DiceCombatModifiers;
+import com.merlinkitsune.astral_dice.screen.CardInventoryMenu;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -160,6 +161,12 @@ public final class CombatPowerHud {
     }
 
     private static void refreshValues(LocalPlayer player) {
+        if (player.containerMenu instanceof CardInventoryMenu menu && menu.hasDisplayStats()) {
+            defense = menu.getDisplayDefenseMin();
+            attack = menu.getDisplayAttackMin();
+            cachedPlayer = null;
+            return;
+        }
         if (player == cachedPlayer && player.tickCount == cachedTick) return;
         cachedPlayer = player;
         cachedTick = player.tickCount;
