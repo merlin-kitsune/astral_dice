@@ -1,68 +1,124 @@
 # Astral Dice 1.6.0 — Player Changelog
 
-Upgrading from **1.5.1** to **1.6.0** brings five new signs, three new chips, and the Astral Anvil, along with improvements to card equipment, the combat HUD, and team play.
+These notes cover the player-facing changes since **1.5.1**.
 
-## ✨ New Content
+- **New block** — the Astral Anvil upgrades dice with Star Coins and experience.
+- **New equipment** — 5 new signs and 3 new chips bring the totals from 31 to 36 signs and from 67 to 70 chips.
+- **Combat and interface** — Counter and damage resolution have changed, and the card screen and combat HUD agree on attack and defense.
+- **Compatibility and integrations** — adds a Fabric 1.21.1 build and expands support for creatures in dice battles, wallets, and modpack scripts.
 
-### Signs
+## Installation and requirements (read first)
 
-- **Sykes Sign** summons an Abyss Tentacle that turns a 5×5 area into an Abyss Zone. The tentacle lasts 10 minutes and strikes hostiles in the zone every 6 seconds for 4 skill damage and Slowness II (0:30). It draws ordinary hostiles. Elites and bosses that strike it gain or stack Abyss Mark and turn toward the mark owner when eligible.
-- A hostile gains 1 Abyss Mark stack on entering the zone and another on each tentacle hit, up to 20. Each stack adds 1 damage from Sykes or its tentacle. Each living hostile carrying your mark grants you +1 attack. Marks decay by 1 stack every 2 minutes, and the target remains bound to its original applier until death.
-- **A.L. Sign** lets you give 1–3 cards at once and awards 2 Star Coins per card. Giving a card grants both parties 1 Starlight. The active also gives each party 1 chip shop refresh and a 5-Star-Coin discount, with a price floor of 5. The wearer gains +1 attack and defense per 4 Starlight.
-- **InkShadow Sign** lets you place two Shadowgates within 30 seconds. A completed pair lasts 3 minutes and can link dimensions. Each player’s first trip through your gates grants you +2 attack while the pair lasts. Nearby hostiles take magic damage.
-- **Amakawa Souri Sign** places a Gourd Drink and grants 1 Counter stack. Counter and the Mamushi synergy build Golden Scales, each worth +1 defense, up to 4. At full stacks, Golden Koi Ascension adds +1 attack per Scale and upgrades the drink to Immortal Brew. Gourd Drink grants +3 attack (1:00). Immortal Brew grants +4 attack and Speed (2:00) and restores 6 health on pickup.
-- **Z3000 Sign** pulls a hostile within 16 blocks to you and deals 5 skill damage. Killing a target you previously pulled grants 1 Counter stack. Hostile kills shorten the active’s remaining cooldown by 33%, at most once per minute. Every 2 hostile kills against targets with at least 20 max health grant +1 attack, up to +12.
+- **Install StarEngine separately.** When upgrading from 1.5.1, replace the old library with **StarEngine 1.2.1** for your loader. This release accepts 1.2.1 and later versions below 2.0.0. StarEngine includes the GeckoLib components Astral Dice uses.
+- **Forge 1.20.1** requires Forge 47.1.47 or later, Curios 5.x, and either **Mixin Booster ≥0.1.3 or Sinytra Connector**. **NeoForge** requires Curios 9 or later on 1.21.1 and Curios 15 or later on 26.1.2.
+- **Fabric** requires Fabric API. The minimum Fabric Loader version is 0.19.5 on Minecraft 1.20.1 and 0.20.1 on Minecraft 1.21.1.
+- **Multiplayer** now uses protocol **1.6**. Clients and servers running 1.5.x need to upgrade together.
+- **Modpack compatibility** — Magic Coins and SG-Economy are incompatible even when the Star Coin wallet is disabled. Remove them from the pack before launching.
 
-### Chips and star upgrades
+## New Block
 
-- **Sword in the Stone - Refined** grants Holy Sword Guard (1:00) to you and eligible teammates when Dice Blessing starts. It adds +2 attack and reduces damage taken by 2.
-- **Sword in the Stone - Legendary** rains green and gold particles onto hostiles within 24 blocks when Dice Blessing ends. On impact, each deals magic damage equal to twice your total active effect stacks, with a minimum of 4.
-- **Perfect Branch** grants 1 Super Energy stack when Dice Blessing starts, up to 10. Each stack gives +2 attack and +1 defense. Dying removes 1 stack.
-- The **Astral Anvil** uses Star Coins and experience to upgrade dice without wearing out. Vanilla anvils can still upgrade dice. Both add 1 star per upgrade and keep equipped cards. Click the arrow in the Astral Anvil screen to view all 39 upgrade recipes, even with the slots empty.
+### Astral Anvil
 
-## ⚖️ Balance & Quality-of-Life
+- **Crafting and placement** — shapelessly craft 1 vanilla anvil with 2 Star Coin Bags. The Astral Anvil falls like a vanilla anvil and does not wear out from use.
+- **Use** — right-click to open the interface, put the die in its slot and Star Coins in the material slots, then take the result. Each upgrade adds 1 star, up to **3 stars**, and preserves equipped cards with their remaining durability. Vanilla anvils can still upgrade dice.
+- **Default costs** — upgrading from 0→1, 1→2, or 2→3 stars costs **15 / 20 / 25 Star Coins**, respectively, plus **10 experience levels** per upgrade.
+- **Recipes** — click the arrow to browse **39** default upgrade recipes in the recipe viewer (13 dice × 3 star levels). The viewer also opens when the slots are empty.
 
-### Combat and synergies
+## New Signs and Chips
 
-- On Forge 1.20.1 and both NeoForge builds, spending 1 Counter stack opens a 10-second melee counter window. Each qualifying melee hit triggers a counter during that window. Both Fabric builds use individual counters. Souri and Z3000 can use their own Counter stacks without Rat Shield.
-- Both Adrenaline chips grant 20% dodge while their low-health bonus is active, or 40% together, against hostile mob melee attacks.
-- Mamushi’s active can grant a Souri wearer 1 Golden Scale when it gives them a card, up to once per recipient per activation. Mamushi wearers gain 1 Awakening from Gourd Drink or 2 from Immortal Brew. Both drinks remain in the world for 10 minutes if unclaimed.
+### New signs (5, total 31 → 36)
 
-### Interface, recipes and modpacks
+- **Sykes Sign (Legendary)**
+  - **Active — Abyssal Conversion** — summon an Abyss Tentacle to turn the surrounding **5×5 area** into an Abyss Zone. The tentacle lasts **10 minutes** and strikes hostiles in the zone every **6 seconds** for **4 skill damage** and **30 seconds of Slowness II**.
+  - **Tentacle aggro** — the tentacle occupies one block and draws ordinary hostiles nearby. Elites and bosses that strike it gain or stack Abyss Mark and turn toward the mark owner when the owner is online, alive, and in the same dimension.
+  - **Passive — Tentacle Abyss** — entering the zone or taking a tentacle hit adds **1 Abyss Mark stack**, up to **20**. Each stack adds 1 damage from Sykes or the tentacle. Each living enemy carrying your mark grants you +1 attack. The mark loses **1 stack** every **2 minutes**, and the target remains bound to the original applier until death.
+  - **Sculk protection** — while wearing the sign, sculk sensors and shriekers do not trigger on you, and shriekers cannot inflict Darkness on you. Warden damage taken is halved.
+- **A.L. Sign (Epic)**
+  - **Active — Mercy of the Strong** — select a player or eligible integrated character and send **1–3 cards**, earning **2 Star Coins** per card. Cards that do not fit in the recipient’s inventory drop to the ground.
+  - **Passive — Win-Win** — giving cards grants both parties **1 Starlight**. The active also gives both parties a **5-minute** discount of **5 Star Coins** on chips, with a minimum price of **5**. Players involved each get **1 shop refresh**. The wearer gains +1 attack and +1 defense per **4 Starlight**.
+- **InkShadow Sign (Rare)**
+  - **Active — Shadowgate** — place two gates within **30 seconds**. The completed pair lasts **3 minutes** and can link dimensions. While placing the gates, gain +10% movement speed. Attacking, switching weapons, and block interactions are disabled during placement.
+  - **Passive — Twin Shadows** — each player’s first trip through your gates grants you **+2 attack** while the pair lasts, including your own first trip. Nearby hostiles take **2 magic damage**.
+- **Amakawa Souri Sign (Legendary)**
+  - **Active — Raise a Toast** — place a Gourd Drink at the target position and gain **1 Counter stack**. Golden Koi Ascension lets you place Immortal Brew instead.
+  - **Passive — Never Sober** — gain **1 Counter stack** when anyone picks up a drink. Counter and the Mamushi synergy build Golden Scales, each worth **+1 defense**, up to **4 stacks**. At full stacks, Golden Koi Ascension adds **+1 attack** per scale and turns unclaimed Gourd Drinks into Immortal Brews.
+  - **Drinks and Mamushi synergy** — Gourd Drink grants **+3 attack (1:00)**. Immortal Brew grants **+4 attack and Speed (2:00)** and restores **6 health** on pickup. Unclaimed drinks stay in the world for **10 minutes**. Mamushi wearers gain **1 / 2 Awakening stacks** from the two drinks, respectively, and Mamushi’s card-giving active can add **1 Golden Scale** to a Souri recipient per activation.
+- **Z3000 Sign (Rare)**
+  - **Active — Come Here** — pull a hostile within **16 blocks** in front of you and deal **5 skill damage**. Killing an enemy you previously pulled grants **1 Counter stack**.
+  - **Passive — Recycle** — a hostile kill cuts the active’s remaining cooldown by **33%**, at most once per minute. Every **2** hostile kills against targets with at least **20** max health grant +1 attack, up to **+12**.
 
-- Target selection prompts now show the target category. Card, chip and shop screens use consistent background dimming, and rarity borders and handbook formatting have been cleaned up. The Star Coin transfer screen gives player names more room.
-- The creative inventory and recipe viewer list signs in character order and group the six exclusive chips together. Sign translations in English and Japanese and missing tooltips have been updated. A.L., InkShadow, Souri and Lingling now use a Blank Sign in the center of their recipes. Both detective signs also have updated recipes.
-- Experimental dice tier upgrades are off by default. When enabled, crafting a Basic die into Gold or Gold into Diamond resets the result to 0 stars and returns equipped cards. Anvil upgrades still keep equipped cards. Anvil upgrades normally cost 10 experience levels. With the option on, they cost 5 / 10 / 15 / 20 / 30 levels depending on the die tier.
-- Modpacks can use data packs to adjust Astral Anvil costs and materials, injected loot, and card and chip shop pools. The four chip schools and exclusive chips have their own item tags.
+### New chips (3, pool 67 → 70)
 
-## 🐛 Bug Fixes
+- **Sword in the Stone - Refined** — triggering Dice Blessing grants you and eligible teammates **Holy Sword Guard (1:00)**. It grants **+2 attack** and reduces damage taken by **2**.
+- **Sword in the Stone - Legendary** — when Dice Blessing ends, green and gold particles rain onto hostiles within **24 blocks**. On impact they deal magic damage equal to **2 times** your total effect stacks, with a minimum of **4**. The Dice Blessing that just ended is excluded.
+- **Perfect Branch** — gain **1 Super Energy stack** each time Dice Blessing starts, up to **10**. Each grants **+2 attack** and **+1 defense**. Dying removes **1 stack**.
 
-### Cards, HUD and economy
+## Combat and Integrations
 
-- New cards fit into empty slots within the cost limit. Each copy keeps its own durability, and cards already equipped stay in place when you add a new one.
-- The card screen and combat HUD now agree on attack and defense. The HUD uses the minimum bonus from usable battle cards, uses listed values for fixed-value cards, and shows Meito at a +1 minimum. Equipping or removing cards updates the HUD, and held weapon attack bonuses stay out of the preview.
-- The defense HUD restores the original full- and half-shield proportions. Entity tooltips use full-, half- and empty-shield icons sized for that layout.
-- Mimi’s active grants 1 Star Coin for each attack or defense card actually returned. With automatic deposits enabled, coins go to the wallet and any overflow is paid as items. The action bar reports the actual amount received. Coin payouts correctly handle partial delivery and the offhand.
-- When the Bonnie Sign wearer kills a marked hostile, the reward is drawn from the public battle card pool, which includes defense cards, Meito and Charge. Shops skip invalid card entries, and chip shop refresh grants stop at the cap.
+### Counter and dodge
 
-### Combat, loot and crafting
+- **Counter** — Forge 1.20.1 and both NeoForge builds spend 1 stack to open a **10-second** Counter window. Each qualifying melee hit triggers a counter during that window without refreshing its duration. Both Fabric builds spend stacks per counter.
+- **Forge and NeoForge Counter eligibility** — projectiles, explosions, magic, skill damage, and card damage do not trigger counters. Friendly characters do not trigger them either. Souri and Z3000 can use their own Counter stacks, and Souri can gain Golden Scale when Counter activates.
+- **Adrenaline chips** — each grants **20%** dodge while its low-health bonus is active, or **40%** together. This applies to hostile mob melee attacks.
 
-- Skill damage now uses its listed amount consistently regardless of armor, toughness, Protection, Resistance or flat damage reduction. Several loader-specific gaps in defense cards, chip effects and related statuses were also fixed.
-- Fixed looping tentacle attacks, tentacles failing to attract hostiles on NeoForge 26.1.2, and Shadowgates failing to place across chunks or dimensions. Shadowgate audio is quieter, and portal and drink model rendering has been corrected.
-- Restored chest loot injection on Forge 1.20.1. The common chest pool has a 3% Blank Chip chance and a 1% Star Plate chance, and the End City Blank Chip chance is 3%. Fabric also received its missing Trial Chamber chest and ominous vault injections.
-- Fixed anvil shift-clicking that could duplicate cards or skip a shop refresh. Taking the Astral Anvil result now plays the anvil sound, and item tooltips are restored on NeoForge 1.21.1.
-- Both Fabric builds restore the Extra Battery tooltip and fix Magic Quiver, Undercover Investigation, repulsion fields, barricades and spell damage handling. Rat Shield supplies absorption on Fabric 1.21.1, and Member Recommendation counts offhand cards correctly on NeoForge 26.1.2.
+### Damage resolution and participating creatures
 
-## 📌 Requirements and integrations
+- **Skill damage** now follows the listed amount regardless of armor, toughness, Protection, Resistance, or flat damage reduction.
+- **Participating creatures** registered by an integration can equip dice and chips. Their attacks use chip effects and attack cards, their defense rolls defense cards, and durability is deducted from the equipped card.
+- **Teams and shopping** — integrated characters can be selected, give or receive cards, use wallets, and shop when the integration provides those abilities. Failed deliveries are refunded, and only a completed delivery counts as a purchase.
 
-### Installation and multiplayer
+## Balance and Quality-of-Life
 
-- **Install StarEngine separately, version 1.2.1 or newer and below 2.0.0.** Choose the build that matches your Minecraft version and loader. StarEngine includes the GeckoLib components used by Astral Dice.
-- Forge 1.20.1 requires Forge 47.1.47 or newer, plus Mixin Booster ≥0.1.3 or Sinytra Connector. Forge and NeoForge use Curios, starting at major version 5 on Forge 1.20.1, 9 on NeoForge 1.21.1, and 15 on NeoForge 26.1.2. Fabric requires Fabric API. The Fabric Loader minimum is 0.19.5 on Minecraft 1.20.1 and 0.20.1 on Minecraft 1.21.1.
-- A Fabric 1.21.1 build has been added. Choose the file for your loader. Multiplayer now uses protocol version 1.6, so clients and servers on 1.5.x need to upgrade together.
-- Magic Coins and SG-Economy are incompatible with this version. Remove them from the pack before launching.
+### Dice tiers and recipes
 
-### Optional integrations
+- **Experimental tier upgrades are off by default.** With the setting on, crafting a basic die into a Golden Dice or a Golden Dice into a Diamond Dice resets the result to 0 stars. The parent die’s equipped cards are returned and its used attack and defense costs reset.
+- **Anvil costs in experimental mode** — each anvil upgrade still adds 1 star and keeps equipped cards. The experience cost is **5 / 10 / 15 / 20 / 30 levels**, depending on the die tier.
+- **Sign recipes** — A.L., InkShadow, Souri, and Lingling now use a Blank Sign in the center. The Fanny Sign recipe uses Golden Dice and Star Coins, and the Bonnie Sign recipe uses Mark Paint in place of spyglasses.
+- **Data packs** can override Astral Anvil costs and materials, injected loot, and card and chip shop pools. Starlight, Healing, Mark, and Charge chips have separate item tags, as do exclusive chips.
 
-- Integrated creatures, such as Touhou Little Maid entities registered by an add-on, can enter dice battles, equip dice and chips, and use battle cards. They can also give cards or use wallets and shops when the integration provides those abilities. Dice unlock chip slots, and battle card durability updates on the equipped item.
-- The optional Astral Dice KubeJS 0.0.2 add-on supports Forge 1.20.1 and NeoForge 1.21.1. Server scripts can discover or register content, operate wallets, handle damage by category, and adjust attack and defense in combat.
+### Interface and presentation
+
+- **Target selection** displays the target category in the action bar. Card selection screens dim the background across loaders, and the card inventory and shops use dimming where it was missing.
+- **Lists** — signs appear in character order in the creative inventory and recipe viewer. The six exclusive chips are grouped together, and the Star Coin transfer screen gives player names more room.
+- **Audio and visuals** — Shadowgates are quieter, rarity tooltip colors and backgrounds are more consistent, and Gourd Drink and Immortal Brew have distinct models.
+
+## Bug Fixes
+
+### Card equipment and combat HUD
+
+- **Equipping duplicate cards** — a fresh card fits in an empty slot within the cost limit even if a worn copy of the same card is equipped. Each copy retains its durability, and equipped cards stay in their slots.
+- **Attack and defense preview** — the card screen shows a range, and the HUD shows its lower bound. Standard attack and defense cards add at least +1, fixed-value cards use the listed value, and Meito previews at +1. Equipment changes update the HUD, and server-calculated buffs remain visible after the menu closes. Held weapon attack stays out of the preview.
+- **Shield icons** — the full and half shields regain their original proportions in the combat HUD. Entity tooltips use full, half, and empty icons sized for their layout.
+
+### Star Coins, shops and loot
+
+- **Mimi** — her active grants 1 Star Coin for each attack or defense card actually returned. Automatic deposits fill the wallet first, with any overflow paid as items. The action bar shows the amount actually received.
+- **Coin payouts** account for the amount actually delivered, including partial delivery and coins received in the offhand.
+- **Bonnie** draws from the public battle-card pool when killing a qualifying marked hostile. Rewards can include defense cards, Meito, and Charge.
+- **Shops** skip invalid cards instead of stocking them, and chip shop refresh grants stop at the cap.
+- **Chests and vaults** — restored chest loot injection on Forge 1.20.1. The common pool has a **3%** Blank Chip chance and **1%** Star Plate chance, and the End City Blank Chip chance is **3%**. Fabric also gains the missing Trial Chamber chest and ominous vault injections.
+
+### Skills, crafting, and platform fixes
+
+- **Abyss Tentacles and Shadowgates** — the tentacle attack animation plays once. Hostiles can now target tentacles on NeoForge 26.1.2. Cross-chunk and cross-dimension Shadowgate placement works again, with rendering fixes for gates and drink models.
+- **Anvil shift-clicking** — fixed equipped cards being returned a second time or shop refreshes being skipped when taking the result. Taking the Astral Anvil output plays the anvil sound, and item tooltips are restored on NeoForge 1.21.1.
+- **Fabric** — restored the Extra Battery tooltip and fixed Magic Quiver, Undercover Investigation, repulsion fields, barricades, and spell damage handling. Rat Shield absorption works on Fabric 1.21.1, and the chip recipe toggle works on 1.20.1.
+- **NeoForge 26.1.2** — Member Recommendation counts offhand cards correctly, and Undercover Investigation rejects a target that is already under investigation.
+
+## Optional Integrations
+
+- **Touhou Little Maid integration** — with a dice-combat add-on, maids can use the corresponding die and chip slots, battle cards, and team abilities exposed by the add-on.
+- **Astral Dice KubeJS 0.0.2** is an optional add-on for modpack authors on Forge 1.20.1 and NeoForge 1.21.1. Server scripts can discover or register content, operate wallets, and use damage categories and combat stat hooks.
+
+## Text and Handbook
+
+- **Translations and handbook** — English and Japanese sign names match the character names, while Chinese keeps the familiar name for Z3000. Handbook line breaks, punctuation, and missing tips have been cleaned up.
+
+## Known Issues
+
+- **Unwavering** lists +4 defense per stack, but currently applies +8 armor per stack. With no armor or other bonuses, the HUD shows **4 / 6 / 9** total defense at 1–3 stacks, from a baseline of 2.
+- **Abyss Tentacle handbook** — some handbook translations still mention the old retaliation. The sign tooltip describes the current aggro and mark rules.
+
+## Feedback
+
+- When reporting a problem, include your Minecraft version, loader, Astral Dice and StarEngine versions, and what you were doing before the issue. Attach the corresponding crash report if the game crashed.
