@@ -3,16 +3,17 @@ package com.merlinkitsune.astral_dice.data;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.merlinkitsune.astral_dice.event.LootInjectionHandler;
+import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
 import net.minecraft.util.profiling.ProfilerFiller;
+import net.minecraft.world.level.storage.loot.LootTable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -34,12 +35,11 @@ public final class LootInjectionReloadListener extends SimpleJsonResourceReloadL
 
     private static final Logger LOGGER = LoggerFactory.getLogger(LootInjectionReloadListener.class);
 
-    /** {@code AddReloadListenerEvent} 时从 {@link LootInjectionHandler#drainPending()} 取到的本次重载表。 */
-    private final List<LootInjectionHandler.PendingTable> pending;
+    private final Registry<LootTable> lootTables;
 
-    public LootInjectionReloadListener(List<LootInjectionHandler.PendingTable> pending) {
+    public LootInjectionReloadListener(Registry<LootTable> lootTables) {
         super(new Gson(), DIRECTORY);
-        this.pending = List.copyOf(pending);
+        this.lootTables = lootTables;
     }
 
     @Override
@@ -72,9 +72,10 @@ public final class LootInjectionReloadListener extends SimpleJsonResourceReloadL
             LOGGER.info("[astral_dice] 未找到有效的 data/*/astral_dice/loot/*.json，战利品注入停用（零规则）");
             return;
         }
-        AstralDiceDataStore.replaceLoot(LootInjectionData.of(new ArrayList<>(merged.values())));
-        LootInjectionHandler.injectPending(this.pending, AstralDiceDataStore.loot());
-        LOGGER.info("[astral_dice] 战利品注入规则已加载 {} 条（来自 {} 个文件，回填 {} 张表）",
-                merged.size(), validFiles, this.pending.size());
+        LootInjectionData data = LootInjectionData.of(new ArrayList<>(merged.values()));
+        AstralDiceDataStore.replaceLoot(data);
+        int addedPools = LootInjectionHandler.inject(lootTables, data);
+        LOGGER.info("[astral_dice] 战利品注入规则已加载 {} 条（来自 {} 个文件，注入 {} 个池）",
+                merged.size(), validFiles, addedPools);
     }
 }
