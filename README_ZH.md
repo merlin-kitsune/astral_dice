@@ -34,7 +34,7 @@
 
 - **Forge 1.20.1** 需要 Curios 5.x，以及 Mixin Booster 0.1.3 或更新版本，也可以用 Sinytra Connector 提供所需的 Mixin 运行时。
 - **NeoForge** 1.21.1 需要 Curios 9 或更新版本，26.1.2 需要 Curios 15 或更新版本。
-- **Fabric** 需要 Fabric API 和对应构建支持的饰品栏模组。Fabric 1.20.1 支持 Trinkets 或 Accessories。Fabric 1.21.1 使用 Trinkets，并声明与 Accessories 不兼容。
+- **Fabric** 需要包含 Fabric Data Attachment API 的 Fabric API，以及对应构建支持的饰品栏模组。Minecraft 1.20.1 请使用 Fabric API 0.92.12 或更新的同版本构建。Fabric 1.20.1 支持 Trinkets 或 Accessories。Fabric 1.21.1 使用 Trinkets，并声明与 Accessories 不兼容。
 - **联机**使用互通协议 1.6。从 1.5.x 升级时，客户端与服务端需一并更新。整合包启动前请移除 Magic Coins 和 SG-Economy。
 - **可选联动**包括提供游戏内手册的帕秋莉，以及显示防御力和支持方块信息的 Jade。Bountiful 的支持随加载器而异。
 
