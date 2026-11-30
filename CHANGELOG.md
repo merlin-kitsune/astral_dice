@@ -6,15 +6,17 @@
 
 ## 1.6.1
 
+[Player release notes and installation requirements](release/1.6.1/PLAYER_CHANGELOG.md).
+
 ### Gameplay
 
-- **Dice combat** — Axes and the Voracious Pan keep their dice combat eligibility. Pickaxes, shovels, hoes, and utility tools no longer trigger dice combat.
+- **Dice combat** — Axes and the Voracious Pan still trigger dice combat. Pickaxes, shovels, hoes, fishing rods, shears, and other tools no longer trigger it. Multi-tools that count as pickaxes, shovels, or hoes follow the tool rule.
 
 ### Bug Fixes
 
-- **NeoForge 1.21.1 and 26.1.2** — Fixed missing Astral Dice reward pools for loot chests, trial vaults, and mob drops when Forgified Fabric API is installed.
+- **NeoForge 1.21.1 and 26.1.2** — Restored Astral Dice rewards in loot chests, Trial Chamber vaults, and mob drops when a cross-loader compatibility layer is installed.
 - **Forge 1.20.1 and NeoForge 26.1.2** — Loot chests and mobs now roll Astral Dice rewards once. On 26.1.2, opening an ominous vault only rolls its Golden Star Plate reward once.
-- **NeoForge 1.21.1** — Fixed target selection around moving Create Aeronautics ships. Picking, ship walls, and target outlines use the rendered Sable pose.
+- **NeoForge 1.21.1** — Fixed target selection around moving or rotating ships. Hits and outlines follow the target, and ship walls properly obstruct targeting.
 
 ## 1.6.0 (2026-11-29)
 
