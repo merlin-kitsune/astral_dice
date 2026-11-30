@@ -11,7 +11,7 @@
 
 - **StarEngine 仍需单独安装。** 从 1.5.1 升级时，将旧库换为对应加载器的 **StarEngine 1.2.1**。本版接受 1.2.1 及以上、低于 2.0.0 的版本。StarEngine 已带有本模组使用的 GeckoLib。
 - **Forge 1.20.1**　Forge 下限为 47.1.47，需要 Curios 5.x，以及 **Mixin Booster ≥0.1.3 或 Sinytra Connector**（二选一）。**NeoForge**　1.21.1 需要 Curios 9 或更高版本，26.1.2 需要 Curios 15 或更高版本。
-- **Fabric**　需要 Fabric API。Minecraft 1.20.1 的 Fabric Loader 下限为 0.19.5，Minecraft 1.21.1 为 0.20.1。Fabric 1.21.1 JAR 已提供本地构建，当前 GitHub Release 和 CurseForge 工作流覆盖其余四条线。
+- **Fabric**　需要 Fabric API。Minecraft 1.20.1 的 Fabric Loader 下限为 0.19.5，Minecraft 1.21.1 为 0.20.1。CurseForge 提供两条 Fabric 线。GitHub Release 提供 Fabric 1.20.1 和三条 Forge／NeoForge 线。
 - **联机升级**　互通版本升至 **1.6**。原本使用 1.5.x 的客户端和服务端需一起升级。
 - **整合包兼容性**　Magic Coins 与 SG-Economy 无论是否开启星币钱包均与本版不兼容，需先从整合包移除。
 
