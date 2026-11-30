@@ -55,18 +55,21 @@ jobs:
           fetch-tags: true
 
       - name: Setup JDK 21 (1.21.1 NeoForge)
+        id: jdk21
         uses: actions/setup-java@v4
         with:
           java-version: '21'
           distribution: 'temurin'
 
       - name: Setup JDK 17 (1.20.1 Forge)
+        id: jdk17
         uses: actions/setup-java@v4
         with:
           java-version: '17'
           distribution: 'temurin'
 
       - name: Setup JDK 25 (26.1.2 NeoForge)
+        id: jdk25
         # MC 26.1.2 的 javaVersion = java-runtime-epsilon / majorVersion 25(1.21.1 为 21),
         # 故第三子项目的 toolchain 必须是 25;若本步未提供,根项目 foojay 解析器会自行下载。
         uses: actions/setup-java@v4
@@ -152,7 +155,12 @@ jobs:
         # 根项目的 `build` 会级联构建 `settings.gradle` 中 include 的**全部**子项目 —— 现为四条线:
         # neoforge-1.21.1 / forge-1.20.1 / neoforge-26.1.2 / **fabric-1.20.1**（fabric 子项目已在
         # 根 settings.gradle 中 include,故无需在此显式列出子项目）。
-        run: ./gradlew build
+        env:
+          CI_JDK17: ${{ steps.jdk17.outputs.path }}
+          CI_JDK21: ${{ steps.jdk21.outputs.path }}
+          CI_JDK25: ${{ steps.jdk25.outputs.path }}
+        run: |
+          ./gradlew "-Porg.gradle.java.installations.paths=$CI_JDK17,$CI_JDK21,$CI_JDK25" build
 
       - name: Upload Astral Dice JARs (neoforge-1.21.1 / forge-1.20.1 / neoforge-26.1.2)
         # 2026-11-02 用户裁决（取代 2026-10-25「artifact 只产出 P0 两线」）：四线同批发布 ⇒ artifact 亦覆盖四线。
