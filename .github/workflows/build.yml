@@ -14,18 +14,18 @@ on:
       #    附件、也不单独建 Release/tag，Actions 里也不再产出它们的 artifact」。
       #    ⇒ 该裁决已由用户 2026-11-02 的新指令取代：1.5.0 四线（neoforge-1.21.1 / forge-1.20.1 /
       #    neoforge-26.1.2 / fabric-1.20.1）全部发正式版，同一个 tag `1.5.0`、四个 jar 同一个 Release。
-      #    ⇒ 下方 Upload artifact 与 Create/Update Release 两步均按**四线**处理；旧「只发 P0 两线」不再有效。
+      #    ⇒ 1.6.0 起加入 Fabric 1.21.1，构建产物与 GitHub Release 均覆盖五线。
       - 'multi-26.1.2-neoforge'
     tags:
       # 发布规范(2026-10-25 用户裁决，强制):tag **只按 mod 版本**创建 —— 形如 `1.5.0` / `1.5.0-rc.1` / `1.5.0-pre.6`;
       #   **禁止**平台前缀(`fabric-1.5.0-rc.1`、`neoforge-…`)、禁止 `v` 前缀、禁止 `+加载器` 后缀。
-      #   同一版本的多平台 jar(现为四线 neoforge-1.21.1 / forge-1.20.1 / neoforge-26.1.2 / fabric-1.20.1)放进**同一个 Release**。
+      #   同一版本的五线 jar 放进**同一个 Release**。
       - '[0-9]*'
   pull_request:
   workflow_dispatch:
     inputs:
       cf_only:
-        description: '定向补传：只上传这些线的 CF 产物（逗号分隔，如 fabric-1.21.1）；留空 = 五线全部'
+        description: '定向补传：只上传这些线的 CF 产物（逗号分隔，如 fabric-1.21.1）；统一版本留空 = 五线全部'
         required: false
         default: ''
 
@@ -163,9 +163,7 @@ jobs:
           ./gradlew "-Porg.gradle.java.installations.paths=$CI_JDK17,$CI_JDK21,$CI_JDK25" build
 
       - name: Upload Astral Dice JARs (neoforge-1.21.1 / forge-1.20.1 / neoforge-26.1.2)
-        # 2026-11-02 用户裁决（取代 2026-10-25「artifact 只产出 P0 两线」）：四线同批发布 ⇒ artifact 亦覆盖四线。
-        #    本 step 放三条**恒存在**的线（settings.gradle 恒 include，目录必在）；fabric-1.20.1 因需保留
-        #    目录存在性守卫而单列下一步 —— 两个不同守卫不能塞进同一个 step，且 26.1.2 的产物不经过该守卫。
+        # 三条始终存在的线在这里归档，Fabric 两线各自检查子项目是否存在。
         uses: actions/upload-artifact@v4
         with:
           name: astral_dice-jars
@@ -183,10 +181,18 @@ jobs:
           name: astral_dice-jars-fabric
           path: fabric-1.20.1/build/libs/astral_dice-*.jar
 
+      - name: Upload Astral Dice JARs (fabric-1.21.1)
+        if: hashFiles('fabric-1.21.1/gradle.properties') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: astral_dice-jars-fabric-1.21.1
+          path: fabric-1.21.1/build/libs/astral_dice-*.jar
+          if-no-files-found: error
+
       - name: Report per-line mod_version (consistency gate - mixed = warn, missing mod_version = fail)
         id: version
-        # 2026-11-02 新增（四线混版修复）。职责有二：
-        #   ① 把四线各自读到的 mod_version 与「是否统一」打成一张表（VERSIONS: unified=1/0 + 每线一行），
+        # 职责有二：
+        #   ① 把五线各自读到的 mod_version 与「是否统一」打成一张表（VERSIONS: unified=1/0 + 每线一行），
         #      版本树长什么样一眼可见，不必等 Release step 的 missing jar 再反向推断；
         #   ② 输出 unified，供 Create Git tag 的门禁使用（混版 ⇒ 不打 tag）。
         # ⛔ 本 step 对**混版**提交永不失败：混版 exit 1 就等于让「小版本 / hotfix 提交」继续红，
@@ -204,6 +210,7 @@ jobs:
             "forge-1.20.1|forge-1.20.1"
             "neoforge-26.1.2|neoforge-26.1.2"
             "fabric-1.20.1|fabric-1.20.1"
+            "fabric-1.21.1|fabric-1.21.1"
           )
           declare -a T_LINE=() T_VER=() T_BASE=() T_STATE=()
           for entry in "${LINES[@]}"; do
@@ -299,12 +306,12 @@ jobs:
           if [[ "$UNIFIED" -eq 1 ]]; then
             echo "  => all present lines share base $REF_BASE - unified mainline version"
           else
-            echo "  => bases differ - mixed / line-specific version: GitHub Release will be SKIPPED (CurseForge only)"
+            echo "  => bases differ - GitHub Release will be skipped. Use cf_only for a targeted CurseForge upload."
             echo "::notice::mixed per-line mod_version - the Release step will skip publication (see its output)"
           fi
           echo "unified=$UNIFIED" >> "$GITHUB_OUTPUT"
           # 参考版本：tag / base / prerelease / skip_tag 的推导沿用旧口径 —— 取**第一条可读**的线
-          #   （数组首项即 neoforge-1.21.1）。四线统一时它就是四线共同的基版本，行为与改前一致。
+          #   （数组首项即 neoforge-1.21.1）。版本统一时它就是在场线共同的基版本。
           VERSION=""
           for i in "${!T_LINE[@]}"; do
             if [[ -n "${T_VER[$i]}" ]]; then
@@ -377,10 +384,8 @@ jobs:
           # 交给下一步发布 Release(同 job:tag 已保证存在)
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
-      - name: Create/Update GitHub Release (four JARs, notes from release/<tag>/)
-        # 发布 Release 的两种来源(同一 job 内完成,附件 = 刚构建的**四线** jar:
-        #   neoforge-1.21.1 + forge-1.20.1 + neoforge-26.1.2 + fabric-1.20.1。
-        #   2026-11-02 用户裁决取代 2026-10-25「附件只放 P0 两线、不附 26.1.2 / fabric」):
+      - name: Create/Update GitHub Release (five JARs, notes from release/<tag>/)
+        # 发布 Release 的两种来源（同一 job 内完成，附件为刚构建的五线 JAR）：
         #   tag 命名见 `on.push.tags` 注释：只按 mod 版本（含 `-rc` / `-pre`），不带平台名；
         #   带 `-` 的版本标 prerelease、不占 latest。
         #   ① 发布线分支 push:用上一步新建/已存在的 tag(已在库内,无需再触发 workflow);
@@ -406,16 +411,15 @@ jobs:
           fi
           echo "publishing release for tag: $TAG"
           # 版本基准：tag 名 = BASE（tag 名仍由上方版本步骤推导，本步不改 tag 命名口径）。
-          # ⛔ 2026-11-02 修复（四线混版必红）：这里**不再**取一个共用 BASE 去套四条线。
+          # ⛔ 2026-11-02 混版修复：逐线读取版本来定位产物。
           #   旧写法（把版本步骤的 base 输出赋给 BASE）只反映 neoforge-1.21.1 一个线的版本，
-          #   却被拿来给四线套同一个 glob ⇒ 只要某条线自己升了小版本（如 fabric 的 1.5.0-hotfix），
+          #   却被拿来给各线套同一个 glob ⇒ 只要某条线自己升了小版本（如 fabric 的 1.5.0-hotfix），
           #   那条线必定 missing jar ⇒ exit 1（#146/#147 正是此形状）。
           #   现在改为**逐线读自己的 mod_version、按各自完整产物名定位**（见下方两遍循环），
-          #   版本偏移不再致命；四线版本不一致时整步按「混版只发 CF」口径**跳过 Release 并 exit 0**。
-          # 附件 = 四线 jar（2026-11-02 用户裁决，取代 2026-10-25「附件只放 P0 两线」）：
-          #   四线（neoforge-1.21.1 / forge-1.20.1 / neoforge-26.1.2 / fabric-1.20.1）**全部硬校验**，
+          #   各线版本不一致时整步按「混版只发 CF」口径**跳过 Release 并 exit 0**。
+          # 附件为五线 JAR（从 1.6.0 起），在场线均校验产物。
           #   任何一条线缺件 ⇒ ::error:: + exit 1 —— 不再有「静默缺席、Release 照样成功」的侥幸。
-          #   唯一豁免见下：**该 ref 的提交里本来就没有这个子项目**（老 tag 上 fabric / 26.1.2 目录不存在）。
+          #   唯一豁免见下：**该 ref 的提交里本来就没有这个子项目**（例如加入 Fabric 1.21.1 前的 tag）。
           #   📌 口径正本：`docs/agent/AGENTS-dsh.md`〈📍 生效红线区 —— 原文逐字〉里那条
           #      「**2026-11-02 用户裁决（取代本条后半）**」—— 旧红线「P1 两线…禁止上传、禁止建 Release/tag、
           #      禁止作为 P0 Release 的附件」的后半已被该裁决取代（CF 侧仍保留 `--allow-p1` 显式放行闸门）。
@@ -426,6 +430,7 @@ jobs:
             "forge-1.20.1|forge-1.20.1|P0"
             "neoforge-26.1.2|neoforge-26.1.2|P1"
             "fabric-1.20.1|fabric-1.20.1|P1"
+            "fabric-1.21.1|fabric-1.21.1|P1"
           )
           # 历史兼容判据 ——「这个 ref 有没有该子项目」只看**提交对象**，不看工作区：
           #   `git cat-file -e "$SHA:<子项目>/gradle.properties"` 读的是被检出那个提交的树。
@@ -445,7 +450,7 @@ jobs:
             exit 1
           fi
           # ---- 第 1 遍：把**在场各线自己的** mod_version 读出来 -----------------------------
-          #   修复要点：逐线读自己的版本，不再从 neoforge-1.21.1 取一个 BASE 复用给四线。
+          #   逐线读取完整版本。
           #   读的是**提交对象**（"$SHA:$props"）而不是工作区文件：与上面的在场判据同源，
           #   保证「用的版本号」和「判的提交」是同一个；老 tag 上不存在的子项目也不会凭空冒出。
           declare -a P_LINE=() P_PROJ=() P_PRIO=() P_VER=()
@@ -466,7 +471,7 @@ jobs:
           done
           # ---- 混版判定：各线 mod_version 去掉 +之后 是否完全一致 ---------------------------
           #   发布口径（2026-11-02 用户裁决，决定本段全部行为）：
-          #     · 主线版本：四线统一 X.Y.0                                  => tag + GitHub Release + CF；
+          #     · 主线版本：在场线统一 X.Y.0                                  => tag + GitHub Release + CF；
           #     · 小版本 / hotfix：只有某线升号（例：只有 fabric 是 1.5.0-hotfix）=> **只发 CF，不建 Release**。
           #   故混版提交**不该变红、也不该产出 Release**：打印说明后 exit 0 收工。
           #   判据只看**在场线**（老 tag 上本来就缺的子项目照旧豁免），与上方
@@ -511,12 +516,12 @@ jobs:
           fi
           if [[ "$UNIFIED" != "1" ]]; then
             echo "::notice::mixed per-line mod_version detected - SKIPPING GitHub Release (by policy)"
-            echo "  四线 mod_version 去掉 + 之后不一致 ⇒ 这是**小版本 / hotfix 提交**（只有部分加载器线升号）。"
+            echo "  在场线 mod_version 去掉 + 之后不一致 ⇒ 这是**小版本 / hotfix 提交**（只有部分加载器线升号）。"
             echo "  按 2026-11-02 发布口径："
-            echo "    · 小版本 / hotfix 只发 CurseForge，**不建 GitHub Release**；"
-            echo "    · 只有四线统一的主线版本才建 GitHub Release（tag 名取基版本号）。"
+            echo "    · 小版本 / hotfix 用 workflow_dispatch 的 cf_only 定向上传 CurseForge。"
+            echo "    · 只有在场线统一的主线版本才建 GitHub Release（tag 名取基版本号）。"
             echo "  所以本 step 不做任何发布动作：不建 Release、不上传资产、不删资产，直接判绿。"
-            echo "  等四线 mod_version 对齐成同一个 base 后再推一次，即可正常出 Release。"
+            echo "  等在场线 mod_version 对齐成同一个 base 后再推一次，即可正常出 Release。"
             echo "release skipped: mixed versions (see above). exiting 0 on purpose."
             exit 0
           fi
@@ -602,7 +607,7 @@ jobs:
           else
             REL_KIND=(--latest --prerelease=false)
           fi
-          # 同一 tag 下挂四线的多平台 jar(2026-11-02 起 26.1.2 / fabric 与 P0 两线同批)。说明正文每次刷新,附件则冻结:
+          # 同一 tag 收录各平台的 JAR。说明正文每次刷新，已有附件冻结。
           # 逐个核对已有附件名,只补传缺失的,绝不覆盖已有附件字节 —— 避免 CI 件悄悄替换
           # 人工核对/投放过的构建件(否则 Release 与两个整合包 mods 的哈希会对不上)。
           # ⛔ 2026-10-30 用户裁决:Release 附件一经发布即视为冻结,只有缺失的才补传。
@@ -681,10 +686,10 @@ jobs:
         #   · 缺 secret ⇒ **硬失败**：历史上 Modrinth 那步「缺 token 只告警」曾让连续三批发版静默漏发。
         #   · 幂等：CF legacy upload API 没有「按版本号查重」的接口 ⇒ 用 tag step 的 `created` 判据，
         #     只有**本次推送新开版本号**才整批上传；重推同一提交不会叠出重复文件。
-        #     ⇒ 「某次漏传/补传」必须走 workflow_dispatch 的 `cf_only` 定向补传（只传点名的那几条线），
+        #     ⇒ 混版 hotfix 和漏传均走 workflow_dispatch 的 `cf_only` 定向上传（只传点名的线），
         #       这样绝不会重传已经在线上的 jar（重传会在商店里叠出同名重复文件）。
         if: |
-          (github.event_name == 'push' && github.ref == 'refs/heads/multi-main' && (steps.version.outputs.unified != '1' || steps.tag.outputs.created == '1'))
+          (github.event_name == 'push' && github.ref == 'refs/heads/multi-main' && steps.tag.outputs.created == '1')
           || startsWith(github.ref, 'refs/tags/')
           || github.event_name == 'workflow_dispatch'
         env:
@@ -705,6 +710,10 @@ jobs:
           # 用各线自己的 mod_version 定位产物。CF_ONLY 非空时只上传点名的线。
           LINES=(neoforge-1.21.1 forge-1.20.1 neoforge-26.1.2 fabric-1.20.1 fabric-1.21.1)
           ONLY="$(printf '%s' "${CF_ONLY_INPUT:-}" | tr -d '[:space:]')"
+          if [[ "${{ steps.version.outputs.unified }}" != 1 && -z "$ONLY" ]]; then
+            echo "::error::混版发布必须用 cf_only 指定本次要上传的构建线"
+            exit 1
+          fi
           if [[ -n "$ONLY" ]]; then
             IFS=',' read -r -a REQUESTED <<< "$ONLY"
             for line in "${REQUESTED[@]}"; do
@@ -725,6 +734,10 @@ jobs:
             version="${version%$'\r'}"
             if [[ -z "$version" ]]; then
               echo "::error::读不到 $line 的 mod_version"
+              exit 1
+            fi
+            if [[ "$version" != ?*"+${line/-/_}" ]]; then
+              echo "::error::$line 的 mod_version 后缀与构建线不符：$version"
               exit 1
             fi
             jar="$line/build/libs/astral_dice-$version.jar"
