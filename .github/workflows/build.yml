@@ -237,6 +237,9 @@ jobs:
             if [[ "$line_state" != "absent" ]]; then
               if [[ -z "$line_ver" ]]; then
                 line_state="noversion"
+              elif [[ "$line_ver" != ?*"+${line/-/_}" ]]; then
+                echo "::error::$line 的 mod_version 后缀与构建线不符：$line_ver"
+                exit 1
               else
                 line_state="present"
               fi
@@ -734,10 +737,6 @@ jobs:
             version="${version%$'\r'}"
             if [[ -z "$version" ]]; then
               echo "::error::读不到 $line 的 mod_version"
-              exit 1
-            fi
-            if [[ "$version" != ?*"+${line/-/_}" ]]; then
-              echo "::error::$line 的 mod_version 后缀与构建线不符：$version"
               exit 1
             fi
             jar="$line/build/libs/astral_dice-$version.jar"
