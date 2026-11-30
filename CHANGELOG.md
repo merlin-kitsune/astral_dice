@@ -107,6 +107,28 @@ This is the final parity build for the 2026-11-19 mainline alignment. The interm
 - Artifact checks: every mainline jar contains `apiimpl/AstralDiceServiceImpl.class` and none of the old `AstralDiceApi`, `event/api/AstralEvent` or `choice/CardChoiceType` classes. Forge build-info is `1d376ae0` / 681 classes; NeoForge 1.21.1 is `1d376ae0` / 657 classes.
 - No gameplay values changed by the C split; no live client/server smoke was run in this batch. Not pushed, not tagged, not published.
 
+**Internal pre.4, folded into pre.2 (gameplay constants)**
+
+### Constant split verification
+
+- The intermediate library pin was `1.2.0-pre.4`. All five lines passed `clean assemble --offline --no-daemon`. All five mod JARs contained `AstralGameplayConstants` and the five library JARs had no gameplay content fields.
+- The content fields became final and derived tick values became compile-time constants. `applyConfig` continued to update the shared configuration fields only.
+
+**Internal pre.3, folded into pre.2 (content ownership)**
+
+### Content migration verification
+
+- The intermediate library pin was `1.2.0-pre.3`. All five lines passed `clean assemble --offline --no-daemon`. The mod JARs carried the 18 effects and the migrated rarity classes, and the library JARs no longer carried those classes.
+- The NeoForge enum extension targets changed during the migration. The five rarity entries still needed a client startup check at the time of this build.
+
+**P1 deduplication baseline (pre.2)**
+
+### Platform verification
+
+- Fabric 1.20.1 switched to the library implementation of the timer source. The platform checks found no local copies of the shared classes and verified the library's `TimerEntry` and `setTimerSource` symbols.
+- The baseline change touched 135 tracked files. The five mainline JARs and their matching Maven-local StarEngine `1.2.0-pre.2` builds were verified together.
+- Removing the local `EliteTargets` and `PartyRelations` copies enabled the library's third-party party backend where the former Fabric `EliteTargets` implementation always returned `false`.
+
 ## 1.6.0-pre.1 (2026-11-16)
 
 ### This release

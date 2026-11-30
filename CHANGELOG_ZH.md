@@ -32,14 +32,14 @@
 
 - 需要 StarEngine 1.2.1 或以上版本，且低于 2.0.0。
 
-## 1.6.0-rc.2（2026-11-27）
+## 1.6.0-rc.2 (2026-11-27)
 
 - 修复 Forge 1.20.1 战利品注入时机：在战利品表加载阶段即时注入，确保空白筹码及其他注入池在 1.6.0-rc.1 中丢失的问题不再出现。
 - 其余四线（NeoForge 1.21.1 / 26.1.2、Fabric 1.20.1 / 1.21.1）保持原有注入路径；五线编译全绿。
 - 修复 1.6.0 数据包化重构抄错战利品概率：五线 `chests/common` 的空白筹码 1%→3%、星盘 5%→1%，`chests/end_city` 的空白筹码 1%→3%；恢复重构前口径。
 - 前置库 StarEngine 由 1.2.0 升到 1.2.1，随之带上 GeckoLib 4.8.6（1.20.1）/ 4.9.5（1.21.1）/ 5.5.3（26.1.2）。本批五线 jar 按这个引脚重新打包，jar 内声明的依赖区间也从旧构建残留的 1.2.0 换成 `[1.2.1,2.0.0)`（Fabric 为 `>=1.2.1 <2.0.0`）。
 
-## 1.6.0-rc.1（2026-11-25）
+## 1.6.0-rc.1 (2026-11-25)
 
 ### 本次发布
 
@@ -50,7 +50,7 @@
 - 前置库 StarEngine 发布 `1.2.0` 正式版（与 `1.2.0-pre.2` 无功能差异，仅版本元数据）：`publishToMavenLocal` 五平台 `BUILD SUCCESSFUL in 8m 20s`（38 actionable tasks），产物 `starengine-{fabric-1.20.1,fabric-1.21.1,forge-1.20.1,neoforge-1.21.1,neoforge-26.1.2}-1.2.0.jar` 已落 `~/.m2/repository`。
 - 换机适配（D: 盘）：`gradle.properties:10` 的 `org.gradle.java.installations.paths` 指向本机实际 JDK —— `C:/Program Files/Microsoft/jdk-17.0.21.102-hotspot`、`jdk-21.0.13.102-hotspot`、`jdk-25.0.5.102-hotspot`。
 - 本批验收：五线 `compileJava` 一次调用全绿 —— `BUILD SUCCESSFUL in 2m 45s`，8 actionable tasks；主类产物 fabric-1.20.1 911 / fabric-1.21.1 901 / forge-1.20.1 681 / neoforge-1.21.1 657 / neoforge-26.1.2 665 个 class。构建需经本机代理（`-Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=7897`），直连 maven.neoforged.net / maven.fabricmc.net 不通。未 push、未打 tag、未发布。
-## 1.6.0-pre.5（2026-11-23）
+## 1.6.0-pre.5 (2026-11-23)
 
 ### 本次发布
 
@@ -63,7 +63,7 @@
 - 版本号：五线 `mod_version` 统一 `1.6.0-pre.4+<loader>` → `1.6.0-pre.5+<loader>`；`starengine_version` 保持 `1.2.0-pre.2`。
 - 本批验收：五线 `compileJava` 通过；五线实机回归均验证触须攻击动画只播一次、星愿铁砧上下层物品 tooltip、移出工具后攻击力显示不含武器、触须 v2（普通怪保持仇恨，精英/Boss 施印转火，无反伤）；fabric-1.21.1 修复手持武器修饰器枚举后重编译（`BUILD SUCCESSFUL in 9s`）并复测。证据见 `work/live-pre5/<line>/evidence.md`。未 push、未打 tag、未发布。
 
-## 1.6.0-pre.4（2026-11-22）
+## 1.6.0-pre.4 (2026-11-22)
 
 ### 本次发布
 
@@ -72,7 +72,7 @@
 - 本批验收：五线 `compileJava` 通过；P0 `neoforge-1.21.1` 实机：10 只未施印僵尸不计入 `countMarkedFor`；玩家与第二 owner（FakePlayer）各 `count=1`、`ATTACK_DAMAGE=2`；击杀后分别回到 `0/1`；Husk 单层印记 125 秒后 `stacks=0`、owner 保留、`count=0`、`attack=1`，Husk 存活。其余四线未跑实机。
 - 本批未 push、未打 tag、未发布。
 
-## 1.6.0-pre.3（2026-11-22）
+## 1.6.0-pre.3 (2026-11-22)
 
 ### 本次发布
 
@@ -87,7 +87,7 @@
 - 验收：`temp/verify_sign_recipes.py` 退出 0（175 条立牌块 / 175 条中心空白立牌、无例外；四张目标配方 `key.C = astral_dice:blank_sign`）；`scripts/verify/verify_crafting_recipe_uniqueness.py` 三线各 shaped=115 / collisions=0；`tools/verify_sign_display_names.py` PASS。
 - 本批未跑实机冒烟；未 push、未打 tag、未发布。
 
-## 1.6.0-pre.2（2026-11-19）
+## 1.6.0-pre.2 (2026-11-19)
 
 ### 本次发布
 
