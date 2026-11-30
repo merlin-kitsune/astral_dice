@@ -702,34 +702,38 @@ jobs:
             exit 1
           fi
 
-          # 五线产物表：line|jar 路径。CF_ONLY 非空时只传点名的那几条线（定向补传）。
-          ALL_LINES=( "neoforge-1.21.1|neoforge-1.21.1/build/libs/astral_dice-${BASE}+neoforge_1.21.1.jar"
-                      "forge-1.20.1|forge-1.20.1/build/libs/astral_dice-${BASE}+forge_1.20.1.jar"
-                      "neoforge-26.1.2|neoforge-26.1.2/build/libs/astral_dice-${BASE}+neoforge_26.1.2.jar"
-                      "fabric-1.20.1|fabric-1.20.1/build/libs/astral_dice-${BASE}+fabric_1.20.1.jar"
-                      "fabric-1.21.1|fabric-1.21.1/build/libs/astral_dice-${BASE}+fabric_1.21.1.jar" )
-
-          ONLY="$(echo "${CF_ONLY_INPUT:-}" | tr -d '[:space:]')"
+          # 用各线自己的 mod_version 定位产物。CF_ONLY 非空时只上传点名的线。
+          LINES=(neoforge-1.21.1 forge-1.20.1 neoforge-26.1.2 fabric-1.20.1 fabric-1.21.1)
+          ONLY="$(printf '%s' "${CF_ONLY_INPUT:-}" | tr -d '[:space:]')"
+          if [[ -n "$ONLY" ]]; then
+            IFS=',' read -r -a REQUESTED <<< "$ONLY"
+            for line in "${REQUESTED[@]}"; do
+              if [[ " ${LINES[*]} " != *" $line "* ]]; then
+                echo "::error::cf_only 包含未知构建线：$line"
+                exit 1
+              fi
+            done
+          fi
           JARS=()
-          for entry in "${ALL_LINES[@]}"; do
-            line="${entry%%|*}"; jar="${entry#*|}"
-            if [ -n "$ONLY" ]; then
-              case ",$ONLY," in
-                *",$line,"*) ;;
-                *) echo "  skip $line（不在 cf_only 名单内）"; continue ;;
-              esac
+          for line in "${LINES[@]}"; do
+            if [[ -n "$ONLY" && ",$ONLY," != *",$line,"* ]]; then
+              echo "  skip $line（不在 cf_only 名单内）"
+              continue
             fi
-            if [ ! -f "$jar" ]; then
-              echo "::error::CurseForge 上传缺少产物：$jar（版本号与 jar 名不一致，或该线构建失败）"
+            raw=$(grep -m1 '^mod_version=' "$line/gradle.properties" || true)
+            version="${raw#*=}"
+            version="${version%$'\r'}"
+            if [[ -z "$version" ]]; then
+              echo "::error::读不到 $line 的 mod_version"
+              exit 1
+            fi
+            jar="$line/build/libs/astral_dice-$version.jar"
+            if [[ ! -f "$jar" ]]; then
+              echo "::error::CurseForge 上传缺少产物：$jar"
               exit 1
             fi
             JARS+=( --jar "$jar" )
           done
-
-          if [ "${#JARS[@]}" -eq 0 ]; then
-            echo "::error::cf_only='${ONLY}' 未匹配到任何线 —— 合法值：neoforge-1.21.1 / forge-1.20.1 / neoforge-26.1.2 / fabric-1.20.1 / fabric-1.21.1"
-            exit 1
-          fi
 
           echo "::group::CurseForge 上传（五线口径；cf_only='${ONLY}' 为空 = 全部）"
           JAR_N="$((${#JARS[@]} / 2))"
