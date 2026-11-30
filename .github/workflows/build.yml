@@ -758,5 +758,10 @@ jobs:
           echo "::group::CurseForge 上传（五线口径；cf_only='${ONLY}' 为空 = 全部）"
           JAR_N="$((${#JARS[@]} / 2))"
           echo "本次 jar 数 = $JAR_N"
-          python3 tools/curseforge_upload.py "${JARS[@]}" --apply
+          CHANGELOG_ARGS=()
+          # An opt-in on the release commit also applies to CI retries of that commit.
+          if [[ "${{ steps.version.outputs.unified }}" == '1' && "$(git log -1 --format=%B)" == *'[cf-changelog]'* ]]; then
+            CHANGELOG_ARGS=(--changelog "release/$BASE/PLAYER_CHANGELOG.md")
+          fi
+          python3 tools/curseforge_upload.py "${JARS[@]}" "${CHANGELOG_ARGS[@]}" --apply
           echo "::endgroup::"
