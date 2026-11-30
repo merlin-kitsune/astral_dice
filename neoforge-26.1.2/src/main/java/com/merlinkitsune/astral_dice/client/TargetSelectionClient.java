@@ -707,6 +707,8 @@ public final class TargetSelectionClient {
      */
     @SubscribeEvent
     public static void onMouseButton(InputEvent.MouseButton.Pre event) {
+        // Handheld selection can stay active while a menu handles the mouse.
+        if (Minecraft.getInstance().screen != null) return;
         if (!isActive()) {
             // 未在选择中:手里拿着**选择器类效果牌**时,左键(确认键)也要给出「效果牌冷却/出牌数已满」提示 ——
             // 否则本轮冷却期间持牌毫无反馈(2026-09-19 用户要求:按下左键同样要有冷却提示)。

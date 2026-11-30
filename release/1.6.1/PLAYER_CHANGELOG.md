@@ -16,6 +16,7 @@ This update covers dice combat changes and compatibility fixes since **1.6.0**.
 ### Target Selection
 
 - **NeoForge 1.21.1** — Fixed target selection around moving or rotating ships. Hits and outlines follow the target, and ship walls properly obstruct targeting.
+- **NeoForge 26.1.2** — Fixed unresponsive pause menu buttons while targeting with a held effect card. Target selection can continue after returning to the game.
 
 ## Requirements
 

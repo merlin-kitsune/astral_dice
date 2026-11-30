@@ -17,6 +17,7 @@
 - **NeoForge 1.21.1 and 26.1.2** — Restored Astral Dice rewards in loot chests, Trial Chamber vaults, and mob drops when a cross-loader compatibility layer is installed.
 - **Forge 1.20.1 and NeoForge 26.1.2** — Loot chests and mobs now roll Astral Dice rewards once. On 26.1.2, opening an ominous vault only rolls its Golden Star Plate reward once.
 - **NeoForge 1.21.1** — Fixed target selection around moving or rotating ships. Hits and outlines follow the target, and ship walls properly obstruct targeting.
+- **NeoForge 26.1.2** — Fixed unresponsive pause menu buttons while targeting with a held effect card. Target selection can continue after returning to the game.
 
 ## 1.6.0 (2026-11-29)
 
