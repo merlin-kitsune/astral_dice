@@ -1938,65 +1938,14 @@ public class DiceCombatEvents {
         return FIREARM_ITEM_IDS.contains(id.toString());
     }
 
-    /**
-     * 「饕餮之锅」两口的物品注册名 —— **显式纳入**近战武器(2026-10-03 用户裁决)。
-     *
-     * <p>两口锅都按武器使用(各自带 {@code weapon_attributes}),但在「黑名单」判定下各自栽在不同排除项上,
-     * 故必须显式放行。物品 id / 类名逐条取自**实物 jar**(lang 物品表 + {@code javap} 继承链,禁止按命名推测):
-     * <ul>
-     *   <li>{@code enigmaticlegacy:eldritch_pan} —— 1.20.1 联动模组的饕餮之锅
-     *       (英文名 {@code The Voracious Pan};类 {@code EldritchPan extends TieredItem};
-     *       ⚠️ 它**不在任何物品标签里**,黑名单本已放行,列入清单是为了自文档化 + 防日后被塞进「工具」标签);</li>
-     *   <li>{@code enigmaticdelicacy:voracious_pan} —— 1.21.1 联动模组的饕餮之锅
-     *       (中文名直译即「饕餮之锅」;类 {@code VoraciousPan extends BlockItem},
-     *       ⚠️ 它同时是**可放置的方块** ⇒ 「方块不算近战」那条会把它排除,故**必须**显式纳入)。</li>
-     * </ul>
-     * ⚠️ 按**注册名**匹配 ⇒ 四线共用同一份清单,未安装该模组的线永不命中,也不需要任何第三方依赖。
-     */
+    // 饕餮之锅按各线已有的联动注册名保留骰战资格。
     private static final java.util.Set<String> MELEE_WEAPON_EXTRA_INCLUDES = java.util.Set.of(
             "enigmaticlegacy:eldritch_pan",
             "enigmaticdelicacy:voracious_pan");
 
-    /** 该物品是否在「显式纳入的近战武器」清单里(按注册名匹配;未安装对应模组时恒为 false)。 */
-    private static boolean isExplicitMeleeWeapon(ItemStack held) {
-        var id = BuiltInRegistries.ITEM.getKey(held.getItem());
-        return id != null && MELEE_WEAPON_EXTRA_INCLUDES.contains(id.toString());
-    }
-
-    // 近战武器攻击判定(**黑名单模式**,2026-10-03 用户裁决;同日二版把「非武器工具」重新纳入黑名单):
-    // 只排除「空手 / 盾牌 / 远程专用武器(弓、弩、弹弓) / 方块 / 枪械类武器本体 /
-    // 非武器工具(剪刀 / 钓竿 / 打火石 / 刷子)」,
-    // 其余一律视为可触发骰神赐福的近战武器 —— **包括全部挖掘工具与各模组的武器**
-    // (镐 / 锹 / 锄 / 斧…以及未知模组的工具与武器)。
-    // 目的是兼容匠魂、灾变等第三方模组 —— 它们大多**不继承** SwordItem/PickaxeItem,
-    // 2026-10-03 一度改成「按原版物品标签的白名单」正是栽在这一点上(已回退)。
-    // ⚠️ 只按**原版物品标签 + 接口 + 注册名**判定,不用 SwordItem / DiggerItem / TieredItem 之类的类名
-    //   (26.1.2 已把这三类整体重构掉,物品包内已无它们)。
-    // ⚠️ **同时具备近战与远程的武器不排除**(例:三叉戟;夸克的回旋镐 pickarang 亦属此类)——
-    //   只有「远程专用」物品才排除,判据是 `ProjectileWeaponItem`(实物 jar 实证覆盖各模组弹弓:
-    //   锦致装饰 `SlingshotItem`、铁砧工艺 `SpectralSlingshotItem` 及其子类 `SpectralWeaponLauncherItem`)。
-    // ⚠️ 盾牌不是武器,仍排除。
-    // ⚠️ **显式纳入清单优先于所有排除**(见 MELEE_WEAPON_EXTRA_INCLUDES)。
     public static boolean isMeleeWeaponAttack(Player player) {
-        ItemStack held = player.getMainHandItem();
-        // 空手
-        if (held.isEmpty()) return false;
-        // 显式纳入的近战武器:命中即算 —— 「方块化的锅」必须走这一步(否则被下面的 BlockItem 排除)
-        if (isExplicitMeleeWeapon(held)) return true;
-        // 盾牌:不是武器
-        if (held.is(Items.SHIELD)) return false;
-        // 非武器工具:剪刀 / 钓竿 / 打火石 / 刷子 —— 拿着它们打人不算「近战武器攻击」
-        // (2026-10-03 用户裁决,同日二版重新纳入黑名单。⚠️ 必须排在「显式纳入清单」之后 ——
-        //  将来若有某模组的合法武器恰好是这几件的子类/同 id,靠那条清单才能救回来)
-        if (held.is(Items.SHEARS) || held.is(Items.FISHING_ROD)
-                || held.is(Items.FLINT_AND_STEEL) || held.is(Items.BRUSH)) return false;
-        // 远程专用武器:弓 / 弩 / 各模组弹弓(三叉戟等双模武器不在内)
-        if (held.getItem() instanceof net.minecraft.world.item.ProjectileWeaponItem) return false;
-        // 方块:拿着方块打人不算「近战武器攻击」
-        if (held.getItem() instanceof net.minecraft.world.item.BlockItem) return false;
-        // 枪械类武器本体:不得直接用于近战砸击
-        if (isFirearmItem(held)) return false;
-        return true;
+        return DiceCombatWeapons.isMeleeWeapon(player.getMainHandItem(), MELEE_WEAPON_EXTRA_INCLUDES,
+                DiceCombatEvents::isFirearmItem);
     }
 
     /**

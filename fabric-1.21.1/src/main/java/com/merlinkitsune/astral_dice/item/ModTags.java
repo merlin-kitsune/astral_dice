@@ -23,6 +23,9 @@ public final class ModTags {
 
     /** 物品标签（对应 data/astral_dice/tags/items/）。 */
     public static final class Items {
+        public static final TagKey<Item> DICE_COMBAT_TOOLS =
+                TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath(AstralDiceMod.MODID, "dice_combat_tools"));
+
 
         private Items() {
         }

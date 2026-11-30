@@ -6,6 +6,10 @@
 
 ## 1.6.1
 
+### Gameplay
+
+- **Dice combat** — Axes and the Voracious Pan keep their dice combat eligibility. Pickaxes, shovels, hoes, and utility tools no longer trigger dice combat.
+
 ### Bug Fixes
 
 - **NeoForge 1.21.1 and 26.1.2** — Fixed missing Astral Dice reward pools for loot chests, trial vaults, and mob drops when Forgified Fabric API is installed.
