@@ -34,7 +34,7 @@ Install **StarEngine 1.2.1** for the same Minecraft version and loader alongside
 
 - **Forge 1.20.1** requires Curios 5.x and either Mixin Booster 0.1.3 or newer or Sinytra Connector.
 - **NeoForge** requires Curios 9 or newer on 1.21.1 and Curios 15 or newer on 26.1.2.
-- **Fabric** requires Fabric API with Fabric Data Attachment API and an equipment-slot provider supported by the build. Use Fabric API 0.92.12 or later for Minecraft 1.20.1. Fabric 1.20.1 supports Trinkets or Accessories. Fabric 1.21.1 uses Trinkets and declares Accessories incompatible.
+- **Fabric** requires Fabric API with Fabric Data Attachment API and an equipment-slot provider supported by the build. Use Fabric API 0.92.12 or later for Minecraft 1.20.1. Fabric 1.20.1 supports Trinkets or Accessories for manual installs. CurseForge installs Trinkets. Fabric 1.21.1 uses Trinkets and declares Accessories incompatible.
 - **Multiplayer** uses protocol 1.6. Upgrade the server and clients together when moving from 1.5.x. Remove Magic Coins and SG-Economy before launching a pack with 1.6.0.
 - **Optional** integrations include Patchouli for the in-game handbook and Jade for defense and supported block information. Bountiful support depends on the loader.
 
