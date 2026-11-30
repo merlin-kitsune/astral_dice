@@ -8,7 +8,7 @@
 
 ### Bug Fixes
 
-- **NeoForge 1.21.1** — Loot chests, trial vaults, and mobs can drop Astral Dice items again when Forgified Fabric API is installed.
+- **NeoForge 1.21.1 and 26.1.2** — Fixed missing Astral Dice reward pools for loot chests, trial vaults, and mob drops when Forgified Fabric API is installed.
 
 ## 1.6.0 (2026-11-29)
 

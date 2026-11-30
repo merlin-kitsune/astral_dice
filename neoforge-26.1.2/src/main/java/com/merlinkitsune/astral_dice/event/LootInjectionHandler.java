@@ -30,6 +30,7 @@ import com.merlinkitsune.astral_dice.item.sign.JasmineSignItem;
 import com.merlinkitsune.astral_dice.item.sign.LuluSignItem;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -66,10 +67,7 @@ import net.minecraft.world.item.MaceItem;
 import net.minecraft.world.item.TridentItem;
 
 import net.neoforged.bus.api.EventPriority;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.AnvilUpdateEvent;
-import net.neoforged.neoforge.event.LootTableLoadEvent;
 import net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
@@ -83,8 +81,6 @@ import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.type.inventory.ICurioStacksHandler;
 
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -122,65 +118,45 @@ import com.merlinkitsune.astral_dice.item.chip.SatelliteChipItem;
 import com.merlinkitsune.astral_dice.item.sign.NancyLuSignItem;
 import com.merlinkitsune.astral_dice.combat.DiceCombatModifiers;
 
-@EventBusSubscriber(modid = com.merlinkitsune.astral_dice.AstralDiceMod.MODID)
 public class LootInjectionHandler {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(LootInjectionHandler.class);
     private static final String VANILLA_NAMESPACE = "minecraft";
     private static final List<String> CHEST_KINDS = List.of(LootRule.KIND_CHEST);
     private static final List<String> ENTITY_KINDS = List.of(LootRule.KIND_ENTITY, LootRule.KIND_MONSTER);
-    private static final List<PendingTable> PENDING = Collections.synchronizedList(new ArrayList<>());
     private static final Set<String> WARNED = ConcurrentHashMap.newKeySet();
-    @SubscribeEvent
-    public static void onLootTableLoad(LootTableLoadEvent event) {
-        Identifier name = event.getName();
-        if (name == null || !VANILLA_NAMESPACE.equals(name.getNamespace())) {
-            return;
-        }
-        if (kindsFor(name).isEmpty()) {
-            return;
-        }
-        enqueue(name, event.getTable());
-    }
 
-    public static void enqueue(Identifier id, LootTable table) {
-        if (id != null && table != null) {
-            PENDING.add(new PendingTable(id, table));
+    /** 返回实际加入本次重载战利品表的池数。 */
+    public static int inject(HolderLookup.RegistryLookup<LootTable> lootTables, LootInjectionData data) {
+        if (data.isEmpty()) {
+            return 0;
         }
-    }
-
-    public static List<PendingTable> drainPending() {
-        synchronized (PENDING) {
-            if (PENDING.isEmpty()) {
-                return List.of();
+        int addedPools = 0;
+        for (var entries = lootTables.listElements().iterator(); entries.hasNext();) {
+            var entry = entries.next();
+            Identifier id = entry.key().identifier();
+            LootTable table = entry.value();
+            if (!VANILLA_NAMESPACE.equals(id.getNamespace()) || table == LootTable.EMPTY) {
+                continue;
             }
-            List<PendingTable> drained = new ArrayList<>(PENDING);
-            PENDING.clear();
-            return drained;
-        }
-    }
-
-    public static void injectPending(List<PendingTable> pending, LootInjectionData data) {
-        if (pending == null || pending.isEmpty() || data == null || data.isEmpty()) {
-            return;
-        }
-        for (PendingTable entry : pending) {
+            List<String> kinds = kindsFor(id);
+            if (kinds.isEmpty()) {
+                continue;
+            }
             try {
-                List<String> kinds = kindsFor(entry.id());
-                if (kinds.isEmpty()) {
-                    continue;
-                }
-                boolean monster = isMonsterTable(entry.id());
+                boolean monster = isMonsterTable(id);
+                String tableId = id.toString();
                 for (String kind : kinds) {
-                    LootRule rule = data.bestRule(kind, entry.id().toString(), monster);
-                    if (rule != null) {
-                        inject(entry.table(), rule);
+                    LootRule rule = data.bestRule(kind, tableId, monster);
+                    if (rule != null && addPool(table, rule)) {
+                        addedPools++;
                     }
                 }
             } catch (RuntimeException ex) {
-                LOGGER.warn("[astral_dice] 战利品注入失败 {}: {}", entry.id(), ex.getMessage());
+                LOGGER.warn("[astral_dice] 战利品注入失败 {}: {}", id, ex.getMessage());
             }
         }
+        return addedPools;
     }
 
     private static List<String> kindsFor(Identifier tableId) {
@@ -206,20 +182,20 @@ public class LootInjectionHandler {
                 .orElse(false);
     }
 
-    private static void inject(LootTable table, LootRule rule) {
+    private static boolean addPool(LootTable table, LootRule rule) {
         String poolName = AstralDiceMod.MODID + ":" + rule.id();
         if (table.getPool(poolName) != null) {
-            return;
+            return false;
         }
         Identifier target = Identifier.tryParse(rule.table());
         if (target == null) {
             warnOnce(rule.id(), "战利品规则 {} 的目标表 id 非法: {}，已跳过", rule.id(), rule.table());
-            return;
+            return false;
         }
         String expectedPrefix = LootRule.KIND_CHEST.equals(rule.targetKind()) ? "chests/" : "entities/";
         if (!target.getPath().startsWith(expectedPrefix)) {
             warnOnce(rule.id(), "战利品规则 {} 的目标表 {} 与 target_kind={} 不匹配，已跳过", rule.id(), target, rule.targetKind());
-            return;
+            return false;
         }
         LootPool.Builder pool = LootPool.lootPool()
                 .setRolls(ConstantValue.exactly(1))
@@ -229,6 +205,7 @@ public class LootInjectionHandler {
             pool.when(LootItemKilledByPlayerCondition.killedByPlayer());
         }
         table.addPool(pool.build());
+        return true;
     }
 
     private static void warnOnce(String key, String format, Object... args) {
@@ -236,25 +213,6 @@ public class LootInjectionHandler {
             LOGGER.warn("[astral_dice] " + format, args);
         }
     }
-
-    public static final class PendingTable {
-        private final Identifier id;
-        private final LootTable table;
-
-        private PendingTable(Identifier id, LootTable table) {
-            this.id = id;
-            this.table = table;
-        }
-
-        public Identifier id() {
-            return this.id;
-        }
-
-        public LootTable table() {
-            return this.table;
-        }
-    }
-
 
     /**
      * 星盘掉落档位(2026-09-30 用户指定扩展)。返回本次应掉落的星盘数量,{@code 0} = 不掉。
