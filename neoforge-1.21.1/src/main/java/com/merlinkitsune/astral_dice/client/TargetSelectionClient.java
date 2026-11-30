@@ -8,6 +8,8 @@ import com.merlinkitsune.starengine.target.SelectorTargets;
 import com.merlinkitsune.starengine.client.ActionBarManager;
 import com.merlinkitsune.starengine.api.target.TargetType;
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.Camera;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.PauseScreen;
@@ -23,19 +25,22 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
+import org.apache.maven.artifact.versioning.DefaultArtifactVersion;
 import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Optional;
 import com.merlinkitsune.starengine.combat.PartyRelations;
 
 /**
@@ -70,6 +75,10 @@ import com.merlinkitsune.starengine.combat.PartyRelations;
 @EventBusSubscriber(modid = AstralDiceMod.MODID, value = Dist.CLIENT)
 public final class TargetSelectionClient {
     private static final Logger LOGGER = LoggerFactory.getLogger(TargetSelectionClient.class);
+    // 该版本提供对应的 Companion 和渲染位姿接口。可选适配类只在此条件成立时调用。
+    private static final boolean USE_SABLE = ModList.get().getModContainerById("sable")
+            .filter(mod -> mod.getModInfo().getVersion().compareTo(new DefaultArtifactVersion("2.0.6")) >= 0)
+            .isPresent();
 
     /** 高亮颜色：友方绿 / 敌对红 / 中立黄 */
     public static final int COLOR_FRIENDLY = 0x55FF55;
@@ -523,29 +532,43 @@ public final class TargetSelectionClient {
             nearbyTargets.clear();
             return;
         }
-        double maxDist = radius;
-        Vec3 eye = player.getEyePosition(1.0F);
-        Vec3 look = player.getViewVector(1.0F);
-        HitResult blockHit = player.pick(maxDist, 1.0F, false); // 方块射线(Entity.pick 内部为 OUTLINE clip)
-        // 「已指向」判定（2026-09-19 用户要求「目标选择器只需指向目标外框范围即视为指向，
-        // 不必完全对准目标本身」）：判定用**外框盒**，与描边渲染同源（碰撞盒 ∪ 模型实测外框，
-        // 再按命中档半线宽外扩 —— 见 {@link TargetSelectionHighlighter#hitFrameBox}），
-        // 而不是原版 ProjectileUtil 的**碰撞盒**实体射线 —— 后者要求准星落在碰撞盒上，
-        // 僵尸抬臂 / 蜘蛛伸腿 / 马头颈这类「可见但在碰撞盒之外」的部位全都点不中。
-        // 方块射线截断照旧：准星被方块挡住时不隔墙选中（实体搜索终点截断到方块处）。
-        double blockDistSq = blockHit.getLocation().distanceToSqr(eye);
-        double entityLimitSq = blockHit.getType() != HitResult.Type.MISS ? blockDistSq : maxDist * maxDist;
-        double entityLimit = Math.sqrt(entityLimitSq);
-        Vec3 entityEnd = eye.add(look.x * entityLimit, look.y * entityLimit, look.z * entityLimit);
-        AABB searchBox = player.getBoundingBox().expandTowards(look.scale(entityLimit)).inflate(1.5D, 1.5D, 1.5D);
-        LivingEntity aimed = pickFrameTarget(player, eye, entityEnd, entityLimitSq, searchBox);
+        if (!USE_SABLE) {
+            Vec3 eye = player.getEyePosition(1.0F);
+            Vec3 look = player.getViewVector(1.0F);
+            HitResult blockHit = player.pick(radius, 1.0F, false);
+            Vec3 obstruction = blockHit.getType() == HitResult.Type.MISS ? null : blockHit.getLocation();
+            updateAimedTarget(player, TargetSelectionGeometry.Ray.clipped(
+                    eye, look, radius, obstruction, player.getBoundingBox()), DeltaTracker.ONE, List.of());
+        }
+        updateNearbyTargets(player);
+    }
 
+    static boolean usesSableTargeting() {
+        return USE_SABLE;
+    }
+
+    static void updateSableRay(Minecraft mc, Camera camera, DeltaTracker deltaTracker) {
+        if (USE_SABLE && isActive() && mc.screen == null && mc.player != null) {
+            LocalPlayer player = mc.player;
+            updateAimedTarget(player, TargetOutlineCapture.sableFrameRay(player, camera, deltaTracker),
+                    deltaTracker, TargetOutlineCapture.renderedEntities());
+        }
+    }
+
+    static TargetSelectionGeometry.Ray createSableRay(LocalPlayer player, Camera camera, DeltaTracker deltaTracker) {
+        // Match GameRenderer's picking time. The local player keeps ticking during a freeze.
+        return TargetSelectionSable.ray(player, camera, deltaTracker.getGameTimeDeltaPartialTick(true), radius);
+    }
+
+    private static void updateAimedTarget(LocalPlayer player, TargetSelectionGeometry.Ray ray,
+                                          DeltaTracker deltaTracker, Collection<LivingEntity> rendered) {
+        LivingEntity aimed = pickFrameTarget(player, ray, deltaTracker, rendered);
         LivingEntity newTarget = null;
         LivingEntity newRejected = null;
         if (aimed != null && aimed != player && aimed.isAlive()) {
             if ((SelectorTargets.matches(targetType, player, aimed)
                     || PlayerLikeTargets.matchesSelection(targetType, player, aimed))
-                    && player.distanceToSqr(aimed) <= radius * radius) {
+                    && isWithinLogicalRange(player, aimed)) {
                 newTarget = aimed;
             } else {
                 // 命中但不可选（会话目标类型不符 / 超出半径）：走 1/24 细边；
@@ -565,7 +588,7 @@ public final class TargetSelectionClient {
         }
         // 四态②（红字「对准错误目标」）的可断言读数（2026-09-19 用户裁决「补，仅 DEBUG，三条线对等」）：
         // 此前 rejectedTarget 只赋值、不打日志 ⇒ ②态只能靠人眼判、无法进自动化用例。
-        // 与上面的 target 读数同口径：**只在变化时打印**（按前值去重），每 tick 至多一条，不刷屏。
+        // 与上面的 target 读数同口径：**只在变化时打印**（按前值去重）。
         if (newRejected != rejectedTarget) {
             if (newRejected != null) {
                 LOGGER.debug("[Astral Dice][TargetSelectionClient] rejected={}({}) hostile={} friendly={}",
@@ -577,48 +600,45 @@ public final class TargetSelectionClient {
         }
         currentTarget = newTarget;
         rejectedTarget = newRejected;
-        updateNearbyTargets(player);
     }
 
-    /**
-     * 准星命中判定：取**外框盒**被射线穿过且**离视线最近**的实体（与描边渲染同源）。
-     *
-     * <p>盒 = {@link TargetSelectionHighlighter#hitFrameBox}（碰撞盒 ∪ 本帧实测模型外框，再外扩半线宽）；
-     * 命中判据 = **视点已在盒内记 0 距离**，否则取线段与盒的 AABB 交点（{@link AABB#clip}），
-     * 最后取沿视线**最近**的那一个 ⇒ **指向外框范围即算指向该目标**（2026-09-19 用户要求），
-     * 与「看着在框里」的观感一致。
-     *
-     * <p>截断沿用调用方给出的射线终点：射线在方块命中处结束，墙后的实体自然选不中
-     * （{@code entityLimitSq} 同时作为最近距离的初值上界）。
-     */
-    private static LivingEntity pickFrameTarget(LocalPlayer player, Vec3 eye, Vec3 end, double entityLimitSq,
-                                                AABB searchBox) {
+    /** 准星命中取方块遮挡之前离视点最近的目标外框，外框与描边共用。 */
+    private static LivingEntity pickFrameTarget(LocalPlayer player, TargetSelectionGeometry.Ray ray,
+                                                 DeltaTracker deltaTracker, Collection<LivingEntity> rendered) {
+        Collection<Entity> candidates = player.level().getEntities(player, ray.searchBox());
+        if (!rendered.isEmpty()) {
+            // Fast-moving entities can render outside the bounds stored in the spatial index.
+            candidates = new LinkedHashSet<>(candidates);
+            candidates.addAll(rendered);
+        }
+
         LivingEntity best = null;
-        double bestDistSq = entityLimitSq;
-        for (Entity entity : player.level().getEntities(player, searchBox)) {
-            if (!(entity instanceof LivingEntity living) || living == player) continue;
-            if (!living.isAlive() || living.isSpectator() || !living.isPickable()) continue;
-            AABB frame = TargetSelectionHighlighter.hitFrameBox(living);
-            double distSq;
-            // ⚠️ **视点落在盒内**必须单独判：vanilla `AABB#clip` 只认「严格从板外进入」的相交
-            // （`getDirection` → `clipPoint` 的 startSide < minSide 条件），起点已在盒内时**必返回 empty**；
-            // 原版 `ProjectileUtil#getEntityHitResult` 正是用 `aabb.contains(startVec)` 分支把这种情况
-            // 记为距离 0（1.21.1 `ProjectileUtil.java:77-82`、1.20.1 `:64-69`）。贴脸正对时（僵尸伸直双臂
-            // 使外框盒前伸约 0.75 格，而玩家与生物的最小中心距约 0.6 格）框会把视点整个包住 ——
-            // 省掉这一分支就会「画面里画着框、左键却只弹『没有可用的目标』」，与「指向外框即可选中」相反。
-            if (frame.contains(eye)) {
-                distSq = 0.0D;
-            } else {
-                Optional<Vec3> hit = frame.clip(eye, end);
-                if (hit.isEmpty()) continue;
-                distSq = eye.distanceToSqr(hit.get());
-            }
+        double bestDistSq = ray.limitSquared();
+        for (Entity entity : candidates) {
+            if (!(entity instanceof LivingEntity living) || !canAimAt(player, living)) continue;
+
+            TargetSelectionGeometry.Frame frame = TargetSelectionHighlighter.hitFrame(living, deltaTracker);
+            double distSq = frame.hitDistanceSquared(ray.eye(), ray.end());
             if (distSq <= bestDistSq) {
                 bestDistSq = distSq;
                 best = living;
             }
         }
         return best;
+    }
+
+    static boolean shouldCaptureSableOutline(LocalPlayer player, LivingEntity entity) {
+        return player != null && canAimAt(player, entity) && isWithinLogicalRange(player, entity);
+    }
+
+    private static boolean canAimAt(LocalPlayer player, LivingEntity entity) {
+        return entity != player && entity.level() == player.level()
+                && entity.isAlive() && !entity.isSpectator() && entity.isPickable();
+    }
+
+    private static boolean isWithinLogicalRange(LocalPlayer player, LivingEntity entity) {
+        // Use the same position-based range as the server when confirming a rendered hit.
+        return player.distanceToSqr(entity) <= radius * radius;
     }
 
     /** 半径内其它可选目标（渲染 1/128 细边）：按距离升序取最近 {@link #NEARBY_TARGET_LIMIT} 个 */

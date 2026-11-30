@@ -4,22 +4,33 @@ import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
+import net.minecraft.client.Camera;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.EntityModel;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
+import net.minecraft.client.renderer.entity.player.PlayerRenderer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.client.event.RenderLivingEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 目标选择器边框的「可见外框」实测（2026-09-18 t16 缺陷修复）。
@@ -38,7 +49,7 @@ import java.util.Map;
  * </ul>
  * ⇒ 只按碰撞盒画框必然「小于生物」。本类改为**实测可见外框**：在实体自己的渲染回调
  * {@link RenderLivingEvent.Post} 里，把该实体**当前姿态**的模型画进一个「只记坐标、不碰 GL」的
- * {@link VertexConsumer} 探针，取所有顶点变换后的世界坐标 min/max —— 得到的就是本帧真实可见外框，
+ * {@link VertexConsumer} 探针，取所有顶点变换后的实体空间 min/max —— 得到的就是本帧真实可见外框，
  * 天然包含：模型几何（腿/臂/角）、部位动画旋转、幼年体的模型内缩放（{@code AgeableListModel#renderToBuffer}
  * 的 {@code young} 分支，AgeableListModel.java:53-74，其 {@code model.young} 由
  * {@code LivingEntityRenderer#render}:58 设置）、以及 {@code SCALE} 属性（{@code getScale()}，
@@ -58,8 +69,9 @@ import java.util.Map;
 public final class TargetOutlineCapture {
     private static final Logger LOGGER = LoggerFactory.getLogger(TargetOutlineCapture.class);
 
-    /** 实体 → 本帧实测的可见外框（世界坐标）；IdentityHashMap：按实体对象身份取键 */
-    private static final Map<LivingEntity, AABB> CAPTURED = new IdentityHashMap<>();
+    /** 实体 → 本帧实测的相对外框和采样位置；IdentityHashMap：按实体对象身份取键 */
+    private static final Map<LivingEntity, MeasuredBounds> CAPTURED = new IdentityHashMap<>();
+    private static final Map<LivingEntity, AABB> RENDERED_BOUNDS = new LinkedHashMap<>();
     /** 读数去重状态：同一实体的读数最快每 {@link #LOG_INTERVAL_TICKS} tick 一条，且总数有上限 */
     private static final Map<LivingEntity, LogState> LOGGED = new IdentityHashMap<>();
     /** 同一实体的读数最小间隔（tick）：模型动画会让外框每帧微动，不设间隔就会变成每帧刷屏 */
@@ -69,6 +81,8 @@ public final class TargetOutlineCapture {
     /** 缓存上限（会话结束会清空，这里再加一道保险，绝不无界增长） */
     private static final int MAX_ENTRIES = 64;
 
+    private static TargetSelectionGeometry.Ray frameRay;
+    private static Camera frameCamera;
     private static long loggedLines;
     private static boolean logCapReported;
 
@@ -76,17 +90,47 @@ public final class TargetOutlineCapture {
     }
 
     @SubscribeEvent
+    public static void onRenderFramePre(RenderFrameEvent.Pre event) {
+        RENDERED_BOUNDS.clear();
+        frameRay = null;
+        frameCamera = null;
+    }
+
+    static Set<LivingEntity> renderedEntities() {
+        return RENDERED_BOUNDS.keySet();
+    }
+
+    static TargetSelectionGeometry.Ray sableFrameRay(LocalPlayer player, Camera camera, DeltaTracker deltaTracker) {
+        if (frameRay == null || frameCamera != camera) {
+            frameRay = TargetSelectionClient.createSableRay(player, camera, deltaTracker);
+            frameCamera = camera;
+        }
+        return frameRay;
+    }
+
+    @SubscribeEvent
     public static void onRenderLivingPost(RenderLivingEvent.Post<?, ?> event) {
         LivingEntity entity = event.getEntity();
-        if (!TargetSelectionClient.isTracked(entity)) return;
+        boolean tracked = TargetSelectionClient.isTracked(entity);
+        if (TargetSelectionClient.isActive() && TargetSelectionClient.usesSableTargeting()) {
+            AABB bounds = tracked || canProbeSableModel(event)
+                    ? measure(event.getRenderer(), entity, event.getPartialTick()) : null;
+            RENDERED_BOUNDS.put(entity, bounds);
+            if (bounds != null && tracked) {
+                logOnce(entity, bounds.move(interpolatedPosition(entity, event.getPartialTick())));
+            }
+            return;
+        }
+        if (!tracked) return;
         AABB measured = measure(event.getRenderer(), entity, event.getPartialTick());
         if (measured == null) return;
         if (CAPTURED.size() >= MAX_ENTRIES && !CAPTURED.containsKey(entity)) {
             CAPTURED.clear();
             LOGGED.clear();
         }
-        CAPTURED.put(entity, measured);
-        logOnce(entity, measured);
+        Vec3 origin = interpolatedPosition(entity, event.getPartialTick());
+        CAPTURED.put(entity, new MeasuredBounds(measured, origin));
+        logOnce(entity, measured.move(origin));
     }
 
     /**
@@ -95,8 +139,53 @@ public final class TargetOutlineCapture {
      */
     public static AABB outlineOf(LivingEntity entity) {
         AABB collision = entity.getBoundingBox();
-        AABB measured = CAPTURED.get(entity);
-        return measured == null ? collision : collision.minmax(measured);
+        MeasuredBounds measured = CAPTURED.get(entity);
+        return measured == null ? collision : collision.minmax(measured.box().move(measured.origin()));
+    }
+
+    /** 在本帧的实体位置重建外框，避免跨进出子世界时沿用另一坐标空间的采样位置。 */
+    static AABB interpolatedOutlineOf(LivingEntity entity, float partialTick) {
+        Vec3 origin = interpolatedPosition(entity, partialTick);
+        AABB collision = entity.getBoundingBox().move(origin.subtract(entity.position()));
+        AABB measured = RENDERED_BOUNDS.get(entity);
+        return measured == null ? collision : collision.minmax(measured.move(origin));
+    }
+
+    private static boolean canProbeSableModel(RenderLivingEvent.Post<?, ?> event) {
+        Minecraft mc = Minecraft.getInstance();
+        LocalPlayer player = mc.player;
+        LivingEntity entity = event.getEntity();
+        if (mc.screen != null || !TargetSelectionClient.shouldCaptureSableOutline(player, entity)) return false;
+
+        LivingEntityRenderer<?, ?> renderer = event.getRenderer();
+        EntityModel<?> model = renderer.getModel();
+        if (model == null) return false;
+        Class<?> rendererType = renderer.getClass();
+        boolean stockRenderer = rendererType == PlayerRenderer.class
+                || rendererType.getPackageName().equals(LivingEntityRenderer.class.getPackageName());
+        // Custom models may extend outside any bounds inferred from their collision dimensions.
+        if (!BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).getNamespace().equals(ResourceLocation.DEFAULT_NAMESPACE)
+                || !stockRenderer
+                || !model.getClass().getPackageName().equals(EntityModel.class.getPackageName())) {
+            return true;
+        }
+
+        float partialTick = event.getPartialTick();
+        TargetSelectionGeometry.Ray ray = sableFrameRay(player, mc.gameRenderer.getMainCamera(), mc.getTimer());
+        Vec3 offset = interpolatedPosition(entity, partialTick).subtract(entity.position());
+        AABB bounds = TargetSelectionGeometry.modelProbeBounds(entity.getBoundingBoxForCulling()).move(offset);
+        TargetSelectionGeometry.Frame frame = TargetSelectionSable.frame(entity, bounds, partialTick);
+        return Double.isFinite(frame.hitDistanceSquared(ray.eye(), ray.end()));
+    }
+
+    private static Vec3 interpolatedPosition(LivingEntity entity, float partialTick) {
+        return new Vec3(
+                Mth.lerp(partialTick, entity.xOld, entity.getX()),
+                Mth.lerp(partialTick, entity.yOld, entity.getY()),
+                Mth.lerp(partialTick, entity.zOld, entity.getZ()));
+    }
+
+    private record MeasuredBounds(AABB box, Vec3 origin) {
     }
 
     /** 会话结束清空缓存（由 {@link TargetSelectionHighlighter} 在无目标可画时调用） */
@@ -111,11 +200,11 @@ public final class TargetOutlineCapture {
     }
 
     /**
-     * 把模型按该实体当前姿态画进坐标探针，返回世界坐标下的可见外框。
+     * 将模型外框保存在实体原点附近，使用时再以 double 精度加回插值位置。
      *
      * <p>底座变换逐条对应 {@code LivingEntityRenderer#render}（1.21.1）：
      * <ol>
-     *   <li>实体插值坐标位移 —— {@code EntityRenderDispatcher#render} 的 {@code poseStack.translate(d2,d3,d0)}；</li>
+     *   <li>实体插值位置在测量完成后以 double 精度加回；</li>
      *   <li>{@code poseStack.scale(getScale())} —— :97-98（SCALE 属性）；</li>
      *   <li>{@code setupRotations} 的默认 {@code mulPose(Axis.YP, 180 - yBodyRot)} —— :181-188；</li>
      *   <li>{@code scale(-1,-1,1)} 的镜像 —— :101；</li>
@@ -132,10 +221,6 @@ public final class TargetOutlineCapture {
         float scale = entity.getScale();
 
         PoseStack pose = new PoseStack();
-        pose.translate(
-                Mth.lerp(partialTick, entity.xo, entity.getX()),
-                Mth.lerp(partialTick, entity.yo, entity.getY()),
-                Mth.lerp(partialTick, entity.zo, entity.getZ()));
         pose.scale(scale, scale, scale);
         pose.mulPose(Axis.YP.rotationDegrees(180.0F - bodyRot));
         pose.scale(-1.0F, -1.0F, 1.0F);
@@ -170,6 +255,7 @@ public final class TargetOutlineCapture {
             }
             return;
         }
+        if (LOGGED.size() >= MAX_ENTRIES && previous == null) LOGGED.clear();
         loggedLines++;
         LOGGED.put(entity, new LogState(entity.tickCount, signature));
         AABB collision = entity.getBoundingBox();
@@ -194,7 +280,7 @@ public final class TargetOutlineCapture {
      * <p>{@code ModelPart.Cube#compile} 先把顶点乘上部位/模型变换，再调 9 参
      * {@code addVertex(x,y,z,color,u,v,overlay,light,nx,ny,nz)}（ModelPart.java:352-366），
      * 该重载的默认实现最终落到 {@link #addVertex(float, float, float)}（VertexConsumer.java:28-41），
-     * 故这里收到的已是**世界坐标**。
+     * 故这里收到的是相对实体插值位置的坐标。
      */
     private static final class GeometryProbe implements VertexConsumer {
         private double minX = Double.MAX_VALUE;

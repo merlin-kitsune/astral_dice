@@ -10,6 +10,7 @@
 
 - **NeoForge 1.21.1 and 26.1.2** — Fixed missing Astral Dice reward pools for loot chests, trial vaults, and mob drops when Forgified Fabric API is installed.
 - **Forge 1.20.1 and NeoForge 26.1.2** — Loot chests and mobs now roll Astral Dice rewards once. On 26.1.2, opening an ominous vault only rolls its Golden Star Plate reward once.
+- **NeoForge 1.21.1** — Fixed target selection around moving Create Aeronautics ships. Picking, ship walls, and target outlines use the rendered Sable pose.
 
 ## 1.6.0 (2026-11-29)
 

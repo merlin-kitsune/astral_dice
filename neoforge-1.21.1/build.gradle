@@ -154,6 +154,14 @@ configurations {
     runtimeClasspath.extendsFrom localRuntime
 }
 
+def sableCompileBundle = configurations.create('sableCompileBundle') {
+    canBeConsumed = false
+    transitive = false
+}
+def sableCompanion = zipTree(sableCompileBundle.elements.map { it.iterator().next().asFile }).matching {
+    include 'META-INF/jarjar/sable-companion-common-1.21.1-1.6.0.jar'
+}
+
 dependencies {
     // Example optional mod dependency with JEI
     // The JEI API is declared for compile time use, while the full JEI artifact is used at runtime
@@ -213,6 +221,10 @@ dependencies {
     // 只影响 dev 依赖解析:不写 mods.toml、不参与打包,因此不影响发货产物。
     // (Jade 缺席安全性:插件类无静态引用、mixin 配置 `required:false`,不会阻断启动。)
     compileOnly "maven.modrinth:jade:eYz2YBGT"
+
+    // 编译时使用 Modrinth 发布的 Sable 2.0.6 及该包内的 Companion。
+    add(sableCompileBundle.name, 'maven.modrinth:T9PomCSv:fg9dTRz9')
+    compileOnly files(sableCompileBundle, sableCompanion)
     if (!(project.hasProperty('testJade') && !project.property('testJade').toBoolean())) {
         runtimeOnly "maven.modrinth:jade:eYz2YBGT"
     }

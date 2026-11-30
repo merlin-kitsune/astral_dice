@@ -5,6 +5,7 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -92,6 +93,8 @@ public final class TargetSelectionHighlighter {
         if (mc.level == null || mc.player == null) return;
         PoseStack poseStack = event.getPoseStack();
         if (poseStack == null) return;
+        DeltaTracker deltaTracker = event.getPartialTick();
+        TargetSelectionClient.updateSableRay(mc, event.getCamera(), deltaTracker);
 
         LivingEntity target = TargetSelectionClient.currentTarget();
         LivingEntity rejected = TargetSelectionClient.rejectedTarget();
@@ -101,28 +104,41 @@ public final class TargetSelectionHighlighter {
             return;
         }
 
-        poseStack.pushPose();
         Vec3 cam = event.getCamera().getPosition();
-        poseStack.translate(-cam.x, -cam.y, -cam.z);
-        PoseStack.Pose pose = poseStack.last();
 
         MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
         VertexConsumer consumer = buffers.getBuffer(PRISM);
 
         if (target != null && isPresent(mc, target)) {
-            emitPrismBorder(consumer, pose, borderBox(target, WIDTH_HIT), WIDTH_HIT, colorOf(target));
+            renderBorder(consumer, poseStack, cam, target, WIDTH_HIT, deltaTracker);
         }
         if (rejected != null && rejected != target && isPresent(mc, rejected)) {
-            emitPrismBorder(consumer, pose, borderBox(rejected, WIDTH_HIT_REJECTED), WIDTH_HIT_REJECTED, colorOf(rejected));
+            renderBorder(consumer, poseStack, cam, rejected, WIDTH_HIT_REJECTED, deltaTracker);
         }
         for (LivingEntity other : nearby) {
             if (other == target || other == rejected) continue;
             if (!isPresent(mc, other)) continue;
-            emitPrismBorder(consumer, pose, borderBox(other, WIDTH_NEARBY), WIDTH_NEARBY, colorOf(other));
+            renderBorder(consumer, poseStack, cam, other, WIDTH_NEARBY, deltaTracker);
         }
 
         buffers.endBatch(PRISM);
-        poseStack.popPose();
+    }
+
+    private static void renderBorder(VertexConsumer consumer, PoseStack poses, Vec3 camera,
+                                     LivingEntity entity, float width, DeltaTracker deltaTracker) {
+        TargetSelectionGeometry.Frame frame = frameFor(entity, width, deltaTracker);
+        AABB box = frame.box();
+        int color = colorOf(entity);
+        if (frame.frameToWorld() == null) {
+            emitPrismBorder(consumer, poses.last(), box.move(-camera.x, -camera.y, -camera.z), width, color);
+            return;
+        }
+
+        Vec3 center = box.getCenter();
+        poses.pushPose();
+        poses.mulPose(frame.cameraRelativePose(camera, center));
+        emitPrismBorder(consumer, poses.last(), box.move(-center.x, -center.y, -center.z), width, color);
+        poses.popPose();
     }
 
     /**
@@ -137,9 +153,8 @@ public final class TargetSelectionHighlighter {
      * 故下棱中心改为 {@code minY + h + BOTTOM_LIFT}：下棱最低点 = {@code minY + BOTTOM_LIFT}，严格位于
      * 脚底平面之上，整根下棱柱离地；左右 / 前后 / 顶部仍按半线宽外扩，贴肉关系逐条不变。
      */
-    private static AABB borderBox(LivingEntity entity, float lineWidth) {
+    private static AABB borderBox(AABB outline, float lineWidth) {
         double h = lineWidth / 2.0D;
-        AABB outline = TargetOutlineCapture.outlineOf(entity);
         // 兜底：盒高小于 BOTTOM_LIFT 时把下棱中心夹到上棱中心以内，避免盒被上下翻转
         // （普通实体盒高远大于 BOTTOM_LIFT，此分支不可达；t39 验证：阈值 0.0199999999999889，仅零高盒退化）
         double bottom = Math.min(outline.minY + h + BOTTOM_LIFT, outline.maxY + h);
@@ -147,16 +162,20 @@ public final class TargetSelectionHighlighter {
                 outline.maxX + h, outline.maxY + h, outline.maxZ + h);
     }
 
-    /**
-     * 「已指向」判定所用的外框盒 —— 与渲染**同一个盒**（线宽取命中档 {@link #WIDTH_HIT}）。
-     *
-     * <p>2026-09-19 用户要求「目标选择器只需指向目标外框范围即视为指向,不必完全对准目标本身」:
-     * 准星判定（{@link TargetSelectionClient}）必须与这里的描边几何**同源**,否则会出现
-     * 「看着在框里、却点不中」的观感缺陷。故把渲染用的 {@link #borderBox(LivingEntity, float)}
-     * 暴露成包内方法供判定复用。
-     */
-    static AABB hitFrameBox(LivingEntity entity) {
-        return borderBox(entity, WIDTH_HIT);
+    /** 命中判定和描边使用同一个外框计算。 */
+    static TargetSelectionGeometry.Frame hitFrame(LivingEntity entity, DeltaTracker deltaTracker) {
+        return frameFor(entity, WIDTH_HIT, deltaTracker);
+    }
+
+    private static TargetSelectionGeometry.Frame frameFor(LivingEntity entity, float width, DeltaTracker deltaTracker) {
+        if (!TargetSelectionClient.usesSableTargeting()) {
+            return new TargetSelectionGeometry.Frame(borderBox(TargetOutlineCapture.outlineOf(entity), width), null);
+        }
+
+        // Use the same freeze-aware interpolation as LevelRenderer for each entity.
+        float partialTick = deltaTracker.getGameTimeDeltaPartialTick(!entity.level().tickRateManager().isEntityFrozen(entity));
+        AABB box = borderBox(TargetOutlineCapture.interpolatedOutlineOf(entity, partialTick), width);
+        return TargetSelectionSable.frame(entity, box, partialTick);
     }
 
     /** 实体仍在当前世界内（避免拿上一 tick 的引用渲染已移除实体） */
