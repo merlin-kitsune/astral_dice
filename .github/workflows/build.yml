@@ -25,7 +25,7 @@ on:
   workflow_dispatch:
     inputs:
       cf_only:
-        description: '定向补传：只上传这些线的 CF 产物（逗号分隔，如 neoforge-26.1.2,fabric-1.20.1）；留空 = 四线全部'
+        description: '定向补传：只上传这些线的 CF 产物（逗号分隔，如 fabric-1.21.1）；留空 = 五线全部'
         required: false
         default: ''
 
@@ -667,7 +667,7 @@ jobs:
       - name: Publish to CurseForge (upload API, runs in CI only)
         # 2026-11-08 用户裁决（两次）：
         #   ① CurseForge 上传**只从 CI 走**，本地不再手动上传（本地只允许 --dry-run 复核计划）。
-        #   ② **四线全部都必须发布到 CF**：早先「默认只发 P0 两线、P1 需逐次放行」的口径已作废 ——
+        #   ② **五线全部都必须发布到 CF**：早先「默认只发 P0 两线、P1 需逐次放行」的口径已作废 ——
         #      各线都是正式发布线，商店侧不允许缺件。`tools/curseforge_upload.py` 的 P0 闸门已同步删除。
         #   · 凭据：GitHub secret `CURSEFORGE_TOKEN`（账号级 legacy 上传 token，绝不入库）。
         #   · 缺 secret ⇒ **硬失败**：历史上 Modrinth 那步「缺 token 只告警」曾让连续三批发版静默漏发。
@@ -694,11 +694,12 @@ jobs:
             exit 1
           fi
 
-          # 四线产物表：line|jar 路径。CF_ONLY 非空时只传点名的那几条线（定向补传）。
+          # 五线产物表：line|jar 路径。CF_ONLY 非空时只传点名的那几条线（定向补传）。
           ALL_LINES=( "neoforge-1.21.1|neoforge-1.21.1/build/libs/astral_dice-${BASE}+neoforge_1.21.1.jar"
                       "forge-1.20.1|forge-1.20.1/build/libs/astral_dice-${BASE}+forge_1.20.1.jar"
                       "neoforge-26.1.2|neoforge-26.1.2/build/libs/astral_dice-${BASE}+neoforge_26.1.2.jar"
-                      "fabric-1.20.1|fabric-1.20.1/build/libs/astral_dice-${BASE}+fabric_1.20.1.jar" )
+                      "fabric-1.20.1|fabric-1.20.1/build/libs/astral_dice-${BASE}+fabric_1.20.1.jar"
+                      "fabric-1.21.1|fabric-1.21.1/build/libs/astral_dice-${BASE}+fabric_1.21.1.jar" )
 
           ONLY="$(echo "${CF_ONLY_INPUT:-}" | tr -d '[:space:]')"
           JARS=()
@@ -718,11 +719,11 @@ jobs:
           done
 
           if [ "${#JARS[@]}" -eq 0 ]; then
-            echo "::error::cf_only='${ONLY}' 未匹配到任何线 —— 合法值：neoforge-1.21.1 / forge-1.20.1 / neoforge-26.1.2 / fabric-1.20.1"
+            echo "::error::cf_only='${ONLY}' 未匹配到任何线 —— 合法值：neoforge-1.21.1 / forge-1.20.1 / neoforge-26.1.2 / fabric-1.20.1 / fabric-1.21.1"
             exit 1
           fi
 
-          echo "::group::CurseForge 上传（四线口径；cf_only='${ONLY}' 为空 = 全部）"
+          echo "::group::CurseForge 上传（五线口径；cf_only='${ONLY}' 为空 = 全部）"
           JAR_N="$((${#JARS[@]} / 2))"
           echo "本次 jar 数 = $JAR_N"
           python3 tools/curseforge_upload.py "${JARS[@]}" --apply
