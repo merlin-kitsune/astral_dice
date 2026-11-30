@@ -28,7 +28,7 @@
 | 1.20.1 | Forge 47.1.47 或更新版本 | 17 | GitHub Releases 与 CurseForge |
 | 26.1.2 | NeoForge | 25 | GitHub Releases 与 CurseForge |
 | 1.20.1 | Fabric Loader 0.19.5 或更新版本 | 17 | GitHub Releases 与 CurseForge |
-| 1.21.1 | Fabric Loader 0.20.1 或更新版本 | 21 | CurseForge |
+| 1.21.1 | Fabric Loader 0.20.1 或更新版本 | 21 | GitHub Releases 与 CurseForge |
 
 将同一 Minecraft 版本、同一加载器的 **StarEngine 1.2.1** 和 Astral Dice 一起放入 `mods`。本模组接受 1.2.1 及以上、低于 2.0.0 的 StarEngine，所需的 GeckoLib 组件由 StarEngine 提供。[Astral Dice 下载](https://www.curseforge.com/minecraft/mc-mods/astral-dice/files) · [StarEngine 下载](https://www.curseforge.com/minecraft/mc-mods/starengine/files) · [GitHub Releases](https://github.com/merlin-kitsune/astral_dice/releases)
 

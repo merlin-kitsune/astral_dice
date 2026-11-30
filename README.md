@@ -28,7 +28,7 @@ The **Astral Anvil** upgrades dice from zero to three stars using Star Coins and
 | 1.20.1 | Forge 47.1.47 or newer | 17 | GitHub Releases and CurseForge |
 | 26.1.2 | NeoForge | 25 | GitHub Releases and CurseForge |
 | 1.20.1 | Fabric Loader 0.19.5 or newer | 17 | GitHub Releases and CurseForge |
-| 1.21.1 | Fabric Loader 0.20.1 or newer | 21 | CurseForge |
+| 1.21.1 | Fabric Loader 0.20.1 or newer | 21 | GitHub Releases and CurseForge |
 
 Install **StarEngine 1.2.1** for the same Minecraft version and loader alongside Astral Dice in your `mods` folder. Astral Dice accepts StarEngine 1.2.1 or later below 2.0.0. StarEngine bundles the GeckoLib components used by this release. [Astral Dice on CurseForge](https://www.curseforge.com/minecraft/mc-mods/astral-dice/files) · [StarEngine on CurseForge](https://www.curseforge.com/minecraft/mc-mods/starengine/files) · [GitHub Releases](https://github.com/merlin-kitsune/astral_dice/releases)
 

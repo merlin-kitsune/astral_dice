@@ -38,7 +38,7 @@ NeoForge 1.21.1 可复用 [HUD 诊断脚本](../../scripts/test/resources/kubejs
 ## 正式版前确认
 
 - 当前站内手册的魔渊触须说明在部分语言条目仍保留旧的 1 点反伤描述，玩家日志采用当前代码和立牌提示中的仇恨与施印行为。随实机核对，正式版前对齐手册。
-- GitHub Release 带 NeoForge 1.21.1、Forge 1.20.1、NeoForge 26.1.2 和 Fabric 1.20.1。CurseForge 发布这四线及 Fabric 1.21.1。CI 钉住 StarEngine 1.2.1 的源码提交。
+- GitHub Release 和 CurseForge 均包含 NeoForge 1.21.1、Forge 1.20.1、NeoForge 26.1.2、Fabric 1.20.1 和 Fabric 1.21.1。CI 钉住 StarEngine 1.2.1 的源码提交。
 - 确认已知差异的最终口径并汇总实机证据后，锁定正式版本号与双语版本日志，构建并再次核验正式包。对外发布与推送按最终授权执行。
 
 ## 1.6.0 五线实机记录（2026-11-29）
