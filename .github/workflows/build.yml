@@ -151,44 +151,6 @@ jobs:
             fi
           done
 
-      - name: Build with Gradle (all targets)
-        # 根项目的 `build` 会级联构建 `settings.gradle` 中 include 的**全部**子项目 —— 现为四条线:
-        # neoforge-1.21.1 / forge-1.20.1 / neoforge-26.1.2 / **fabric-1.20.1**（fabric 子项目已在
-        # 根 settings.gradle 中 include,故无需在此显式列出子项目）。
-        env:
-          CI_JDK17: ${{ steps.jdk17.outputs.path }}
-          CI_JDK21: ${{ steps.jdk21.outputs.path }}
-          CI_JDK25: ${{ steps.jdk25.outputs.path }}
-        run: |
-          ./gradlew "-Porg.gradle.java.installations.paths=$CI_JDK17,$CI_JDK21,$CI_JDK25" build
-
-      - name: Upload Astral Dice JARs (neoforge-1.21.1 / forge-1.20.1 / neoforge-26.1.2)
-        # 三条始终存在的线在这里归档，Fabric 两线各自检查子项目是否存在。
-        uses: actions/upload-artifact@v4
-        with:
-          name: astral_dice-jars
-          path: |
-            neoforge-1.21.1/build/libs/astral_dice-*.jar
-            forge-1.20.1/build/libs/astral_dice-*.jar
-            neoforge-26.1.2/build/libs/astral_dice-*.jar
-
-      - name: Upload Astral Dice JARs (fabric-1.20.1)
-        # 守卫与上方 `Check lang sync (fabric-1.20.1)` 同口径：只为兼容「fabric 子项目尚不存在」的
-        #    历史分支 / 旧 tag 检出。该守卫只作用于本 step，不影响上一步 26.1.2 的产物。
-        if: hashFiles('fabric-1.20.1/gradle.properties') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: astral_dice-jars-fabric
-          path: fabric-1.20.1/build/libs/astral_dice-*.jar
-
-      - name: Upload Astral Dice JARs (fabric-1.21.1)
-        if: hashFiles('fabric-1.21.1/gradle.properties') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: astral_dice-jars-fabric-1.21.1
-          path: fabric-1.21.1/build/libs/astral_dice-*.jar
-          if-no-files-found: error
-
       - name: Report per-line mod_version (consistency gate - mixed = warn, missing mod_version = fail)
         id: version
         # 职责有二：
@@ -203,7 +165,13 @@ jobs:
         #      · 「ref 上没有任何子项目」也仍由 Release step 判红。
         # unified 的判据与下方 Release step **同一口径**（两处都按 mod_version 去掉 + 之后的部分比较、
         #    都用独立布尔量判「基准是否已设过」、都把空 mod_version 当异常），改动需两边同步。
+        env:
+          CF_TARGETED_INPUT: ${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/') && inputs.cf_only || '' }}
         run: |
+          ONLY="$(printf '%s' "${CF_TARGETED_INPUT:-}" | tr -d '[:space:]')"
+          if [[ -n "$ONLY" ]]; then
+            echo "cf_targeted=1" >> "$GITHUB_OUTPUT"
+          fi
           # 顺序与下方 Release step 的 LINES 数组一致；格式 线名|子项目目录。
           LINES=(
             "neoforge-1.21.1|neoforge-1.21.1"
@@ -237,7 +205,7 @@ jobs:
             if [[ "$line_state" != "absent" ]]; then
               if [[ -z "$line_ver" ]]; then
                 line_state="noversion"
-              elif [[ "$line_ver" != ?*"+${line/-/_}" ]]; then
+              elif [[ "$line_ver" != ?*"+${line/-/_}" && ( -z "$ONLY" || ",$ONLY," == *",$line,"* ) ]]; then
                 echo "::error::$line 的 mod_version 后缀与构建线不符：$line_ver"
                 exit 1
               else
@@ -358,6 +326,46 @@ jobs:
             echo "::warning::base version '$BASE' is not a bare x.y.z[-pre] — tag creation skipped"
             echo "skip_tag=1" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Build with Gradle (all targets)
+        # 根项目的 `build` 会级联构建 `settings.gradle` 中 include 的**全部**子项目 —— 现为四条线:
+        # neoforge-1.21.1 / forge-1.20.1 / neoforge-26.1.2 / **fabric-1.20.1**（fabric 子项目已在
+        # 根 settings.gradle 中 include,故无需在此显式列出子项目）。
+        env:
+          CI_JDK17: ${{ steps.jdk17.outputs.path }}
+          CI_JDK21: ${{ steps.jdk21.outputs.path }}
+          CI_JDK25: ${{ steps.jdk25.outputs.path }}
+        run: |
+          ./gradlew "-Porg.gradle.java.installations.paths=$CI_JDK17,$CI_JDK21,$CI_JDK25" build
+
+      - name: Upload Astral Dice JARs (neoforge-1.21.1 / forge-1.20.1 / neoforge-26.1.2)
+        # 三条始终存在的线在这里归档，Fabric 两线各自检查子项目是否存在。
+        # 定向 CurseForge 补传不归档整批 Actions 产物。
+        if: steps.version.outputs.cf_targeted != '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: astral_dice-jars
+          path: |
+            neoforge-1.21.1/build/libs/astral_dice-*.jar
+            forge-1.20.1/build/libs/astral_dice-*.jar
+            neoforge-26.1.2/build/libs/astral_dice-*.jar
+
+      - name: Upload Astral Dice JARs (fabric-1.20.1)
+        # 守卫与上方 `Check lang sync (fabric-1.20.1)` 同口径：只为兼容「fabric 子项目尚不存在」的
+        #    历史分支 / 旧 tag 检出。该守卫只作用于本 step，不影响上一步 26.1.2 的产物。
+        if: steps.version.outputs.cf_targeted != '1' && hashFiles('fabric-1.20.1/gradle.properties') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: astral_dice-jars-fabric
+          path: fabric-1.20.1/build/libs/astral_dice-*.jar
+
+      - name: Upload Astral Dice JARs (fabric-1.21.1)
+        if: steps.version.outputs.cf_targeted != '1' && hashFiles('fabric-1.21.1/gradle.properties') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: astral_dice-jars-fabric-1.21.1
+          path: fabric-1.21.1/build/libs/astral_dice-*.jar
+          if-no-files-found: error
 
       - name: Create Git tag (release branch push only)
         id: tag
