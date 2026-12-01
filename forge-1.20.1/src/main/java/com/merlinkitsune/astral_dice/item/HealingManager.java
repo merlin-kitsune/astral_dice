@@ -22,8 +22,8 @@ public final class HealingManager {
     public static final int GRANT_BIT_MEDKIT_EMERGENCY = 1;
     /** 装备触发闸门位:完备医疗箱 */
     public static final int GRANT_BIT_MEDKIT_COMPLETE = 1 << 1;
-    // 与医疗箱共用已持久化的装备位图，保留原来的存档键名。
-    private static final int RETAINED_ABYSS_REAGENT_BIT = 1 << 2;
+    // 兼容先前测试构建保存的重生防重标记。
+    private static final int LEGACY_RETAINED_ABYSS_REAGENT_BIT = 1 << 2;
     /** 账本每件占 4 bit(名义值最大 3,4 bit 足够) */
     private static final int MEDKIT_GRANT_AMOUNT_BITS = 4;
 
@@ -67,23 +67,27 @@ public final class HealingManager {
 
     /** 为本次新装备的医疗箱发放基础治愈层数。 */
     public static void triggerMedkitOnEquip(Player player) {
+        grantEquippedMedkits(player, true);
+    }
+
+    private static void grantEquippedMedkits(Player player, boolean healOnGrant) {
         if (player.level().isClientSide() || !player.isAlive() || !CurioSlotUtil.hasDiceEquipped(player)) return;
         if (CurioSlotUtil.hasAnyCurioMatching(player, stack -> stack.is(ModItems.MEDKIT_EMERGENCY_CHIP.get()))) {
-            equipTrigger(player, GRANT_BIT_MEDKIT_EMERGENCY, MEDKIT_EMERGENCY_POINTS);
+            equipTrigger(player, GRANT_BIT_MEDKIT_EMERGENCY, MEDKIT_EMERGENCY_POINTS, healOnGrant);
         }
         if (CurioSlotUtil.hasAnyCurioMatching(player, stack -> stack.is(ModItems.MEDKIT_COMPLETE_CHIP.get()))) {
-            equipTrigger(player, GRANT_BIT_MEDKIT_COMPLETE, MEDKIT_COMPLETE_POINTS);
+            equipTrigger(player, GRANT_BIT_MEDKIT_COMPLETE, MEDKIT_COMPLETE_POINTS, healOnGrant);
         }
     }
 
-    /** 单件的完整装备触发。已申领过闸门(重复调用 / Curios 重放)时整体空操作。 */
-    private static void equipTrigger(Player player, int bit, int points) {
+    /** 为单件医疗箱发放并记录层数，装备回调重放时跳过已发放的筹码。 */
+    private static void equipTrigger(Player player, int bit, int points, boolean healOnGrant) {
         if (!claimMedkitEquipGrant(player, bit)) return;
         int before = getPoints(player);
         add(player, points);
         int granted = getPoints(player) - before;
         if (granted > 0) addGrantedMedkitPoints(player, bit, granted);
-        triggerHealing(player);
+        if (healOnGrant) triggerHealing(player);
     }
 
     /**
@@ -159,27 +163,22 @@ public final class HealingManager {
         ModEffectRemoval.remove(player, ModEffects.HEALING.get());
     }
 
-    /** 重生时为保留的筹码登记装备状态，使 onEquip 重放不会回填层数。 */
-    public static void resetAfterDeath(Player player) {
-        clear(player);
-        if (CurioSlotUtil.hasAnyCurioMatching(player, stack -> stack.is(ModItems.MEDKIT_EMERGENCY_CHIP.get()))) {
-            claimMedkitEquipGrant(player, GRANT_BIT_MEDKIT_EMERGENCY);
-        }
-        if (CurioSlotUtil.hasAnyCurioMatching(player, stack -> stack.is(ModItems.MEDKIT_COMPLETE_CHIP.get()))) {
-            claimMedkitEquipGrant(player, GRANT_BIT_MEDKIT_COMPLETE);
-        }
-        if (CurioSlotUtil.hasAnyCurioMatching(player, stack -> stack.is(ModItems.ABYSS_REAGENT_CHIP.get()))) {
-            claimMedkitEquipGrant(player, RETAINED_ABYSS_REAGENT_BIT);
-        }
+    /** 死亡已清空治愈。重生后复用装备发放记录，为保留的筹码回填基础层数。 */
+    public static void replenishAfterDeath(Player player) {
+        grantEquippedMedkits(player, false);
+        grantAbyssReagentBase(player);
     }
 
-    public static boolean claimAbyssReagentEquip(Player player) {
+    public static void grantAbyssReagentBase(Player player) {
+        if (player.level().isClientSide() || !player.isAlive() || !AbyssReagentChipItem.isEquipped(player)) return;
         int equipFlags = ModAttachments.getMedkitEquipGrantFlags(player);
-        return (equipFlags & RETAINED_ABYSS_REAGENT_BIT) == 0 && ModAttachments.claimAbyssReagentGrant(player);
+        if ((equipFlags & LEGACY_RETAINED_ABYSS_REAGENT_BIT) == 0 && ModAttachments.claimAbyssReagentGrant(player)) {
+            add(player, AbyssReagentChipItem.EQUIP_POINTS);
+        }
     }
 
     public static void revokeAbyssReagentOnUnequip(Player player) {
-        releaseMedkitEquipGrant(player, RETAINED_ABYSS_REAGENT_BIT);
+        releaseMedkitEquipGrant(player, LEGACY_RETAINED_ABYSS_REAGENT_BIT);
         if (!ModAttachments.hasAbyssReagentGrant(player)) return;
         ModAttachments.releaseAbyssReagentGrant(player);
         spend(player, AbyssReagentChipItem.EQUIP_POINTS);

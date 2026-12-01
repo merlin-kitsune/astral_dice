@@ -46,9 +46,7 @@ public class AbyssReagentChipItem extends BaseChipItem {
     @Override
     public void onEquip(SlotContext slotContext, ItemStack prevStack, ItemStack stack) {
         if (!(slotContext.entity() instanceof Player player)) return;
-        if (player.level().isClientSide() || !player.isAlive() || !isEquipped(player)) return;
-        if (!HealingManager.claimAbyssReagentEquip(player)) return;
-        HealingManager.add(player, EQUIP_POINTS);
+        HealingManager.grantAbyssReagentBase(player);
     }
 
     @Override

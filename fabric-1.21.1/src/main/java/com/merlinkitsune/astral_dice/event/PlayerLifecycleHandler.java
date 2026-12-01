@@ -158,14 +158,14 @@ public class PlayerLifecycleHandler {
         giveGuideBookOnFirstJoin(player);
     }
 
-    // 死亡重生后，保留在饰品栏的治愈筹码不当作新装备。
+    // 死亡重生后，为仍装备的治愈筹码回填基础层数。
     @SubscribeEvent
     public static void onPlayerRespawn(
             com.merlinkitsune.astral_dice.platform.event.entity.player.PlayerEvent.PlayerRespawnEvent event) {
         Player player = event.getEntity();
         if (player == null) return;
         if (player.level().isClientSide()) return;
-        if (!event.isEndConquered()) HealingManager.resetAfterDeath(player);
+        if (!event.isEndConquered()) HealingManager.replenishAfterDeath(player);
         // 充能流派:死亡不丢失充能层数,重生后恢复
         ChargeManager.restoreAfterDeath(player);
         // 调查员/忍者立牌累计加成:重生后再兜底恢复(克隆已恢复过则此处空操作)

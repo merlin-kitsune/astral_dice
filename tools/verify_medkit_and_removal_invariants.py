@@ -5,7 +5,7 @@ verify_medkit_and_removal_invariants.py —— 治愈装备发放与效果移除
 ===============================================================
 
 M1（五线）
-  医疗箱由装备回调发放。真实死亡清零，重生、登录和切换维度均不得发放装备层数。
+  医疗箱由装备回调发放。真实死亡清零，重生只回填仍装备筹码的基础层数。登录和切换维度不得发放装备层数。
   周期结算先减半再补基础层数，深渊试剂的伤害吸收仅由该周期结算调用。
 
 M2（Q3 · 效果移除拦截在「目标已无该效果」时放行，fabric）
@@ -196,12 +196,16 @@ def main():
         run(*check_method(plh, "onPlayerDeathClearEffects",
                           must_have=("HealingManager.clear(",), label="M1-death"))
         run(*check_method(plh, "onPlayerRespawn",
-                          must_have=("!event.isEndConquered()", "HealingManager.resetAfterDeath("),
+                          must_have=("!event.isEndConquered()", "HealingManager.replenishAfterDeath("),
                           label="M1-respawn"))
         for chip in ("MedkitEmergencyChipItem", "MedkitCompleteChipItem"):
             cp = os.path.join(base, "item", "chip", chip + ".java")
             run(*check_method(cp, "onEquip", must_have=(TRIGGER,), label="M1-equip"))
         healing = os.path.join(base, "item", "HealingManager.java")
+        run(*check_method(healing, "replenishAfterDeath",
+                          must_have=("grantEquippedMedkits(player, false)", "grantAbyssReagentBase(player)"),
+                          must_not_have=("clear(player)", "triggerHealing", ABYSS_HEAL),
+                          label="M1-respawn-grants"))
         run(*check_method(healing, "onTimerEnded",
                           must_have=("getPoints(player) / 2 + equippedBasePoints(player)", ABYSS_HEAL),
                           label="M1-cycle"))

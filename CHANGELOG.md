@@ -9,7 +9,7 @@
 ### Bug Fixes
 
 - Removing the Jasmine, Misaki, or Padman Sign now clears its accumulated bonuses and counters, including when the sign is shifted into the inventory.
-- Death clears all Healing layers. Kept chips no longer grant fresh layers just for respawning. Every minute, the Healing pool is halved and rounded down before equipped Emergency Medkit (+1), Complete Medkit (+3), and Abyss Reagent (+2) chips replenish it.
+- Death clears all Healing layers. On respawn, each retained and equipped chip restores its base layers once. Every minute, the Healing pool is halved and rounded down before equipped Emergency Medkit (+1), Complete Medkit (+3), and Abyss Reagent (+2) chips replenish it.
 - Abyss Reagent grants absorption only when a periodic Healing pulse restores health. It grants twice the actual health restored and tops absorption up to a maximum of 20 points.
 
 ## 1.6.1
