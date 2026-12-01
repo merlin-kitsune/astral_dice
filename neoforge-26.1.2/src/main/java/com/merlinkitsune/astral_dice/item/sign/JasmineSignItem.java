@@ -24,7 +24,7 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
 
-public class JasmineSignItem extends BaseSignItem {
+public class JasmineSignItem extends BaseSignItem implements SignStackCounters {
 
     /** 26.1.2 平台差异：常量随合并截断丢失，按 1.21.1 基准补回（2400t = 2 分钟）。 */
     private static final int DURATION_TICKS = 2400;
@@ -50,7 +50,7 @@ public class JasmineSignItem extends BaseSignItem {
     }
 
     @Override
-    protected void clearSignData(Player player, ItemStack stack) {
+    public void clearSignData(Player player, ItemStack stack) {
         super.clearSignData(player, stack);
         // 卸下立牌:清除攻击力/防御力增益计数与移动累计,并移除护甲折算修饰器
         stack.set(ModDataComponents.JASMINE_ATK_BONUS.get(), 0);

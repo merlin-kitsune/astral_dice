@@ -54,19 +54,10 @@ public final class CurioSlotUtil {
      * 本类,调用方(如 {@code ChargeManager})不再直接触碰 Curios API。
      */
     public static boolean hasAnyCurioMatching(LivingEntity entity, java.util.function.Predicate<ItemStack> predicate) {
-        var curios = CuriosApi.getCuriosInventory(entity);
-        if (curios.isEmpty()) return false;
-        var curiosMap = curios.get().getCurios();
-        for (var key : curiosMap.keySet()) {
-            var stacks = curiosMap.get(key).getStacks();
-            for (int i = 0; i < stacks.getSlots(); i++) {
-                var s = stacks.getStackInSlot(i);
-                if (!s.isEmpty() && predicate.test(s)) {
-                    return true;
-                }
-            }
-        }
-        return false;
+        // 逐后端搜索，避免同名同索引的 Accessories 槽遮住 Trinkets 槽。
+        return CuriosApi.getCuriosInventory(entity)
+                .flatMap(inventory -> inventory.findFirstCurio(predicate))
+                .isPresent();
     }
 
     /**

@@ -4,6 +4,12 @@
 > The two files correspond one-to-one by version number: each version appears once in both files, and every change must update both together — never only one side.
 > Convention: later edits to an entry already recorded for this version are merged into that entry — only the final version is kept, no “updated again” follow-ups.
 
+## 1.6.2
+
+### Bug Fixes
+
+- Removing the Jasmine, Misaki, or Padman Sign now clears its accumulated bonuses and counters, including when the sign is shifted into the inventory.
+
 ## 1.6.1
 
 [Player release notes and installation requirements](release/1.6.1/PLAYER_CHANGELOG.md).

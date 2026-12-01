@@ -10,7 +10,7 @@ import com.merlinkitsune.astral_dice.compat.curios.SlotContext;
 
 import java.util.concurrent.ThreadLocalRandom;
 
-public class PadmanSignItem extends BaseSignItem {
+public class PadmanSignItem extends BaseSignItem implements SignStackCounters {
 
     public PadmanSignItem(Properties properties) {
         super(properties);
@@ -44,7 +44,7 @@ public class PadmanSignItem extends BaseSignItem {
     }
 
     @Override
-    protected void clearSignData(Player player, ItemStack stack) {
+    public void clearSignData(Player player, ItemStack stack) {
         super.clearSignData(player, stack);
         // 清除攻防点数与被动刷新计时(重戴后立即刷新),并移除护甲折算修饰器
         ModDataComponents.PADMAN_ATK_BONUS.set(stack, 0);

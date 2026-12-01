@@ -33,6 +33,8 @@
     "container.ShulkerBoxSlotGuardMixin",
     "container.ContainerClickGuardMixin",
     "container.SlotPlaceGuardMixin",
+    "container.SignCounterClickMixin",
+    "container.SignCounterSplitMixin",
     "container.BundleInsertGuardMixin",
     "trade.MerchantContainerMixin",
     "trade.MerchantMenuMixin",

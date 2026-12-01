@@ -10,6 +10,8 @@
     "container.ContainerMoveGuardMixin",
     "container.ContainerClickGuardMixin",
     "container.SlotPlaceGuardMixin",
+    "container.SignCounterClickMixin",
+    "container.SignCounterSplitMixin",
     "trade.MerchantContainerMixin",
     "trade.MerchantMenuMixin",
     "trade.MerchantOfferMixin",

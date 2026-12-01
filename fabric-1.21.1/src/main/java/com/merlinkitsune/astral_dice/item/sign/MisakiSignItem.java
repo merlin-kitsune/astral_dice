@@ -17,7 +17,7 @@ import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.chip.VitaminPillChipItem;
 import com.merlinkitsune.astral_dice.platform.util.Effects;
 
-public class MisakiSignItem extends BaseSignItem {
+public class MisakiSignItem extends BaseSignItem implements SignStackCounters {
     public MisakiSignItem(Properties properties) {
         super(properties);
     }
@@ -40,7 +40,7 @@ public class MisakiSignItem extends BaseSignItem {
     }
 
     @Override
-    protected void clearSignData(Player player, ItemStack stack) {
+    public void clearSignData(Player player, ItemStack stack) {
         super.clearSignData(player, stack);
         // 清除剑气层数
         ModDataComponents.MISAKI_SIGN_STACKS.set(stack, 0);

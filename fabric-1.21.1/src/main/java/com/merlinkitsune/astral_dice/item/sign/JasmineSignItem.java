@@ -26,7 +26,7 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import com.merlinkitsune.astral_dice.platform.util.Effects;
 
-public class JasmineSignItem extends BaseSignItem {
+public class JasmineSignItem extends BaseSignItem implements SignStackCounters {
     // 被动:每移动 300 米触发一次增益
     private static final float DISTANCE_THRESHOLD = 300f;
 
@@ -49,7 +49,7 @@ public class JasmineSignItem extends BaseSignItem {
     }
 
     @Override
-    protected void clearSignData(Player player, ItemStack stack) {
+    public void clearSignData(Player player, ItemStack stack) {
         super.clearSignData(player, stack);
         // 卸下立牌:清除攻击力/防御力增益计数与移动累计,并移除护甲折算修饰器
         ModDataComponents.JASMINE_ATK_BONUS.set(stack, 0);
