@@ -415,16 +415,20 @@ public class ModAttachments {
     public static final AttachedDataKey<Boolean> ABYSS_REAGENT_GRANTED =
             register(AttachedDataKey.builder("abyss_reagent_granted", Codec.BOOL, () -> false).build());
 
+    public static boolean hasAbyssReagentGrant(net.minecraft.world.entity.player.Player player) {
+        return ABYSS_REAGENT_GRANTED.get(player);
+    }
+
     /** 申领装备闸门:未申领过则置位并返回 true,已申领过(重复 onEquip / Curios 重放)返回 false。 */
     public static boolean claimAbyssReagentGrant(net.minecraft.world.entity.player.Player player) {
-        if (ABYSS_REAGENT_GRANTED.get(player)) return false;
+        if (hasAbyssReagentGrant(player)) return false;
         ABYSS_REAGENT_GRANTED.set(player, true);
         return true;
     }
 
     /** 释放装备闸门(卸下 / 死亡时调用,与 {@link #claimAbyssReagentGrant} 配对)。 */
     public static void releaseAbyssReagentGrant(net.minecraft.world.entity.player.Player player) {
-        if (ABYSS_REAGENT_GRANTED.get(player)) {
+        if (hasAbyssReagentGrant(player)) {
             ABYSS_REAGENT_GRANTED.set(player, false);
         }
     }

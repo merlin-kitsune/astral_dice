@@ -398,21 +398,24 @@ public class ModAttachments {
     // ⚠️ 为什么必须持久化:Curios 只持久化 stacks、**不持久化 previousStacks** ⇒ 登录 / 重生 / 切维度后
     //    首 tick 的 prevStack 恒为空栈而槽里有物品,Curios 把这判成一次装备变化并**重放 onEquip**
     //    (与医疗箱 GRANT_BIT / StarLightManager GRANT_BIT 同一根因)⇒ "空槽守卫"挡不住,会重复加分。
-    // 申领 = 真的新装上;释放 = 卸下 / 死亡(死亡时 HealingManager.clear 已把治愈点清零,
-    // 重生后由 Curios 重放 onEquip 重新发放,故这里释放即可)。
+    // 仅记录本次装备实际发放过层数。重生保留的装备由 HealingManager 阻止重放。
     public static final AttachedDataKey<Boolean> ABYSS_REAGENT_GRANTED =
             register(AttachedDataKey.builder("abyss_reagent_granted", Codec.BOOL, () -> false).build());
 
+    public static boolean hasAbyssReagentGrant(net.minecraft.world.entity.player.Player player) {
+        return ABYSS_REAGENT_GRANTED.get(player);
+    }
+
     /** 申领装备闸门:未申领过则置位并返回 true,已申领过(重复 onEquip / Curios 重放)返回 false。 */
     public static boolean claimAbyssReagentGrant(net.minecraft.world.entity.player.Player player) {
-        if (ABYSS_REAGENT_GRANTED.get(player)) return false;
+        if (hasAbyssReagentGrant(player)) return false;
         ABYSS_REAGENT_GRANTED.set(player, true);
         return true;
     }
 
     /** 释放装备闸门(卸下 / 死亡时调用,与 {@link #claimAbyssReagentGrant} 配对)。 */
     public static void releaseAbyssReagentGrant(net.minecraft.world.entity.player.Player player) {
-        if (ABYSS_REAGENT_GRANTED.get(player)) {
+        if (hasAbyssReagentGrant(player)) {
             ABYSS_REAGENT_GRANTED.set(player, false);
         }
     }

@@ -459,8 +459,7 @@ public class DiceCombatEvents {
             // 必须置于本触发块内(即位于下方攻击力修饰器链求值之前):锁存置位与层数增长都要在
             // 本次攻击生效范围内(裁决 4:加成实时取 min(觉醒,4))。
             SignHookDispatcher.fireDiceBlessingTriggered(player);
-            // 治愈体系:触发骰神赐福 → 医疗箱加点(先)+ 按当前治愈点×2 回血(后)。
-            // 置于触发块末尾,确保晚于本事件内所有影响治愈点数量的效果(立牌受击钩子/缓冲盾牌在前部已执行)
+            // 骰神赐福沿用治愈周期的当前层数，已运行的周期继续计时。
             com.merlinkitsune.astral_dice.item.HealingManager.onBlessingTriggered(player);
         }
 

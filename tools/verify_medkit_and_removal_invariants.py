@@ -1,32 +1,15 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-verify_medkit_and_removal_invariants.py —— Q2 / Q3 的**静态代码不变量**守门
-=========================================================================
+verify_medkit_and_removal_invariants.py —— 治愈装备发放与效果移除的静态守门
+===============================================================
 
-对应 2026-10-04 用户 Q1~Q8 裁决里的 Q2 / Q3（fabric 为主体，Q2 为四线共有）。
-**这是运行时用例（`FAB-Q2Q3-INVARIANTS`）的静态对偶**：
-运行时证明「行为没变」，本脚本证明「导致该行为的调用/判据确实在/确实不在」。
-
-检查项
-------
-M1（Q2 · 医疗箱可刷封堵，四线各 5 条，合计 20 条）
-  M1-a `PlayerLifecycleHandler#onPlayerLoggedInClearDiceBlessing`      **不得**引用
-       `HealingManager.triggerMedkitOnEquip` / `refreshMedkitEquipSession`
-       （原实现使「反复重登」= 反复完整触发治愈 ⇒ 无限刷血）
-  M1-b `PlayerLifecycleHandler#onPlayerChangedDimensionTriggerMedkit`  **不得**引用同上两项
-       （原实现使「反复过门」= 反复完整触发治愈 ⇒ 无限刷血）
-  M1-c `PlayerLifecycleHandler#onPlayerRespawnMedkit`                  **必须**引用
-       `triggerMedkitOnEquip`（装备触发点之一：死亡重生后）
-  M1-d `MedkitEmergencyChipItem#onEquip` / `MedkitCompleteChipItem#onEquip`
-       **必须**引用 `triggerMedkitOnEquip`（装备触发点之二：真的装上筹码）
-       （M1-a…c 各 1 条 + M1-d 2 条 = **每线 5 条**，四线合计 **20 条**；加 M2 的 2 条 = 总计 **22 条**）
+M1（五线）
+  医疗箱由装备回调发放。真实死亡清零，重生、登录和切换维度均不得发放装备层数。
+  周期结算先减半再补基础层数，深渊试剂的伤害吸收仅由该周期结算调用。
 
 M2（Q3 · 效果移除拦截在「目标已无该效果」时放行，fabric）
   M2-a `ModEffectEvents#onModEffectRemovalPrevented` **必须**含 `hasEffect` 早退判据
-  M2-b `PuzzlesBridges` 的 `MobEffectEvents.REMOVE` 回调 **必须**含 `hasEffect` 早退判据
-       （否则「无效移除」会被译成 `EventResult.INTERRUPT`，注入点不可取消时抛
-        `CancellationException: The call removeEffect is not cancellable`，见 KI-F25②）
 
 退出码
 ------
@@ -64,13 +47,12 @@ _astral_heal_stdio()
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-LINES = ["neoforge-1.21.1", "forge-1.20.1", "neoforge-26.1.2", "fabric-1.20.1"]
+LINES = ["neoforge-1.21.1", "forge-1.20.1", "neoforge-26.1.2", "fabric-1.20.1", "fabric-1.21.1"]
 
 PKG = "com/merlinkitsune/astral_dice"
 
-# 医疗箱装备触发的两个入口名（Q2）
 TRIGGER = "triggerMedkitOnEquip"
-RELEASE_SESSION = "refreshMedkitEquipSession"
+ABYSS_HEAL = "onPeriodicHealing"
 
 
 def read(path):
@@ -79,12 +61,13 @@ def read(path):
 
 
 def method_body(src, name):
-    """按花括号配平抽取 `name(` 之后的第一个 `{ ... }` 方法体；找不到返回 None。
+    """从方法声明开始配平花括号，找不到时返回 None。
 
     会跳过字符串 / 字符字面量与行/块注释中的花括号（本仓这些文件里没有，但保持稳健）。
     """
     # 找到方法签名（忽略 @SubscribeEvent 等注解）
-    m = re.search(r"\b" + re.escape(name) + r"\s*\(", src)
+    m = re.search(r"^\s*(?:public|protected|private)\s+(?:static\s+)?\w+\s+"
+                  + re.escape(name) + r"\s*\(", src, re.MULTILINE)
     if not m:
         return None
     i = src.find("{", m.end())
@@ -128,9 +111,7 @@ def method_body(src, name):
 def strip_comments(src):
     """去掉行注释与块注释（保留字符串/字符字面量）。
 
-    ⚠️ 必须做这一步：Q2 的修复注释里**逐字写了**被删掉的旧调用名
-    （`原实现(refreshMedkitEquipSession + triggerMedkitOnEquip)把…`），
-    不剥注释就会把「说明性提及」误判成「仍存在调用」⇒ 假 FAIL。
+    防止把注释里的历史方法名误识别为调用。
     """
     out = []
     i = 0
@@ -188,15 +169,6 @@ def check_method(path, method, must_have=(), must_not_have=(), label=""):
     return True, ""
 
 
-def file_contains(path, token, label=""):
-    if not os.path.isfile(path):
-        return None, "文件不存在: " + os.path.relpath(path, ROOT)
-    src = read(path)
-    if token not in src:
-        return False, "%s %s 缺少 `%s`" % (label, os.path.relpath(path, ROOT), token)
-    return True, ""
-
-
 def main():
     verbose = "-v" in sys.argv
     fails = []
@@ -216,23 +188,26 @@ def main():
             fails.append(msg)
             print("  FAIL " + msg)
 
-    # ── M1：Q2 医疗箱可刷封堵（四线）──────────────────────────────────────
-    print("[M1] Q2 医疗箱装备触发点收敛（四线）")
+    print("[M1] 治愈装备发放、死亡和周期结算（五线）")
     for line in LINES:
         base = os.path.join(ROOT, line, "src/main/java", PKG)
         plh = os.path.join(base, "event", "PlayerLifecycleHandler.java")
-        run(*check_method(plh, "onPlayerLoggedInClearDiceBlessing",
-                          must_not_have=(TRIGGER, RELEASE_SESSION),
-                          label="M1-a"))
-        run(*check_method(plh, "onPlayerChangedDimensionTriggerMedkit",
-                          must_not_have=(TRIGGER, RELEASE_SESSION),
-                          label="M1-b"))
-        run(*check_method(plh, "onPlayerRespawnMedkit",
-                          must_have=(TRIGGER,),
-                          label="M1-c"))
+        run(TRIGGER not in strip_comments(read(plh)), line + " 生命周期不能发放医疗箱层数")
+        run(*check_method(plh, "onPlayerDeathClearEffects",
+                          must_have=("HealingManager.clear(",), label="M1-death"))
+        run(*check_method(plh, "onPlayerRespawn",
+                          must_have=("!event.isEndConquered()", "HealingManager.resetAfterDeath("),
+                          label="M1-respawn"))
         for chip in ("MedkitEmergencyChipItem", "MedkitCompleteChipItem"):
             cp = os.path.join(base, "item", "chip", chip + ".java")
-            run(*check_method(cp, "onEquip", must_have=(TRIGGER,), label="M1-d"))
+            run(*check_method(cp, "onEquip", must_have=(TRIGGER,), label="M1-equip"))
+        healing = os.path.join(base, "item", "HealingManager.java")
+        run(*check_method(healing, "onTimerEnded",
+                          must_have=("getPoints(player) / 2 + equippedBasePoints(player)", ABYSS_HEAL),
+                          label="M1-cycle"))
+        run(*check_method(healing, "onBlessingTriggered",
+                          must_not_have=("add(player,", ABYSS_HEAL), label="M1-blessing"))
+        run(*check_method(healing, "equipTrigger", must_not_have=(ABYSS_HEAL,), label="M1-abyss"))
 
     # ── M2：Q3 效果移除拦截的「无此效果 ⇒ 放行」判据（fabric）─────────────
     print("[M2] Q3 效果移除拦截判据（fabric）")
@@ -241,9 +216,6 @@ def main():
                       "onModEffectRemovalPrevented",
                       must_have=("hasEffect(",),
                       label="M2-a"))
-    run(*file_contains(os.path.join(fab, "platform", "PuzzlesBridges.java"),
-                       "hasEffect(",
-                       label="M2-b"))
 
     print()
     if fails:

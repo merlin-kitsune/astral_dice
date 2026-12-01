@@ -211,7 +211,6 @@ public class AstralDiceMod implements ModInitializer {
         // 受击充能(2026-10-15 用户裁决):AirbagChipItem 带 @SubscribeEvent onIncomingDamage(LivingHurtEvent)
         // ⇒ 必须显式登记;漏登记 = 受击不再攒充能(静默失效,编译与构建都不报错)。
         LoaderBus.INSTANCE.register(com.merlinkitsune.astral_dice.item.chip.AirbagChipItem.class);
-        LoaderBus.INSTANCE.register(com.merlinkitsune.astral_dice.item.chip.AbyssReagentChipItem.class);
         LoaderBus.INSTANCE.register(com.merlinkitsune.astral_dice.item.chip.AdrenalineChipItem.class);
         LoaderBus.INSTANCE.register(com.merlinkitsune.astral_dice.item.chip.CursedSwordChipItem.class);
         LoaderBus.INSTANCE.register(com.merlinkitsune.astral_dice.item.chip.ElectricSwordChipItem.class);

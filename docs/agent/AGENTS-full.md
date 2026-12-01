@@ -1160,7 +1160,7 @@ When extending this workspace:
 - **本模组状态效果的施加必须用六参构造 `(…, ambient, visible, showIcon)`,且 `showIcon=true`(2026-09-16 修复,必须遵守)**:`MobEffectInstance` 的**五参构造** `(效果, 时长, 等级, ambient, visible)` 在字节码层面等价于 `showIcon = visible`(两版本合并 jar 的 `javap -c` 均为 `iload 5; iload 5` → 六参 `(…ZZZ)V`),因此「只想关掉药水粒子」而传 `visible=false` 会**连 HUD 图标一起隐藏**;而客户端 `Gui` 的 HUD 效果栏渲染**以 `showIcon()` 为门控**(1.20.1 `Gui` 约 149 行 / 1.21.1 `Gui` 152 行),物品栏的效果面板**不读 `showIcon`** ⇒ 症状是「物品栏能看到该效果、HUD 上看不到」（骰神赐福曾如此:只在物品栏可见、玩家无法判断赐福剩余时间）。口径:**关粒子、留图标** = `(…, false, false, true)`(充能/赋能/弱点识破/治愈/调查阶段/骰神赐福均如此);确需连图标一起隐藏(如标记伴随的 `GLOWING`、暗影突袭的 `DARKNESS`)才传 `false`。改任何 `new MobEffectInstance(` 后必须用 `javap -c` 核对发货 jar 里该调用前的 `iconst_*` 序列。
 - 立牌主动技能冷却为**玩家级**(`sign_active_cooldown_end`,默认 180 秒),不随立牌装卸重置;**本次冷却实际使用的基准记录在 `sign_active_max_cooldown`**(枪匠 120 秒、诡异骰子减半、充能上限(160 秒)都在**起冷却时**写定),全部减免方一律读它作基准。**三态化后(2026-09-25)语义变更**:主动仍处于**锁定(生效中)**态时 `sign_active_cooldown_end` **保持为 0**(锁定期内按键无效,提示「主动技能生效中!」);基准在**锁定开始时**就写进 `sign_active_max_cooldown`,锁定期间各减免方只把减免**累加进 `sign_active_reduction_pool`**,锁定结束(门控计时器跑完,或忍者宽限/出牌轮完全重置)时由 `endLockAndStartCooldown` 一次性抵扣:`effective = max(0, 基准 − 减免池)` ⇒ 写 `cooldown_end = now + effective` 并把 `max_cooldown` 改写为 `effective`,随后清空全部锁定键。判定入口 `BaseSignItem.isSignActiveLocked`(硬上界 + 门控效果仍在;外部刷新更长**不延长**;`lock_end==0` 的忍者只按锁定标记)
 - **立牌主动技能不再掷骰**:主动效果为直接效果或"随机获得以下任一效果"(代码内 ThreadLocalRandom 直接随机选,不再有 1d10 掷骰/骰点显示)。`roll_result`/`roll_cooldown` 数据组件已删除。
-- **饰品卸下(`onUnequip`)的参数语义与已知缺口(2026-09-15)**:Curios 三参签名 `onUnequip(slotContext, newStack, stack)` —— **第 3 参 `stack` 才是被卸下的那件饰品**,第 2 参 `newStack` 是调用方传入的"将要占槽"的栈。本仓判据 `CurioSlotUtil.isIntentionalUnequip`:**第 3 参为空 ⇒ 不清理**(无可清理对象,同时杜绝把组件写进 `ItemStack.EMPTY` 全局单例);第 2 参为空、或与被卸下者**不是同一物品** ⇒ 真实移除 ⇒ 清理;**同物品但组件变化 ⇒ 视为 Curios 自身重载、不清理**。**为什么必须有这一支**:本模组自己在 `curioTick` 里往**装备中的栈**写组件(护法剑气/扫地机移动累计/上班族攻防),Curios 的 tick 轮询会把这类写入判为"变化"而触发一次 onUnequip + onEquip,无条件清理会让这些累计值被自己的写入反复清零。**已知缺口(2026-09-15 逐条核对字节码后如实记录;**仍未修复;用户已裁定「接受现状、只写文档、不引入 mixin」,理由见本段末尾**)**:Curios 的 tick 轮询调用的是 `prevCurio.onUnequip(ctx, 槽位**当前**内容)`,桥接 `ItemizedCurioCapability#onUnequip` 再以「第 2 参 = 调用方传入的那个栈、第 3 参 = `getStack()` = `getPreviousStackInSlot` 留下的 **copy 快照**」进入本模组 ⇒ **GUI 卸下**时第 2 参已是 `EMPTY`(物品已离开槽位)、第 3 参是副本,故护法剑气 / 扫地机 / 上班族的**物品组件**归零写进副本会丢失(玩家侧清理如护甲修饰器/移动累计表仍照常执行;**死亡路径已覆盖** —— `PlayerLifecycleHandler` 在 LOWEST 按 `findFirstCurio` 直接清装备中的栈)。**「让 tick 路径操作槽内真实栈」经证实不可行**:该回调触发时槽位已空(没有真实栈可操作),而被卸下的那件在容器点击中已被 `ItemStack#split/copyWithCount` **复制**后放进背包,回调内既不能按引用也不能按槽位取到它 ⇒ 只能改用「卸下前清理(`ICurio#canUnequip`/`DynamicStackHandler#extractItem` 在提取**之前**回调,但该回调在 `simulate=true` 的提取尝试中也会触发)」「装备时清理(`onEquip` 的 tick 路径第 3 参才是真实现槽内栈,可达但只保证"不再继承旧累计")」「背包按值反查(启发式)」三者之一。**用户最终裁定(2026-09-15):接受现状,只写文档,不引入 mixin。**裁定依据(均为字节码级取证,全文见本地文档 `docs/batch3/D-B1-optionA-proof.md` 与 `docs/batch3/D-B1-BC-inject-proof.md`):① **「卸下前清理」已证不安全且不可用** —— `DynamicStackHandler#extractItem` 的 `simulate` 形参直到方法末尾才被消费(N 偏移 177 / F 174),`CurioCanUnequipEvent`/`ICurio#canUnequip` 在其**之前无条件触发**,而 `SlotContext`(identifier/entity/index/cosmetic/visible)与事件载荷(slotContext+stack+result)**都不含** simulate;Curios **自身**即把 `simulate=true` 当查询(`SlotItemHandler#mayPickup` N L65-66 / F L102-104 → `extractItem(i,1,true)`,且 `CurioSlot` 未覆写 `mayPickup`,原版 `doClick` 在 QUICK_MOVE/PICKUP/SWAP/PICKUP_ALL **六处**调用它)⇒ **点一下饰品格即会误清累计**。② 其余可行组合均需 **2~3 处 mixin 深入 Curios 与原版容器内部**(B = `DynamicStackHandler#extractItem` 的 super 调用**之前**,N 偏移 178 / F 175,此处槽内仍是 `NonNullList.get` 取出的真实栈;C = `CurioSlot#set` HEAD,F 显示名 `m_5852_`,偏移 0-4 的 `getItem()` 全程无 `copy()`;D = `ItemStackHandler#setStackInSlot` HEAD + `instanceof DynamicStackHandler` 守卫;E = `AbstractContainerMenu#moveItemStackTo` HEAD 补 shift 快捷移动),且即便全上仍有 `CPacketDestroy` 因 `isIntentionalUnequip` 判「同物品」而跳过(该缺口已记于 `item/CurioSlotUtil.java:120-121`)。BREAK(耐久耗尽)无需覆盖。③ **缺口实际影响很小**:后果仅为「经 GUI 摘下立牌后,护法剑气 / 扫地机累计 / 上班族攻防的旧值仍留在物品上,重新戴上会继承」,不影响对局正确性 ⇒ **不值得以 3 处 mixin 换取**。**禁止**再以「让 tick 路径操作槽内真实栈」或「卸下前清理」为方向实施。
+- **饰品卸下与计数清理（2026-12-01）**：Curios 的 `onUnequip(slotContext, newStack, stack)` 第 3 参可能是轮询保存的旧栈快照。保留 `CurioSlotUtil.isIntentionalUnequip` 对同物品组件更新的守卫。扫地机、护法、上班族的物品计数由容器成功取出、换位或快捷移动时写回实际移出的栈，同时清除相应玩家累计和派生加成。重登、同槽组件更新与死亡掉落仍走原生命周期。历史取证见 `docs/batch3/D-B1-optionA-proof.md`。
 - **需指定目标的技能按分支有两套实现**:`multi-1.20.1-1.21.1`(当前主线)为**"待命"等待器**——占星师/秘密侦探/枪匠按下主动后进入 30 秒等待期(`GameplayConstants.SKILL_WAIT_SECONDS`,附件 `sign_ready_type`/`sign_ready_expire` + 提示效果 `haiqing_ready`/`bonnie_ready`/`moses_ready`),等待期内攻击目标即释放对应效果;**2.0.0 开发线(`multi-dev-next` / `wt/2.0.0-vnext`)**改为目标选择器会话(`TargetSelectionManager`,见「目标选择器规范」),该开发线已废弃等待器。**待命超时归零改由玩家级 tick 负责(2026-09-15)**:`BaseSignItem.tickSignReadyTimeout` 挂在 `event/PlayerTickEvents`,与立牌是否仍在饰品槽**无关**(原先写在各立牌自己的 `onCurioTick` 里,死亡掉落等不回调 `onUnequip` 的路径会让残留计时器永远成立);主动技能冷却的门槛**只看 `sign_ready_type`**——**残留计时器不再导致主动技能永不冷却**(`isSkillWaiting` 语义不变,仍要求"待命且未过期")。
 - **立牌联动规则**:大侦探(fanny)与秘密侦探(bonnie)之间**无主动技能联动**(fanny 不再因附近有 bonnie 而能抽取"调查阶段"事件);但 fanny/bonnie 触发事件时均会触发调查员(rin)立牌被动(`AstralEventSystem.applyRinSignPassive`,佩戴 rin 的玩家获活体书页)。"调查阶段"事件仅由 bonnie 击杀"隐匿调查"目标触发。
 - **友方/队伍发放规则**:所有“向友方/队友发放奖励或加成”的判定统一为——触发者已加入队伍时只影响同队/队友(EventTargetCollector 收集 MC/FTB/OPAC);**未加入任何队伍时,目标改为全服在线玩家**(核心在 `EventTargetCollector.collectTeamPlayers`,调查员 rin/真相揭露等均经此统一判定)。⚠️ **例外:银行卡-用不完 / 大碗炖肉**自 2026-10-15 起改走 `PartyRelations.hasTeam` 判别,**不再**使用该「全服在线玩家」兜底(该兜底在 FTB/OPAC 反射失效时会把友方效果放大到全服):银行卡-用不完无队伍一侧改为**自身 32 格内**、大碗炖肉无队伍一侧为**自身 16 格内所有玩家**。
@@ -1312,7 +1312,7 @@ When extending this workspace:
 
 | 中文名 | 注册 id | 品质 | 效果 |
 |---|---|---|---|
-| 医疗箱-紧急/完备 | `medkit_emergency_chip`/`medkit_complete_chip` | 蓝/金 | **装备时** / 重生与重登与切维度后 / 触发骰神赐福时 / 每 1:00 结算时 +1/+3 治愈点(前两者经 `HealingManager#triggerMedkitOnEquip` **完整触发**,后两者经 `addChipPoints`);卸下按账本回撤装备触发累计的层数 |
+| 医疗箱-紧急/完备 | `medkit_emergency_chip`/`medkit_complete_chip` | 蓝/金 | 装备时分别获得 1/3 层并触发回血。治愈周期结算减半后各补充 1/3 层。 |
 | 维生素药丸 | `vitamin_pill_chip` | 紫 | 获得任意卡牌时,治愈 +1(拾取地面卡牌不触发) |
 | 美工刀-初级 | `cutter_chip` | 紫 | 生命值 ≥ 60% 时**攻击力** +2（**攻击力修饰器** `ATTACK_MODIFIERS`），并额外使**攻击伤害**增加「当前治愈点数」（额外加伤通道，**每枚各计 1 份**）—— ⚠️ **两段伤害类型不同，必须严格区分**（2026-09-28 用户裁决：基础 +2/+4 曾被误并入额外加伤，已修正；本线沿革 = 2026-09-26「由额外加伤通道改回 `ATTACK_MODIFIERS`」）。处于汲取 `papara_bite` 状态时视为满血，跳过生命值判定。**HUD 指示器**（`cutter_ready`）= 佩戴筹码 && 生命≥60%（或汲取）&& **骰神赐福中**（2026-09-27 用户裁决） |
 | 美工刀-锋利 | `cutter_blade_chip` | 金 | 与初级同构但基础**攻击力** +4（治愈点数那一段同为额外加伤，**每枚各计 1 份**）；与初级为不同物品，可同时装备，两者的攻击力与治愈点数加成各自叠加。**HUD 指示器**（`cutter_blade_ready`）条件同初级 |
@@ -1320,7 +1320,7 @@ When extending this workspace:
 | 可口糖果 | `candy_chip` | 紫 | 每使用一张效果牌治愈 +1 并恢复 1 点生命;满血使用效果牌时本轮出牌数 +1(每个出牌轮次最多一次) |
 | 友情徽章 | `friendship_badge_chip` | 紫 | 对友方玩家施加治疗效果时,双方各获得 2 点治愈(同一治疗者 1 秒内去重) |
 | 大碗炖肉 | `big_bowl_stew_chip` | 金 | 骰神赐福效果结束后(`BigBowlStewChipItem.onBlessingEnd`,由 `DiceCombatEvents.onDiceBlessingExpired` 调用),使**自身和** 16 格(`RANGE = 16`)范围内所有**友方玩家**各 **+2 治愈点 + 恢复 2 点生命值**(2026-09-28 用户裁决:治愈点 1 → **2**,并把「自身在列」写进文案);**已移除对非玩家友方的治疗**(原 `isFriendlyMob` / `isOwnedByAlly` 一并删除);筹码拥有者死亡时不发放。⚠️ **2026-10-15 用户裁决口径固化**:无队伍一侧 = **16 格内所有玩家**(判据改走 `PartyRelations.hasTeam`,不再经 `collectTeamPlayers` 的「未组队 ⇒ 全服在线玩家」兜底 —— 该兜底只在 FTB/OPAC 反射失效时被放大成全服;有队伍一侧 = 同队在线玩家,口径不变、仍按 16 格过滤) |
-| 试剂-深渊 | `abyss_reagent_chip` | 紫 | **装备时治愈层数 +2、卸下 -2**(防重走玩家级持久化闸门 `abyss_reagent_granted` —— Curios 会在登录 / 重生 / 切维度后**重放 `onEquip`**,空槽守卫挡不住;层数一律经 `HealingManager.add/spend`,`spend` 自带下限 0;⚠️ 本条按需求为**名义值**增删,不做「实际抬升量」账本,与医疗箱/星光的按账本扣回口径不同);死亡时释放闸门(治愈点已由 `HealingManager#clear` 清零),重生后重放 `onEquip` 重新发放。**触发骰神赐福时 / 每 1:00 治愈结算时各 +2**(2026-10-15 用户裁决「与医疗箱同口径」:`BOON_POINTS = 2`,由 `HealingManager#addChipPoints` 在 `onBlessingTriggered` / `onTimerEnded` 两条入口统一追加,加点时机与医疗箱的 `MEDKIT_*_POINTS` 完全一致)。**触发治愈回血时**获得「**有效治疗量 ×2**」的伤害吸收(黄心),有效治疗量 < 1 时至少 **2**(= 1 颗黄心);有效治疗量 = `min(请求量 total×2, 最大生命 − 当前生命)`,口径照 `ZhaoSignItem#onLivingHeal`,在 `HealingManager#triggerHealing` 内**开的唯一通知点**求值(必须在 `heal()` 之前读血量)。⚠️ **1.21.1 吸收上限实测(取证结论写进类注释)**:`setAbsorptionAmount` 把入参钳到 `[0, getMaxAbsorption()]`,而 `generic.max_absorption` **基础值 0**;`MobEffects.ABSORPTION` 注册时挂 `MAX_ABSORPTION += 4.0`(ADD_VALUE、按 level+1 倍 ⇒ N 级上限 4×(N+1)),且 `AbsorptionMobEffect#onEffectStarted` 会**直接把数值顶到 `max(当前, 4×(1+级))`**、而 `LivingEntity#addEffect` 的 `onEffectStarted` 调用在 if/else **之外**(每次 addEffect 都顶一次)⇒ 实现必须:①**先读**当前吸收再 `addEffect`;②按目标值反推层数(且不低于已有层数以便同层刷新时长);③最后 `setAbsorptionAmount(min(目标, 上限))` 写回精确值。时长 1200t(60s),每次触发治愈都重施/刷新。tooltip = 文案 + 治愈层数计数 |
+| 深渊试剂 | `abyss_reagent_chip` | 紫 | 装备 +2 治愈，卸下 -2。治愈周期减半后补充 2 层，实际周期回血量 ×2 转为伤害吸收，最多补到 20 点。 |
 
 ### 标记类（Mark）
 
@@ -1438,55 +1438,20 @@ When extending this workspace:
 
 ## 治愈流派规范（Healing System）— 必须遵守
 
-治愈点数由 `HealingManager` 统一管理(玩家级共享资源,与具体饰品解耦)。
-**2026-09-30 用户裁决:治愈体系与骰神赐福彻底解绑** —— 使用独立的 **1:00** 计时器,一旦启动就自行运转到点数归 0。
-
 ### 点数构成
-- **治愈点为单一数值池**(存储于附件 `healing_points`,恒 ≥ 0,上限固定 32 点,由 `HealingManager.HEALING_POINT_CAP` 提供,不再随最大生命值变化)。
-- 来源:史莱姆立牌被动(受击 +1)/主动(+3)、缓冲盾牌(受击 +2)、医疗箱(**装备时** / 重生与重登与切维度后 / 每次结算后)、试剂-深渊(**装备时 +2**、卸下 -2;2026-10-15 起**触发骰神赐福时 / 每 1:00 结算时各 +2**,`BOON_POINTS = 2`)、维生素药丸(获得卡牌 +1)、可口糖果(使用效果牌 +1)、友情徽章(治疗友方双方 +2)、大碗炖肉(赐福结束后 16 格内友方玩家 +1)。
 
-### 运行规则(1:00 治愈计时器,与骰神赐福解绑)
-1. **触发骰神赐福时**(`combat/DiceCombatEvents` 赐福触发块末尾调用 `HealingManager.onBlessingTriggered`;**触发点之一,不再是唯一入口**):
-   ① 先增加装备的医疗箱筹码治愈点(紧急 +1、完备 +3,可叠加,受上限);
-   ② 再获得 **当前治愈点 × 2** 的治疗量(回血,不扣点;对应 MC 1♥/层);
-   ③ 启动/重置 **1:00 治愈计时器**(`healing_timer_end`,周期 = `HealingManager.HEALING_TIMER_SECONDS` = 60)。
-   ⚠️ 该周期常量刻意**不放进共享库** `GameplayConstants`(库 `next` 线 2.0.0-SNAPSHOT 与消费方引用的稳定线 1.0.5 有落差,改库要跨分支 bump + 重发 + 各线 refresh)。
-2. **治愈计时器到期**(`HealingManager.onTimerEnded`,由 `tick` 驱动,**与赐福无关**):
-   ① 治愈点**减半(向下取整)** → ② **再**追加医疗箱点数 → ③ 结算后点数 > 0 ⇒ 按 点数 ×2 回血并重起计时器;点数归 0 ⇒ 计时器清零,`updateEffect` 随即移除效果。
-   **示例(用户给定)**:4 点 + 完备医疗箱(3 点) ⇒ 减半 2 → +3 = 5 ⇒ 回血 10 点 ⇒ 开始下一轮 1:00 计时。
-3. **骰神赐福结束不再做任何事**:原 `onBlessingEnded` 与附件 `healing_prev_blessing` **已删除**(2026-09-30),`tick` 不再做赐福边沿检测。
-   ⚠️ **核心不变量:只要有治愈层数,计时器就必须在流动** —— 点数 > 0 而计时器未在跑(仅靠受击/护盾攒点、从未触发过赐福等)时,`updateEffect` 会**立即起一轮完整周期**,不存在「有点数却没倒计时」的状态。结算时**有剩余层数(或医疗箱补上)就继续下一轮,归 0 则计时器清零并移除效果**。
-4. **执行优先级**:回血一律排在该轮点数结算**之后**;触发路径的加点在回血前(医疗箱),到期路径的加点在减半之后、回血之前。
+- 治愈由 `HealingManager` 管理，层数保存在 `healing_points`，范围为 0–32。史莱姆立牌、缓冲盾牌、医疗箱、深渊试剂、维生素药丸、可口糖果、友情徽章和大碗炖肉等按各自条件加点。
 
-### 医疗箱筹码
-- **四个触发时点(2026-10-01 用户裁决)**:① **装备时**;② **死亡重生 / 重新登录 / 切换维度后**(筹码仍在槽位);
-  ③ 触发骰神赐福时;④ 此后每次 1:00 结算时。①② 走 `HealingManager#triggerMedkitOnEquip`(**完整触发**:
-  追加该件治愈点 → 按当前层数 ×2 回血 → 起/重置 1:00 计时器,顺序与赐福触发一致);③④ 走 `addChipPoints`
-  (只加点,回血由各自的结算路径负责)。⚠️ ①② 修复的是用户 2026-10-01 实报的「装备后未能立即触发治愈、
-  重生后也不触发」—— 根因是 1.2.0-rc1 删掉 `onEquip` 后**没有建立任何装备侧入口**。
-- **装备触发按件记账、卸下按账本回撤(「卸除即扣除」)**:①② 给的点数记入 `medkit_equip_grant_amounts`
-  (每件 4 bit,**按实际抬升量** —— 层数已到上限 32 时装备一点没涨 ⇒ 记 0,绝不按名义值扣);
-  **卸下时**按账本回撤并释放闸门;③④ 给的点数是战局表现奖励,**不随卸下回撤**。
-  ⚠️ 回撤按 `max(0, ...)` 截断(层数可能已被 1:00 减半或被其它来源消耗),**绝不回退到负值**。
-  ⚠️ 已结算过的回血不追回(装备触发的即时收益不可逆)。
-- 🚨 **必须有「装备会话闸门」**(`medkit_equip_grant_flags`,位掩码;`claim` / `release` 见 `HealingManager`):
-  Curios 只持久化 `stacks`、**不持久化 `previousStacks`** ⇒ 登录 / 重生 / 切维度后首 tick 的 `prevStack`
-  恒为空栈而槽里有物品,Curios 会把这判成一次装备变化并**重放 `onEquip`** ⇒「空槽守卫」挡不住。
-  闸门把「Curios 重放」与「生命周期事件里的显式触发」**二选一**,否则同一时点会被触发两次。
-  释放时机:**卸下** / **死亡**(`HealingManager#clear`)/ **登录与切维度**(`refreshMedkitEquipSession`,视为新会话)。
-  ⚠️ **重生路径只 claim、不 release** —— release 的语义是「新装备会话开始」,而这个边界已由**死亡**
-  (`HealingManager#clear`,它本身就会 release)划定,重生只是同一次死亡会话的收尾。
-  🚨 **别把它读成「不 release 是为了防双触发」**(那种归因不成立):实测时序是 `PlayerRespawnEvent` /
-  `ServerPlayerEvents.AFTER_RESPAWN` 在 `PlayerList#respawn` 里**同步**发出,而 Curios 的重放发生在
-  **其后一个 tick**(`CuriosCommonEvents#tick` 的 `EntityTickEvent.Post`)⇒ 无论这里是否 release,显式触发
-  都会先 `claim` 并置位闸门、把重放挡掉。保持不 release 只是为了让「释放 = 新会话开始」只有**一个**语义落点。
-  ⚠️ fabric 线的切维度派发源在 `mixin/bridge/ServerPlayerDimensionTravelBridgeMixin` 的 `@At("RETURN")`
-  (该线的 `PlayerChangedDimensionEvent` 自 2026-10-01 起才第一次有订阅者)。
-- **卸下不影响其它来源的治愈点**(治愈点是玩家资源,与装备状态解耦)。
-- ⚠️ **已知残余(见 `KNOWN-ISSUES.md` KI-G2)**:登录与切维度这两条路径每次都会**先释放闸门再触发**
-  ⇒ **每次重登 / 每次过门都会再完整触发一次**(未满层 +1/+3;**层数已满 32 时仍会按 32×2 回血**)。
-  这是「这两个时点也要触发」该裁决的**数学推论**,不是实现缺陷;是否节流(冷却 / 只在死亡后触发 / 撤掉这两个时点)
-  **待用户裁决**。
+### 运行规则
+
+- 第一批层数启动独立的 60 秒计时。到期将当前层数减半并向下取整，再按当前装备的紧急治疗、完备治疗、深渊试剂分别补 +1、+3、+2。按最终层数 ×2 回血。结算后有剩余层数就开启下一周期，结算后归零则结束计时。层数被提前用尽时隐藏指示器并保留本轮结算。
+- 骰神赐福按当前层数回血。装备基础筹码时，赐福可从空池开启计时，基础层数在到期结算时发放。已运行的计时继续，赐福不重复发放基础层数。若赐福到来时计时已经到期，先结算到期周期。
+- 真实死亡清除层数、计时和装备发放账本。重生后仍在饰品槽的筹码登记为已装备，饰品后端重放 `onEquip` 时跳过基础发放。重登与切维度不发放装备层数。
+
+### 医疗箱与深渊试剂
+
+- 两种医疗箱在实际装备时各发放一次基础层数并回血。只记录实际抬升的层数，卸下时按账本回撤并截断到 0。
+- 深渊试剂在实际装备时增加 2 层治愈，只有本次装备触发过发放，卸下时才按 2 层回撤。重生保留的深渊试剂卸下时不扣层。伤害吸收只由独立周期的实际回血触发，发放实际回血量的两倍。满血或回血取消时发放 0 点。深渊试剂最多把吸收量补到 20 点，已经更高时不扣除其它来源的吸收。
 
 ### 美工刀筹码
 - **额外加伤**:生命值 ≥60%(或处于「汲取」)时,初级 +治愈点数、锋利 +治愈点数(两枚各计一份),注册在 `DiceCombatModifiers` 的额外加伤表;**仍只在骰战结算内生效**(`DiceCombatEvents` 的赐福门控之内)—— 2026-09-30 用户裁决:加伤不脱离骰战。
