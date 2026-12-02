@@ -2215,12 +2215,11 @@ public class DiceCombatEvents {
     // 对当前目标注入一次反击伤害(视为玩家伤害来源,不进入骰战结算/不递归触发)
     // 结构性递归截断:本方法自身拒绝在反击链中再入——即使将来新增调用点忘记加守卫,
     // 反击链也不可能自我递归(而不是"限制递归层数"这类可被绕过的软限制)。
-    // 2026-10-08 起同时被安全气囊筹码复用(见 item/chip/AirbagChipItem#counterAttacker) ⇒ 提升为 public。
     public static void injectCounterDamage(Player player, LivingEntity attacker) {
         if (isInCounterChain()) return;
         // MELEE-07(2026-10-27 用户裁决):一次挥击只结算一次反击。
         //   同一次命中可能派发多个伤害事件(本模组额外加伤段的嵌套 hurt / 第三方多段攻击)，
-        //   嘲讽、破绽闪避、鼠鼠护盾、安全气囊共用本出口 ⇒ 不去重就会对同一挥击注入多次反击。
+        //   嘲讽、破绽闪避、反击状态共用本出口 ⇒ 不去重就会对同一挥击注入多次反击。
         //   按「攻击者 + 受害者」在 1 刻窗口内只放行一次；反击伤害本身在 isInCounterChain() 内，不会自我递归。
         if (!DeathTriggerGuard.claimPair(attacker, player, "counter")) return;
         // 整个「反击伤害计算 + 注入」都必须落在反击链内:计算过程本身也会造成伤害——

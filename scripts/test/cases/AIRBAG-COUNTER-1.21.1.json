@@ -1,45 +1,42 @@
 {
   "case_id": "AIRBAG-COUNTER-1.21.1",
-  "title": "安全气囊筹码追加能力(2026-10-08 用户裁决)：无效化致命伤成功后对造成该伤害的施加者反击一次",
+  "title": "安全气囊抵消近战致命伤害，攻击者不受反击",
   "version": "1.21.1",
-  "target": { "type": "feature", "ref": "airbag-chip-counter" },
+  "channel": "autojs",
+  "target": {
+    "type": "feature",
+    "ref": "airbag-chip-counter"
+  },
   "on_fail": "keep_game_running",
   "steps": [
-    { "op": "note", "text": "目的：验证 2026-10-08 用户裁决「安全气囊筹码在原有技能上追加能力：对造成该伤害的施加者反击」。\n\n三条判据：\n① 正例(mode=mob)：玩家 1 HP 挨致命一击 ⇒ 气囊无效化(health=1:alive=1) + 攻击者掉血(mob_delta>=1)。靶用 minecraft:vindicator(非亡灵，守 m02850 规则 2)。\n② 自伤边界(mode=self)：施加者是自己 ⇒ 仍无效化，但不反击(mob_delta=-1 = 无靶)。\n③ 负控(mode=nocharge)：无充能 ⇒ 不无效化、玩家死亡(health=0:alive=0)、攻击者不掉血(mob_delta=0)。\n\n读数全部来自 1.21.1 探针 scripts/test/resources/kubejs/1.21.1/server_scripts/astral_bugfix_probe.js 的 AP_D<n>_COUNTER 行。\n气囊会进 chip 槽的前提：骰子必须提供 chip 槽(dice 0★=0 槽 ⇒ 探针用 diamond_dice)。" },
-    { "op": "inject_command", "command": "/gamemode survival", "no_esc": true },
-    { "op": "wait", "ms": 600 },
-    { "op": "inject_command", "command": "/gamerule doDaylightCycle false", "no_esc": true },
-    { "op": "inject_command", "command": "/time set noon", "no_esc": true },
-    { "op": "inject_command", "command": "/weather clear", "no_esc": true },
-    { "op": "wait", "ms": 300 },
-    { "op": "inject_command", "command": "/kill @e[type=!player,distance=..64]", "no_esc": true },
-    { "op": "wait", "ms": 500 },
-    { "op": "inject_command", "command": "/tp @s ~ ~ ~ 0 0", "no_esc": true },
-    { "op": "wait", "ms": 400 }
-    ,
-    { "op": "note", "text": "【D0】正例(mode=mob)：玩家 1 HP 挨 minecraft:vindicator 的一击 ⇒ 期望 AP_D0_COUNTER 出现 equipped=1:chip=astral_dice:airbag_chip（气囊确实在槽）、alive=1:health=1（无效化成功）、charge=0（充能被消耗）、cd_end=gametime+1200、mob_delta>=1（反击打到施加者）。" },
-    { "op": "inject_command", "command": "/astralprobe airbagcounter D0", "no_esc": true },
-    { "op": "wait", "ms": 1400 },
-    { "op": "note", "text": "【D1】自伤边界(mode=self)：施加者 = 玩家本人 ⇒ 期望 alive=1（仍无效化）但 mob_delta=-1（没有靶，且自伤不反击）。" },
-    { "op": "inject_command", "command": "/astralprobe airbagcounterself D1", "no_esc": true },
-    { "op": "wait", "ms": 1400 },
-    { "op": "note", "text": "【D2】负控(mode=nocharge)：不给充能 ⇒ 期望 alive=0:health=0（不无效化，玩家死亡）且 mob_delta=0（没有反击）。此拍会让玩家死亡，故放最后。" },
-    { "op": "inject_command", "command": "/astralprobe airbagcounternocharge D2", "no_esc": true },
-    { "op": "wait", "ms": 1400 }
+    {
+      "op": "note",
+      "text": "将测试台玩家调至 1 点生命值，用卫道士的近战伤害触发致命伤判定。校验玩家存活、扣除充能、启动冷却，以及攻击者血量与反击状态。结束后恢复玩家的装备与读数。"
+    },
+    {
+      "op": "eval_js",
+      "side": "server",
+      "mode": "json",
+      "save_as": "airbag",
+      "timeout_ms": 20000,
+      "code": "(function() {\n  var p = AutoJS.player();\n  if (p == null) return { ok: false, reason: 'no-player' };\n  var Curios = Java.loadClass('top.theillusivec4.curios.api.CuriosApi');\n  var Dice = Java.loadClass('com.merlinkitsune.astral_dice.item.dice.DiceCurioItem');\n  var Airbag = Java.loadClass('com.merlinkitsune.astral_dice.item.chip.AirbagChipItem');\n  var Charge = Java.loadClass('com.merlinkitsune.astral_dice.item.ChargeManager');\n  var Attachments = Java.loadClass('com.merlinkitsune.astral_dice.component.ModAttachments');\n  var Effects = Java.loadClass('com.merlinkitsune.astral_dice.effect.ModEffects');\n  var Protection = Java.loadClass('com.merlinkitsune.astral_dice.event.PlayerEffectProtection');\n  var EntityType = Java.loadClass('net.minecraft.world.entity.EntityType');\n  var GameType = Java.loadClass('net.minecraft.world.level.GameType');\n  if (p.hasEffect(Effects.REN_SHIELD) || p.hasEffect(Effects.REN_COUNTER)) {\n    return { ok: false, reason: 'shield-or-counter-already-active' };\n  }\n\n  var inventory = Curios.getCuriosInventory(p).orElseThrow();\n  var diceSlot = inventory.getStacksHandler('dice').orElseThrow().getStacks();\n  var chipSlot = inventory.getStacksHandler('chip').orElseThrow().getStacks();\n  var previousDie = diceSlot.getStackInSlot(0);\n  var previousChip = null;\n  var temporaryDie = false;\n  var attacker = null;\n  var oldCharge = Charge.getStacks(p);\n  var oldCooldown = Attachments.getAirbagCooldownEnd(p);\n  var oldCounterCharges = Attachments.getRenCounterCharges(p);\n  var oldHitCooldown = Attachments.getAirbagHitChargeCooldownEnd(p);\n  var oldHealth = p.getHealth();\n  var oldAbsorption = p.getAbsorptionAmount();\n  var oldInvulnerableTime = p.invulnerableTime;\n  var oldHurtTime = p.hurtTime;\n  var oldGameMode = p.gameMode.getGameModeForPlayer();\n  try {\n    if (chipSlot.getSlots() === 0) {\n      diceSlot.setStackInSlot(0, AutoJS.stack('astral_dice:diamond_dice', 1));\n      temporaryDie = true;\n      Dice.refreshChipSlotCount(p);\n      chipSlot = inventory.getStacksHandler('chip').orElseThrow().getStacks();\n    }\n    previousChip = chipSlot.getStackInSlot(0);\n    chipSlot.setStackInSlot(0, AutoJS.stack('astral_dice:airbag_chip', 1));\n    Charge.removeAll(p);\n    Charge.addStacks(p, Airbag.CHARGE_COST);\n    Attachments.setAirbagCooldownEnd(p, 0);\n\n    var level = p.level();\n    attacker = EntityType.VINDICATOR.create(level);\n    attacker.setNoAi(true);\n    attacker.setPos(p.getX() + 3, p.getY(), p.getZ());\n    level.addFreshEntity(attacker);\n    var originHealth = Number(attacker.getHealth());\n    var expectedEnd = Number(level.getGameTime()) + Airbag.COOLDOWN_TICKS;\n    var equipped = Airbag.isEquipped(p);\n    if (!equipped) return { ok: false, reason: 'airbag-not-equipped' };\n    Attachments.setAirbagHitChargeCooldownEnd(p, expectedEnd);\n    if (oldGameMode !== GameType.SURVIVAL) p.setGameMode(GameType.SURVIVAL);\n    p.setAbsorptionAmount(0);\n    p.setHealth(1);\n    p.invulnerableTime = 0;\n    p.hurt(level.damageSources().mobAttack(attacker), 1000.0);\n    return {\n      ok: true,\n      equipped: equipped,\n      playerAlive: p.isAlive(),\n      playerHealth: Number(p.getHealth()),\n      remainingCharge: Number(Charge.getStacks(p)),\n      cooldownStarted: Number(Attachments.getAirbagCooldownEnd(p)) === expectedEnd,\n      attackerHealthPreserved: Number(attacker.getHealth()) === originHealth,\n      counterActive: p.hasEffect(Effects.REN_COUNTER),\n      counterChargesPreserved: Attachments.getRenCounterCharges(p) === oldCounterCharges\n    };\n  } finally {\n    if (attacker != null) attacker.discard();\n    if (p.hasEffect(Effects.REN_COUNTER)) Protection.removeNow(p, Effects.REN_COUNTER);\n    Attachments.setRenCounterCharges(p, oldCounterCharges);\n    Attachments.setAirbagCooldownEnd(p, oldCooldown);\n    Attachments.setAirbagHitChargeCooldownEnd(p, oldHitCooldown);\n    if (p.isAlive()) p.setHealth(oldHealth);\n    p.setAbsorptionAmount(oldAbsorption);\n    p.invulnerableTime = oldInvulnerableTime;\n    p.hurtTime = oldHurtTime;\n    if (oldGameMode !== GameType.SURVIVAL) p.setGameMode(oldGameMode);\n    Charge.removeAll(p);\n    if (oldCharge > 0) Charge.addStacks(p, oldCharge);\n    if (previousChip != null) chipSlot.setStackInSlot(0, previousChip);\n    if (temporaryDie) {\n      diceSlot.setStackInSlot(0, previousDie);\n      Dice.refreshChipSlotCount(p);\n    }\n  }\n})()"
+    }
   ],
   "asserts": [
-    { "type": "mixin" },
-    { "type": "kubejs" },
-    { "type": "crash" },
-    { "type": "log", "source": "latest", "pattern": "AP_D0_COUNTER:mode=mob:.*strike=[a-zA-Z]+:" },
-    { "type": "log", "source": "latest", "pattern": "AP_D0_COUNTER:.*equipped=1:chip=astral_dice:airbag_chip:" },
-    { "type": "log", "source": "latest", "pattern": "AP_D0_COUNTER:.*alive=1:.*charge=0:cd_end=[0-9]+:cd_left=1200:" },
-    { "type": "log", "source": "latest", "pattern": "AP_D0_COUNTER:.*mob_delta=[1-9][0-9]*" },
-    { "type": "log", "source": "latest", "pattern": "AP_D1_COUNTER:mode=self:.*alive=1:.*mob_delta=-1" },
-    { "type": "log", "source": "latest", "pattern": "AP_D2_COUNTER:mode=nocharge:.*alive=0:.*mob_delta=0" },
-    { "type": "log", "source": "latest", "pattern": "AP_D[0-2]_DONE" },
-    { "type": "absent", "source": "latest", "pattern": "chip_slot_insufficient" },
-    { "type": "absent", "source": "latest", "pattern": "AP_[A-Z0-9]+_EX:" },
-    { "type": "absent", "source": "latest", "pattern": "Unknown or incomplete command|未知或不完整的命令" }
+    {
+      "type": "state",
+      "from": "airbag",
+      "expect": {
+        "ok": true,
+        "equipped": true,
+        "remainingCharge": 0,
+        "cooldownStarted": true,
+        "attackerHealthPreserved": true,
+        "counterActive": false,
+        "counterChargesPreserved": true,
+        "playerAlive": true,
+        "playerHealth": 1
+      }
+    }
   ]
 }

@@ -71,14 +71,6 @@ public final class CounterStateManager {
         return true;
     }
 
-    /**
-     * 不消耗层数的强制激活（安全气囊的保命触发）。
-     * 只在效果从无到有时返回 true；状态已存在时返回 false，但调用方仍可结算当前这一击。
-     */
-    public static boolean activateForced(Player player) {
-        return activate(player);
-    }
-
     private static boolean activate(Player player) {
         if (!canActivate(player)) return false;
         if (isActive(player)) return false;
