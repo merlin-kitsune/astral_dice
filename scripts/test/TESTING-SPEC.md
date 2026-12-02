@@ -16,7 +16,7 @@
 
 ## 1. 入口
 
-测试实例加载 AutoJS、Rhino、Superflat World No Slimes 和 Collective。游戏内命令和读数使用 AutoJS 的独立 Rhino 内核。客户端启动时设置 1920×1080 窗口与 GUI 比例 2。运行 `mt_env.py mods` 会将实例中的旧 KubeJS 模组和脚本归档到仓库的 `run/.mt-tmp`。仍调用旧 KubeJS 探针命令的历史用例需要改用 AutoJS 接口。
+测试实例加载 AutoJS、Rhino、Superflat World No Slimes 和 Collective。游戏内命令和读数使用 AutoJS 的独立 Rhino 内核。客户端启动时设置 1920×1080 窗口与 GUI 比例 2。Fabric 和 NeoForge 使用 Sodium + Iris，Forge 使用 Embeddium + Oculus。测试台在启动时选用 `ComplementaryReimagined_r5.10.zip`，按官方 SHA-512 核验本地缓存或下载的文件。`shaders --state off` 的诊断设置在下次启动时保留。Fabric 开发运行需要的内嵌库用 `tools/loom_embedded_jars.py --project <子项目> --side client --hosts-from <子项目>/build/loom-cache/argFiles/runClient --apply` 补齐。运行 `mt_env.py mods` 会将实例中的旧 KubeJS 模组和脚本归档到仓库的 `run/.mt-tmp`。仍调用旧 KubeJS 探针命令的历史用例需要改用 AutoJS 接口。
 
 ```bash
 # 编排（唯一入口）

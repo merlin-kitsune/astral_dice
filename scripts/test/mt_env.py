@@ -32,9 +32,11 @@
 本文件不调用任何外部脚本资产：起服务端走 cmd.exe /c gradlew.bat（Windows）或 sh gradlew。
 """
 
-import gzip
 import filecmp
+import gzip
+import hashlib
 import io
+import json
 import os
 import re
 import shutil
@@ -44,6 +46,9 @@ import sys
 import tempfile
 import time
 import zipfile
+from http.client import HTTPException
+from pathlib import Path
+from urllib.request import urlopen
 
 TEST_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(TEST_DIR, "lib"))
@@ -63,8 +68,6 @@ GAMERULE_FILE_VERSION = "26.1.2"
 KEEP_INVENTORY_RULE_KEY = "minecraft:keep_inventory"
 
 NEOFORGE_MODS = (
-    ("*sodium-neoforge*0.8.13*.jar", "sodium-neoforge-0.8.13+mc1.21.1.jar"),
-    ("*iris-neoforge*1.8.14*.jar", "iris-neoforge-1.8.14-beta.1+mc1.21.1.jar"),
     ("*modernfix-neoforge*5.27.*.jar", "modernfix-neoforge-5.27.27+mc1.21.1.jar"),
 )
 TEST_WINDOW_WIDTH, TEST_WINDOW_HEIGHT, TEST_GUI_SCALE = 1920, 1080, 2
@@ -620,22 +623,36 @@ def archive_legacy_probe_files(paths, *, autojs_jar=None, rhino_on_classpath=Fal
                 legacy.append(os.path.join(mods_dir, name))
             elif stem.startswith("rhino") and rhino_on_classpath:
                 legacy.append(os.path.join(mods_dir, name))
-    if not legacy:
-        return
+    archive = archive_test_files(root, run_dir, legacy, "removed-test-probes-")
+    if archive:
+        mc.write_mt_line("MT_TEST_PROBES: ARCHIVED — " + str(len(legacy)) + " 项 -> " + archive)
 
-    for path in legacy:
+
+def archive_test_files(root, run_dir, files, prefix):
+    if not files:
+        return None
+
+    for path in files:
         resolved = os.path.realpath(path)
         if os.path.commonpath((run_dir, resolved)) != run_dir or resolved == run_dir:
-            raise OSError("测试探针文件指向运行目录以外：" + path)
+            raise OSError("测试文件指向运行目录以外：" + path)
 
     archive_root = os.path.realpath(os.path.join(root, "run", ".mt-tmp"))
     if os.path.commonpath((root, archive_root)) != root:
         raise OSError("测试归档目录不在仓库内：" + archive_root)
     os.makedirs(archive_root, exist_ok=True)
-    archive = tempfile.mkdtemp(prefix="removed-test-probes-", dir=archive_root)
-    for path in legacy:
-        shutil.move(path, os.path.join(archive, os.path.basename(path)))
-    mc.write_mt_line("MT_TEST_PROBES: ARCHIVED — " + str(len(legacy)) + " 项 -> " + archive)
+    archive = tempfile.mkdtemp(prefix=prefix, dir=archive_root)
+    moved = []
+    try:
+        for path in files:
+            backup = os.path.join(archive, os.path.basename(path))
+            shutil.move(path, backup)
+            moved.append((backup, path))
+    except OSError:
+        for backup, path in reversed(moved):
+            shutil.move(backup, path)
+        raise
+    return archive
 
 
 # ── mods ─────────────────────────────────────────────────────────────────
@@ -668,13 +685,16 @@ def sync_neoforge_autojs(version, paths):
     src = os.path.join(root, "scripts", "test", "resources", "mods", "autojs", jar)
     dst = os.path.join(mods_dir, jar)
     os.makedirs(mods_dir, exist_ok=True)
-    if os.path.isfile(dst) and filecmp.cmp(src, dst, shallow=False):
-        return
-    with tempfile.NamedTemporaryFile(dir=mods_dir, suffix=".tmp", delete=False) as output:
+    if not os.path.isfile(dst) or not filecmp.cmp(src, dst, shallow=False):
+        atomic_copy(src, dst)
+
+
+def atomic_copy(source, destination):
+    with tempfile.NamedTemporaryFile(dir=os.path.dirname(destination), suffix=".tmp", delete=False) as output:
         temp = output.name
     try:
-        shutil.copyfile(src, temp)
-        os.replace(temp, dst)
+        shutil.copyfile(source, temp)
+        os.replace(temp, destination)
     finally:
         if os.path.exists(temp):
             os.unlink(temp)
@@ -775,11 +795,16 @@ def cmd_mods(version, side):
                              + "（ps1 的 Install-MtProbeHost/Install-MtAutoJs 未在本轮复原）")
             return EXIT_BLOCKED
         detail = ("新装 " + str(len(copied)) + " 个") if copied else "已是最新"
-        mc.write_mt_line("MT_MODS: OK — Sodium/Iris/ModernFix " + detail)
+        mc.write_mt_line("MT_MODS: OK — ModernFix " + detail)
         mc.write_mt_line("MT_MODS: 提示 — 探针宿主 / AutoJS / 优化模组安装器本轮未复原"
                          "（对应 jar 已就位，视为已满足）")
 
     if side == "client":
+        try:
+            prepare_client_shaders(paths)
+        except OSError as exc:
+            mc.write_mt_error_line("准备光影失败：" + str(exc))
+            return EXIT_ERROR
         pause_lock_enforce(paths)
         if not windowed_enforce(paths):
             return EXIT_ERROR
@@ -1054,6 +1079,106 @@ def shader_config(paths):
     return os.path.join(paths.run_dir, "config", name)
 
 
+def asset_matches(path, asset):
+    if not os.path.isfile(path):
+        return False
+    with open(path, "rb") as source:
+        return hashlib.sha512(source.read()).hexdigest() == asset["sha512"]
+
+
+def cached_render_asset(asset, cache_dir):
+    name = asset["name"]
+    cached = os.path.join(cache_dir, name)
+    if asset_matches(cached, asset):
+        return cached
+    try:
+        with urlopen(asset["url"], timeout=20) as response:
+            data = response.read()
+    except (OSError, HTTPException) as exc:
+        raise OSError(f"下载 {name} 失败（{exc}）") from exc
+    if hashlib.sha512(data).hexdigest() != asset["sha512"]:
+        raise OSError("渲染制品 SHA-512 不符：" + name)
+    os.makedirs(cache_dir, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=cache_dir, suffix=".tmp", delete=False) as output:
+        temp = output.name
+    try:
+        with open(temp, "wb") as output:
+            output.write(data)
+        os.replace(temp, cached)
+    finally:
+        if os.path.exists(temp):
+            os.unlink(temp)
+    return cached
+
+
+def prepare_client_shaders(paths):
+    diagnostic_toggle = {"fabric-1.20.1": "MT_TEST_SODIUM", "fabric-1.21.1": "MT_TEST_IRIS"}.get(paths.version)
+    if diagnostic_toggle and os.environ.get(diagnostic_toggle) == "false":
+        return
+    root, run_dir, mods_dir = _runtime_dirs(paths)
+    with open(os.path.join(TEST_DIR, "resources", "render-assets.json"), encoding="utf-8") as source:
+        assets = json.load(source)
+    cache_root = os.path.realpath(os.path.join(root, "run", ".mt-assets"))
+    shader_cache = os.path.join(cache_root, "shaderpacks")
+    mod_cache = os.path.join(cache_root, "mods")
+    for directory in (shader_cache, mod_cache):
+        if not Path(directory).resolve().is_relative_to(root):
+            raise OSError("渲染制品缓存指向仓库外：" + directory)
+    shader_dir = os.path.join(run_dir, "shaderpacks")
+    cfg = shader_config(paths)
+    for path in (shader_dir, cfg):
+        if not Path(path).resolve().is_relative_to(run_dir):
+            raise OSError("光影路径指向运行目录以外：" + path)
+    pack = assets["shaderpack"]
+    renderers = assets["neoforge"].get(paths.version, ())
+    pins = [(pack, shader_cache, shader_dir)]
+    pins.extend((mod, mod_cache, mods_dir) for mod in renderers)
+    installs = []
+    replaced = []
+    for asset, cache, target_dir in pins:
+        destination = os.path.join(target_dir, asset["name"])
+        if asset_matches(destination, asset):
+            continue
+        installs.append((cached_render_asset(asset, cache), destination))
+        if os.path.lexists(destination):
+            replaced.append(destination)
+
+    if renderers and os.path.isdir(mods_dir):
+        selected = {os.path.normcase(mod["name"]) for mod in renderers}
+        for name in os.listdir(mods_dir):
+            stem = re.sub(r"^(?:\[[^\]]*\]\s*)+", "", name.lower())
+            if stem.startswith(("sodium-neoforge-", "iris-neoforge-")) and stem.endswith(".jar"):
+                if os.path.normcase(name) not in selected:
+                    replaced.append(os.path.join(mods_dir, name))
+
+    archive = archive_test_files(root, run_dir, replaced, "removed-test-renderers-")
+    installed = []
+    try:
+        for cached, destination in installs:
+            os.makedirs(os.path.dirname(destination), exist_ok=True)
+            atomic_copy(cached, destination)
+            installed.append(destination)
+    except OSError:
+        for destination in installed:
+            os.unlink(destination)
+        if archive:
+            for path in replaced:
+                shutil.move(os.path.join(archive, os.path.basename(path)), path)
+        raise
+    if archive:
+        mc.write_mt_line("MT_SHADERS: 已归档旧渲染制品 " + archive)
+
+    lines = _read_lines(cfg) or []
+    properties = {key.strip(): value.strip() for key, _, value in (line.partition("=") for line in lines)}
+    # 保留通过 shaders --state off 做的诊断设置，未设置时启用光影。
+    enabled = properties.get("enableShaders", "true")
+    kept = [line for line in lines if line.lstrip().split("=", 1)[0].strip() not in ("enableShaders", "shaderPack")]
+    kept.extend(("enableShaders=" + enabled, "shaderPack=" + pack["name"]))
+    if kept != lines and not _write_lines(cfg, kept):
+        raise OSError("写入光影配置失败：" + cfg)
+    mc.write_mt_line("MT_SHADERS: " + pack["name"] + " (enableShaders=" + enabled + ")")
+
+
 def read_enable_shaders(cfg):
     lines = _read_lines(cfg)
     if lines is None:
@@ -1179,8 +1304,14 @@ def cmd_runtime(version, side):
     except OSError as exc:
         mc.write_mt_error_line("准备测试运行时失败：" + str(exc))
         return EXIT_ERROR
-    if side == "client" and not windowed_enforce(paths):
-        return EXIT_ERROR
+    if side == "client":
+        try:
+            prepare_client_shaders(paths)
+        except OSError as exc:
+            mc.write_mt_error_line("准备光影失败：" + str(exc))
+            return EXIT_ERROR
+        if not windowed_enforce(paths):
+            return EXIT_ERROR
     return EXIT_PASS
 
 def usage():
