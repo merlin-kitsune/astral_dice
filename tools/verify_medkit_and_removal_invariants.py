@@ -209,8 +209,19 @@ def main():
         run(*check_method(healing, "onTimerEnded",
                           must_have=("getPoints(player) / 2 + equippedBasePoints(player)", ABYSS_HEAL),
                           label="M1-cycle"))
-        run(*check_method(healing, "onBlessingTriggered",
-                          must_not_have=("add(player,", ABYSS_HEAL), label="M1-blessing"))
+        combat = os.path.join(base, "combat", "DiceCombatEvents.java")
+        if not os.path.isfile(combat):
+            run(None, "文件不存在: " + os.path.relpath(combat, ROOT))
+        else:
+            combat_code = strip_comments(read(combat))
+            run("HealingManager.onBlessingTriggered(" not in combat_code and ABYSS_HEAL not in combat_code,
+                line + " 战斗或骰神赐福不得调用治愈周期结算")
+        run(*check_method(healing, "updateEffect",
+                          must_have=("forceAddEffect(", "EffectTimerGuard.forget("), label="M1-indicator"))
+        abyss = os.path.join(base, "item", "chip", "AbyssReagentChipItem.java")
+        run(*check_method(abyss, ABYSS_HEAL,
+                          must_have=("effectiveHeal <= 0.0F", "PlayerEffectProtection.applyAbsorption("),
+                          label="M1-absorption"))
         run(*check_method(healing, "equipTrigger", must_not_have=(ABYSS_HEAL,), label="M1-abyss"))
 
     # ── M2：Q3 效果移除拦截的「无此效果 ⇒ 放行」判据（fabric）─────────────

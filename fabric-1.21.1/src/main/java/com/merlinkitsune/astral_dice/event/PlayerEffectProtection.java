@@ -43,7 +43,6 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -68,7 +67,8 @@ public final class PlayerEffectProtection {
     /** 受保护记录:玩家 UUID → 效果注册名 → 快照 */
     private static final Map<UUID, Map<String, Observed>> OBSERVED = new HashMap<>();
     /** 待补回队列:外部清除发生在事件处理期间(可能正在遍历效果表),补回一律推迟到下一 tick 的 Pre 阶段 */
-    private static final Map<UUID, Set<String>> PENDING_RESTORE = new HashMap<>();
+    private static final Map<UUID, Map<String, Float>> PENDING_RESTORE = new HashMap<>();
+    private static final String ABSORPTION_ID = "minecraft:absorption";
 
     /** 单个受保护效果的快照:记录时必须带足够信息,以便外部清除后原样补回 */
     private record Observed(MobEffect effect, long endTick, int amplifier,
@@ -90,6 +90,17 @@ public final class PlayerEffectProtection {
             observe(player, instance);
         }
         return applied;
+    }
+
+    /** 按原版计时施加吸收。每次重施加会填充黄心，因此只保留调用方结算的余额。 */
+    public static void applyAbsorption(Player player, MobEffectInstance instance, float balance) {
+        player.addEffect(instance);
+        if (!player.hasEffect(instance.getEffect())) return;
+
+        EffectTimerGuard.forget(player, ABSORPTION_ID);
+        player.setAbsorptionAmount(balance);
+        // 已有时长更长的吸收时，原版可能跳过合并，本次发放仍须登记保护。
+        observe(player, instance);
     }
 
     /** 该效果是否被显式声明为「允许外部清除」 */
@@ -130,21 +141,34 @@ public final class PlayerEffectProtection {
         }
         Map<String, Observed> map = OBSERVED.get(uuid);
         if (map == null || !map.containsKey(effectId)) return;
-        PENDING_RESTORE.computeIfAbsent(uuid, k -> new HashSet<>()).add(effectId);
+        float absorption = 0.0F;
+        if (ABSORPTION_ID.equals(effectId)) {
+            absorption = player.getAbsorptionAmount();
+            if (absorption <= 0.0F) {
+                forget(player, effectId);
+                return;
+            }
+        }
+        PENDING_RESTORE.computeIfAbsent(uuid, k -> new HashMap<>()).putIfAbsent(effectId, absorption);
     }
 
     /** 每 tick(玩家 Pre)在 {@link EffectTimerGuard#tick} 之前调用:补回被外部清除的效果,并清理过期记录 */
     public static void tick(Player player) {
         if (player.level().isClientSide()) return;
         UUID uuid = player.getUUID();
-        Set<String> pending = PENDING_RESTORE.remove(uuid);
+        Map<String, Float> pending = PENDING_RESTORE.remove(uuid);
         long now = player.level().getGameTime();
         Map<String, Observed> map = OBSERVED.get(uuid);
         if (map == null || map.isEmpty()) {
             return;
         }
+        if (player.getAbsorptionAmount() <= 0.0F && (pending == null || !pending.containsKey(ABSORPTION_ID))) {
+            // 自然耗尽在部分加载器不经过外部移除事件。
+            map.remove(ABSORPTION_ID);
+        }
         if (pending != null) {
-            for (String key : pending) {
+            for (var entry : pending.entrySet()) {
+                String key = entry.getKey();
                 Observed obs = map.get(key);
                 if (obs == null) continue;
                 long remaining = obs.endTick() - now;
@@ -155,15 +179,20 @@ public final class PlayerEffectProtection {
                 if (player.isDeadOrDying() || player.hasEffect(Effects.holder(obs.effect()))) {
                     continue;
                 }
-                restore(player, obs, (int) Math.min(Integer.MAX_VALUE - 1L, remaining));
+                restore(player, obs, (int) Math.min(Integer.MAX_VALUE - 1L, remaining), entry.getValue());
             }
         }
         map.entrySet().removeIf(e -> e.getValue().endTick() + 40L < now);
     }
 
-    private static void restore(Player player, Observed obs, int remaining) {
-        PlayerEffectProtection.apply(player, new MobEffectInstance(Effects.holder(obs.effect()) , remaining,
-                obs.amplifier(), obs.ambient(), obs.visible(), obs.showIcon()));
+    private static void restore(Player player, Observed obs, int remaining, float absorption) {
+        MobEffectInstance effect = new MobEffectInstance(Effects.holder(obs.effect()) , remaining,
+                obs.amplifier(), obs.ambient(), obs.visible(), obs.showIcon());
+        if (absorption > 0.0F) {
+            applyAbsorption(player, effect, Math.max(absorption, player.getAbsorptionAmount()));
+        } else {
+            apply(player, effect);
+        }
     }
 
     /**
@@ -195,7 +224,7 @@ public final class PlayerEffectProtection {
         if (map != null) {
             map.remove(effectId);
         }
-        Set<String> pending = PENDING_RESTORE.get(uuid);
+        Map<String, Float> pending = PENDING_RESTORE.get(uuid);
         if (pending != null) {
             pending.remove(effectId);
         }

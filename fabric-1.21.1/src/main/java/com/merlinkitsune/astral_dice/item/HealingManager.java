@@ -15,6 +15,7 @@ public final class HealingManager {
     public static final int HEALING_POINT_CAP = 32;
     public static final int HEALING_TIMER_SECONDS = 60;
     private static final long HEALING_PERIOD_TICKS = HEALING_TIMER_SECONDS * 20L;
+    private static final String HEALING_EFFECT_ID = "astral_dice:healing";
     public static final int MEDKIT_EMERGENCY_POINTS = 1;
     public static final int MEDKIT_COMPLETE_POINTS = 3;
 
@@ -127,7 +128,7 @@ public final class HealingManager {
     // ── 点数增减 ─────────────────────────────────────────────────────────────
 
     /**
-     * 获得治愈点(纯加点,受上限;不立即回血——回血统一在触发骰神赐福时结算)。
+     * 增加治愈层数并同步指示器。本方法只处理层数。
      * 返回增加后的总治愈点。
      */
     public static int add(Player player, int amount) {
@@ -179,8 +180,9 @@ public final class HealingManager {
     }
 
     public static void revokeAbyssReagentOnUnequip(Player player) {
+        boolean legacyGrant = (ModAttachments.getMedkitEquipGrantFlags(player) & LEGACY_RETAINED_ABYSS_REAGENT_BIT) != 0;
+        if (!legacyGrant && !ModAttachments.hasAbyssReagentGrant(player)) return;
         releaseMedkitEquipGrant(player, LEGACY_RETAINED_ABYSS_REAGENT_BIT);
-        if (!ModAttachments.hasAbyssReagentGrant(player)) return;
         ModAttachments.releaseAbyssReagentGrant(player);
         spend(player, AbyssReagentChipItem.EQUIP_POINTS);
     }
@@ -260,20 +262,16 @@ public final class HealingManager {
         // 效果已存在、层级一致且剩余充足时不重复施加,避免每 tick 触发效果更新/同步包。
         MobEffectInstance existing = player.getEffect(Effects.holder(ModEffects.HEALING.get()));
         if (existing != null && existing.getAmplifier() == total - 1 && Math.abs(existing.getDuration() - remain) <= 1) return;
-        // 层级下降(治愈点被减半/消耗)时必须先移除旧实例:原版 MobEffectInstance#update 只接受
-        // 更高的 amplifier,直接 addEffect 低层实例会被忽略(只进 hiddenEffect),HUD 等级会停在旧值。
-        if (existing != null && existing.getAmplifier() > total - 1) {
-            ModEffectRemoval.remove(player, Effects.holder(ModEffects.HEALING.get()));
-        }
         MobEffectInstance instance =
                 new MobEffectInstance(Effects.holder(ModEffects.HEALING.get()) , remain, total - 1, false, false, true);
-        player.addEffect(instance);
-        // ⚠️ 本效果自 2026-09-30 起是**有限时长**,会进入 EffectTimerGuard 的记账
-        // (自定义效果由 MobEffectEvent.Added 统一记录);而效果已存在时原版只发 Changed、
-        // Added 不触发 ⇒ 守卫的结束刻不会刷新,下一 tick 会把时长截断回旧值。
-        // 故此处显式同步一次(record 内部取 max,不会缩短)。
-        if (existing != null) {
-            EffectTimerGuard.record(player, instance);
+        if (existing == null) {
+            player.addEffect(instance);
+            return;
         }
+
+        // HUD 必须跟随附件的截止刻。原版合并会保留更长时长或更高层数。
+        EffectTimerGuard.forget(player, HEALING_EFFECT_ID);
+        player.forceAddEffect(instance, null);
+        EffectTimerGuard.record(player, instance);
     }
 }

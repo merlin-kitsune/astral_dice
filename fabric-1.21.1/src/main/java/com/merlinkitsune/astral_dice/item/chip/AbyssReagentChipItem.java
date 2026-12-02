@@ -59,16 +59,14 @@ public class AbyssReagentChipItem extends BaseChipItem {
     public static void onPeriodicHealing(Player player, float effectiveHeal) {
         if (effectiveHeal <= 0.0F || player.level().isClientSide() || !isEquipped(player)) return;
         float before = player.getAbsorptionAmount();
-        float target = Math.min(MAX_ABSORPTION, before + effectiveHeal * ABSORPTION_RATIO);
-        if (target <= before) return;
         MobEffectInstance current = player.getEffect(Effects.holder(MobEffects.ABSORPTION));
-        // 4×(级+1) ≥ 目标的**最低**层数;同时不低于已有层数 ⇒ 同层时原版 update 才会刷新时长
+        if (before > MAX_ABSORPTION || (before == MAX_ABSORPTION && current == null)) return;
+
+        float target = Math.min(MAX_ABSORPTION, before + effectiveHeal * ABSORPTION_RATIO);
         int needed = Math.max(0, (int) Math.ceil(target / ABSORPTION_CAP_PER_LEVEL) - 1);
         int amplifier = Math.max(current == null ? 0 : current.getAmplifier(), needed);
-        // 六参构造 =(效果, 时长, 等级, ambient, visible, showIcon):关粒子、保留 HUD 图标(模组口径)
-        PlayerEffectProtection.apply(player, new MobEffectInstance(Effects.holder(MobEffects.ABSORPTION),
-                ABSORPTION_DURATION_TICKS, amplifier, false, false, true));
-        // 原版效果会先填到该等级对应的上限，随后写回本次实际获得的吸收量。
-        player.setAbsorptionAmount(Math.min(target, player.getMaxAbsorption()));
+        MobEffectInstance effect = new MobEffectInstance(Effects.holder(MobEffects.ABSORPTION),
+                ABSORPTION_DURATION_TICKS, amplifier, false, false, true);
+        PlayerEffectProtection.applyAbsorption(player, effect, target);
     }
 }
