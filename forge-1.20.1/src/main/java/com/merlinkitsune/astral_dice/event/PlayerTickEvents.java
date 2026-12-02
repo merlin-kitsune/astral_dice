@@ -60,7 +60,7 @@ public class PlayerTickEvents {
         // 总闸门（需求「骰子装备和卸除调整」）：未佩戴骰子 ⇒ 立牌与筹码的玩法功能都不生效，
         // 数值仍保留在附件 / 物品数据上。此处拦的是**不经 isEquipped 判定**的玩家级状态机。
         final boolean diceGated = !CurioSlotUtil.hasDiceEquipped(player);
-        // 治愈:每 tick 驱动(内部按 30 秒结算 + 每 tick 刷新效果倒计时)
+        // 治愈:每 tick 驱动(内部按 60 秒结算 + 每 tick 刷新效果倒计时)
         if (!diceGated) HealingManager.tick(player);
         // 状态图标的维护**不受 diceGated 短路**,必须每 tick 都跑 ——
         // 否则卸下骰子后这些指示器再没有人负责移除,会留下「功能已关、图标还在」的假象。

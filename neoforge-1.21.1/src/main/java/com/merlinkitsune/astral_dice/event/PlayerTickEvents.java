@@ -61,7 +61,7 @@ public class PlayerTickEvents {
         // (美工刀指示器、复仇之戟/原初核心的护甲折算、各立牌的状态机、治愈与赋能)。
         // 注意:与筹码/立牌无关的系统(临时牌自检、出牌周期、星币同步、效果牌手持选择)不受影响。
         final boolean diceGated = !CurioSlotUtil.hasDiceEquipped(player);
-        // 治愈:每 tick 驱动(内部按 30 秒结算 + 每 tick 刷新效果倒计时)
+        // 治愈:每 tick 驱动(内部按 60 秒结算 + 每 tick 刷新效果倒计时)
         if (!diceGated) HealingManager.tick(player);
         // 状态图标的维护**不受 diceGated 短路**,必须每 tick 都跑 ——
         // 否则卸下骰子后这些指示器再没有人负责移除,会留下「功能已关、图标还在」的假象。

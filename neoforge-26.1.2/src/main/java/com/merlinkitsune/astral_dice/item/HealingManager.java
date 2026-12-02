@@ -184,17 +184,14 @@ public final class HealingManager {
         spend(player, AbyssReagentChipItem.EQUIP_POINTS);
     }
 
-    public static void onBlessingTriggered(Player player) {
+    /** 登录时恢复旧存档的治愈周期。装备基础筹码但未保存计时的空池从完整周期开始。 */
+    public static void resumeOnLogin(Player player) {
         if (player.level().isClientSide() || !player.isAlive()) return;
-        long timerEnd = ModAttachments.getHealingTimerEnd(player);
-        if (timerEnd > 0 && player.level().getGameTime() >= timerEnd) {
-            onTimerEnded(player);
-            return;
-        }
-        if (timerEnd == 0 && (getPoints(player) > 0 || equippedBasePoints(player) > 0)) {
+        if (ModAttachments.getHealingTimerEnd(player) == 0 && getPoints(player) == 0
+                && equippedBasePoints(player) > 0) {
             ModAttachments.setHealingTimerEnd(player, player.level().getGameTime() + HEALING_PERIOD_TICKS);
         }
-        triggerHealing(player);
+        tick(player);
     }
 
     /** 先将现有层数减半并向下取整，再补给装备的筹码，最后回血。 */

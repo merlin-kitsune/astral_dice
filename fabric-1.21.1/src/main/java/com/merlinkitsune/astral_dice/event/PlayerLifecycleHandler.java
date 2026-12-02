@@ -152,8 +152,6 @@ public class PlayerLifecycleHandler {
         com.merlinkitsune.astral_dice.item.sign.ZhaoSignItem.onOwnerRelogin(player);
         // 教主立牌「降神」:目标重登 ⇒ 不跨会话残留(与白泽赐福同口径);施法者重登 ⇒ 保留并重建链接与镜像缓存。
         com.merlinkitsune.astral_dice.item.sign.TeruSignItem.onOwnerRelogin(player);
-        // 刷新治愈计时，登录时不进行筹码装备发放。
-        HealingManager.tick(player);
         // 首次加入世界赠送《恋的规则书》(开关见 common 配置)
         giveGuideBookOnFirstJoin(player);
     }
@@ -178,7 +176,7 @@ public class PlayerLifecycleHandler {
     // 背景:Curios 的 onEquip 第 2 参是 prevStack(普通装备时为空栈),旧实现把它当骰子 ⇒ 目标恒为 0,
     // 「装备即加筹码栏」整条路径是空操作,只能靠 curioTick 每 20 tick 兜底;而尺寸是存档里的修饰符,
     // 一旦漂移(/curios reset 清掉修饰符、同步包丢失、旧存档残值)不会自愈,故必须主动对账。
-    @SubscribeEvent
+    @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onPlayerLoggedInRefreshChipSlots(PlayerEvent.PlayerLoggedInEvent event) {
         Player player = event.getEntity();
         if (player == null || player.level().isClientSide()) return;
@@ -186,6 +184,7 @@ public class PlayerLifecycleHandler {
         // 兜底复位（需求）：重生 / 重新进入时**仍未佩戴骰子** ⇒ 强制恢复无筹码栏的初始状态，
         // 并把占位的筹码退回物品栏。与上面那条防御式对账互补（它绝不缩掉占用中的槽位）。
         DiceCurioItem.enforceNoDiceState(player);
+        HealingManager.resumeOnLogin(player);
         // 临时牌到期刻对齐:效果时长只在玩家在线时流逝,而到期刻是绝对 gameTime
         // (多人服务器离线期间照走)⇒ 重登时按效果剩余重写一次,避免把仍然有效的牌判成过期。
         com.merlinkitsune.astral_dice.item.card.TemporaryCardUtil.realignExpiry(player);

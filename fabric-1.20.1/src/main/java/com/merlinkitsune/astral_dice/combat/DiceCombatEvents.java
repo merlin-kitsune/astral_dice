@@ -609,8 +609,6 @@ public class DiceCombatEvents {
             com.merlinkitsune.astral_dice.item.sign.AlanaSignItem.onBlessingTriggered(player);
             // 蛟龙立牌(mamushi)专属战斗牌「撕咬」:触发骰神赐福时,每张**装备中**的撕咬 +1 层觉醒并锁存加成
             MamushiSignItem.onDiceBlessingTriggered(player);
-            // 骰神赐福沿用治愈周期的当前层数，已运行的周期继续计时。
-            com.merlinkitsune.astral_dice.item.HealingManager.onBlessingTriggered(player);
         }
 
         // === 骰战模型适用闸门(2026-09-26 用户裁决:骰战对玩家常驻,"是否装备骰子"不再是门槛) ===

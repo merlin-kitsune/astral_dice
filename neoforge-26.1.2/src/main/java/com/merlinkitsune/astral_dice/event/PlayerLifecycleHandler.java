@@ -237,8 +237,6 @@ public class PlayerLifecycleHandler {
         // 教主立牌「降神」(规格 A2):目标重登 ⇒ 降神不跨会话残留(与白泽赐福同口径);
         // 施法者重登 ⇒ 降神**保留**,就地重建"我 → 目标"指针与攻击加成镜像缓存(目标记录是唯一真值)。
         com.merlinkitsune.astral_dice.item.sign.TeruSignItem.onOwnerRelogin(player);
-        // 刷新治愈计时，登录时不进行筹码装备发放。
-        HealingManager.tick(player);
         // 筹码栏位对账(筹码栏尺寸完全由骰子修饰符给出):重登后必须按当前佩戴的骰子重算一次。
         // ⚠️ 26.1.2 差异:OnDatapackSyncEvent 路径由 event/ChipSlotMigrationHandler 全权接管
         // (HIGHEST 快照 + LOWEST 恢复,并已内含 refreshChipSlotCount),故本类**不再**订阅该事件;
@@ -247,6 +245,7 @@ public class PlayerLifecycleHandler {
         // 兜底复位（需求）：重生 / 重新进入时**仍未佩戴骰子** ⇒ 强制恢复无筹码栏的初始状态，
         // 并把占位的筹码退回物品栏。与上面那条防御式对账互补（它绝不缩掉占用中的槽位）。
         DiceCurioItem.enforceNoDiceState(player);
+        HealingManager.resumeOnLogin(player);
         // 星币钱包余额条:登录时客户端缓存不可信(可能是上次会话残值) ⇒ 无条件重发一次
         if (player instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
             com.merlinkitsune.astral_dice.economy.StarCoinBalanceSync.forceResend(serverPlayer);
