@@ -1964,7 +1964,7 @@ public static boolean attackerHasDiceCurio(Player player) {
             if (!player.hasEffect(ModEffects.REN_SHIELD) && !souri && !z3000) return;
             if (!CounterStateManager.tryActivateWithCharge(player)) return;
         }
-        injectCounterDamage(player, attacker);
+        if (!tryInjectCounterDamage(player, attacker)) return;
         LOGGER.info("[Astral Dice][Counter] AP_COUNTER_FIRE player={} attacker={} free={}",
                 player.getName().getString(), attacker.getName().getString(), wasActive);
         if (player instanceof net.minecraft.server.level.ServerPlayer sp) {
@@ -1984,9 +1984,13 @@ public static boolean attackerHasDiceCurio(Player player) {
     // 结构性递归截断:本方法自身拒绝在反击链中再入——即使将来新增调用点忘记加守卫,
     // 反击链也不可能自我递归(而不是"限制递归层数"这类可被绕过的软限制)。
     public static void injectCounterDamage(Player player, LivingEntity attacker) {
-        if (isInCounterChain()) return;
+        tryInjectCounterDamage(player, attacker);
+    }
+
+    private static boolean tryInjectCounterDamage(Player player, LivingEntity attacker) {
+        if (isInCounterChain() || !(attacker.level() instanceof net.minecraft.server.level.ServerLevel level)) return false;
         // MELEE-07(2026-10-27 用户裁决):一次挥击只结算一次反击(与 1.21.1/1.20.1 对齐)。
-        if (!DeathTriggerGuard.claimPair(attacker, player, "counter")) return;
+        if (!DeathTriggerGuard.claimPair(attacker, player, "counter")) return false;
         // 整个「反击伤害计算 + 注入」都必须落在反击链内:计算过程本身也会造成伤害——
         // computeCounterDamage → rollCombatDie → CrimsonDiceHandler.rollD6 掷出 1 时会对掷骰者
         // 本人施加 6 点 astral_dice:dice_damage(CrimsonDiceHandler.java:63-65)。若把计算留在
@@ -1994,10 +1998,10 @@ public static boolean attackerHasDiceCurio(Player player) {
         counterDepth++;
         try {
             double dmg = computeCounterDamage(player, attacker);
-            if (dmg <= 0) return;
-            attacker.hurt(com.merlinkitsune.astral_dice.damage.ModDamageTypes.diceDamage(attacker.level(), player),
+            if (dmg <= 0) return false;
+            // 跳数字按 dice_damage 类型自动归入攻击力类。
+            return attacker.hurtServer(level, com.merlinkitsune.astral_dice.damage.ModDamageTypes.counterDiceDamage(level, player),
                     (float) dmg);
-            // 跳数字:不再直发 —— 组别走**类型回落**即可(astral_dice:dice_damage ⇒ 攻击力类红)。
         } finally {
             // try/finally:异常/提前返回都会复位;计数器只减不置零 → 嵌套同样安全
             counterDepth--;

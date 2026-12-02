@@ -10,6 +10,10 @@
 
 - Airbag still consumes Charge to negate lethal damage. Its save no longer damages the attacker or activates a Counterattack window.
 
+### Bug Fixes
+
+- Both Fabric builds now use the Forge and NeoForge Counterattack rules. A qualifying melee hit spends 1 charge to start a 10-second window. Further counters during the window cost no charges, and Souri gains a Golden Scale when the window starts. Duplicate counters in the same tick resolve once, and Guardian beams count as ranged damage.
+
 ## 1.6.2
 
 ### Bug Fixes

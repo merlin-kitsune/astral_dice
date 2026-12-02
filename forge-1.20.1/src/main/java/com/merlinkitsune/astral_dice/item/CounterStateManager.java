@@ -11,6 +11,7 @@ import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import org.slf4j.Logger;
@@ -109,6 +110,11 @@ public final class CounterStateManager {
         var direct = source.getDirectEntity();
         if (!(causing instanceof LivingEntity)) return false;
         if (direct != causing) return false;
+        // 守卫者光束的物理段使用原版 mob_attack 伤害源。
+        if (source.is(DamageTypes.MOB_ATTACK)
+                && (causing.getType() == EntityType.GUARDIAN || causing.getType() == EntityType.ELDER_GUARDIAN)) {
+            return false;
+        }
         if (source.is(DamageTypeTags.IS_PROJECTILE)) return false;
         if (source.is(DamageTypeTags.IS_EXPLOSION)) return false;
         if (source.is(DamageTypes.MAGIC)) return false;

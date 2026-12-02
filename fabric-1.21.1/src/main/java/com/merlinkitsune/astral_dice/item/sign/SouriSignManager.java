@@ -78,7 +78,6 @@ public final class SouriSignManager {
         if (player == null || player.level().isClientSide() || delta <= 0) return;
         int total = Math.min(COUNTER_MAX, ModAttachments.getRenCounterCharges(player) + delta);
         ModAttachments.setRenCounterCharges(player, total);
-        RenShieldManager.refreshCounterEffect(player);
     }
 
     /** 消耗 1 层反击（由 {@code combat/DiceCombatEvents} 的反击出口调用）；返回是否真的消耗。 */
@@ -87,7 +86,6 @@ public final class SouriSignManager {
         int charges = ModAttachments.getRenCounterCharges(player);
         if (charges <= 0) return false;
         ModAttachments.setRenCounterCharges(player, charges - 1);
-        RenShieldManager.refreshCounterEffect(player);
         return true;
     }
 
@@ -203,7 +201,6 @@ public final class SouriSignManager {
         ModAttachments.setSouriAwakening(player, 0);
         ModAttachments.setSouriGoldScales(player, 0);
         ModAttachments.setRenCounterCharges(player, 0);
-        RenShieldManager.refreshCounterEffect(player);
         DiceCombatModifiers.setDefenseArmorBonus(player, DEFENSE_KEY, 0);
         var goldScale = Effects.holder(ModEffects.SOURI_GOLD_SCALE.get());
         if (player.hasEffect(goldScale)) {

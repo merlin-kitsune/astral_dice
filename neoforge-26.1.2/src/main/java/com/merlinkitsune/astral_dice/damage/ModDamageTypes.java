@@ -5,6 +5,8 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.Identifier;
+import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.entity.Entity;
@@ -130,6 +132,16 @@ public class ModDamageTypes {
 
     public static DamageSource diceDamage(Level level, Entity source) {
         return new DamageSource(trueHolder(level, DICE_DAMAGE), source);
+    }
+
+    /** 只让反击这次命中绕过受击冷却。绯红骰子的普通自伤沿用骰子伤害配置。 */
+    public static DamageSource counterDiceDamage(Level level, Entity source) {
+        return new DamageSource(trueHolder(level, DICE_DAMAGE), source) {
+            @Override
+            public boolean is(TagKey<DamageType> tag) {
+                return DamageTypeTags.BYPASSES_COOLDOWN.equals(tag) || super.is(tag);
+            }
+        };
     }
 
     /**
