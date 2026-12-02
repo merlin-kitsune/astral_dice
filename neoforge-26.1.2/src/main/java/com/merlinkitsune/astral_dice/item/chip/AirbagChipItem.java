@@ -27,6 +27,7 @@ public class AirbagChipItem extends BaseChipItem {
     public static final int CHARGE_COST = 6;
     /** 触发冷却(1:00) */
     public static final int COOLDOWN_TICKS = 20 * 60;
+    private static final float RECOVERY_HEALTH = 20.0F;
 
     public AirbagChipItem(Properties properties) {
         super(properties);
@@ -50,6 +51,7 @@ public class AirbagChipItem extends BaseChipItem {
 
     /**
      * 受到致命伤害时调用:满足条件则消耗 6 点充能、进入 1:00 冷却,返回 true(本次伤害应被无效化)。
+     * 触发前生命值不足 20 点时恢复到 20 点，受最大生命值限制。
      */
     public static boolean tryNegateFatal(Player player, DamageSource source) {
         if (player == null || player.level().isClientSide()) return false;
@@ -57,8 +59,12 @@ public class AirbagChipItem extends BaseChipItem {
         if (isOnCooldown(player)) return false;
         if (ChargeManager.getStacks(player) < CHARGE_COST) return false;
 
+        float healthBefore = player.getHealth();
         ChargeManager.consume(player, CHARGE_COST);
         ModAttachments.setAirbagCooldownEnd(player, player.level().getGameTime() + COOLDOWN_TICKS);
+        if (healthBefore < RECOVERY_HEALTH) {
+            player.setHealth(Math.min(RECOVERY_HEALTH, player.getMaxHealth()));
+        }
         if (player instanceof net.minecraft.server.level.ServerPlayer sp) {
             net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(sp,
                     new com.merlinkitsune.astral_dice.network.ActionBarPayload(

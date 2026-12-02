@@ -8,7 +8,7 @@
 
 ### Gameplay
 
-- Airbag still consumes Charge to negate lethal damage. Its save no longer damages the attacker or activates a Counterattack window.
+- Airbag consumes 6 Charge to negate lethal damage. If you had less than 20 health before it triggered, it restores you to 20 health or your maximum health, whichever is lower. Its save no longer damages the attacker or activates a Counterattack window.
 
 ### Bug Fixes
 
