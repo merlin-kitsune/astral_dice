@@ -371,13 +371,7 @@ mt_phase_cases() {
         args=(run --version "$v" --case-timeout "$percase" --run-dir "run/$sub")
         budget=$((90 + percase))
     fi
-    # --channel 只接受 python 侧的两个取值（kubejs / autojs）；native 无等价注入通道 ⇒ 显式降级告警，
-    # 绝不把 native 透传成 argparse 非法值（那会退化成 rc=2 的假 ERROR）。
-    case "${MT_CHANNEL:-autojs}" in
-        autojs) ;;
-        kubejs) args+=(--channel kubejs) ;;
-        *) mt_phase_warn "MT_CHANNEL=${MT_CHANNEL} 无 python 等价注入通道（仅 autojs / kubejs 可透传）⇒ 通道按用例 JSON 的 channel 判定" ;;
-    esac
+    args+=(--channel autojs)
     [ "${MT_ALLOW_AUTO_ACTIVE:-0}" = 1 ] && args+=(--allow-auto)
 
     if [ "${MT_DRY_RUN:-0}" = 1 ]; then

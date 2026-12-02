@@ -118,6 +118,9 @@ case "$VERSION" in
     fabric-1.20.1|fabric-1.21.1)
         RUN_DIR="$REPO_ROOT/$PROJECT/run/client"
         AUTOJS_INJECT=1 ;;
+    1.20.1)
+        RUN_DIR="$REPO_ROOT/run/$PROJECT"
+        if [ "${MT_ALLOW_NO_AUTOJS:-0}" != "1" ]; then AUTOJS_INJECT=1; fi ;;
     *)
         RUN_DIR="$REPO_ROOT/run/$PROJECT" ;;
 esac
@@ -275,7 +278,7 @@ for jar in "$RUN_DIR/mods"/*.jar; do
         *[Aa][Uu][Tt][Oo][Jj][Ss]*.jar) aj_n=$((aj_n + 1)); aj_names="$aj_names $b" ;;
     esac
 done
-# fabric-* 线：AutoJS 由 build.gradle 的 -PautojsTestMod=1 注入 dev classpath（run 目录里没有 jar）。
+# Forge 与 Fabric 通过 -PautojsTestMod=1 注入开发运行期 AutoJS。
 # 仍按 aj_n=1 走 AutoJS 主判据，否则会退化成 marker 兜底，P2（通道 registered/available）就没人验。
 if [ "$AUTOJS_INJECT" = 1 ]; then
     aj_n=1
@@ -285,7 +288,7 @@ endpoint="$(conf_get MT_AUTOJS_ENDPOINT "${MT_AUTOJS_ENDPOINT:-http://127.0.0.1:
 base_url="${endpoint%/mcp}"
 allow_no_autojs="${MT_ALLOW_NO_AUTOJS:-0}"
 # marker 兜底是否允许：显式逃生阀，或该线根本没有 AutoJS jar（无法探测）。
-if [ "$aj_n" -eq 0 ] || [ "$allow_no_autojs" = "1" ]; then marker_fallback=1; else marker_fallback=0; fi
+if [ "$allow_no_autojs" = "1" ]; then marker_fallback=1; else marker_fallback=0; fi
 
 residue="$(scan_clients || true)"
 if [ -n "$residue" ]; then
@@ -314,8 +317,7 @@ else
     CMD=(bash ./gradlew ":$PROJECT:runClient" --console=plain)
     START_SRC="bash ./gradlew :$PROJECT:runClient --console=plain"
 fi
-# fabric-* 线必须注入 AutoJS（build.gradle: if gradleProperty('autojsTestMod')==1 → modRuntimeOnly AutoJS，
-# fabric-1.21.1 还带 rhino 以满足其 HARD_DEP）；不传就完全没有 AutoJS，健康检查必失败。
+# Forge 和 Fabric 从开发运行期依赖加载 AutoJS 与 Rhino。
 if [ "$AUTOJS_INJECT" = 1 ]; then
     CMD+=("-PautojsTestMod=1")
 fi
@@ -346,6 +348,10 @@ if [ "$DRY" = 1 ]; then
     echo "  ready_by     = AutoJS health=200 + status(client available=true)；marker 仅辅助"
     exit 0
 fi
+
+MT_AUTOJS_ON_CLASSPATH="$AUTOJS_INJECT" python3 "$REPO_ROOT/scripts/test/mt_env.py" runtime --version "$VERSION" || exit $?
+# NeoForge 此时已从仓库同步必需的 AutoJS jar。
+if [ "$AUTOJS_INJECT" = 0 ] && [ "$allow_no_autojs" != "1" ]; then aj_n=1; fi
 
 mkdir -p "$LOG_DIR"
 echo "LAUNCH: starting $VERSION (:$PROJECT) …"

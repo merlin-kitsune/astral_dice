@@ -491,7 +491,7 @@ mt_aj_health_body() {
 # 解析 tools/call status 的响应：成功打印 detail 并返回 0。
 # 入参：文件路径，或 "-" 表示从 stdin 读（默认 "-"；本机可能无处可写临时文件）。
 mt_aj_parse_status() {
-    local src="${1:--}" txt pys
+    local src="${1:--}" side="${2:-client}" txt pys py
     [ -n "$src" ] || src="-"
     if [ "$src" = "-" ]; then
         txt="$(cat 2>/dev/null || true)"
@@ -500,9 +500,9 @@ mt_aj_parse_status() {
         txt="$(cat "$src" 2>/dev/null || true)"
     fi
     [ -n "$txt" ] || return 1
-    if mt_have python3; then
-        # 脚本用 -c 传参，stdin 留给响应正文（heredoc 会占住 stdin，不能用 `python3 - <<PY`）。
-        pys="$(cat <<'PY'
+    py="${MT_PYTHON_EXE:-$(command -v python3 || command -v python || true)}"
+    [ -n "$py" ] || return 1
+    pys="$(cat <<'PY'
 import json, sys
 
 txt = sys.stdin.read()
@@ -531,26 +531,18 @@ try:
     data = json.loads(text)
 except Exception:
     sys.exit(1)
-client = None
-for s in (data.get('sides') or []):
-    if isinstance(s, dict) and s.get('side') == 'client':
-        client = s
-        break
-if not client or client.get('available') is not True:
+status = next(
+    (entry for entry in data.get('sides', ())
+     if isinstance(entry, dict) and entry.get('side') == sys.argv[1]),
+    None,
+)
+if not status or status.get('available') is not True:
     sys.exit(1)
 print('state="%s" registered=%s available=true'
-      % (client.get('state', ''), str(client.get('registered')).lower()))
+      % (status.get('state', ''), str(status.get('registered')).lower()))
 PY
 )"
-        printf '%s' "$txt" | python3 -c "$pys"
-        return $?
-    fi
-    # 无 python3：退化为文本匹配（只判 available 布尔，够 launch 收停判据用）
-    txt="$(printf '%s' "$txt" | sed 's/\\"/"/g')"
-    case "$txt" in *'"side":"client"'*) ;; *) return 1 ;; esac
-    case "$txt" in *'"available":true'*) ;; *) return 1 ;; esac
-    printf '%s' 'state="?" registered=? available=true'
-    return 0
+    printf '%s' "$txt" | "$py" -c "$pys" "$side"
 }
 
 # 去掉 HTTP 响应头块（curl -D - 的产物），原样输出 body。
@@ -575,12 +567,12 @@ mt_world_verify() {
     esac
 }
 
-# 完整 AutoJS 客户端侧探测：health==ok 且 status(client available=true)。
+# 探测指定的 AutoJS 端：health==ok 且该侧 available=true。
 # 成功 stdout 打印 'health=ok state=… registered=… available=true'；失败返回 1。
 # ⚠ 全程不落临时文件（本机 /tmp、$TEMP、run/ 都可能被 ACL/沙箱拒写）：
 #   -D - 把响应头并进 stdout，-w 用哨兵串取 HTTP 码，body 用变量+管道解析。
 mt_aj_probe() {
-    local ep base tok resp code sid hb detail body
+    local side="${1:-client}" ep base tok resp code sid hb detail body
     local -a auth=() sid_args=()
     ep="$(mt_aj_endpoint)"
     base="${ep%/mcp}"
@@ -620,7 +612,7 @@ mt_aj_probe() {
     # HTTP 头不去它 ⇒ 不剥掉的话 json.loads 必定失败，probe 恒 return 1（2026-11-02 实测：
     # launch 就绪判据永远拿不到 AutoJS，一直等到 600s 超时 exit 12）。
     body="$(printf '%s' "$resp" | mt_strip_headers | sed '/^__MT_CODE__[0-9][0-9][0-9]\r*$/d')"
-    if detail="$(printf '%s' "$body" | mt_aj_parse_status -)"; then
+    if detail="$(printf '%s' "$body" | mt_aj_parse_status - "$side")"; then
         printf 'health=%s %s\n' "$hb" "$detail"
         return 0
     fi

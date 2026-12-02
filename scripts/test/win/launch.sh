@@ -134,7 +134,7 @@ TOOLCHAIN_VER="$(mt_toolchain "$VERSION")"
 # ── fabric 线：双 run 目录 + 条件 AutoJS（其它三线走原来的单目录）──────────
 # 三线：仓库根/run/<子项目名>（run/neoforge-1.21.1 等），客户端固定 :<子项目>:runClient。
 # fabric：<子项目>/run/<client|server>，任务按侧选 runClient / runServer；
-#   -PautojsTestMod=1 只在显式 --enable-autojs（或 MT_FAB_AUTOJS=1）时才带。
+# Forge 与 Fabric 默认通过 Gradle 注入 AutoJS。
 FAB_SIDE=""
 Gradle_TASK=""
 if mt_is_fabric "$VERSION"; then
@@ -153,6 +153,7 @@ else
     RUN_DIR="$MT_REPO_ROOT/run/$PROJECT"
     Gradle_TASK="runClient"
     AJ_ARG=""
+    if [ "$VERSION" = "1.20.1" ] && [ "${MT_ALLOW_NO_AUTOJS:-0}" != "1" ]; then AJ_ARG="-PautojsTestMod=1"; fi
 fi
 # mods 目录的显示用标签（fabric 是双目录，不能拼成 run/<版本>/mods）
 if [ -n "$FAB_SIDE" ]; then MODS_LABEL="$MT_FAB_SUBPROJECT/run/$FAB_SIDE/mods"; else MODS_LABEL="run/$PROJECT/mods"; fi
@@ -212,39 +213,33 @@ if [ -d "$RUN_DIR/mods" ]; then
     aj_names="$(printf '%s' "$stats" | cut -d' ' -f4-)"
 fi
 allow_no_autojs="${MT_ALLOW_NO_AUTOJS:-0}"
-# 2026-11-01 用户裁决：AutoJS 就绪判据放宽至所有版本 —— 不再按版本白名单（原 mt_line_has_autojs）。
-# 2026-11-02 fabric 例外：fabric 的 AutoJS 是**条件依赖**，由 -PautojsTestMod=1 以 modRuntimeOnly 注入
-#   运行期 classpath，**永远不进 run/<side>/mods**（制品是 intermediary 命名空间，手放进 mods 会
-#   NoSuchMethodError；见 scripts/test/TESTING-RULES-OVERVIEW.md（已删除 2026-11-05）:191 规则 6）。
-#   ⇒ fabric 侧的就绪判据 = 「mods 里 AutoJS jar 在位」**或**「本次启动已注入（AJ_ARG 非空）」。
-fab_aj_injected=0
-if mt_is_fabric "$VERSION" && [ "${FAB_SIDE:-}" = "client" ] && [ -n "$AJ_ARG" ] && [ "$allow_no_autojs" != "1" ]; then
-    fab_aj_injected=1
+# Forge 与 Fabric 由 Gradle 注入映射后的 AutoJS，NeoForge 从实例 mods 目录读取。
+probe_side="${FAB_SIDE:-client}"
+autojs_injected=0
+if [ -n "$AJ_ARG" ]; then autojs_injected=1; fi
+autojs_deployed=0
+if [ "${aj_n:-0}" -gt 0 ] || [ "$autojs_injected" = 1 ] || [ "$VERSION" = "1.21.1" ] || [ "$VERSION" = "26.1.2" ]; then
+    autojs_deployed=1
 fi
-# 双保险（fail-closed）：mods 里真出现 AutoJS jar 时，-PautojsTestMod=1 会再注入同 id 一份
-# ⇒ 启动期 duplicate mod 崩服。这里直接 BLOCKED（exit 11），不让它跑到崩服才暴露。
-if mt_is_fabric "$VERSION" && [ "${aj_n:-0}" -gt 0 ] && [ -n "$AJ_ARG" ]; then
-    BLOCKERS="$BLOCKERS fabric_autojs_duplicate"
-fi
-if [ "${aj_n:-0}" -gt 0 ] || [ "$fab_aj_injected" = 1 ]; then autojs_deployed=1; else autojs_deployed=0; fi
-if [ "$fab_aj_injected" = 1 ]; then
-    aj_names="${aj_names}（fabric：$AJ_ARG → AutoJS-${MT_FABRIC_VERSION}-1.0.0.jar 走 mavenLocal 运行期 classpath，不在 mods/）"
+if [ "$autojs_injected" = 1 ]; then
+    aj_names="${aj_names}（$AJ_ARG → AutoJS 走 mavenLocal 运行期 classpath）"
 fi
 # 有 jar（或 fabric 已注入）→ AutoJS 为主判据；都没有（或 MT_ALLOW_NO_AUTOJS=1）→ 纯 marker。
 # 只在主判据生效时才真的去探 MCP（否则白等 5s 一轮）。
 if [ "$autojs_deployed" = 1 ] && [ "$allow_no_autojs" != "1" ]; then
     probe_enabled=1
-    if [ "$fab_aj_injected" = 1 ]; then
-        ready_by="AutoJS GET $BASE_URL/health==ok + tools/call status(client available=true)（fabric 通道由 $AJ_ARG 注入，mods/ 无 jar 属正常；marker 仅兜底）"
+    if [ "$autojs_injected" = 1 ]; then
+        ready_by="AutoJS GET $BASE_URL/health==ok + tools/call status($probe_side available=true)（通道由 $AJ_ARG 注入）"
     else
-        ready_by="AutoJS GET $BASE_URL/health==ok + tools/call status(client available=true)（主判据；marker 仅兜底）"
+        ready_by="AutoJS GET $BASE_URL/health==ok + tools/call status($probe_side available=true)"
     fi
 else
     probe_enabled=0
     ready_by="纯 marker（$MODS_LABEL 无 AutoJS jar，或 MT_ALLOW_NO_AUTOJS=1）"
 fi
-# marker 恒可作为兜底通道（1=允许）：AutoJS 未就绪时 READY-by-marker，并在输出里标明实际通道。
-marker_fallback=1
+# AutoJS 已配置的测试端以 AutoJS 就绪为准。
+marker_fallback=0
+if [ "$probe_enabled" = 0 ]; then marker_fallback=1; fi
 
 residue_note=""
 procs_ok=1
@@ -303,8 +298,7 @@ if [ -n "$QUICKPLAY" ]; then
 else
     CMD_DESC="gradlew.bat ${PRE_ARGS}:$PROJECT:$Gradle_TASK --console=plain"
 fi
-# fabric 默认**不带** -PautojsTestMod（AutoJS 是条件依赖，默认注入通道是 RCON）；
-# 只有显式 --enable-autojs 时才追加；其它三线 AJ_ARG 恒为空 ⇒ 命令逐字节不变。
+# Forge 与 Fabric 的测试依赖走本地 Maven。
 [ -n "$AJ_ARG" ] && CMD_DESC="$CMD_DESC $AJ_ARG"
 # fabric 条件依赖里的 Sodium/Iris：版本不匹配会崩客户端，手工验证时用 MT_TEST_SODIUM=false 关掉。
 # 其它三线传了必报错（那三线没有 testSodium 属性，静默忽略会让人误以为生效）。
@@ -345,11 +339,11 @@ if [ "$DRY" = 1 ]; then
     mt_detail "cmd          = mt_cmdwin \"$CMD_DESC\"（cwd=$MT_REPO_ROOT，JAVA_HOME=$(mt_to_win "${DAEMON_JDK:-<none>}")）"
     mt_detail "log          = $LOG"
     mt_detail "pid_file     = $PIDFILE"
-    mt_detail "timeout      = ${TIMEOUT}s（等 AutoJS 客户端侧 READY）"
+    mt_detail "timeout      = ${TIMEOUT}s（等 AutoJS $probe_side 侧 READY）"
     mt_detail "wait_world   = ${WAIT_WORLD}s（READY 后额外等世界 marker，0=不等）"
     mt_detail "autojs_jar   = ${aj_n} 个${aj_names}"
     mt_detail "test_sodium  = ${SODIUM_ARG:-<未传>}（fabric 条件依赖 Sodium/Iris 的开关）"
-    mt_detail "autojs_line  = autojs_deployed=$autojs_deployed / probe_enabled=$probe_enabled / marker_fallback=$marker_fallback / fabric_injected=$fab_aj_injected（MT_ALLOW_NO_AUTOJS=$allow_no_autojs；判据：$MODS_LABEL 里 AutoJS jar 是否在位$( [ "$fab_aj_injected" = 1 ] && printf '，或 fabric 已由 -PautojsTestMod=1 注入' )）"
+    mt_detail "autojs_line  = autojs_deployed=$autojs_deployed / probe_enabled=$probe_enabled / marker_fallback=$marker_fallback / autojs_injected=$autojs_injected（MT_ALLOW_NO_AUTOJS=$allow_no_autojs；判据：$MODS_LABEL 里 AutoJS jar 是否在位$( [ "$autojs_injected" = 1 ] && printf '，或已由 -PautojsTestMod=1 注入' )）"
     mt_detail "ready_by     = $ready_by"
     mt_detail "world_marker = $(launch_marker_name)"
     mt_detail "procs_scan   = $( [ "$procs_ok" = 1 ] && printf 'jps 可用，同线残留=%s' "${residue_note:-无}" || printf 'jps 查询失败（无法判残留）' )"
@@ -394,6 +388,10 @@ while IFS=$'\t' read -r pid cmd; do
         fi
     done
 done <<< "$rows"
+
+win_py="${MT_PYTHON_EXE:-$(command -v python3 || command -v python || true)}"
+[ -n "$win_py" ] || { mt_launch_err "BLOCKED — 缺少 Python，无法装配测试运行时"; exit 11; }
+MT_AUTOJS_ON_CLASSPATH="$autojs_injected" "$win_py" "$MT_REPO_ROOT/scripts/test/mt_env.py" runtime --version "$VERSION" --side "$probe_side" || exit $?
 
 # ── 启动 ─────────────────────────────────────────────────────────────────
 mkdir -p "$LOG_DIR" 2>/dev/null || {
@@ -462,7 +460,7 @@ while [ "$(date +%s)" -lt "$deadline" ]; do
 
     if [ "$probe_enabled" = 1 ] && [ $((now - last_probe)) -ge 5 ]; then
         last_probe=$now
-        if aj_detail="$(mt_aj_probe 2>/dev/null)" && [ -n "$aj_detail" ]; then
+        if aj_detail="$(mt_aj_probe "$probe_side" 2>/dev/null)" && [ -n "$aj_detail" ]; then
             aj_ok=1
             break
         fi
@@ -470,7 +468,7 @@ while [ "$(date +%s)" -lt "$deadline" ]; do
 
     if [ -n "$BG_PID" ] && ! kill -0 "$BG_PID" 2>/dev/null; then
         if [ "$probe_enabled" = 1 ] && [ "$aj_ok" = 0 ]; then
-            if aj_detail="$(mt_aj_probe 2>/dev/null)" && [ -n "$aj_detail" ]; then aj_ok=1; fi
+            if aj_detail="$(mt_aj_probe "$probe_side" 2>/dev/null)" && [ -n "$aj_detail" ]; then aj_ok=1; fi
         fi
         if [ "$aj_ok" = 1 ] || { [ -n "$marker" ] && [ "$marker_fallback" = 1 ]; }; then
             break
@@ -511,9 +509,9 @@ if [ "$aj_ok" != 1 ]; then
             if [ "$KILL_ON_TIMEOUT" = 1 ]; then bash "$WIN_DIR/stop.sh" --version "$VERSION" >&2 || true; fi
             exit 2
         fi
-        mt_launch_err "TIMEOUT — ${TIMEOUT}s 内 AutoJS 客户端侧未就绪（health_seen=$health_seen）"
+        mt_launch_err "TIMEOUT — ${TIMEOUT}s 内 AutoJS $probe_side 侧未就绪（health_seen=$health_seen）"
         if [ "$health_seen" = 1 ]; then
-            mt_launch_err "  health 已响应但 status 未报 client available=true（可能仍在加载世界；可 --timeout 放宽）"
+            mt_launch_err "  health 已响应但 status 未报 $probe_side available=true（可能仍在加载世界；可 --timeout 放宽）"
         fi
         if [ "$KILL_ON_TIMEOUT" = 1 ]; then
             mt_launch_err "  --kill-on-timeout → 调 stop.sh 收停"
@@ -524,7 +522,7 @@ if [ "$aj_ok" != 1 ]; then
         exit 12
     fi
 else
-    mt_launch "READY — $VERSION 客户端就绪（AutoJS 客户端侧 available=true）"
+    mt_launch "READY — $VERSION $probe_side 端就绪（AutoJS available=true）"
     mt_detail "autojs      = $aj_detail"
     mt_detail "health      = ok（HTTP 200 @ $BASE_URL/health）"
 fi

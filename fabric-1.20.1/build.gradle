@@ -189,10 +189,8 @@ dependencies {
     //   坐标：Modrinth version id `f1hgxQ9M` = MezzConfig 0.6.10（1.20.1 / fabric）。
     modRuntimeOnly "maven.modrinth:mezzconfig:f1hgxQ9M"
     modRuntimeOnly "maven.modrinth:carpet:K0Wj117C"
-    // KubeJS(测试探针用,与 forge 侧 2001.6.5-build.26 对齐)
-    // ⚠️ KubeJS 声明 architectury >= 9.1.12 硬依赖 ⇒ 必须一并投放,否则 Loader 解析阶段硬拒。
+    // AutoJS 的测试脚本使用 Rhino 内核。
     modRuntimeOnly "maven.modrinth:architectury-api:${architectury_mr_version}"
-    modRuntimeOnly "maven.modrinth:kubejs:Pu0Ygbq6"
     modRuntimeOnly "maven.modrinth:rhino:MLIu0Tct"
 
     // ── 渲染栈对齐(2026-11-03 用户要求:fabric 测试环境与 1.21.1 / 26.1.2 对齐,含光影) ──

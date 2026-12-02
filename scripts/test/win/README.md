@@ -225,23 +225,19 @@ bash scripts/test/win/stop.sh --version 26.1.2 --stop-daemon
 5. 本目录脚本落地即 `755`；若从 git 检出后发现不可执行，`bash <脚本>` 方式调用即可，
    或在 git bash 里 `chmod +x`（注意 `core.autocrlf=true` 时保持 LF 提交）。
 
-## 10. 1.20.1 Fabric 线（双 run 目录 + RCON 通道）
+## 10. 1.20.1 Fabric 线
 
 fabric 线与其余各线有**两处结构差异**，用法据此分叉：
 
 1. **run 目录是双份**：`fabric-1.20.1/run/client` 与 `fabric-1.20.1/run/server`（其余各线是单目录 `run/<子项目名>`）。
    ⇒ 必须用 `--side client|server` 指定一侧；不带时默认 `client`。其它各线传 `--side` 会被明确拒绝（`exit 2`）。
-2. **AutoJS 是条件依赖**：`fabric-1.20.1/build.gradle:182-190` 只在 `-PautojsTestMod=1` 时挂 `modRuntimeOnly`。
-   ⇒ launch **默认不带**该开关；显式加 `--enable-autojs`（或环境变量 `MT_FAB_AUTOJS=1`）才会追加 `-PautojsTestMod=1`。
-   未开启时注入/读数回退 **RCON**（`127.0.0.1:25575`，密码 `astralft`，见 `fabric-1.20.1/run/server/server.properties`），
-   `env.sh` 会打印 `MT_INFO: fab_channel` / `MT_OK: fab_rcon`，`mt_line_has_autojs` 会明确报「无 AutoJS，回退 RCON」而不是静默 false。
+2. **AutoJS 测试通道**。启动器默认追加 `-PautojsTestMod=1`。客户端与专用服务端分别等待自身的 AutoJS 会话。
 
 ```bash
 # 六阶段（每阶段都要带 --side）
 bash scripts/test/win/mt.sh --version fabric-1.20.1 --side server --phase env
 bash scripts/test/win/mt.sh --version fabric-1.20.1 --side server --phase build
-bash scripts/test/win/mt.sh --version fabric-1.20.1 --side client --phase launch          # 默认不带 -PautojsTestMod
-bash scripts/test/win/mt.sh --version fabric-1.20.1 --side client --phase launch --enable-autojs
+bash scripts/test/win/mt.sh --version fabric-1.20.1 --side client --phase launch
 bash scripts/test/win/mt.sh --version fabric-1.20.1 --side server --phase cases  --allow-auto
 bash scripts/test/win/mt.sh --version fabric-1.20.1 --phase report --allow-auto
 bash scripts/test/win/mt.sh --version fabric-1.20.1 --phase stop --force
@@ -257,7 +253,7 @@ bash scripts/test/win/launch.sh --version fabric-1.20.1 --side server --dry-run
 | Gradle 任务 | `:fabric-1.20.1:runClient` / `:fabric-1.20.1:runServer`（按 `--side`） |
 | run 根 | `fabric-1.20.1/run/<side>`（`mt_fab_side_dir`） |
 | 就绪 marker | server：`Done (<N>s)! For help`；client：`Sound engine started`（`MT_FAB_READY_*`） |
-| 注入 / 读数 | AutoJS（仅 `--enable-autojs`）或 RCON `25575`（`mt_rcon_exec`） |
+| 注入 / 读数 | AutoJS 独立 Rhino |
 | 进程 PID | `fabric-1.20.1/run/<side>/win-run.pid`，兼容旧 `scripts/test/fabric/.ft_launch_state.json` 的 `PID` |
 | 用例 | `scripts/test/cases/*-fabric-1.20.1.json`（9 条：启动就绪 / 饰品双后端 / 槽位尺寸 / 卡牌筹码 UI / tick 分发 / 立牌 / JAR 资源 / 平台桥 / 版本门槛） |
 

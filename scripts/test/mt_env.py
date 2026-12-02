@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """mt_env —— 测试环境准备（python 复原版）。
 
-子命令面（与 ps1 的闭集一致）：mods | world | kill | kubejs | shaders | debug
+子命令面：mods | world | kill | shaders | debug
 选项：--version <v>（必填） --seed --state <on|off|status> --pause-lock <on|off|status>
       --keybinds <status|repair> --timeout <秒>
 
@@ -12,7 +12,7 @@
     MT_WORLD: BLOCKED — 世界未在时限内生成 | level.dat 的 AllowCommands 未能设置 | <keepInventory 原因>
     MT_WORLD: FAIL — 生成世界期间产生崩溃报告（<文件名>）
     MT_WORLD: keepInventory 落地于 <game_rules.dat>（minecraft:keep_inventory=1b，读回复核通过）
-    MT_KUBEJS: SKIP / OK — 已同步 N/M 个脚本… / 已清理 N 个…
+    MT_TEST_PROBES: ARCHIVED — 已移出旧运行时和脚本
     MT_SHADERS: <当前值> → <目标值> (enableShaders=<目标值>)  |  MT_SHADERS: <当前值> (enableShaders=…, <配置文件>)
     MT_DEBUG: <v> pause-lock=<…> / keybinds=<OK|DRIFT …> / shaders=<…>
     MT_PAUSE_LOCK / MT_WINDOWED / MT_KEYBINDS / MT_KILL / MT_WARN
@@ -32,14 +32,16 @@
 本文件不调用任何外部脚本资产：起服务端走 cmd.exe /c gradlew.bat（Windows）或 sh gradlew。
 """
 
-import hashlib
 import gzip
+import filecmp
 import io
 import os
+import re
 import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 import time
 import zipfile
 
@@ -65,7 +67,13 @@ NEOFORGE_MODS = (
     ("*iris-neoforge*1.8.14*.jar", "iris-neoforge-1.8.14-beta.1+mc1.21.1.jar"),
     ("*modernfix-neoforge*5.27.*.jar", "modernfix-neoforge-5.27.27+mc1.21.1.jar"),
 )
-MODS_REQUIRED_GLOBS = ("kubejs*", "rhino*", "AutoJS*")
+TEST_WINDOW_WIDTH, TEST_WINDOW_HEIGHT, TEST_GUI_SCALE = 1920, 1080, 2
+FLAT_WORLD_MODS = ("collective*", "superflatworldnoslimes*")
+MODS_REQUIRED_GLOBS = ("rhino*", "AutoJS*", *FLAT_WORLD_MODS)
+NEOFORGE_AUTOJS = {
+    "1.21.1": "AutoJS-neoforge-1.21.1-1.0.0.jar",
+    "26.1.2": "AutoJS-neoforge-26.1-1.0.0.jar",
+}
 
 KEYBIND_EXPECTED = (
     ("key_key.sneak", "key.keyboard.left.shift"),
@@ -457,14 +465,19 @@ def _read_lines(path):
             text = fh.read().decode("utf-8", "replace")
     except OSError:
         return None
-    return mc.split_crlf(text)
+    return text.replace("\r\n", "\n").removesuffix("\n").split("\n") if text else []
 
 
-def _write_ascii(path, lines):
+def _write_lines(path, lines):
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="ascii", errors="replace", newline="\n") as fh:
-            fh.write("\n".join(lines) + "\n")
+        try:
+            with open(path, "rb") as previous:
+                newline = "\r\n" if b"\r\n" in previous.read() else "\n"
+        except FileNotFoundError:
+            newline = "\n"
+        with open(path, "w", encoding="utf-8", newline="") as fh:
+            fh.write(newline.join(lines) + newline)
         return True
     except OSError as exc:
         mc.write_mt_warn("MT_WARN: 写 " + path + " 失败：" + str(exc))
@@ -492,27 +505,30 @@ def set_pause_on_lost_focus(paths, enabled):
     lines = _read_lines(path) or []
     kept = [ln for ln in lines if not ln.strip().lower().startswith("pauseonlostfocus:")]
     kept.append("pauseOnLostFocus:" + want)
-    _write_ascii(path, kept)
+    _write_lines(path, kept)
     return enabled
 
 
-def set_fullscreen_disabled(paths):
-    path = _options_path(paths)
+def set_test_window(path, fabric=False):
     lines = _read_lines(path) or []
-    kept = [ln for ln in lines if not ln.strip().lower().startswith("fullscreen:")]
-    kept.append("fullscreen:false")
+    settings = {
+        "fullscreen": "false",
+        "overrideWidth": str(TEST_WINDOW_WIDTH),
+        "overrideHeight": str(TEST_WINDOW_HEIGHT),
+        "guiScale": str(TEST_GUI_SCALE),
+    }
+    updated = {key.lower() for key in settings}
+    kept = [line for line in lines if line.split(":", 1)[0].strip().lower() not in updated]
     # 2026-11-05：手工新建的 options.txt 若缺 onboardAccessibility，1.21.1 客户端会停在
     # "辅助功能引导"界面（AccessibilityOnboardingScreen）而永不加载世界，比全屏更致命。
     # 这里与全屏一起补写，避免"空 options → 引导页 → quickplay 静默失效"。
     if not any(ln.strip().lower().startswith("onboardaccessibility:") for ln in kept):
         kept.append("onboardAccessibility:false")
-    # 2026-11-05：NeoForge 线的 options.txt 会把带修饰键的绑定写成 "key.keyboard.o:CONTROL"，
-    # 原版/fabric 的 InputConstants.getKey 会 NumberFormatException 并整份 options 放弃加载。
-    # 复制跨线 options 或人工改写后统一在这里清掉这类行（游戏内会以默认绑定重建）。
-    kept = [ln for ln in kept
-            if not (ln.strip().lower().startswith("key_") and ln.strip().count(":") > 1)]
-    _write_ascii(path, kept)
-    return False
+    if fabric:
+        # Fabric 的按键格式没有 Forge 的 :SHIFT / :CONTROL 后缀。
+        kept = [":".join(line.split(":", 2)[:2]) if line.lstrip().startswith("key_") else line for line in kept]
+    kept.extend(f"{key}:{value}" for key, value in settings.items())
+    return kept == lines or _write_lines(path, kept)
 
 
 def get_keybinding(paths, key):
@@ -549,7 +565,7 @@ def repair_keybindings(paths):
             kept.append(key + ":" + want)
             changes.append((key, current if current is not None else "（未设置）", want))
     if changes:
-        _write_ascii(path, kept)
+        _write_lines(path, kept)
     return changes
 
 
@@ -560,10 +576,10 @@ def pause_lock_enforce(paths):
 
 
 def windowed_enforce(paths):
-    set_fullscreen_disabled(paths)
-    mc.write_mt_line("MT_WINDOWED: on — runClient 强制窗口模式（fullscreen=false，"
-                     + _options_path(paths) + "）")
-
+    if not set_test_window(_options_path(paths), fabric=mc.is_fabric(paths.version)):
+        return False
+    mc.write_mt_line("MT_WINDOWED: OK — 窗口 1920×1080，GUI 比例 2（" + _options_path(paths) + "）")
+    return True
 
 def keybind_enforce(paths):
     changes = repair_keybindings(paths)
@@ -575,80 +591,59 @@ def keybind_enforce(paths):
                      + detail + "（" + _options_path(paths) + "）")
 
 
-# ── kubejs 模板同步 ──────────────────────────────────────────────────────
-def _sha256_file(path):
-    digest = hashlib.sha256()
-    try:
-        with open(path, "rb") as fh:
-            for block in iter(lambda: fh.read(1 << 16), b""):
-                digest.update(block)
-    except OSError:
-        return ""
-    return digest.hexdigest()
+# ── 测试运行时迁移 ─────────────────────────────────────────────────────
+def _runtime_dirs(paths):
+    root = os.path.realpath(os.path.join(TEST_DIR, "..", ".."))
+    run_dir = os.path.realpath(paths.run_dir)
+    mods_dir = os.path.realpath(paths.mods_dir)
+    if os.path.commonpath((root, run_dir)) != root or mods_dir != os.path.join(run_dir, "mods"):
+        raise OSError("运行目录不在当前仓库的测试台内：" + run_dir)
+    return root, run_dir, mods_dir
 
 
-def sync_kubejs(version):
-    src_root = os.path.join(TEST_DIR, "resources", "kubejs", version)
-    if not os.path.isdir(src_root):
-        mc.write_mt_line("MT_KUBEJS: SKIP — 模板目录不存在 " + src_root)
-        return EXIT_PASS
-    paths = mc.get_paths(version)
-    dst_root = os.path.join(paths.run_dir, "kubejs")
-    keep = set()
-    for base, _dirs, files in os.walk(src_root):
-        for name in files:
-            full = os.path.join(base, name)
-            keep.add(os.path.relpath(full, src_root).replace("\\", "/"))
-    removed = 0
-    for sub in ("server_scripts", "client_scripts", "startup_scripts"):
-        sub_dir = os.path.join(dst_root, sub)
-        if not os.path.isdir(sub_dir):
-            continue
-        for base, _dirs, files in os.walk(sub_dir):
-            for name in files:
-                if not name.lower().endswith(".js"):
-                    continue
-                full = os.path.join(base, name)
-                rel = os.path.relpath(full, dst_root).replace("\\", "/")
-                if rel in keep:
-                    continue
-                try:
-                    os.remove(full)
-                    removed += 1
-                except OSError:
-                    continue
-    if removed:
-        mc.write_mt_line("MT_KUBEJS: 已清理 " + str(removed)
-                         + " 个模板中已不存在的旧脚本（避免重复注册 /astralprobe）")
-    total = 0
-    copied = 0
-    for rel in sorted(keep):
-        src = os.path.join(src_root, rel.replace("/", os.sep))
-        dst = os.path.join(dst_root, rel.replace("/", os.sep))
-        total += 1
-        if os.path.isfile(dst) and _sha256_file(src) == _sha256_file(dst):
-            continue
-        try:
-            os.makedirs(os.path.dirname(dst), exist_ok=True)
-            shutil.copy2(src, dst)
-            copied += 1
-        except OSError as exc:
-            mc.write_mt_warn("MT_WARN: 复制脚本失败 " + src + " — " + str(exc))
-    if copied:
-        mc.write_mt_line("MT_KUBEJS: OK — 已同步 " + str(copied) + "/" + str(total)
-                         + " 个脚本到 run/<子项目名>/kubejs"
-                         + "/kubejs（模板有更新；探针命令的改动需**冷启动**才生效）")
-    else:
-        mc.write_mt_line("MT_KUBEJS: OK — " + str(total) + " 个脚本均与模板一致（无需同步）")
-    return EXIT_PASS
+def archive_legacy_probe_files(paths, *, autojs_jar=None, rhino_on_classpath=False):
+    """指定保留的 AutoJS 文件名。空字符串表示归档所有手装副本。"""
+    root, run_dir, mods_dir = _runtime_dirs(paths)
+    legacy = []
+    kubejs = os.path.join(run_dir, "kubejs")
+    if os.path.lexists(kubejs):
+        legacy.append(kubejs)
+    if os.path.isdir(mods_dir):
+        for name in os.listdir(mods_dir):
+            lower = name.lower()
+            if not lower.endswith(".jar"):
+                continue
+            stem = re.sub(r"^(?:\[[^\]]*\]\s*)+", "", lower)
+            if "kubejs" in lower:
+                legacy.append(os.path.join(mods_dir, name))
+            elif stem.startswith("autojs") and autojs_jar is not None and os.path.normcase(name) != os.path.normcase(autojs_jar):
+                legacy.append(os.path.join(mods_dir, name))
+            elif stem.startswith("rhino") and rhino_on_classpath:
+                legacy.append(os.path.join(mods_dir, name))
+    if not legacy:
+        return
+
+    for path in legacy:
+        resolved = os.path.realpath(path)
+        if os.path.commonpath((run_dir, resolved)) != run_dir or resolved == run_dir:
+            raise OSError("测试探针文件指向运行目录以外：" + path)
+
+    archive_root = os.path.realpath(os.path.join(root, "run", ".mt-tmp"))
+    if os.path.commonpath((root, archive_root)) != root:
+        raise OSError("测试归档目录不在仓库内：" + archive_root)
+    os.makedirs(archive_root, exist_ok=True)
+    archive = tempfile.mkdtemp(prefix="removed-test-probes-", dir=archive_root)
+    for path in legacy:
+        shutil.move(path, os.path.join(archive, os.path.basename(path)))
+    mc.write_mt_line("MT_TEST_PROBES: ARCHIVED — " + str(len(legacy)) + " 项 -> " + archive)
 
 
 # ── mods ─────────────────────────────────────────────────────────────────
-def _require_jars(paths):
+def _require_jars(paths, patterns=MODS_REQUIRED_GLOBS):
     """状态判据：ps1 的安装器未复原，改为核对它们要落的 jar 是否已就位。"""
     missing = []
     present = []
-    for pattern in MODS_REQUIRED_GLOBS:
+    for pattern in patterns:
         hits = []
         try:
             names = os.listdir(paths.mods_dir)
@@ -665,6 +660,24 @@ def _require_jars(paths):
         else:
             missing.append(pattern)
     return present, missing
+
+
+def sync_neoforge_autojs(version, paths):
+    root, _, mods_dir = _runtime_dirs(paths)
+    jar = NEOFORGE_AUTOJS[version]
+    src = os.path.join(root, "scripts", "test", "resources", "mods", "autojs", jar)
+    dst = os.path.join(mods_dir, jar)
+    os.makedirs(mods_dir, exist_ok=True)
+    if os.path.isfile(dst) and filecmp.cmp(src, dst, shallow=False):
+        return
+    with tempfile.NamedTemporaryFile(dir=mods_dir, suffix=".tmp", delete=False) as output:
+        temp = output.name
+    try:
+        shutil.copyfile(src, temp)
+        os.replace(temp, dst)
+    finally:
+        if os.path.exists(temp):
+            os.unlink(temp)
 
 
 def sync_neoforge_mods(paths):
@@ -703,13 +716,17 @@ def sync_neoforge_mods(paths):
     return copied, missing
 
 
-def cmd_mods(version):
-    sync_kubejs(version)
-    paths = mc.get_paths(version)
+def cmd_mods(version, side):
+    paths = mc.get_paths(version, side)
     try:
+        on_classpath = mc.is_fabric(version) or version == "1.20.1"
+        autojs_jar = "" if on_classpath else NEOFORGE_AUTOJS[version]
+        if version in NEOFORGE_AUTOJS:
+            sync_neoforge_autojs(version, paths)
+        archive_legacy_probe_files(paths, autojs_jar=autojs_jar, rhino_on_classpath=on_classpath)
         os.makedirs(paths.mods_dir, exist_ok=True)
     except OSError as exc:
-        mc.write_mt_error_line("创建 mods 目录失败：" + str(exc))
+        mc.write_mt_error_line("准备测试运行时失败：" + str(exc))
         return EXIT_ERROR
 
     if mc.is_fabric(version):
@@ -737,14 +754,7 @@ def cmd_mods(version):
             if "imblocker" in name.lower():
                 mc.write_mt_line("MT_WARN: 生产环境仍含 IMBlocker（" + name + "），需移入 __disabled__")
                 break
-        present, missing = _require_jars(paths)
-        if missing:
-            mc.write_mt_line("MT_MODS: BLOCKED — 1.20.1 dev run 缺少 " + ", ".join(missing)
-                             + "（ps1 的 Install-MtRenderStack/Install-MtAutoJs 未在本轮复原，"
-                             + "需先把对应 jar 放进 " + paths.mods_dir + "）")
-            return EXIT_BLOCKED
-        mc.write_mt_line("MT_MODS: OK — 1.20.1 渲染栈由 build.gradle 提供；生产环境已校验；"
-                         "kubejs/rhino/AutoJS 已就位（" + ", ".join(present[:4]) + "）")
+        mc.write_mt_line("MT_MODS: OK — 1.20.1 使用 Gradle 中的 Rhino 和 AutoJS 测试依赖")
     elif version == GAMERULE_FILE_VERSION:
         present, missing = _require_jars(paths)
         if missing:
@@ -752,7 +762,7 @@ def cmd_mods(version):
                              + "（ps1 的 Install-MtProbeRuntime/Install-MtAutoJs 未在本轮复原）")
             return EXIT_BLOCKED
         mc.write_mt_line("MT_MODS: OK — 26.1.2 dev run：探针运行时 + Sodium/Iris + 超平坦史莱姆压制"
-                         " + 优化模组（jar 已就位：kubejs/rhino/AutoJS；"
+                         " + 优化模组（jar 已就位：Rhino 和 AutoJS；"
                          "ps1 的 Install-* 安装器本轮未复原，未做版本对齐）")
     else:
         copied, missing = sync_neoforge_mods(paths)
@@ -769,9 +779,11 @@ def cmd_mods(version):
         mc.write_mt_line("MT_MODS: 提示 — 探针宿主 / AutoJS / 优化模组安装器本轮未复原"
                          "（对应 jar 已就位，视为已满足）")
 
-    pause_lock_enforce(paths)
-    windowed_enforce(paths)
-    keybind_enforce(paths)
+    if side == "client":
+        pause_lock_enforce(paths)
+        if not windowed_enforce(paths):
+            return EXIT_ERROR
+        keybind_enforce(paths)
     return EXIT_PASS
 
 
@@ -1076,7 +1088,7 @@ def cmd_shaders(version, state):
     kept = [ln for ln in (lines or [])
             if not ln.strip().lower().startswith("enableshaders")]
     kept.append("enableShaders=" + want)
-    if not _write_ascii(cfg, kept):
+    if not _write_lines(cfg, kept):
         mc.write_mt_error_line("写 " + cfg + " 失败")
         return EXIT_ERROR
     mc.write_mt_line("MT_SHADERS: " + shown + " → " + state + " (enableShaders=" + want + ")")
@@ -1147,23 +1159,48 @@ def cmd_debug(version, pause_lock, keybinds, shaders):
     return rc
 
 
+def cmd_runtime(version, side):
+    paths = mc.get_paths(version, side)
+    marker_only = os.environ.get("MT_ALLOW_NO_AUTOJS") == "1"
+    on_classpath = version not in NEOFORGE_AUTOJS and os.environ.get("MT_AUTOJS_ON_CLASSPATH") == "1"
+    autojs_jar = None if marker_only else NEOFORGE_AUTOJS.get(version)
+    if on_classpath:
+        autojs_jar = ""
+    rhino_on_classpath = on_classpath or version in ("1.20.1", "fabric-1.20.1")
+    try:
+        if version in NEOFORGE_AUTOJS and not marker_only:
+            sync_neoforge_autojs(version, paths)
+        archive_legacy_probe_files(paths, autojs_jar=autojs_jar, rhino_on_classpath=rhino_on_classpath)
+        if version in NEOFORGE_AUTOJS:
+            _, missing = _require_jars(paths, FLAT_WORLD_MODS if marker_only else MODS_REQUIRED_GLOBS)
+            if missing:
+                mc.write_mt_line("MT_RUNTIME: BLOCKED — 测试运行目录缺少 " + ", ".join(missing))
+                return EXIT_BLOCKED
+    except OSError as exc:
+        mc.write_mt_error_line("准备测试运行时失败：" + str(exc))
+        return EXIT_ERROR
+    if side == "client" and not windowed_enforce(paths):
+        return EXIT_ERROR
+    return EXIT_PASS
+
 def usage():
     return chr(10).join([
-        "用法: python scripts/test/mt_env.py (mods|world|kill|kubejs|shaders|debug) --version <v> [选项]",
+        "用法: python scripts/test/mt_env.py (mods|runtime|world|kill|shaders|debug) --version <v> [选项]",
         "",
         "测试环境准备。",
         "",
         "子命令:",
-        "  mods     kubejs 模板同步 + 渲染模组同步 + options.txt 三项守门（1.21.1 / fabric / 1.20.1 / 26.1.2）",
+        "  mods     归档旧探针文件 + 同步渲染模组 + 校验 options.txt（1.21.1 / fabric / 1.20.1 / 26.1.2）",
+        "  runtime  归档旧探针、校验测试依赖，客户端设置 1920×1080 和 GUI 比例 2",
         "  world    重建测试世界（默认起专用服务端生成；--seed 从种子包快恢复）",
         "  world --verify  只读校验现有世界：必须存在且 generator=flat（不重建、不写盘）",
         "  kill     收停本版本的本流程进程",
-        "  kubejs   只做 kubejs 模板同步（sha256 比对 + 清理模板里已删除的旧脚本）",
         "  shaders  光影开关（--state on|off|status）",
         "  debug    options.txt 三项诊断与修复（--pause-lock / --keybinds / --shaders）",
         "",
         "选项:",
         "  --version <v>             必填：1.21.1 | 1.20.1 | 26.1.2 | fabric-1.20.1 | fabric-1.21.1",
+        "  --side <client|server>  mods 和 runtime 的 Fabric 端，默认 client",
         "  --seed                    world 用种子包快恢复（需要 resources/testworld-seed-<v>.zip）",
         "  --verify                  world 只校验现有世界是否超平坦（供 launch 闸门调用）",
         "  --state <on|off|status>   shaders 用（默认 status）",
@@ -1185,6 +1222,7 @@ def main(argv):
     mc.init_console()
     cmd = ""
     version = ""
+    side = "client"
     seed = False
     verify = False
     state = "status"
@@ -1198,7 +1236,7 @@ def main(argv):
         if token.startswith("-") and key in ("h", "help"):
             mc.write_mt_line(usage())
             return EXIT_PASS
-        if token.startswith("-") and key in ("version", "state", "shaders", "pause-lock",
+        if token.startswith("-") and key in ("version", "side", "state", "shaders", "pause-lock",
                                               "keybinds", "timeout"):
             index += 1
             if index >= len(argv):
@@ -1207,6 +1245,8 @@ def main(argv):
             value = argv[index]
             if key == "version":
                 version = value
+            elif key == "side":
+                side = value.lower()
             elif key in ("state", "shaders"):
                 # ps1 只有一个光影开关变量（--state，debug 也读它）；--shaders 是本实现的
                 # 显式别名，两者写同一个变量，所以 debug --state off 与 ps1 行为一致。
@@ -1240,22 +1280,23 @@ def main(argv):
         cmd = token.lower()
         index += 1
 
-    if cmd not in ("mods", "world", "kill", "kubejs", "shaders", "debug"):
-        mc.write_mt_error_line("必须指定子命令 mods / world / kill / kubejs / shaders / debug")
+    if cmd not in ("mods", "runtime", "world", "kill", "shaders", "debug"):
+        mc.write_mt_error_line("必须指定子命令 mods / runtime / world / kill / shaders / debug")
         return EXIT_ERROR
     if not version:
         mc.write_mt_error_line("必须指定 --version")
         return EXIT_ERROR
     if not mc.assert_version(version):
         return EXIT_ERROR
-    if cmd == "mods":
-        return cmd_mods(version)
+    if cmd in ("mods", "runtime"):
+        if side != "client" and not (mc.is_fabric(version) and side == "server"):
+            mc.write_mt_error_line("仅支持 client，Fabric 也支持 server")
+            return EXIT_ERROR
+        return cmd_mods(version, side) if cmd == "mods" else cmd_runtime(version, side)
     if cmd == "world":
         return cmd_world(version, seed, timeout, verify)
     if cmd == "kill":
         return cmd_kill(version)
-    if cmd == "kubejs":
-        return sync_kubejs(version)
     if cmd == "shaders":
         return cmd_shaders(version, state)
     return cmd_debug(version, pause_lock, keybinds, state)

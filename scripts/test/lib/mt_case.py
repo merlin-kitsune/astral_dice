@@ -439,7 +439,7 @@ class Runner:
         self.cases_dir = cases_dir or os.path.join(
             os.path.dirname(os.path.abspath(__file__)), "..", "cases")
         self.results_dir = results_dir or os.path.join(self.cases_dir, ".mt_results")
-        self.injector = mt_channel.Injector(self.client, self.version, self.repo_root, emit=self.say)
+        self.injector = mt_channel.Injector(self.client, self.version, emit=self.say)
         self.started_crash = latest_crash_stamp(self.run_dir)
         # 每条用例的日志窗口起点（字节）：absent 断言只看本窗口，避免被上一轮/上一条污染
         self.log_offsets: dict[str, int] = {}
@@ -854,16 +854,7 @@ class Runner:
             self.records.append({"op": "inject_command", "outcome": "ERROR", "detail": detail})
             self.errors.append("inject_command 失败：" + detail[:200])
             return
-        # DELEGATED = AutoJS 通道不可用（缺 jar / 三级全败）：回退键鼠注入，但必须留痕
-        native = os.path.join(self.repo_root, "scripts", "test", "mt_inject.py")
-        if not os.path.exists(native):
-            self.records.append({"op": "inject_command", "outcome": "DELEGATED", "detail": detail})
-            self.delegated_steps += 1
-            self.say("      inject_command: →VIS（通道降级，不参与判定）" + " " + detail)
-            return
-        self.warnings.append("inject_command 回退 native 键鼠注入器：" + detail[:160])
-        self.say("      inject_command: →NATIVE（AutoJS 通道不可用，回退键鼠注入）" + " " + detail[:160])
-        self._native_command(step)
+        raise Blocked("AutoJS 未接受本条命令：" + detail[:200])
 
     def _do_inline_assert(self, step: dict):
         self._assert_one(step, inline=True)

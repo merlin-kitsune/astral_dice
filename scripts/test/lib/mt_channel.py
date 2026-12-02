@@ -17,7 +17,7 @@
 
 判据（与旧编排器逐条对齐）：
   · 空命令（Trim 后）⇒ status=ERROR / command_empty
-  · run/<...>/mods 里没有 AutoJS-*.jar 且 fabric 未注入 ⇒ status=DELEGATED（通道不可用，不是失败）
+  · 按 AutoJS 端点的实际响应判定命令通道。
   · 成功 = ok 为真 **且** diagnostics 无错误证据（ok:true 不代表没出错）
   · 三级全败：错误文本像「端点不可用」⇒ status=ERROR + endpoint=unavailable（调用方记 BLOCKED）；
     否则 status=DELEGATED（端点可达但无一级被接受）
@@ -30,8 +30,6 @@ from __future__ import annotations
 import json
 import os
 import re
-
-import mt_paths
 
 TRANSPORT_RE = re.compile(
     r"(?i)传输层|initialize 失败|HTTP \d|connect|拒绝|连不上|refused|timed out|超时")
@@ -91,23 +89,6 @@ def transport_error(text) -> bool:
     return bool(TRANSPORT_RE.search(str(text or "")))
 
 
-def autojs_deployed(version: str, side: str = "server", root: str | None = None) -> bool:
-    """本线 run 目录是否有 AutoJS jar，或 fabric 线本次启动是否真的注入了 AutoJS。"""
-    try:
-        sides = ["server", "client"] if mt_paths.is_fabric(version) else [side]
-        for s in sides:
-            mods = mt_paths.mods_dir(version, s, root)
-            if os.path.isdir(mods):
-                if any(f.startswith("AutoJS-") and f.endswith(".jar") for f in os.listdir(mods)):
-                    return True
-            flag = mt_paths.fabric_injected_flag(version, s, root)
-            if mt_paths.is_fabric(version) and os.path.isfile(flag):
-                return True
-    except KeyError:
-        return False
-    return False
-
-
 def chain_order() -> str:
     """探测链顺序：client-first（默认）| server-first。非法值按默认，不抛。"""
     raw = str(os.environ.get("MT_CHANNEL_ORDER") or "client-first").strip().lower()
@@ -149,10 +130,9 @@ def plan(command: str, side: str = "server",
 class Injector:
     """一进程内复用：按 (version, side) 记住上次成功的探测级，下次直连。"""
 
-    def __init__(self, client, version: str, root: str | None = None, emit=None):
+    def __init__(self, client, version: str, emit=None):
         self.client = client
         self.version = version
-        self.root = root
         self.emit = emit or (lambda line: None)
         self.probe_cache: dict[tuple[str, str, str], str] = {}
 
@@ -168,12 +148,6 @@ class Injector:
         if not cmd:
             self._run_line(ERROR, "command_empty：命令为空")
             return {"status": ERROR, "detail": "command_empty：命令为空"}
-        if not autojs_deployed(self.version, side, self.root):
-            detail = (f"{self.version} 缺 autojs jar（run 目录 mods 里没有 AutoJS-*.jar），"
-                      f"命令通道不可用")
-            self._run_line(DELEGATED, detail)
-            return {"status": DELEGATED, "detail": detail}
-
         order_key = order or chain_order()
         key = (self.version, side, order_key)
         cached = self.probe_cache.get(key)

@@ -41,10 +41,13 @@ from __future__ import annotations
 import argparse
 import json
 import os
+from pathlib import Path
 import re
 import subprocess
 import sys
 import time
+
+from mt_env import TEST_WINDOW_WIDTH, TEST_WINDOW_HEIGHT, set_test_window
 # --- stdout/stderr 编码自愈（统一口径：python 侧强制 UTF-8；勿删）---
 # 背景：Windows 默认代码页 936 下 python 子进程的 sys.stdout.encoding 为 gbk，
 # 本脚本打印的 ⇒/⚠/✅/↔ 等符号 GBK 不可表示 ⇒ 直接 UnicodeEncodeError
@@ -202,8 +205,8 @@ def main() -> int:
         "clientid": "0",
         "user_type": "legacy",
         "version_type": "release",
-        "resolution_width": "1280",
-        "resolution_height": "720",
+        "resolution_width": str(TEST_WINDOW_WIDTH),
+        "resolution_height": str(TEST_WINDOW_HEIGHT),
     }
 
     def expand(s: str) -> str:
@@ -237,6 +240,12 @@ def main() -> int:
         print("DRY-RUN —— 不启动")
         print("argv(head) : %s" % " ".join(argv[:6]))
         return 0
+
+    test_runs = Path(__file__).resolve().parents[2] / "run"
+    if Path(inst).resolve().is_relative_to(test_runs):
+        fabric = j["mainClass"].startswith("net.fabricmc.")
+        if not set_test_window(os.path.join(inst, "options.txt"), fabric=fabric):
+            return 2
 
     # ── ③ 启动前基线 ────────────────────────────────────────────────────────
     log_path = os.path.join(inst, "logs", "latest.log")

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""把 AutoJS 实机测试库两个产物按 Maven 布局发布到 mavenLocal（jar + 手写最小 pom.xml）。
+"""按 Maven 布局安装 Forge/Fabric 的 AutoJS 测试库。指定 --autojs-root 时同时更新 NeoForge。
 
 本脚本是旧编排器发布脚本的等价 Python 实现
 （该资产已随本分支的 bash/python 收敛而废弃删除）。
 
 用法:
-    python scripts/test/tools/publish_autojs_maven.py [--force] [--m2-repo <dir>] [--root <dir>]
+    python scripts/test/tools/publish_autojs_maven.py [--force] [--m2-repo <dir>] [--root <dir>] [--autojs-root <dir>]
 
 发布坐标（Gradle 侧由 -PautojsTestMod=1 条件启用）:
     cc.sighs.autojs:AutoJS-forge-1.20.1:1.0.0
@@ -78,6 +78,24 @@ ARTIFACTS = [
         "mc": "1.21.1",
         "ns": "intermediary",
         "remap": "Fabric Loom: modRuntimeOnly 解析期 intermediary->named（依赖 rhino 2101 多加载器单 jar）",
+    },
+    {
+        "id": "AutoJS-neoforge-1.21.1",
+        "loader": "neoforge",
+        "jar": "AutoJS-neoforge-1.21.1-1.0.0.jar",
+        "build": "../AutoJS/targets/neoforge-1.21.1/build/libs/AutoJS-neoforge-1.21.1-1.0.0.jar",
+        "mc": "1.21.1",
+        "ns": "official",
+        "remap": "NeoForge 测试实例 mods 目录",
+    },
+    {
+        "id": "AutoJS-neoforge-26.1",
+        "loader": "neoforge",
+        "jar": "AutoJS-neoforge-26.1-1.0.0.jar",
+        "build": "../AutoJS/targets/neoforge-26.1/build/libs/AutoJS-neoforge-26.1-1.0.0.jar",
+        "mc": "26.1.2",
+        "ns": "official",
+        "remap": "NeoForge 测试实例 mods 目录",
     },
 ]
 
@@ -187,6 +205,7 @@ def main():
     ap.add_argument("-M2Repo", "--m2-repo", dest="m2_repo",
                     default=os.path.join(os.path.expanduser("~"), ".m2", "repository"))
     ap.add_argument("-Root", "--root", dest="root", default=None)
+    ap.add_argument("--autojs-root", help="从指定工作树刷新五条线的构建产物")
     # 兼容单破折号长选项（-Root / -M2Repo 已覆盖）
     a = ap.parse_args()
 
@@ -205,11 +224,22 @@ def main():
 
     published = skipped = failed = 0
     records = []
+    artifacts = [art for art in ARTIFACTS if a.autojs_root or art["loader"] != "neoforge"]
+    if a.autojs_root:
+        for art in artifacts:
+            target = art["id"].removeprefix("AutoJS-")
+            jar = os.path.join(a.autojs_root, "targets", target, "build", "libs", art["jar"])
+            if not os.path.isfile(jar):
+                out("MT_AUTOJS_MAVEN: FAIL — 指定工作树缺少完整构建 " + jar)
+                return 1
 
-    for art in ARTIFACTS:
+    for art in artifacts:
         coord = GROUP + ":" + art["id"] + ":" + VERSION
         vendor_path = os.path.join(root, VENDOR_REL, art["jar"])
         candidates = art["build"] if isinstance(art["build"], list) else [art["build"]]
+        if a.autojs_root:
+            target = art["id"].removeprefix("AutoJS-")
+            candidates = [os.path.abspath(os.path.join(a.autojs_root, "targets", target, "build", "libs", art["jar"]))]
         build_path = None
         for rel in candidates:
             cand = rel if os.path.isabs(rel) else os.path.abspath(os.path.join(root, rel))
@@ -299,7 +329,9 @@ def main():
 
     # 3) PROVENANCE.md
     if records:
-        rows = [MARKER, "",
+        fingerprint = hashlib.sha256("".join(r["hash"] for r in records).encode("ascii")).hexdigest()
+        marker = f"{MARKER} `{fingerprint[:16]}`"
+        rows = [marker, "",
                 "由 scripts/test/tools/publish_autojs_maven.py 写入（本地 mavenLocal 分发；**不是** Curse/Modrinth 发布件）。",
                 ""]
         for r in records:
@@ -310,7 +342,7 @@ def main():
         rows.append("")
         block = "\n".join(rows) + "\n"
         try:
-            pv = add_provenance_block(root, block, MARKER)
+            pv = add_provenance_block(root, block, marker)
             out()
             out("MT_AUTOJS_MAVEN: PROVENANCE — " + pv + " file=" + PROVENANCE_REL)
         except Exception as e:

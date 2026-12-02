@@ -34,6 +34,6 @@ P0 为 Forge 1.20.1、NeoForge 1.21.1、NeoForge 26.1.2，P1 为 Fabric 1.20.1�
 
 | 工具 | 调用和验证 |
 |---|---|
-| AutoJS | 端点 `http://127.0.0.1:25585/mcp` 随被测 Minecraft 实例启动。用户授权实机并且对应端就绪后，先检查 `/health` 和 `status`，再按用例调用。未运行实例时记录为待实机验证。 |
+| AutoJS | 测试实例使用 AutoJS 的独立 Rhino 内核。同步上游后从实际 AutoJS 构建目录执行 `python scripts/test/tools/publish_autojs_maven.py --autojs-root ../AutoJS --force`。测试台启动前运行 `mt_env.py runtime`，按所选实例清理旧探针、为 NeoForge 同步构建件并应用窗口设置。启动后先检查 `http://127.0.0.1:25585/health` 和 `status`，再用 `eval_js` 驱动实机。 |
 | Blockbench MCP | 启动 Blockbench 后连接 `http://127.0.0.1:3000/bb-mcp`，用 `tools/list` 和 `get_capabilities` 核查连接。 |
 | Computer Use | Windows 原生应用使用 `computer-use:computer-use` 技能与 `@oai/sky`。选定游戏或编辑器窗口后再读取状态和执行输入。 |

@@ -16,6 +16,8 @@
 
 ## 1. 入口
 
+测试实例加载 AutoJS、Rhino、Superflat World No Slimes 和 Collective。游戏内命令和读数使用 AutoJS 的独立 Rhino 内核。客户端启动时设置 1920×1080 窗口与 GUI 比例 2。运行 `mt_env.py mods` 会将实例中的旧 KubeJS 模组和脚本归档到仓库的 `run/.mt-tmp`。仍调用旧 KubeJS 探针命令的历史用例需要改用 AutoJS 接口。
+
 ```bash
 # 编排（唯一入口）
 bash scripts/test/win/mt.sh --version <线> --phase <env|build|launch|cases|report|stop> [--channel autojs|native]
@@ -102,7 +104,7 @@ mt_channel.plan(): [ send_command(client) ] + [ autojs_command(server console), 
 - **默认 client-first**：命令以玩家身份执行，因此用例里的 `@s` 与玩家上下文全部成立（旧键鼠通道时代全仓有 667 处 `@s` / 225 个用例）。客户端一级走 `Client.getConnection().sendCommand(...)`（`ServerboundChatCommand` 包体**不带前导 `/`**，`mt_channel.py` 已归一化；用例里写不写 `/` 都行）。
 - **server-first 仅作诊断**：`MT_CHANNEL_ORDER=server-first|server|console` 把 console 两级提到前面。console 源没有玩家，`@s` 会静默无效（`effect clear @s` 不生效），**此时必须写 `@a`**。
 - **`via` 字段**（步级）：`autojs`（默认，等同不写）| `native`（落 `scripts/test/mt_inject.py` 键鼠注入）。`MT_INJECT_MODE=native` 是整轮环境级同义开关（优先级：`via` > `MT_INJECT_MODE` > `autojs`）。
-- **native 回退面**：AutoJS 通道 `DELEGATED`（缺 jar / 三级全败）时自动回退键鼠注入并记 `MT_CASE_WARN`；`endpoint=unavailable` 判 BLOCKED（不是 FAIL）。native 侧会自动补前导 `/`（`mt_case.py:_native_command`）：**少了 `/` 会被当成聊天内容发送，而 `mt_inject.py` 仍打 `MT_INJECT_CMD` 并返回 0**（2026-11-05 实测的静默假绿）。
+- AutoJS 命令通道不可用时标记 `BLOCKED`。旧探针用例应改用 `eval_js` 读取状态。
 - 通道回归用例：`STEP1-SMOKE-1.20.1.json`（客户端优先 + `@s` 判据）、`STEP1-VIA-NATIVE-1.20.1.json`（`via=native` 回退面）。
 
 ### 4.2 输入与截图（2026-11-05 Step 2：AutoJS 客户端动作，不占键鼠）

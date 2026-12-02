@@ -10,10 +10,7 @@
 #   污染既有三线的代码路径：
 #     1) run 目录是**双目录**：<fabric-子项目>/run/<client|server>，
 #        而 P0 三线是 仓库根/run/<版本>（单目录）；
-#     2) AutoJS 是**条件依赖**：各 fabric 线的 build.gradle（autojsTestMod 开关）只有在
-#        -PautojsTestMod=1 时才 modRuntimeOnly 引入 AutoJS，运行目录默认没有它
-#        ⇒ 没有 MCP，注入只能走 RCON（127.0.0.1:25575 / 口令 astralft，
-#        见旧 fabric 测试台的环境段）；
+#     2) 启动器默认传 -PautojsTestMod=1，从本地 Maven 加载 AutoJS。游戏内用例由 AutoJS 执行。
 #     3) 旧 fabric 测试台（已退役）的机器行前缀是
 #        MT_FAB_*，本文件把这类输出归一成主测试台的 MT_*（只读兼容，不改旧脚本）。
 #
@@ -144,11 +141,11 @@ mt_fab_gradle_task() {
 }
 
 # ── AutoJS：条件依赖（-PautojsTestMod=1）────────────────────────────────────
-# 返回 0 = AutoJS 可用；1 = 不可用（调用方必须显式说明「回退 RCON」，不得静默 false）
+# 返回 0 = AutoJS 可用；1 = 不可用（可用于排查版本启动）
 mt_fab_autojs_enabled() {
     local side s
     side="${1:-}"
-    case "$(printf '%s' "${MT_FAB_AUTOJS:-}" | tr 'A-Z' 'a-z')" in
+    case "$(printf '%s' "${MT_FAB_AUTOJS:-1}" | tr 'A-Z' 'a-z')" in
         1|true|yes|on) return 0 ;;
         0|false|no|off) return 1 ;;
     esac
@@ -169,14 +166,14 @@ mt_fab_autojs_mode() {
     if mt_fab_autojs_enabled "${1:-}"; then printf 'on'; else printf 'off'; fi
 }
 
-# 仅在显式开启时才带 -PautojsTestMod=1（默认不带）
+# 测试启动默认注入 AutoJS。
 mt_fab_gradle_autojs_arg() {
     if mt_fab_autojs_enabled "${1:-}"; then printf '%s' '-PautojsTestMod=1'; fi
 }
 
 mt_fab_autojs_note() {
-    printf '%s AutoJS=%s（开关 -PautojsTestMod=1；未开启时注入/断言回退 RCON 127.0.0.1:%s）' \
-        "$MT_FABRIC_VERSION" "$(mt_fab_autojs_mode "${1:-}")" "$MT_FAB_RCON_PORT"
+    printf '%s AutoJS=%s（开关 -PautojsTestMod=1；游戏内用例需要开启）' \
+        "$MT_FABRIC_VERSION" "$(mt_fab_autojs_mode "${1:-}")"
 }
 
 # ── AutoJS 注入状态文件（launch.sh 写 / stop.sh 删 / 通道判定读）────
@@ -478,12 +475,11 @@ mt_fab_cases_run() {
     dir="$(mt_fab_state_dir)" || return 1
     mkdir -p "$dir" 2>/dev/null || true
     "$py" - "$MT_REPO_ROOT" "$v" "$case_sel" "$side" "$(mt_fab_autojs_mode "$side")" \
-        "$(mt_fab_rcon_port)" "$(mt_fab_rcon_password)" "$(mt_fab_report_file "$v")" \
+        "$(mt_fab_report_file "$v")" \
         "$(mt_fab_jar_dir)" <<'PY'
-import glob, json, os, re, socket, struct, subprocess, sys, time, zipfile
+import glob, json, os, re, subprocess, sys, time, zipfile
 
-repo, version, case_sel, side, autojs, rport, rpw, result_file, jar_dir = sys.argv[1:10]
-rport = int(rport)
+repo, version, case_sel, side, autojs, result_file, jar_dir = sys.argv[1:8]
 
 
 def out(line):
@@ -494,44 +490,6 @@ def out(line):
 def err(line):
     sys.stderr.write(line + '\n')
     sys.stderr.flush()
-
-
-def rcon(cmd):
-    def packet(rid, typ, body):
-        data = body.encode('utf-8')
-        payload = struct.pack('<ii', rid, typ) + data + b'\x00\x00'
-        return struct.pack('<i', len(payload)) + payload
-
-    def recv_exact(sock, n):
-        buf = b''
-        while len(buf) < n:
-            chunk = sock.recv(n - len(buf))
-            if not chunk:
-                raise EOFError('连接被对端关闭')
-            buf += chunk
-        return buf
-
-    def read_packet(sock):
-        (length,) = struct.unpack('<i', recv_exact(sock, 4))
-        data = recv_exact(sock, length)
-        rid, typ = struct.unpack('<ii', data[:8])
-        return rid, typ, data[8:-2].decode('utf-8', 'replace')
-
-    sock = socket.create_connection(('127.0.0.1', rport), timeout=5)
-    sock.settimeout(10)
-    try:
-        sock.sendall(packet(1, 3, rpw))
-        rid, _t, _b = read_packet(sock)
-        if rid == -1:
-            raise RuntimeError('RCON 认证失败（口令不符）')
-        sock.sendall(packet(2, 2, cmd))
-        _r, _t, body = read_packet(sock)
-        return body
-    finally:
-        try:
-            sock.close()
-        except OSError:
-            pass
 
 
 def newest_jar():
@@ -722,16 +680,13 @@ for path in cases:
         records.append({'case_id': cid, 'verdict': 'FAIL', 'why': 'version'})
         continue
 
-    if str(case.get('channel') or '') == 'autojs':
-        # channel=autojs 的条目（客户端 eval_js / mcp_status / await_state）转主运行器 mt_case.py：
-        # 本内嵌运行器只有 RCON + 日志 + 开包三种能力，没有 AutoJS 客户端通道（2026-11-05 实测：
-        # 直接走本运行器会把 MODLIST 这类条目判成 BLOCKED）。mt_case.py 已支持 fabric 的 run 目录与 jar 统计。
+    if autojs == 'on' or case.get('channel') == 'autojs':
         runner = os.path.join(repo, 'scripts', 'test', 'lib', 'mt_case.py')
         case_run_dir = os.path.join(repo, version, 'run', side)
         try:
             proc = subprocess.run([sys.executable, runner, 'run', '--case', path,
                                    '--version', version, '--run-dir', case_run_dir,
-                                   '--case-timeout', '240'],
+                                   '--channel', 'autojs', '--case-timeout', '240'],
                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                   universal_newlines=True, encoding='utf-8', errors='replace')
         except OSError as exc:
@@ -776,19 +731,8 @@ for path in cases:
                 time.sleep(ms / 1000.0)
             continue
         if op in ('inject_command', 'rcon'):
-            if side != 'server':
-                verdict, why = 'BLOCKED', '%s 需要 server 侧（当前 side=%s）' % (op, side)
-                break
-            cmd = str(step.get('command') or step.get('cmd') or '')
-            try:
-                body = rcon(cmd)
-                first = body.strip().splitlines()[0][:160] if body.strip() else '<空>'
-                out('MT_CASE_RCON: %s cmd=%s reply=%s' % (cid, cmd, first))
-                time.sleep(0.2)
-            except (OSError, RuntimeError, EOFError) as exc:
-                verdict, why = 'BLOCKED', 'RCON 不可用：%s' % exc
-                break
-            continue
+            verdict, why = 'BLOCKED', '游戏内命令需要启用 AutoJS 并使用 inject_command'
+            break
         if op == 'jar_stats':
             try:
                 state[str(step.get('save_as', 'jar'))] = jar_stats()
