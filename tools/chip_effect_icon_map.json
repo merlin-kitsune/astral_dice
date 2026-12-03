@@ -1,5 +1,5 @@
 {
-  "_comment": "筹码状态效果图标 -> 无边框筹码素材的映射清单（守门唯一事实源）。effect = textures/mob_effect/<effect>.png；chip = 它原先抄的那个筹码物品 id；zh = 该筹码的中文名，对应 images/shop/unbord_chips/<zh>.png。由 tools/gen_chip_effect_icons.py --apply 生成；新增/修改请手改后重跑 --check。",
+  "_comment": "筹码状态效果图标的来源映射。effect 对应 textures/mob_effect/<effect>.png。普通图标按 zh 取 images/shop/unbord_chips/<zh>.png。source 可指定仓库内已完成的独立图标。tools/gen_chip_effect_icons.py 的 --apply 和 --check 均使用本清单。",
   "entries": [
     {
       "effect": "adrenaline_high_ready",
@@ -14,7 +14,8 @@
     {
       "effect": "airbag_guard_cd",
       "chip": "airbag_chip",
-      "zh": "安全气囊"
+      "zh": "安全气囊",
+      "source": "tools/assets/chip_effect_icons/airbag_guard_cd.png"
     },
     {
       "effect": "cursed_sword_ready",
@@ -54,7 +55,8 @@
     {
       "effect": "whetstone_guard_cd",
       "chip": "whetstone_chip",
-      "zh": "磨刀石"
+      "zh": "磨刀石",
+      "source": "tools/assets/chip_effect_icons/whetstone_guard_cd.png"
     },
     {
       "effect": "whetstone_ready",

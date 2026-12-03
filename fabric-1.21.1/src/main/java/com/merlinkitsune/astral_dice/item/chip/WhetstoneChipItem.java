@@ -121,7 +121,7 @@ public class WhetstoneChipItem extends BaseChipItem {
             float cap = Math.max(0.0F, health - 1.0F);
             if (reduced > cap) {
                 reduced = cap;
-                // 保命**实际生效**才进冷却(不致命的攻击不消耗冷却);仅服务端写入
+                // 伤害受到保命上限限制时，由服务端登记冷却并播放反馈。
                 if (!player.level().isClientSide()) {
                     ModAttachments.setWhetstoneGuardCooldownEnd(player,
                             player.level().getGameTime() + GUARD_COOLDOWN_TICKS);

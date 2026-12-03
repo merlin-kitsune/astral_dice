@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-gen_chip_effect_icons.py —— 把「筹码状态效果图标」换成「无边框筹码」素材（幂等 + 可守门）。
+gen_chip_effect_icons.py —— 同步筹码状态图标的素材，并检查各线是否对齐。
 
 ## 背景（为什么会需要这个脚本）
 
@@ -25,7 +25,8 @@ textures/mob_effect/  ⇒ 效果 HUD 仍是带边框的旧图。本脚本补上�
 
 发现结果**落盘**到 tools/chip_effect_icon_map.json（人工可读、可 diff、可手改补充）。
 
-**守门**（--check）：只读这份清单，逐个断言「目标图标 md5 == 无边框素材 md5」。
+已完成的独立图标在清单中用 source 指定仓库内的 PNG 路径，例如带屏障标记的保命冷却图标。
+**守门**（--check）：按清单逐个比较目标与选定素材的 md5。
 ⚠️ 不能靠发现的启发式做守门：覆盖一次之后目标图就不再等于筹码物品图，启发式会「发现 0 个」
 ⇒ 守门变成永远绿的空跑。清单是守门的唯一事实源。
 
@@ -80,10 +81,9 @@ CHIP_SUFFIX = "_chip"
 ICON_SIZE = (32, 32)
 
 MANIFEST_COMMENT = (
-    "筹码状态效果图标 -> 无边框筹码素材的映射清单（守门唯一事实源）。"
-    "effect = textures/mob_effect/<effect>.png；chip = 它原先抄的那个筹码物品 id；"
-    "zh = 该筹码的中文名，对应 images/shop/unbord_chips/<zh>.png。"
-    "由 tools/gen_chip_effect_icons.py --apply 生成；新增/修改请手改后重跑 --check。"
+    "筹码状态效果图标的来源映射。effect 对应 textures/mob_effect/<effect>.png。"
+    "普通图标按 zh 取 images/shop/unbord_chips/<zh>.png。"
+    "source 可指定仓库内已完成的独立图标。tools/gen_chip_effect_icons.py 的 --apply 和 --check 均使用本清单。"
 )
 
 
@@ -131,10 +131,7 @@ def load_manifest() -> list:
 def save_manifest(entries: list) -> None:
     payload = {
         "_comment": MANIFEST_COMMENT,
-        "entries": [
-            {"effect": e["effect"], "chip": e["chip"], "zh": e["zh"]}
-            for e in sorted(entries, key=lambda r: r["effect"])
-        ],
+        "entries": sorted(entries, key=lambda entry: entry["effect"]),
     }
     with open(MANIFEST_PATH, "w", encoding="utf-8", newline="\n") as f:
         json.dump(payload, f, ensure_ascii=False, indent=2)
@@ -178,10 +175,11 @@ def resolve(line: str, entries: list):
         if not zh:
             misses.append((line, effect, e.get("chip", "-"), "无法确定中文名（lang 缺键）"))
             continue
-        src = os.path.join(UNBORD_DIR, str(zh) + ".png")
+        source = e.get("source")
+        src = os.path.join(ROOT, source) if source else os.path.join(UNBORD_DIR, str(zh) + ".png")
         if not os.path.isfile(src):
             misses.append((line, effect, e.get("chip", "-"),
-                           "无边框素材缺失 images/shop/unbord_chips/%s.png" % zh))
+                           "图标素材缺失 %s" % os.path.relpath(src, ROOT)))
             continue
         size = png_size(src)
         if size != ICON_SIZE:
