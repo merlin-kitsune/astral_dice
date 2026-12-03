@@ -11,7 +11,7 @@
 - Abyss Reagent grants one point of absorption per point of health actually restored by the periodic Healing pulse, up to 20 absorption points.
 - Airbag plays the Totem of Undying sound and bursts with white particles when it negates lethal damage. Whetstone plays the same sound and bursts with brown particles when its protection keeps you at one health.
 - While equipped, Ender Dice, Airbag, and Whetstone show a barrier-marked status icon and a countdown after their protection triggers. The icon disappears when the cooldown ends.
-- Chip status icons use the unframed chip artwork across all five versions.
+- Chip status icons use the unframed chip artwork across all five versions. Status icons based on effect cards show the artwork without the card frame.
 
 ### Bug Fixes
 

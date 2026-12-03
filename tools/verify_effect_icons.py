@@ -10,10 +10,10 @@ MobEffect 的 HUD 图标是**按注册名查贴图**（`assets/<ns>/textures/mob
 与「物品贴图缺失」同一类静默缺陷。2026-10-01 的「筹码没有状态图标」一轮里，
 新增了 6 个指示器效果 + 6 张图标，正是这一对映射最容易漏掉一半的地方。
 
-⇒ 判据：对四条线各自的 `effect/ModEffects.java`，抽取全部 `EFFECTS.register("<id>", …)` 的 id，
-逐个断言 `<line>/src/main/resources/assets/astral_dice/textures/mob_effect/<id>.png` 存在且是合法 PNG。
+从五条线各自的 `effect/ModEffects.java` 提取已注册的效果 ID，核对本线或 common
+资源中的 `textures/mob_effect/<id>.png` 是否存在且为合法 PNG。
 
-⚠️ 平台差异：允许按线配置豁免（`ALLOW_MISSING`）。当前为空 —— 四条线均为 100% 覆盖；
+如需对单独一条线豁免图标检查，请在 `ALLOW_MISSING` 登记。
 将来若某线刻意复用原版图标（如 1.21 线的 `concealment` 沿用原版隐身图），
 **必须显式登记在这里并写明理由**，不允许默默漏。
 
@@ -49,7 +49,8 @@ def _astral_heal_stdio() -> None:  # pragma: no cover - 环境适配
 _astral_heal_stdio()
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LINES = ["neoforge-1.21.1", "forge-1.20.1", "neoforge-26.1.2", "fabric-1.20.1"]
+LINES = ["neoforge-1.21.1", "forge-1.20.1", "neoforge-26.1.2", "fabric-1.20.1", "fabric-1.21.1"]
+EFFECT_TEXTURE_DIR = "src/main/resources/assets/astral_dice/textures/mob_effect"
 
 # 线 -> 允许缺失的 effect id 集合（必须附理由；当前为空）
 ALLOW_MISSING: dict[str, dict[str, str]] = {}
@@ -81,17 +82,21 @@ def png_size(path: str):
 
 def main() -> int:
     total_ids = 0
+    shared_texdir = os.path.join(ROOT, "common", EFFECT_TEXTURE_DIR)
     problems: list[str] = []
     for line in LINES:
         ids = read_ids(line)
         total_ids += len(ids)
-        texdir = os.path.join(ROOT, line, "src/main/resources/assets/astral_dice/textures/mob_effect")
+        texdir = os.path.join(ROOT, line, EFFECT_TEXTURE_DIR)
         allow = ALLOW_MISSING.get(line, {})
         missing, bad, sizes = [], [], {}
         for eid in ids:
             if eid in allow:
                 continue
-            p = os.path.join(texdir, eid + ".png")
+            filename = eid + ".png"
+            p = os.path.join(texdir, filename)
+            if not os.path.isfile(p):
+                p = os.path.join(shared_texdir, filename)
             if not os.path.isfile(p):
                 missing.append(eid)
                 continue
@@ -118,7 +123,7 @@ def main() -> int:
         print("RESULT: FAIL —— 状态图标覆盖不完整（%d 处）" % len(problems))
         return 1
     print()
-    print("RESULT: PASS —— 四线共 %d 个 MOD_EFFECT 注册，图标 100%% 覆盖" % total_ids)
+    print("RESULT: PASS —— 五线共 %d 个 MOD_EFFECT 注册，图标 100%% 覆盖" % total_ids)
     return 0
 
 
