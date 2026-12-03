@@ -130,6 +130,7 @@ public class AstralData implements INBTSerializable<CompoundTag> {
                         ModAttachments.EVENT_DRAWER_BLANK_INSERT_AT.name(),
                         // 立牌的冷却截止刻和减免基准随玩家重生。
                         ModAttachments.SIGN_STATE.name(),
+                        ModAttachments.SIGN_ACTIVE_LOCK_INTERRUPTED.name(),
                         ModAttachments.SIGN_ACTIVE_MAX_COOLDOWN_BASE.name(),
                         // 金鲤立牌(souri,2026-11-09):觉醒/金鳞两层计数跨死亡保留
                         // (1.21.1 侧是同名键的 .copyOnDeath())。与 MAMUSHI_AWAKENING 同构:死亡时立牌

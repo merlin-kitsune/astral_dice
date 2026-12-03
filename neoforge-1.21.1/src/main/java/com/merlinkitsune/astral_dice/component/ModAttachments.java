@@ -861,6 +861,21 @@ public class ModAttachments {
         updateSignState(player, state -> state.withSignActiveLockLastSeen(value));
     }
 
+    /** 保留硬锁截止刻时，记录技能已因死亡结束。 */
+    public static final DeferredHolder<AttachmentType<?>, AttachmentType<Boolean>> SIGN_ACTIVE_LOCK_INTERRUPTED =
+            ATTACHMENTS.register("sign_active_lock_interrupted", () -> AttachmentType.builder(() -> false)
+                    .serialize(Codec.BOOL)
+                    .copyOnDeath()
+                    .build());
+
+    public static boolean isSignActiveLockInterrupted(net.minecraft.world.entity.player.Player player) {
+        return player.getData(SIGN_ACTIVE_LOCK_INTERRUPTED.get());
+    }
+
+    public static void setSignActiveLockInterrupted(net.minecraft.world.entity.player.Player player, boolean interrupted) {
+        player.setData(SIGN_ACTIVE_LOCK_INTERRUPTED.get(), interrupted);
+    }
+
     // 末影骰子:不死图腾效果冷却结束时刻(玩家级,0 表示未进入冷却)
     public static final DeferredHolder<AttachmentType<?>, AttachmentType<Long>> ENDER_DIE_TOTEM_COOLDOWN_END =
             ATTACHMENTS.register("ender_die_totem_cooldown_end", () -> AttachmentType.builder(() -> 0L)

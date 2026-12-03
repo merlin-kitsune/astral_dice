@@ -71,6 +71,7 @@ public final class SignActiveLockMachine {
 
     /** 进入锁定态:写锁定标记与硬上界(宽限/减免池归零,避免跨技能残留) */
     public static void beginActiveLock(Player player, String signId, long lockEndTick) {
+        ModAttachments.setSignActiveLockInterrupted(player, false);
         ModAttachments.setSignActiveLockSign(player, signId);
         ModAttachments.setSignActiveLockEnd(player, lockEndTick);
         ModAttachments.setSignActiveLockGraceEnd(player, 0L);
@@ -122,7 +123,9 @@ public final class SignActiveLockMachine {
         ModAttachments.setSignActiveLockLastSeen(player, 0L);
         // 诡异骰子(2026-10-20):主动技能**结束**(锁定态寿终 = 技能效果真正到期)⇒ 获得 5 点治愈。
         // 此时冷却刚入账,但结算口径是「生效期结束」而不是「冷却开始」——本方法是锁定态唯一出口。
-        if (healOnCompletion) {
+        boolean interrupted = ModAttachments.isSignActiveLockInterrupted(player);
+        if (interrupted) ModAttachments.setSignActiveLockInterrupted(player, false);
+        if (healOnCompletion && !interrupted) {
             com.merlinkitsune.astral_dice.event.WeirdDiceHandler.onSignActiveEnded(player);
         }
     }
@@ -133,9 +136,15 @@ public final class SignActiveLockMachine {
         if (signId.isEmpty()) return;
         BaseSignItem sign = lockSignItem(signId);
         if (sign != null && sign.skipCooldownAfterLock()) {
+            ModAttachments.setSignActiveLockInterrupted(player, true);
             ModAttachments.setSignActiveLockLastSeen(player, 0L);
             return;
         }
+        endLockAndStartCooldown(player, false);
+    }
+
+    /** 26.1.2 的玩家 tick 仍从 BaseSignItem 进入，死亡硬锁到期走同一结算。 */
+    static void finishInterruptedLock(Player player) {
         endLockAndStartCooldown(player, false);
     }
 

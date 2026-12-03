@@ -497,6 +497,10 @@ public abstract class BaseSignItem extends Item implements ICurioItem {
      * 随后清空全部锁定键。锁定态下{@code cooldown_end} 为 0,故本方法一执行即"无空档"地进入冷却。
      */
     private static void endLockAndStartCooldown(Player player) {
+        if (ModAttachments.isSignActiveLockInterrupted(player)) {
+            SignActiveLockMachine.finishInterruptedLock(player);
+            return;
+        }
         long now = player.level().getGameTime();
         long base = ModAttachments.getSignActiveMaxCooldown(player);
         long pool = ModAttachments.getSignActiveReductionPool(player);
