@@ -6,6 +6,10 @@
 
 ## 1.6.4
 
+### Gameplay
+
+- Abyss Reagent grants one point of absorption per point of health actually restored by the periodic Healing pulse, up to 20 absorption points.
+
 ### Bug Fixes
 
 - Card, chip, and lottery shops enforce their existing cooldowns after respawn. Card shops also retain the current shelf and transfer limit.

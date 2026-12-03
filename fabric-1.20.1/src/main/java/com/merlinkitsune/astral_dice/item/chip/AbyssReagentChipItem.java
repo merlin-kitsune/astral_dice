@@ -19,9 +19,6 @@ public class AbyssReagentChipItem extends BaseChipItem {
     /** 进入治愈周期和每分钟结算时的基础治愈层数。 */
     public static final int BOON_POINTS = EQUIP_POINTS;
 
-    /** 触发治愈回血时:伤害吸收 = 有效治疗量 × 该系数。 */
-    public static final float ABSORPTION_RATIO = 2.0F;
-
     public static final float MAX_ABSORPTION = 20.0F;
 
     /** 撑起吸收上限的原版吸收效果时长(60 秒)。 */
@@ -61,7 +58,7 @@ public class AbyssReagentChipItem extends BaseChipItem {
         MobEffectInstance current = player.getEffect(MobEffects.ABSORPTION);
         if (before > MAX_ABSORPTION || (before == MAX_ABSORPTION && current == null)) return;
 
-        float target = Math.min(MAX_ABSORPTION, before + effectiveHeal * ABSORPTION_RATIO);
+        float target = Math.min(MAX_ABSORPTION, before + effectiveHeal);
         int needed = Math.max(0, (int) Math.ceil(target / ABSORPTION_CAP_PER_LEVEL) - 1);
         int amplifier = Math.max(current == null ? 0 : current.getAmplifier(), needed);
         MobEffectInstance effect = new MobEffectInstance(MobEffects.ABSORPTION,
