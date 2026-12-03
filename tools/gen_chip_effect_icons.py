@@ -37,8 +37,7 @@ textures/mob_effect/  ⇒ 效果 HUD 仍是带边框的旧图。本脚本补上�
     python tools/gen_chip_effect_icons.py --check         # 守门：全部对齐才 0
     python tools/gen_chip_effect_icons.py --line fabric-1.20.1 --line neoforge-26.1.2
 
-默认只处理 P0 两条线（neoforge-1.21.1 / forge-1.20.1）。P1（neoforge-26.1.2 /
-fabric-1.20.1）自 2026-10 起在 1.5.0 正式版前冻结：需要时显式传 --line。
+默认检查五条线。lines 记录已纳入校验的平台。发现新的物品图复用时，--apply 补入对应平台。
 
 退出码：0 = 无差异 / 已全部对齐；1 = 有 MISS 或（--check 下）有偏差。
 """
@@ -73,8 +72,7 @@ _astral_heal_stdio()
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MANIFEST_PATH = os.path.join(ROOT, "tools", "chip_effect_icon_map.json")
 
-P0_LINES = ["neoforge-1.21.1", "forge-1.20.1"]
-P1_LINES = ["neoforge-26.1.2", "fabric-1.20.1"]
+LINES = ["neoforge-1.21.1", "forge-1.20.1", "neoforge-26.1.2", "fabric-1.20.1", "fabric-1.21.1"]
 
 UNBORD_DIR = os.path.join(ROOT, "images", "shop", "unbord_chips")
 CHIP_SUFFIX = "_chip"
@@ -83,7 +81,8 @@ ICON_SIZE = (32, 32)
 MANIFEST_COMMENT = (
     "筹码状态效果图标的来源映射。effect 对应 textures/mob_effect/<effect>.png。"
     "普通图标按 zh 取 images/shop/unbord_chips/<zh>.png。"
-    "source 可指定仓库内已完成的独立图标。tools/gen_chip_effect_icons.py 的 --apply 和 --check 均使用本清单。"
+    "source 可指定仓库内已完成的独立图标，lines 可限定适用的平台。"
+    "tools/gen_chip_effect_icons.py 的 --apply 和 --check 均使用本清单。"
 )
 
 
@@ -160,13 +159,18 @@ def discover(line: str, lang: dict) -> list:
 
 
 def resolve(line: str, entries: list):
-    """把清单 + 发现结果落成 (rows, misses)。rows = [(effect, chip, zh, src, target_eff_path)]"""
+    """返回本线的图标映射、缺失项和扫描发现的物品图复用项。"""
     lang = load_zh_lang(line)
     tex = os.path.join(assets_dir(line), "textures", "mob_effect")
-    merged = {e["effect"]: dict(e) for e in entries}
-    # 只并入「清单里还没有」的发现项（清单是权威，手改过的 zh 不被覆盖）
-    for e in discover(line, lang):
-        merged.setdefault(e["effect"], e)
+    mapped = {entry["effect"]: entry for entry in entries}
+    merged = {
+        effect: entry for effect, entry in mapped.items()
+        if "lines" not in entry or line in entry["lines"]
+    }
+    discovered = discover(line, lang)
+    for entry in discovered:
+        effect = entry["effect"]
+        merged.setdefault(effect, mapped.get(effect, entry))
 
     rows, misses = [], []
     for effect in sorted(merged):
@@ -190,11 +194,11 @@ def resolve(line: str, entries: list):
             misses.append((line, effect, e.get("chip", "-"), "目标图标不存在 %s" % target))
             continue
         rows.append((effect, str(e.get("chip", "-")), str(zh), src, target))
-    return rows, misses
+    return rows, misses, discovered
 
 
 def main(argv: list) -> int:
-    lines = list(P0_LINES)
+    lines = list(LINES)
     apply_changes = False
     check_only = False
     explicit_lines = False
@@ -229,28 +233,30 @@ def main(argv: list) -> int:
     mode = "check" if check_only else ("apply" if apply_changes else "dry-run")
     print("== gen_chip_effect_icons: mode=%s lines=%s" % (mode, ",".join(lines)))
     print("   manifest=%s entries=%d" % (os.path.relpath(MANIFEST_PATH, ROOT), len(load_manifest())))
-    if not explicit_lines:
-        print("   注：P1 线（%s）自 2026-10 起冻结，未处理；需要时显式 --line" % " / ".join(P1_LINES))
 
     entries = load_manifest()
     effects = written = unaligned = 0
     all_misses = []
-    seen = {e["effect"]: e for e in entries}
+    seen = {entry["effect"]: dict(entry) for entry in entries}
 
     for line in lines:
         if not os.path.isdir(assets_dir(line)):
             all_misses.append((line, "-", "-", "线目录不存在：%s" % assets_dir(line)))
             continue
-        rows, misses = resolve(line, entries)
+        rows, misses, discovered = resolve(line, entries)
         all_misses.extend(misses)
+        if apply_changes:
+            for entry in discovered:
+                saved = seen.setdefault(entry["effect"], dict(entry, lines=[]))
+                scope = saved.get("lines")
+                if scope is not None and line not in scope:
+                    saved["lines"] = [*scope, line]
         print("\n-- %s: %d 个筹码类效果图标" % (line, len(rows)))
         for effect, chip, zh, src, target in rows:
             effects += 1
             src_md5, eff_md5 = md5_of(src), md5_of(target)
             same = src_md5 == eff_md5
             print("   [%s] %-26s <= %-24s (%s)" % ("OK  " if same else "DIFF", effect, chip, zh))
-            for e in discover(line, load_zh_lang(line)) if apply_changes else []:
-                seen.setdefault(e["effect"], e)
             if same:
                 continue
             if apply_changes:
@@ -263,12 +269,6 @@ def main(argv: list) -> int:
                 unaligned += 1
 
     if apply_changes:
-        # 发现结果全部并入清单（含「本轮已经对齐、启发式再也发现不到」的项）
-        for line in lines:
-            if not os.path.isdir(assets_dir(line)):
-                continue
-            for e in discover(line, load_zh_lang(line)):
-                seen.setdefault(e["effect"], e)
         save_manifest(list(seen.values()))
         print("\n   manifest written: %d entries" % len(seen))
 

@@ -1,5 +1,5 @@
 {
-  "_comment": "筹码状态效果图标的来源映射。effect 对应 textures/mob_effect/<effect>.png。普通图标按 zh 取 images/shop/unbord_chips/<zh>.png。source 可指定仓库内已完成的独立图标。tools/gen_chip_effect_icons.py 的 --apply 和 --check 均使用本清单。",
+  "_comment": "筹码状态效果图标的来源映射。effect 对应 textures/mob_effect/<effect>.png。普通图标按 zh 取 images/shop/unbord_chips/<zh>.png。source 可指定仓库内已完成的独立图标，lines 可限定适用的平台。tools/gen_chip_effect_icons.py 的 --apply 和 --check 均使用本清单。",
   "entries": [
     {
       "effect": "adrenaline_high_ready",
@@ -46,6 +46,14 @@
       "effect": "magic_tome_count",
       "chip": "magic_tome_chip",
       "zh": "魔法秘典"
+    },
+    {
+      "effect": "railgun_ready",
+      "chip": "railgun_chip",
+      "zh": "电磁炮",
+      "lines": [
+        "neoforge-26.1.2"
+      ]
     },
     {
       "effect": "revenge_halberd",
