@@ -6,6 +6,8 @@
 
 ## 1.6.3
 
+[Player release notes and installation requirements](release/1.6.3/PLAYER_CHANGELOG.md).
+
 ### Gameplay
 
 - Airbag consumes 6 Charge to negate lethal damage. If you had less than 20 health before it triggered, it restores you to 20 health or your maximum health, whichever is lower. Its save no longer damages the attacker or activates a Counterattack window.
@@ -15,6 +17,8 @@
 - Both Fabric builds now use the Forge and NeoForge Counterattack rules. A qualifying melee hit spends 1 charge to start a 10-second window. Further counters during the window cost no charges, and Souri gains a Golden Scale when the window starts. Duplicate counters in the same tick resolve once, and Guardian beams count as ranged damage.
 
 ## 1.6.2
+
+[Player release notes and installation requirements](release/1.6.2/PLAYER_CHANGELOG.md).
 
 ### Bug Fixes
 
