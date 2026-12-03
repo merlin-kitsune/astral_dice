@@ -3,12 +3,12 @@ package com.merlinkitsune.astral_dice.item.chip;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.starengine.item.CuriosCompat;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
+import com.merlinkitsune.astral_dice.effect.ProtectionFeedback;
 import com.merlinkitsune.astral_dice.item.ChargeManager;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.network.chat.Component;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.world.entity.player.Player;
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
@@ -78,8 +78,7 @@ public class AirbagChipItem extends BaseChipItem {
                             Component.translatable("hud.astral_dice.airbag_trigger", CHARGE_COST).withStyle(net.minecraft.ChatFormatting.YELLOW),
                             com.merlinkitsune.starengine.component.GameplayConstants.ACTIONBAR_DURATION_TICKS));
         }
-        player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
-                SoundEvents.SHIELD_BLOCK, SoundSource.PLAYERS, 1.0F, 0.8F);
+        ProtectionFeedback.play(player, ParticleTypes.POOF);
         return true;
     }
 

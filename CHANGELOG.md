@@ -9,6 +9,7 @@
 ### Gameplay
 
 - Abyss Reagent grants one point of absorption per point of health actually restored by the periodic Healing pulse, up to 20 absorption points.
+- When Airbag or Whetstone saves you from a lethal hit, it plays the Totem of Undying sound. Airbag bursts with white particles and Whetstone with brown particles.
 
 ### Bug Fixes
 

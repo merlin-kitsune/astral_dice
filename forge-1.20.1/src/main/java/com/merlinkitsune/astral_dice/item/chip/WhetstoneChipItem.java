@@ -3,8 +3,11 @@ package com.merlinkitsune.astral_dice.item.chip;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.starengine.item.CuriosCompat;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
+import com.merlinkitsune.astral_dice.effect.ProtectionFeedback;
 import com.merlinkitsune.astral_dice.item.ModItems;
+import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.world.entity.player.Player;
+import org.joml.Vector3f;
 
 /**
  * 磨刀石筹码:
@@ -33,6 +36,8 @@ public class WhetstoneChipItem extends BaseChipItem {
      * 冷却**只约束「保留 1 血」**：低血量减伤（-2）与攻击力 +4 不受影响。
      */
     public static final int GUARD_COOLDOWN_TICKS = 20 * 60;
+    private static final DustParticleOptions GUARD_PARTICLES =
+            new DustParticleOptions(new Vector3f(140 / 255.0F, 89 / 255.0F, 51 / 255.0F), 1.0F);
 
     public WhetstoneChipItem(Properties properties) {
         super(properties);
@@ -116,6 +121,7 @@ public class WhetstoneChipItem extends BaseChipItem {
                 if (!player.level().isClientSide()) {
                     ModAttachments.setWhetstoneGuardCooldownEnd(player,
                             player.level().getGameTime() + GUARD_COOLDOWN_TICKS);
+                    ProtectionFeedback.play(player, GUARD_PARTICLES);
                 }
             }
         }
