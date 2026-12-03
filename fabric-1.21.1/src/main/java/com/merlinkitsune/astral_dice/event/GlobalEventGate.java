@@ -159,9 +159,9 @@ public final class GlobalEventGate {
         Long last = LAST_NOTICE_AT.get(id);
         if (last != null && now - last < NOTICE_INTERVAL_TICKS) return;
         LAST_NOTICE_AT.put(id, now);
-        double remainSeconds = Math.max(0L, gateUntilGameTime - now) / 20.0D;
-        Component notice = Component.translatable(NOTICE_KEY,
-                String.format(java.util.Locale.ROOT, "%.1f", remainSeconds));
+        long remainingTicks = Math.max(0L, gateUntilGameTime - now);
+        long remainSeconds = (remainingTicks + 19L) / 20L;
+        Component notice = Component.translatable(NOTICE_KEY, Long.toString(remainSeconds));
         ModNetwork.sendToPlayer(player, new ModNetwork.ActionBarMessage(
                 notice, GameplayConstants.ACTIONBAR_DURATION_TICKS));
     }

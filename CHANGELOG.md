@@ -10,6 +10,9 @@
 
 - Card, chip, and lottery shops enforce their existing cooldowns after respawn. Card shops also retain the current shelf and transfer limit.
 - Active Sign skill cooldowns survive death. If a running skill ends on death, its cooldown starts normally. Skills that use a timed lock as their cooldown keep its original deadline.
+- Shop Bonanza has a status icon. Its extra card slots and remaining duration survive death.
+- Problem Delivery deals 2 damage on application and again after 5 and 10 seconds. The 15-second mark ends the effect.
+- Strange Question Mark shows the remaining event wait in whole seconds.
 
 ## 1.6.3
 

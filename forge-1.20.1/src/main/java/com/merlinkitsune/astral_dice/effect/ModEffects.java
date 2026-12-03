@@ -314,6 +314,9 @@ public class ModEffects {
     public static final RegistryObject<MobEffect> PROBLEM_DELIVERY =
             EFFECTS.register("problem_delivery", ProblemDeliveryEffect::new);
 
+    public static final RegistryObject<MobEffect> SHOP_BONANZA =
+            EFFECTS.register("shop_bonanza", ShopBonanzaEffect::new);
+
 
     // ── 超天酱立牌(kangel)+ 地雷女立牌(ame)(2026-10-16 冻结规格)──────────────────────
 

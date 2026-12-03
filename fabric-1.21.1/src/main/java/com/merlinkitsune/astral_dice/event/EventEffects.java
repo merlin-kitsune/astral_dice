@@ -4,6 +4,9 @@ import com.merlinkitsune.astral_dice.combat.DamageNumberAggregator;
 import com.merlinkitsune.astral_dice.combat.DiceCombatModifiers;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.damage.ModDamageTypes;
+import com.merlinkitsune.astral_dice.effect.ModEffects;
+import com.merlinkitsune.astral_dice.effect.ProblemDeliveryEffect;
+import com.merlinkitsune.astral_dice.effect.ShopBonanzaEffect;
 import com.merlinkitsune.starengine.api.astral.event.AstralEvent;
 import com.merlinkitsune.starengine.api.astral.event.AstralEventTrigger;
 import com.merlinkitsune.astral_dice.item.ModItems;
@@ -38,6 +41,7 @@ import org.slf4j.LoggerFactory;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import com.merlinkitsune.astral_dice.platform.util.Effects;
 
 /**
@@ -49,8 +53,7 @@ import com.merlinkitsune.astral_dice.platform.util.Effects;
  *       防御力 = {@link DiceCombatModifiers#setDefenseArmorBonus}（1 防御 = 1÷护甲系数 护甲）。</li>
  *   <li>带时长的效果用 {@link EventTimerStore} 登记（覆盖/重置语义）；**属性增益是瞬态修饰符**，
  *       到期由计时器回调移除，**不跨重登持久**。</li>
- *   <li>**状态指示器（取 images 同名图标）与「屏蔽中毒/饥饿指示器、显示专用指示器」暂缓** ——
- *       需客户端 HUD + 服务端→客户端同步，等用户补充细节后再做。</li>
+ *   <li>使用原版状态栏显示事件指示器，商店促销按玩家附件中的截止刻恢复显示。</li>
  * </ul>
  *
  * <p><b>⚠️ fabric-1.20.1 注册（本线没有 {@code @Mod.EventBusSubscriber}）</b>：
@@ -429,6 +432,7 @@ public final class EventEffects {
 
     private static void sweepTimers(ServerPlayer player) {
         if (player.tickCount % 10 != 0) return;
+        syncShopBonanzaIndicator(player);
         for (ResourceLocation id : EventTimerStore.activeEventIds(player)) {
             EventTimerStore.remaining(player, id);
         }
@@ -447,9 +451,29 @@ public final class EventEffects {
 
     public static void shopBonanza(ServerLevel level, Player triggerer, Player target, AstralEvent event,
                                    AstralEventTrigger source, int tier) {
-        long now = level.getGameTime();
-        ModAttachments.setShopPromotionUntil(target, now + 6000);
-        LOGGER.info("AP_EVENT_EFFECT: shop_bonanza:until={}", now + 6000);
+        long until = level.getGameTime() + ShopBonanzaEffect.DURATION_TICKS;
+        ModAttachments.setShopPromotionUntil(target, until);
+        if (target instanceof ServerPlayer player) {
+            syncShopBonanzaIndicator(player);
+        }
+        LOGGER.info("AP_EVENT_EFFECT: shop_bonanza:until={}", until);
+    }
+
+    /** 促销期间显示原截止刻，重生或重登后按剩余时间重建图标。 */
+    private static void syncShopBonanzaIndicator(ServerPlayer player) {
+        if (!player.isAlive()) return;
+        long remaining = ModAttachments.getShopPromotionUntil(player) - player.level().getGameTime();
+        var effect = Effects.holder(ModEffects.SHOP_BONANZA.get());
+        MobEffectInstance displayed = player.getEffect(effect);
+        if (remaining <= 0L) {
+            if (displayed != null) PlayerEffectProtection.removeNow(player, effect);
+            return;
+        }
+        int duration = (int) Math.min(Integer.MAX_VALUE, remaining);
+        if (displayed == null || Math.abs((long) displayed.getDuration() - duration) > 1L) {
+            if (displayed != null) PlayerEffectProtection.removeNow(player, effect);
+            PlayerEffectProtection.apply(player, new MobEffectInstance(effect, duration, 0, false, false, true));
+        }
     }
 
     // ────────────────────────── 6. 手牌抹杀:随机丢弃物品栏里一张随机卡牌 ──────────────────────────
@@ -509,20 +533,32 @@ public final class EventEffects {
         target.heal(4.0F);
     }
 
-    // ────────────────────────── 10. 问题外卖:2 伤害 + 中毒/饥饿(0:15) + 15s 治疗失效 ──────────────────────────
+    // ────────────────────────── 10. 问题外卖:0/5/10 秒各受 2 点伤害，饥饿与治疗封锁 15 秒 ──────────────────────────
 
     public static void problemDelivery(ServerLevel level, Player triggerer, Player target, AstralEvent event,
                                        AstralEventTrigger source, int tier) {
-        // N5：2 点惩罚改走带归因的惩罚型类型（与 -8 / 4 点同一口径，见 hurtAsEventCardPenalty）。
+        int duration = ProblemDeliveryEffect.DURATION_TICKS;
         hurtAsEventCardPenalty(level, triggerer, target, 2.0F, "problem_delivery");
-        // 专用指示器（用户裁决 1/2）。注:原生中毒/饥饿以 visible=false 施加 ⇒ **HUD 侧已隐藏**;
-        // 但物品栏「效果」面板走 isVisibleInInventory(默认 true) ⇒ 该面板仍会显示两行,待补客户端 mixin。
-        PlayerEffectProtection.apply(target, new MobEffectInstance(Effects.holder(com.merlinkitsune.astral_dice.effect.ModEffects.PROBLEM_DELIVERY.get()) ,
-                300, 0, false, false, true));
-        PlayerEffectProtection.apply(target, new MobEffectInstance(Effects.holder(MobEffects.POISON) , 300, 0, false, false));
-        PlayerEffectProtection.apply(target, new MobEffectInstance(Effects.holder(MobEffects.HUNGER) , 300, 0, false, false));
+        PlayerEffectProtection.apply(target, new MobEffectInstance(Effects.holder(ModEffects.PROBLEM_DELIVERY.get()),
+                duration, 0, false, false, true));
+        PlayerEffectProtection.apply(target, new MobEffectInstance(Effects.holder(MobEffects.HUNGER), duration, 0, false, false));
+
+        AtomicBoolean active = new AtomicBoolean(true);
+        EventTimerStore.start(target, event.id(), duration, player -> {
+            active.set(false);
+            setHealBlocked(player, false);
+        });
         setHealBlocked(target, true);
-        EventTimerStore.start(target, event.id(), 300, p -> setHealBlocked(p, false));
+        // 到期刻仅结束效果。同名事件覆盖时也撤销旧轮尚未结算的伤害。
+        int interval = ProblemDeliveryEffect.DAMAGE_INTERVAL_TICKS;
+        for (int delay = interval; delay < duration; delay += interval) {
+            EventCardService.schedule(level, delay, ignored -> {
+                if (active.get() && target.isAlive() && target.level() instanceof ServerLevel targetLevel
+                        && EventTimerStore.isActive(target, event.id())) {
+                    hurtAsEventCardPenalty(targetLevel, triggerer, target, 2.0F, "problem_delivery");
+                }
+            });
+        }
         LOGGER.info("AP_EVENT_EFFECT: problem_delivery:healBlocked=true:target={}", target.getName().getString());
     }
 
