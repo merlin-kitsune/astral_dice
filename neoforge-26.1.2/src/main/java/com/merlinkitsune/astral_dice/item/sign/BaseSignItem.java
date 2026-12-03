@@ -479,6 +479,7 @@ public abstract class BaseSignItem extends Item implements ICurioItem {
 
     /** 进入锁定态:写锁定标记与硬上界(宽限/减免池归零,避免跨技能残留) */
     protected static void beginActiveLock(Player player, String signId, long lockEndTick) {
+        ModAttachments.setSignActiveLockInterrupted(player, false);
         ModAttachments.setSignActiveLockSign(player, signId);
         ModAttachments.setSignActiveLockEnd(player, lockEndTick);
         ModAttachments.setSignActiveLockGraceEnd(player, 0L);
