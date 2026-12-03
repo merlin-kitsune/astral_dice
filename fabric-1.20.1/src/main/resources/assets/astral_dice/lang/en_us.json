@@ -916,6 +916,7 @@
   "effect.astral_dice.deepseek_fishing": "Fishing",
   "effect.astral_dice.whetstone_guard_cd": "Whetstone",
   "effect.astral_dice.airbag_guard_cd": "Airbag",
+  "effect.astral_dice.ender_dice_guard_cd": "Ender Dice",
   "effect.astral_dice.red_heat_warning": "Red Heat Warning",
   "effect.astral_dice.red_heat_warning.description": "Attack §e+5§7 for §93:00§7",
   "effect.astral_dice.storm_approaching": "Storm Approaching",

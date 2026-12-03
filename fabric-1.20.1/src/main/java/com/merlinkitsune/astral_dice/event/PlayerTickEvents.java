@@ -71,7 +71,7 @@ public class PlayerTickEvents {
         //       故未佩戴骰子时条件为假 ⇒ 图标被正常移除,而累计数值仍保留在附件/物品数据上。
         updateCutterEffect(player);
         updateChipBonusIndicators(player);
-        updateChipCooldownIndicators(player);
+        updateProtectionCooldownIndicators(player);
         RevengeHalberdChipItem.updateDisplayEffect(player);
         // 复仇之戟:防御力折算为真实护甲(1 防御力 = 1÷护甲系数 护甲值)
         if (!diceGated) RevengeHalberdChipItem.updateArmorBonus(player);
@@ -229,49 +229,37 @@ public class PlayerTickEvents {
         }
     }
 
-    private static final int REMAINING_TOLERANCE = 40;
+    // 原版状态时长与附件的剩余冷却会因 tick 顺序相差一刻。
+    private static final int REMAINING_TOLERANCE = 1;
 
     /**
-     * 筹码「保命」冷却的倒计时指示器（2026-10-22 用户裁决）。
-     *
-     * <p>口径：磨刀石 / 安全气囊的**保命**一旦真的触发就进入 1:00 冷却，此时在效果面板上显示
-     * **同名**（磨刀石 / 安全气囊）的倒计时图标，时长 = 剩余冷却 tick —— 玩家不用记时间。
-     * 与 {@link #updateChipBonusIndicators} 的 ∞「生效中」指示器**并存**：低血时既有 ∞ 的
-     * 「加成生效中」，也有带倒计时的「保命冷却中」，靠有没有跳动的数字区分。
-     *
-     * <p>为什么不在触发点直接 addEffect 一次了事：冷却自然结束、筹码被卸下、骰子被摘、
-     * 玩家死亡/重登（效果实例被清而附件里的冷却仍在）等路径都要有人收尾，单点施加必漏 ⇒
-     * 统一在这里每 tick 以「附件里的冷却结束刻」为准同步，与本类其它指示器同一范式
-     * （**不能**放进 {@code !diceGated} 分支：卸下骰子后就没有人负责移除图标了）。
+     * 根据装备和附件上的保命冷却刷新图标，覆盖解除装备、重生和重登。
      */
-    private static void updateChipCooldownIndicators(Player player) {
+    private static void updateProtectionCooldownIndicators(Player player) {
         refreshIndicatorRemaining(player, ModEffects.WHETSTONE_GUARD_CD.get(),
                 WhetstoneChipItem.isEquipped(player), ModAttachments.getWhetstoneGuardCooldownEnd(player));
         refreshIndicatorRemaining(player, ModEffects.AIRBAG_GUARD_CD.get(),
                 AirbagChipItem.isEquipped(player), ModAttachments.getAirbagCooldownEnd(player));
+        refreshIndicatorRemaining(player, ModEffects.ENDER_DICE_GUARD_CD.get(),
+                EnderDiceHandler.hasEnderDie(player), ModAttachments.getEnderDieTotemCooldownEnd(player));
     }
 
-    /**
-     * 倒计时指示器：效果时长 = {@code endTick - now}（剩余冷却）。
-     *
-     * <p>不需要显示（筹码未佩戴 / 骰子未佩戴 / 冷却已结束）⇒ 移除；
-     * 需要显示但实例缺失（首次触发 / 重登后实例丢了）⇒ 按剩余冷却补一次；
-     * 已有实例时只在**偏差超过 {@value #REMAINING_TOLERANCE} tick** 才重施加 ——
-     * 原版效果自己按 tick 递减，与剩余冷却天然同步，无需每 tick 发包。
-     */
     private static void refreshIndicatorRemaining(Player player,
-                                                 net.minecraft.world.effect.MobEffect effect,
-                                                 boolean equipped, long endTick) {
+                                                  net.minecraft.world.effect.MobEffect effect,
+                                                  boolean equipped, long endTick) {
         long remaining = endTick - player.level().getGameTime();
+        MobEffectInstance current = player.getEffect(effect);
         if (!equipped || remaining <= 0) {
-            if (player.hasEffect(effect)) ModEffectRemoval.remove(player, effect);
+            if (current != null) PlayerEffectProtection.removeNow(player, effect);
             return;
         }
-        // 原版时长是 int；设计上冷却最长 1:00 = 1200 tick，这里仍截断一次以防附件被写坏成天文数字
+
         int duration = (int) Math.min(remaining, (long) Integer.MAX_VALUE - 1);
-        MobEffectInstance current = player.getEffect(effect);
-        if (current == null || Math.abs(current.getDuration() - duration) > REMAINING_TOLERANCE) {
-            player.addEffect(new MobEffectInstance(effect, duration, 0, false, true, true));
+        if (current == null || Math.abs((long) current.getDuration() - duration) > REMAINING_TOLERANCE
+                || current.isVisible() || !current.showIcon()) {
+            // 原版同级效果合并时无法缩短时长，须先移除重登后可能残留的旧实例。
+            if (current != null) PlayerEffectProtection.removeNow(player, effect);
+            player.addEffect(new MobEffectInstance(effect, duration, 0, false, false, true));
         }
     }
 

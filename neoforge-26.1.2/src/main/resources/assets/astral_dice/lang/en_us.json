@@ -936,6 +936,7 @@
   "curios.modifiers.stand": "When worn as sign:",
   "effect.astral_dice.whetstone_guard_cd": "Whetstone",
   "effect.astral_dice.airbag_guard_cd": "Airbag",
+  "effect.astral_dice.ender_dice_guard_cd": "Ender Dice",
   "entity.astral_dice.barricade": "Barricade",
   "entity.astral_dice.repulsion": "Reinforced Repulsion",
   "entity.minecraft.villager.astral_dice.card_trader": "Card Trader",

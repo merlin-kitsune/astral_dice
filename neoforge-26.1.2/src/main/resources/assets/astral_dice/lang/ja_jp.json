@@ -936,6 +936,7 @@
   "curios.modifiers.stand": "スタンドとして着用した場合:",
   "effect.astral_dice.whetstone_guard_cd": "砥石",
   "effect.astral_dice.airbag_guard_cd": "エアバッグ",
+  "effect.astral_dice.ender_dice_guard_cd": "エンダーのダイス",
   "entity.astral_dice.barricade": "バリケード",
   "entity.astral_dice.repulsion": "強化拒止",
   "entity.minecraft.villager.astral_dice.card_trader": "カードトレーダー",

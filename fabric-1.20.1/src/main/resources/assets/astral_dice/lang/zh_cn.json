@@ -916,6 +916,7 @@
   "effect.astral_dice.deepseek_fishing": "摸鱼",
   "effect.astral_dice.whetstone_guard_cd": "磨刀石",
   "effect.astral_dice.airbag_guard_cd": "安全气囊",
+  "effect.astral_dice.ender_dice_guard_cd": "末影骰子",
   "effect.astral_dice.red_heat_warning": "红温警告",
   "effect.astral_dice.red_heat_warning.description": "攻击力 §e+5§7，持续 §93:00§7",
   "effect.astral_dice.storm_approaching": "雷暴将至",
