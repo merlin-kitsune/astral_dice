@@ -518,7 +518,8 @@ public final class EventEffects {
                                        AstralEventTrigger source, int tier) {
         int duration = ProblemDeliveryEffect.DURATION_TICKS;
         hurtAsEventCardPenalty(level, triggerer, target, 2.0F, "problem_delivery");
-        PlayerEffectProtection.apply(target, new MobEffectInstance(ModEffects.PROBLEM_DELIVERY,
+        var deliveryEffect = ModEffects.PROBLEM_DELIVERY;
+        PlayerEffectProtection.apply(target, new MobEffectInstance(deliveryEffect,
                 duration, 0, false, false, true));
         PlayerEffectProtection.apply(target, new MobEffectInstance(MobEffects.HUNGER, duration, 0, false, false));
 
@@ -529,13 +530,18 @@ public final class EventEffects {
         });
         setHealBlocked(target, true);
         // 到期刻仅结束效果。同名事件覆盖时也撤销旧轮尚未结算的伤害。
+        UUID targetId = target.getUUID();
+        UUID triggererId = triggerer == null ? null : triggerer.getUUID();
         int interval = ProblemDeliveryEffect.DAMAGE_INTERVAL_TICKS;
         for (int delay = interval; delay < duration; delay += interval) {
-            EventCardService.schedule(level, delay, ignored -> {
-                if (active.get() && target.isAlive() && target.level() instanceof ServerLevel targetLevel
-                        && EventTimerStore.isActive(target, event.id())) {
-                    hurtAsEventCardPenalty(targetLevel, triggerer, target, 2.0F, "problem_delivery");
-                }
+            EventCardService.schedule(level, delay, scheduledLevel -> {
+                if (!active.get()) return;
+                var players = scheduledLevel.getServer().getPlayerList();
+                ServerPlayer recipient = players.getPlayer(targetId);
+                if (recipient == null || !recipient.isAlive() || !recipient.hasEffect(deliveryEffect)
+                        || !EventTimerStore.isActive(recipient, event.id())) return;
+                Player caster = triggererId == null ? null : players.getPlayer(triggererId);
+                hurtAsEventCardPenalty(recipient.serverLevel(), caster, recipient, 2.0F, "problem_delivery");
             });
         }
         LOGGER.info("AP_EVENT_EFFECT: problem_delivery:healBlocked=true:target={}", target.getName().getString());
