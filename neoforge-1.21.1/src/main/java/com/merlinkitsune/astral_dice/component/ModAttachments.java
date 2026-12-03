@@ -158,6 +158,7 @@ public class ModAttachments {
             ATTACHMENTS.register("event_drawer_cooldown_until", () -> AttachmentType.builder(() -> 0L)
                     .serialize(Codec.LONG)
                     .sync(ByteBufCodecs.VAR_LONG)
+                    .copyOnDeath()
                     .build());
 
     public static long getEventDrawerCooldownUntil(net.minecraft.world.entity.player.Player player) {
@@ -174,6 +175,7 @@ public class ModAttachments {
     public static final DeferredHolder<AttachmentType<?>, AttachmentType<Long>> EVENT_DRAWER_BLANK_INSERT_AT =
             ATTACHMENTS.register("event_drawer_blank_insert_at", () -> AttachmentType.builder(() -> 0L)
                     .serialize(Codec.LONG)
+                    .copyOnDeath()
                     .build());
 
     public static long getEventDrawerBlankInsertAt(net.minecraft.world.entity.player.Player player) {
@@ -568,6 +570,7 @@ public class ModAttachments {
             ATTACHMENTS.register("sign_state", () -> AttachmentType.builder(() -> SignState.EMPTY)
                     .serialize(SignState.CODEC)
                     .sync(SignState.STREAM_CODEC)
+                    .copyOnDeath()
                     .build());
 
     private static SignState signState(net.minecraft.world.entity.player.Player player) {
@@ -635,6 +638,7 @@ public class ModAttachments {
     public static final DeferredHolder<AttachmentType<?>, AttachmentType<Long>> SHOP_PROMOTION_UNTIL =
             ATTACHMENTS.register("shop_promotion_until", () -> AttachmentType.builder(() -> 0L)
                     .serialize(Codec.LONG)
+                    .copyOnDeath()
                     .build());
 
     public static long getShopPromotionUntil(net.minecraft.world.entity.player.Player player) {
@@ -649,6 +653,7 @@ public class ModAttachments {
     public static final DeferredHolder<AttachmentType<?>, AttachmentType<Long>> SHOP_TRANSFER_COOLDOWN_END =
             ATTACHMENTS.register("shop_transfer_cooldown_end", () -> AttachmentType.builder(() -> 0L)
                     .serialize(Codec.LONG)
+                    .copyOnDeath()
                     .build());
 
     public static long getShopTransferCooldownEnd(net.minecraft.world.entity.player.Player player) {
@@ -665,6 +670,7 @@ public class ModAttachments {
     public static final DeferredHolder<AttachmentType<?>, AttachmentType<Boolean>> SHOP_TRANSFER_USED =
             ATTACHMENTS.register("shop_transfer_used", () -> AttachmentType.builder(() -> Boolean.FALSE)
                     .serialize(Codec.BOOL)
+                    .copyOnDeath()
                     .build());
 
     public static boolean isShopTransferUsed(net.minecraft.world.entity.player.Player player) {
@@ -682,6 +688,7 @@ public class ModAttachments {
     public static final DeferredHolder<AttachmentType<?>, AttachmentType<CardShopShelf>> SHOP_SHELF =
             ATTACHMENTS.register("shop_shelf", () -> AttachmentType.builder(() -> CardShopShelf.EMPTY)
                     .serialize(CardShopShelf.CODEC)
+                    .copyOnDeath()
                     .build());
 
     // 筹码商店:候选与运行态存档(2026-10-12 用户裁决 Q9/R16「未购买退出 ⇒ 候选逐字不变」)。
@@ -741,6 +748,7 @@ public class ModAttachments {
     public static final DeferredHolder<AttachmentType<?>, AttachmentType<Long>> SIGN_ACTIVE_MAX_COOLDOWN_BASE =
             ATTACHMENTS.register("sign_active_max_cooldown_base", () -> AttachmentType.builder(() -> 0L)
                     .serialize(Codec.LONG)
+                    .copyOnDeath()
                     .build());
 
     public static long getSignActiveMaxCooldownBase(net.minecraft.world.entity.player.Player player) {

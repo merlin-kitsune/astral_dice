@@ -121,6 +121,16 @@ public class AstralData implements INBTSerializable<CompoundTag> {
                         // 2026-10-24 筹码商店:刷新次数已无时间自动恢复(原 ticker 删除)⇒ 若死亡不复制
                         // 这条存档,重生后次数会回默认初值 = 变相「自动补满」。1.21.1 侧同键 .copyOnDeath()。
                         ModAttachments.CHIP_SHOP_STATE.name(),
+                        // 保留商店的货架、名额、冷却与促销窗口。
+                        ModAttachments.SHOP_TRANSFER_COOLDOWN_END.name(),
+                        ModAttachments.SHOP_TRANSFER_USED.name(),
+                        ModAttachments.SHOP_SHELF.name(),
+                        ModAttachments.SHOP_PROMOTION_UNTIL.name(),
+                        ModAttachments.EVENT_DRAWER_COOLDOWN_UNTIL.name(),
+                        ModAttachments.EVENT_DRAWER_BLANK_INSERT_AT.name(),
+                        // 立牌的冷却截止刻和减免基准随玩家重生。
+                        ModAttachments.SIGN_STATE.name(),
+                        ModAttachments.SIGN_ACTIVE_MAX_COOLDOWN_BASE.name(),
                         // 金鲤立牌(souri,2026-11-09):觉醒/金鳞两层计数跨死亡保留
                         // (1.21.1 侧是同名键的 .copyOnDeath())。与 MAMUSHI_AWAKENING 同构:死亡时立牌
                         // 会因饰品槽清空而先走 clearSignData,故必须在这份白名单里补回来。

@@ -45,7 +45,7 @@ public final class SignAttachments {
 
     /** 本次冷却基准的**未折电池筹码**版本(0 = 缺失 ⇒ 读取方按老存档回退)。仅服务端,不 .sync()。 */
     public static final AttachedDataKey<Long> SIGN_ACTIVE_MAX_COOLDOWN_BASE =
-            AttachedDataKey.builder("sign_active_max_cooldown_base", Codec.LONG, () -> 0L).build();
+            AttachedDataKey.builder("sign_active_max_cooldown_base", Codec.LONG, () -> 0L).copyOnDeath().build();
 
     public static long getSignActiveMaxCooldownBase(Player player) {
         return SIGN_ACTIVE_MAX_COOLDOWN_BASE.get(player);

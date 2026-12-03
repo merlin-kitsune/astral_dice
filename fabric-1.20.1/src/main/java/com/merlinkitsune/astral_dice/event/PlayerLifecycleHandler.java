@@ -5,6 +5,7 @@ import com.merlinkitsune.starengine.event.EffectTimerGuard;
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.starengine.component.GameplayConstants;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
+import com.merlinkitsune.astral_dice.item.sign.BaseSignItem;
 import com.merlinkitsune.astral_dice.component.ModDataComponents;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
 import com.merlinkitsune.astral_dice.item.dice.DiceCurioItem;
@@ -36,6 +37,7 @@ public class PlayerLifecycleHandler {
         if (player.level().isClientSide()) return;
         // 不死图腾等取消死亡:不视为死亡,不执行任何清理
         if (event.isCanceled()) return;
+        BaseSignItem.onPlayerDeath(player);
         // 充能流派:死亡不丢失充能层数,先暂存等待重生恢复
         ChargeManager.preserveOnDeath(player);
         // 调查员/忍者立牌累计加成:死亡暂存(默认 gamerule 下立牌会因死亡掉落被 Curios 判定"已卸下",
@@ -163,6 +165,9 @@ public class PlayerLifecycleHandler {
         if (player == null) return;
         if (player.level().isClientSide()) return;
         if (!event.isEndConquered()) HealingManager.replenishAfterDeath(player);
+        if (player instanceof ServerPlayer serverPlayer) {
+            ModAttachments.sendSyncSnapshot(serverPlayer);
+        }
         // 充能流派:死亡不丢失充能层数,重生后恢复
         ChargeManager.restoreAfterDeath(player);
         // 调查员/忍者立牌累计加成:重生后再兜底恢复(克隆已恢复过则此处空操作)
@@ -183,6 +188,9 @@ public class PlayerLifecycleHandler {
         // 并把占位的筹码退回物品栏。与上面那条防御式对账互补（它绝不缩掉占用中的槽位）。
         DiceCurioItem.enforceNoDiceState(player);
         HealingManager.resumeOnLogin(player);
+        if (player instanceof ServerPlayer serverPlayer) {
+            ModAttachments.sendSyncSnapshot(serverPlayer);
+        }
         // 临时牌到期刻对齐:效果时长只在玩家在线时流逝,而到期刻是绝对 gameTime
         // (多人服务器离线期间照走)⇒ 重登时按效果剩余重写一次,避免把仍然有效的牌判成过期。
         com.merlinkitsune.astral_dice.item.card.TemporaryCardUtil.realignExpiry(player);

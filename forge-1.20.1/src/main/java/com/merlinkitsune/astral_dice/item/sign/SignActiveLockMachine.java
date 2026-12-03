@@ -93,7 +93,7 @@ public final class SignActiveLockMachine {
      * 锁定期间第 0 步 {@link #isSignActiveLocked} 已先拦下按键,电流核心/诡异骰子/充能减免全都走不到。
      * 立牌实例解析失败(理论上不发生)时按缺省口径起冷却,不会把"免冷却"误用到别的立牌。
      */
-    private static void endLockAndStartCooldown(Player player) {
+    private static void endLockAndStartCooldown(Player player, boolean healOnCompletion) {
         long now = player.level().getGameTime();
         BaseSignItem lockSign = lockSignItem(getSignActiveLockSignId(player));
         boolean skipCooldown = lockSign != null && lockSign.skipCooldownAfterLock();
@@ -121,7 +121,21 @@ public final class SignActiveLockMachine {
         ModAttachments.setSignActiveLockLastSeen(player, 0L);
         // 诡异骰子(2026-10-20):主动技能**结束**(锁定态寿终 = 技能效果真正到期)⇒ 获得 5 点治愈。
         // 此时冷却刚入账,但结算口径是「生效期结束」而不是「冷却开始」——本方法是锁定态唯一出口。
-        com.merlinkitsune.astral_dice.event.WeirdDiceHandler.onSignActiveEnded(player);
+        if (healOnCompletion) {
+            com.merlinkitsune.astral_dice.event.WeirdDiceHandler.onSignActiveEnded(player);
+        }
+    }
+
+    /** 死亡结束技能时结算冷却，不触发生效期正常结束的回血。 */
+    public static void onPlayerDeath(Player player) {
+        String signId = getSignActiveLockSignId(player);
+        if (signId.isEmpty()) return;
+        BaseSignItem sign = lockSignItem(signId);
+        if (sign != null && sign.skipCooldownAfterLock()) {
+            ModAttachments.setSignActiveLockLastSeen(player, 0L);
+            return;
+        }
+        endLockAndStartCooldown(player, false);
     }
 
     /**
@@ -193,11 +207,11 @@ public final class SignActiveLockMachine {
             }
             // 宽限期内自始至终未出任何效果牌 ⇒ 强制重置出牌状态,并让主动技能进入冷却
             com.merlinkitsune.astral_dice.item.card.EffectCardPeriod.forceResetRound(player);
-            endLockAndStartCooldown(player);
+            endLockAndStartCooldown(player, true);
             return;
         }
         if (isSignActiveLocked(player)) return;   // 门控计时器仍在跑:保持锁定
-        endLockAndStartCooldown(player);          // 锁定结束:必起冷却(第 13 条,无空档)
+        endLockAndStartCooldown(player, true);          // 锁定结束:必起冷却(第 13 条,无空档)
     }
 
     /**
@@ -208,6 +222,6 @@ public final class SignActiveLockMachine {
     public static void onEffectCardRoundReset(Player player) {
         if (player == null || player.level().isClientSide()) return;
         if (!KOMACHI_LOCK_ID.equals(getSignActiveLockSignId(player))) return;
-        endLockAndStartCooldown(player);
+        endLockAndStartCooldown(player, true);
     }
 }

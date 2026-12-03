@@ -356,6 +356,10 @@ public class ChipShopMenu extends AbstractContainerMenu {
             return;
         }
         ChipShopState state = ChipShopState.get(buyer);
+        if (state.inCooldown(buyer.level().getGameTime())) {
+            actionBar(buyer, ChatFormatting.RED, "msg.astral_dice.chip_shop_cooldown");
+            return;
+        }
         ItemStack chip = offerContainer.getItem(offerIndex);
         if (chip.isEmpty() || offerIndex >= state.offers().size()) {
             return; // 该格无候选（越界包 / 重复包 / 已重抽）⇒ 静默拒绝
@@ -435,6 +439,10 @@ public class ChipShopMenu extends AbstractContainerMenu {
             return;
         }
         ChipShopState state = ChipShopState.get(buyer);
+        if (state.inCooldown(buyer.level().getGameTime())) {
+            actionBar(buyer, ChatFormatting.RED, "msg.astral_dice.chip_shop_cooldown");
+            return;
+        }
         if (state.refreshesLeft() <= 0) {
             deny(buyer, DENY_NO_REFRESH, "msg.astral_dice.chip_shop_no_refresh");
             return;

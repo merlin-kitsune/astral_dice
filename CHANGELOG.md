@@ -4,6 +4,13 @@
 > The two files correspond one-to-one by version number: each version appears once in both files, and every change must update both together — never only one side.
 > Convention: later edits to an entry already recorded for this version are merged into that entry — only the final version is kept, no “updated again” follow-ups.
 
+## 1.6.4
+
+### Bug Fixes
+
+- Card, chip, and lottery shops enforce their existing cooldowns after respawn. Card shops also retain the current shelf and transfer limit.
+- Active Sign skill cooldowns survive death. If a running skill ends on death, its cooldown starts normally. Skills that use a timed lock as their cooldown keep its original deadline.
+
 ## 1.6.3
 
 [Player release notes and installation requirements](release/1.6.3/PLAYER_CHANGELOG.md).

@@ -137,7 +137,7 @@ public class ModAttachments {
     // now < until 表示冷却中,0 = 无冷却)。写入与判定都在服务端;.sync() 只为与 1.21.1 的
     // .sync(ByteBufCodecs.VAR_LONG) 等价(本仓对 EFFECT_CARD_COOLDOWN_END 亦两线同口径地同步)。
     public static final AttachedDataKey<Long> EVENT_DRAWER_COOLDOWN_UNTIL =
-            register(AttachedDataKey.builder("event_drawer_cooldown_until", Codec.LONG, () -> 0L).sync().build());
+            register(AttachedDataKey.builder("event_drawer_cooldown_until", Codec.LONG, () -> 0L).sync().copyOnDeath().build());
 
     public static long getEventDrawerCooldownUntil(net.minecraft.world.entity.player.Player player) {
         return EVENT_DRAWER_COOLDOWN_UNTIL.get(player);
@@ -152,7 +152,7 @@ public class ModAttachments {
     // 0 兼作「从未投入」哨兵 ⇒ 首次投入不参与冷却判定。判定只在服务端 ⇒ **不 .sync()**、
     // 也不进 SYNCED_KEYS 登录快照(客户端不需要读它)。
     public static final AttachedDataKey<Long> EVENT_DRAWER_BLANK_INSERT_AT =
-            register(AttachedDataKey.builder("event_drawer_blank_insert_at", Codec.LONG, () -> 0L).build());
+            register(AttachedDataKey.builder("event_drawer_blank_insert_at", Codec.LONG, () -> 0L).copyOnDeath().build());
 
     public static long getEventDrawerBlankInsertAt(net.minecraft.world.entity.player.Player player) {
         return EVENT_DRAWER_BLANK_INSERT_AT.get(player);
@@ -484,7 +484,7 @@ public class ModAttachments {
 
     // 立牌主动技能冷却结束时刻(玩家级,不受立牌装卸影响;0 表示无冷却)
     public static final AttachedDataKey<Long> SIGN_ACTIVE_COOLDOWN_END =
-            register(AttachedDataKey.builder("sign_active_cooldown_end", Codec.LONG, () -> 0L).sync().build());
+            register(AttachedDataKey.builder("sign_active_cooldown_end", Codec.LONG, () -> 0L).sync().copyOnDeath().build());
 
     public static long getSignActiveCooldownEnd(net.minecraft.world.entity.player.Player player) {
         return SIGN_ACTIVE_COOLDOWN_END.get(player);
@@ -500,7 +500,7 @@ public class ModAttachments {
     // ② 进入"锁定(生效中)"态时先写入基准(锁定期间减免方照旧读它并累加进 SIGN_ACTIVE_REDUCTION_POOL),
     //    冷却起点火时再改写为扣池后的实际冷却 effective = max(0, 基准 − 池)。
     public static final AttachedDataKey<Long> SIGN_ACTIVE_MAX_COOLDOWN =
-            register(AttachedDataKey.builder("sign_active_max_cooldown", Codec.LONG, () -> 0L).build());
+            register(AttachedDataKey.builder("sign_active_max_cooldown", Codec.LONG, () -> 0L).copyOnDeath().build());
 
     public static long getSignActiveMaxCooldown(net.minecraft.world.entity.player.Player player) {
         return SIGN_ACTIVE_MAX_COOLDOWN.get(player);
@@ -532,24 +532,24 @@ public class ModAttachments {
 
     // 锁定态标记:正在生效中的主动所属立牌的**物品注册 id**("" = 未锁定)。判定见 BaseSignItem#isSignActiveLocked
     public static final AttachedDataKey<String> SIGN_ACTIVE_LOCK_SIGN =
-            register(AttachedDataKey.builder("sign_active_lock_sign", Codec.STRING, () -> "").build());
+            register(AttachedDataKey.builder("sign_active_lock_sign", Codec.STRING, () -> "").copyOnDeath().build());
 
     // 锁定态的硬上界:触发时刻算定的"本技能施加的全部计时器到期刻取 max"
     // (0 = 无自身计时器,仅忍者使用——其锁定跟随出牌周期,由周期完全重置结束)
     public static final AttachedDataKey<Long> SIGN_ACTIVE_LOCK_END =
-            register(AttachedDataKey.builder("sign_active_lock_end", Codec.LONG, () -> 0L).build());
+            register(AttachedDataKey.builder("sign_active_lock_end", Codec.LONG, () -> 0L).copyOnDeath().build());
 
     // 锁定期间累计的冷却减免池(tick):锁定结束起冷却时一次性抵扣并归零
     public static final AttachedDataKey<Long> SIGN_ACTIVE_REDUCTION_POOL =
-            register(AttachedDataKey.builder("sign_active_reduction_pool", Codec.LONG, () -> 0L).build());
+            register(AttachedDataKey.builder("sign_active_reduction_pool", Codec.LONG, () -> 0L).copyOnDeath().build());
 
     // 忍者立牌专用:宽限到期刻(触发主动时刻 + 1:00;0 = 宽限已失效/不适用)
     public static final AttachedDataKey<Long> SIGN_ACTIVE_LOCK_GRACE_END =
-            register(AttachedDataKey.builder("sign_active_lock_grace_end", Codec.LONG, () -> 0L).build());
+            register(AttachedDataKey.builder("sign_active_lock_grace_end", Codec.LONG, () -> 0L).copyOnDeath().build());
 
     // 忍者立牌专用:本次锁定/宽限期内是否已出过任何效果牌(true = 宽限保险失效,遵循出牌周期)
     public static final AttachedDataKey<Boolean> SIGN_ACTIVE_LOCK_PLAYED =
-            register(AttachedDataKey.builder("sign_active_lock_played", Codec.BOOL, () -> false).build());
+            register(AttachedDataKey.builder("sign_active_lock_played", Codec.BOOL, () -> false).copyOnDeath().build());
 
     public static String getSignActiveLockSign(net.minecraft.world.entity.player.Player player) {
         return SIGN_ACTIVE_LOCK_SIGN.get(player);
@@ -605,7 +605,7 @@ public class ModAttachments {
     // 仅服务端使用(与上面 5 个锁定键同性质),故一律不 .sync()、不加入 SYNCED_KEYS;
     // 未 .inMemory() ⇒ 落 AstralData 的 persistent compound,随玩家 NBT(players/<uuid>.dat)保存。
     public static final AttachedDataKey<Long> SIGN_ACTIVE_LOCK_LAST_SEEN =
-            register(AttachedDataKey.builder("sign_active_lock_last_seen", Codec.LONG, () -> 0L).build());
+            register(AttachedDataKey.builder("sign_active_lock_last_seen", Codec.LONG, () -> 0L).copyOnDeath().build());
 
     public static long getSignActiveLockLastSeen(net.minecraft.world.entity.player.Player player) {
         return SIGN_ACTIVE_LOCK_LAST_SEEN.get(player);
@@ -1233,7 +1233,7 @@ public class ModAttachments {
      * 前者**不接受任何减免**(规格 §3.4)。不 {@code .sync()}、不加入 {@code SYNCED_KEYS}。
      */
     public static final AttachedDataKey<Long> MAMUSHI_FORCED_COOLDOWN_UNTIL =
-            register(AttachedDataKey.builder("mamushi_forced_cooldown_until", Codec.LONG, () -> 0L).build());
+            register(AttachedDataKey.builder("mamushi_forced_cooldown_until", Codec.LONG, () -> 0L).copyOnDeath().build());
 
     public static int getMamushiAwakening(net.minecraft.world.entity.player.Player player) {
         return MAMUSHI_AWAKENING.get(player);
@@ -1442,6 +1442,7 @@ public class ModAttachments {
             SYNCED_KEYS.add(MAMUSHI_AWAKENING);
             // 卡牌商店:二级转账冷却(客户端 Jade 悬浮框读补货倒计时,必须同步)
             SYNCED_KEYS.add(SHOP_TRANSFER_COOLDOWN_END);
+            SYNCED_KEYS.add(com.merlinkitsune.astral_dice.shop.ChipShopState.CHIP_SHOP_STATE);
             // 抽奖盒:购买后冷却(客户端 Jade 悬浮框读可进入倒计时,必须同步)
             SYNCED_KEYS.add(EVENT_DRAWER_COOLDOWN_UNTIL);
             // 垃圾桶立牌(z3000):叠层与击杀进度在 tooltip 上显示,必须同步
@@ -1882,7 +1883,7 @@ public class ModAttachments {
     // 卡牌商店「商店大酬宾」窗口的结束时刻(玩家级;0 = 未生效)。仅服务端使用(开店抽池时读一次),
     // 故**不 .sync()、不加入 SYNCED_KEYS**。
     public static final AttachedDataKey<Long> SHOP_PROMOTION_UNTIL =
-            register(AttachedDataKey.builder("shop_promotion_until", Codec.LONG, () -> 0L).build());
+            register(AttachedDataKey.builder("shop_promotion_until", Codec.LONG, () -> 0L).copyOnDeath().build());
 
     public static long getShopPromotionUntil(Player player) {
         return SHOP_PROMOTION_UNTIL.get(player);
@@ -1897,7 +1898,7 @@ public class ModAttachments {
     // 1.20.1 的 Jade 不收服务端数据,只能读同步值)⇒ 本条 **.sync()** 并进 SYNCED_KEYS
     // (登录/重生/切维度时补发快照)。只同步一个 long,开销可忽略。
     public static final AttachedDataKey<Long> SHOP_TRANSFER_COOLDOWN_END =
-            register(AttachedDataKey.builder("shop_transfer_cooldown_end", Codec.LONG, () -> 0L).sync().build());
+            register(AttachedDataKey.builder("shop_transfer_cooldown_end", Codec.LONG, () -> 0L).sync().copyOnDeath().build());
 
     public static long getShopTransferCooldownEnd(Player player) {
         return SHOP_TRANSFER_COOLDOWN_END.get(player);
@@ -1910,7 +1911,7 @@ public class ModAttachments {
     // 卡牌商店「本轮已经转账过」:买牌 / 星光兑换不锁转账,只有本轮真的转过账才锁,到点换架时清零。
     // 只服务端权威 + 菜单 DataSlot[9] 同步 ⇒ **不** .sync()、不进 SYNCED_KEYS。
     public static final AttachedDataKey<Boolean> SHOP_TRANSFER_USED =
-            register(AttachedDataKey.builder("shop_transfer_used", Codec.BOOL, () -> Boolean.FALSE).build());
+            register(AttachedDataKey.builder("shop_transfer_used", Codec.BOOL, () -> Boolean.FALSE).copyOnDeath().build());
 
     public static boolean isShopTransferUsed(Player player) {
         return SHOP_TRANSFER_USED.get(player);
@@ -1924,7 +1925,7 @@ public class ModAttachments {
     // 或大酬宾事件才会重抽覆写,开店只读(shop/CardShopShelf)。仅服务端使用,不同步客户端
     // ⇒ 不 .sync()、不加入 SYNCED_KEYS。
     public static final AttachedDataKey<CardShopShelf> SHOP_SHELF =
-            register(AttachedDataKey.builder("shop_shelf", CardShopShelf.CODEC, () -> CardShopShelf.EMPTY).build());
+            register(AttachedDataKey.builder("shop_shelf", CardShopShelf.CODEC, () -> CardShopShelf.EMPTY).copyOnDeath().build());
 
     /**
      * 金鲤立牌(souri)「金鳞」层数(0..{@code SouriGoldScaleEffect.MAX_STACKS} = 4)。

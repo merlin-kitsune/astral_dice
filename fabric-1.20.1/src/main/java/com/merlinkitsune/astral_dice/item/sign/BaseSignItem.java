@@ -506,7 +506,7 @@ public abstract class BaseSignItem extends Item implements ICurioItem {
      * 并把 {@code sign_active_max_cooldown} 改写为 {@code effective}(电流核心档位分母取抵扣后的实际冷却),
      * 随后清空全部锁定键。锁定态下{@code cooldown_end} 为 0,故本方法一执行即"无空档"地进入冷却。
      */
-    private static void endLockAndStartCooldown(Player player) {
+    private static void endLockAndStartCooldown(Player player, boolean healOnCompletion) {
         long now = player.level().getGameTime();
         BaseSignItem lockSign = lockSignItem(getSignActiveLockSignId(player));
         long base = ModAttachments.getSignActiveMaxCooldown(player);
@@ -535,7 +535,16 @@ public abstract class BaseSignItem extends Item implements ICurioItem {
         ModAttachments.setSignActiveLockLastSeen(player, 0L);
         // 诡异骰子(2026-10-20):主动技能**结束**(锁定态寿终 = 技能效果真正到期)⇒ 恢复 5 点生命值。
         // 此时冷却刚入账,但结算口径是「生效期结束」而不是「冷却开始」——本方法是锁定态唯一出口。
-        com.merlinkitsune.astral_dice.event.WeirdDiceHandler.onSignActiveEnded(player);
+        if (healOnCompletion) {
+            com.merlinkitsune.astral_dice.event.WeirdDiceHandler.onSignActiveEnded(player);
+        }
+    }
+
+    /** 死亡结束技能时结算冷却，不触发生效期正常结束的回血。 */
+    public static void onPlayerDeath(Player player) {
+        String signId = getSignActiveLockSignId(player);
+        if (signId.isEmpty()) return;
+        endLockAndStartCooldown(player, false);
     }
 
     /**
@@ -608,11 +617,11 @@ public abstract class BaseSignItem extends Item implements ICurioItem {
             }
             // 宽限期内自始至终未出任何效果牌 ⇒ 强制重置出牌状态,并让主动技能进入冷却
             com.merlinkitsune.astral_dice.item.card.EffectCardPeriod.forceResetRound(player);
-            endLockAndStartCooldown(player);
+            endLockAndStartCooldown(player, true);
             return;
         }
         if (isSignActiveLocked(player)) return;   // 门控计时器仍在跑:保持锁定
-        endLockAndStartCooldown(player);          // 锁定结束:必起冷却(第 13 条,无空档)
+        endLockAndStartCooldown(player, true);          // 锁定结束:必起冷却(第 13 条,无空档)
     }
 
     /**
@@ -623,7 +632,7 @@ public abstract class BaseSignItem extends Item implements ICurioItem {
     public static void onEffectCardRoundReset(Player player) {
         if (player == null || player.level().isClientSide()) return;
         if (!KOMACHI_LOCK_ID.equals(getSignActiveLockSignId(player))) return;
-        endLockAndStartCooldown(player);
+        endLockAndStartCooldown(player, true);
     }
 
     @Override
