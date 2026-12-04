@@ -24,7 +24,7 @@ public final class SignHealthDamage {
     static void noteDiceAttack(Player attacker, LivingEntity target, DamageSource source) {
         if (!PaparaSignItem.hasBite(attacker)) return;
         Hit hit = HITS.get().peek();
-        if (hit != null && hit.target == target && hit.source == source) {
+        if (matches(hit, target, source, currentInvocation(target, source))) {
             hit.bitingAttacker = attacker;
         }
     }
@@ -35,7 +35,7 @@ public final class SignHealthDamage {
             return;
         }
         Deque<Hit> hits = HITS.get();
-        Hit hit = new Hit(target, source);
+        Hit hit = new Hit(target, source, currentInvocation(target, source));
         hits.push(hit);
 
         try {
@@ -46,12 +46,8 @@ public final class SignHealthDamage {
             }
             settle(hit);
         } finally {
-            // 把同一目标的嵌套伤害从外层近战的读数中扣除。
-            for (Hit parent : hits) {
-                if (parent.target != target) continue;
-                parent.nestedHealthLost += hit.healthBefore - target.getHealth();
-                parent.nestedAbsorptionLost += hit.absorptionBefore - target.getAbsorptionAmount();
-                break;
+            if (hit.invocation == null) {
+                recordNestedChange(enclosingHit(hits, target), target, hit.healthBefore, hit.absorptionBefore);
             }
             if (hits.isEmpty()) HITS.remove();
         }
@@ -60,7 +56,7 @@ public final class SignHealthDamage {
     private static void settle(Hit hit) {
         float healthLost = hit.recordedAtPost ? hit.postHealthLost : healthLost(hit);
         float absorptionLost = hit.recordedAtPost ? hit.postAbsorptionLost : absorptionLost(hit);
-        DamageInvocation current = currentInvocation(hit.target, hit.source);
+        DamageInvocation current = hit.invocation;
         if (current != null && current.negated) return;
         if (hit.bitingAttacker != null && (healthLost > 0.0F || absorptionLost > 0.0F)) {
             hit.bitingAttacker.heal(biteHealing(healthLost));
@@ -110,35 +106,40 @@ public final class SignHealthDamage {
     }
 
     public static boolean withDamageInvocation(LivingEntity target, DamageSource source, BooleanSupplier hurt) {
-        if (!(target instanceof Player player) || target.level().isClientSide()) return hurt.getAsBoolean();
-        DamageInvocation current = push(player, source);
+        if (target.level().isClientSide()) return hurt.getAsBoolean();
+        Deque<Hit> hits = HITS.get();
+        Hit enclosing = enclosingHit(hits, target);
+        if (hits.isEmpty()) HITS.remove();
+        float healthBefore = target.getHealth();
+        float absorptionBefore = target.getAbsorptionAmount();
+        DamageInvocation current = push(target, source);
         try {
             boolean result = hurt.getAsBoolean();
             finish(current);
             return result;
         } finally {
             restore(current);
+            // 内层保命与回补也计入内层净变化，外层只读取自己的实扣血。
+            recordNestedChange(enclosing, target, healthBefore, absorptionBefore);
         }
     }
 
-    public static void beginDamageInvocation(LivingEntity target, DamageSource source) {
-        if (target instanceof Player player && !target.level().isClientSide()) {
-            push(player, source);
+    private static Hit enclosingHit(Deque<Hit> hits, LivingEntity target) {
+        for (Hit hit : hits) {
+            if (hit.target == target) return hit;
         }
+        return null;
     }
 
-    public static void endDamageInvocation(LivingEntity target, DamageSource source) {
-        DamageInvocation current = currentInvocation(target, source);
-        if (current == null) return;
-        try {
-            finish(current);
-        } finally {
-            restore(current);
-        }
+    private static void recordNestedChange(Hit enclosing, LivingEntity target, float healthBefore,
+                                           float absorptionBefore) {
+        if (enclosing == null) return;
+        enclosing.nestedHealthLost += healthBefore - target.getHealth();
+        enclosing.nestedAbsorptionLost += absorptionBefore - target.getAbsorptionAmount();
     }
 
-    private static DamageInvocation push(Player player, DamageSource source) {
-        DamageInvocation current = new DamageInvocation(player, source, INVOCATION.get());
+    private static DamageInvocation push(LivingEntity target, DamageSource source) {
+        DamageInvocation current = new DamageInvocation(target, source, INVOCATION.get());
         INVOCATION.set(current);
         return current;
     }
@@ -151,11 +152,16 @@ public final class SignHealthDamage {
         }
     }
 
+    private static boolean matches(Hit hit, LivingEntity target, DamageSource source, DamageInvocation invocation) {
+        return hit != null && hit.target == target && hit.source == source && hit.invocation == invocation;
+    }
+
     static void beforePost(LivingEntity target, DamageSource source) {
         Deque<Hit> hits = HITS.get();
         Hit hit = hits.peek();
         if (hits.isEmpty()) HITS.remove();
-        if (hit != null && hit.target == target && hit.source == source) {
+        DamageInvocation invocation = currentInvocation(target, source);
+        if (matches(hit, target, source, invocation)) {
             // 旧版在 actuallyHurt 内通知 POST。记录脚本可能恢复生命之前的读数。
             if (!hit.recordedAtPost) {
                 hit.postHealthLost = healthLost(hit);
@@ -164,9 +170,8 @@ public final class SignHealthDamage {
             }
             return;
         }
-        DamageInvocation pending = currentInvocation(target, source);
         // 新版在保命判定后发送 POST，先结算本次立牌效果。
-        if (pending != null) finish(pending);
+        if (invocation != null) finish(invocation);
     }
 
     public static void negateFatalDamage(Player player, DamageSource source) {
@@ -179,7 +184,7 @@ public final class SignHealthDamage {
 
     private static DamageInvocation currentInvocation(LivingEntity target, DamageSource source) {
         DamageInvocation current = INVOCATION.get();
-        return current != null && current.player == target && current.source == source ? current : null;
+        return current != null && current.target == target && current.source == source ? current : null;
     }
 
     private static void finish(DamageInvocation damage) {
@@ -187,19 +192,19 @@ public final class SignHealthDamage {
         int healing = damage.healing;
         damage.meleeHealthLost = 0.0F;
         damage.healing = 0;
-        applyPlayerHealthLoss(damage.player, meleeHealthLost, healing);
+        if (damage.target instanceof Player player) applyPlayerHealthLoss(player, meleeHealthLost, healing);
     }
 
     private static final class DamageInvocation {
-        private final Player player;
+        private final LivingEntity target;
         private final DamageSource source;
         private final DamageInvocation outer;
         private float meleeHealthLost;
         private int healing;
         private boolean negated;
 
-        private DamageInvocation(Player player, DamageSource source, DamageInvocation outer) {
-            this.player = player;
+        private DamageInvocation(LivingEntity target, DamageSource source, DamageInvocation outer) {
+            this.target = target;
             this.source = source;
             this.outer = outer;
         }
@@ -212,6 +217,7 @@ public final class SignHealthDamage {
     private static final class Hit {
         private final LivingEntity target;
         private final DamageSource source;
+        private final DamageInvocation invocation;
         private final float healthBefore;
         private final float absorptionBefore;
         private float nestedHealthLost;
@@ -221,9 +227,10 @@ public final class SignHealthDamage {
         private float postAbsorptionLost;
         private boolean recordedAtPost;
 
-        private Hit(LivingEntity target, DamageSource source) {
+        private Hit(LivingEntity target, DamageSource source, DamageInvocation invocation) {
             this.target = target;
             this.source = source;
+            this.invocation = invocation;
             this.healthBefore = target.getHealth();
             this.absorptionBefore = target.getAbsorptionAmount();
         }
