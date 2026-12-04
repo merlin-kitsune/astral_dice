@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.event;
 
+import com.merlinkitsune.astral_dice.combat.SignHealthDamage;
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.astral_dice.combat.DiceCombatModifiers;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
@@ -211,6 +212,7 @@ public final class EnderDiceHandler {
         // 开始 5:00 冷却(以世界时间为准)
         ModAttachments.setEnderDieTotemCooldownEnd(player,
                 player.level().getGameTime() + TOTEM_COOLDOWN_TICKS);
+        SignHealthDamage.onRevived(player, event.getSource());
     }
 
     // 主手/副手原版不死图腾即将触发保命:佩戴末影骰子时附加同款安全瞬移(不进入末影骰子冷却)

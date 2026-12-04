@@ -22,8 +22,8 @@ abstract class SignHealthDamageServerMixin {
     }
 
     @Inject(method = "hurtServer", at = @At("RETURN"))
-    private void astralDice$finishDeathProtection(ServerLevel level, DamageSource source, float amount,
+    private void astralDice$finishFatalSignDamage(ServerLevel level, DamageSource source, float amount,
                                                  CallbackInfoReturnable<Boolean> cir) {
-        SignHealthDamage.finishProtection((LivingEntity) (Object) this, source);
+        SignHealthDamage.finishFatalDamage((LivingEntity) (Object) this, source);
     }
 }

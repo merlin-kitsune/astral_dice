@@ -62,13 +62,17 @@ public final class SignHealthDamage {
         if (hit.bitingAttacker != null && (healthLost > 0.0F || absorptionLost > 0.0F)) {
             hit.bitingAttacker.heal(biteHealing(healthLost));
         }
-        if (target instanceof Player player && healthLost > 0.0F) {
-            if (isMelee(hit.source)) {
-                AlanaSignItem.onMeleeHealthDamage(player, healthLost);
-            }
-            if (PaparaSignItem.hasBite(player) && isHostileHit(player, hit.source)) {
-                healBiteVictim(player, hit.source, biteHealing(healthLost));
-            }
+        if (!(target instanceof Player player) || healthLost <= 0.0F) return;
+        float meleeHealthLost = healthLost > 10.0F && isMelee(hit.source) ? healthLost : 0.0F;
+        int healing = PaparaSignItem.hasBite(player) && isHostileHit(player, hit.source)
+                ? biteHealing(healthLost) : 0;
+        if (meleeHealthLost == 0.0F && healing == 0) return;
+        if (player.isAlive()) {
+            applyPlayerHealthLoss(player, meleeHealthLost, healing);
+        } else {
+            // 原版图腾与末影骰子各自在复活时结算。安全气囊抵消本次伤害。
+            ((FatalPlayerDamageTarget) player).astralDice$saveFatalSignDamage(
+                    new FatalPlayerDamage(hit.source, meleeHealthLost, healing));
         }
     }
 
@@ -84,24 +88,37 @@ public final class SignHealthDamage {
                 && !source.is(ModDamageTypes.CARD_COST) && DiceCombatEvents.isHostileAttack(player, source);
     }
 
-    private static void healBiteVictim(Player player, DamageSource source, int amount) {
-        if (player.isAlive()) {
-            player.heal(amount);
-        } else {
-            ((TotemDrainTarget) player).astralDice$prepareTotemDrain(source, amount);
+    private static void applyPlayerHealthLoss(Player player, float meleeHealthLost, int healing) {
+        if (meleeHealthLost > 0.0F) {
+            AlanaSignItem.onMeleeHealthDamage(player, meleeHealthLost);
+        }
+        if (healing > 0 && player.isAlive()) {
+            player.heal(healing);
         }
     }
 
-    public static void finishProtection(LivingEntity target, DamageSource source) {
-        if (target instanceof Player player) {
-            ((TotemDrainTarget) player).astralDice$settleTotemDrain(source);
+    public static void onRevived(Player player, DamageSource source) {
+        FatalPlayerDamage damage = ((FatalPlayerDamageTarget) player).astralDice$takeFatalSignDamage(source);
+        if (damage != null) {
+            applyPlayerHealthLoss(player, damage.meleeHealthLost(), damage.healing());
         }
     }
 
-    public interface TotemDrainTarget {
-        void astralDice$prepareTotemDrain(DamageSource source, int amount);
+    public static void finishFatalDamage(LivingEntity target, DamageSource source) {
+        if (!(target instanceof Player player)) return;
+        FatalPlayerDamage damage = ((FatalPlayerDamageTarget) player).astralDice$takeFatalSignDamage(source);
+        if (damage != null && !player.isAlive()) {
+            applyPlayerHealthLoss(player, damage.meleeHealthLost(), 0);
+        }
+    }
 
-        void astralDice$settleTotemDrain(DamageSource source);
+    public record FatalPlayerDamage(DamageSource source, float meleeHealthLost, int healing) {
+    }
+
+    public interface FatalPlayerDamageTarget {
+        void astralDice$saveFatalSignDamage(FatalPlayerDamage damage);
+
+        FatalPlayerDamage astralDice$takeFatalSignDamage(DamageSource source);
     }
 
     private static int biteHealing(float healthLost) {

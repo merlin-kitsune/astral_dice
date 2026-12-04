@@ -57,8 +57,8 @@ public abstract class LivingHurtBridgeMixin {
     }
 
     @Inject(method = "hurt", at = @At("RETURN"))
-    private void astralDice$finishDeathProtection(DamageSource source, float amount,
+    private void astralDice$finishFatalSignDamage(DamageSource source, float amount,
                                                  CallbackInfoReturnable<Boolean> cir) {
-        SignHealthDamage.finishProtection((LivingEntity) (Object) this, source);
+        SignHealthDamage.finishFatalDamage((LivingEntity) (Object) this, source);
     }
 }
