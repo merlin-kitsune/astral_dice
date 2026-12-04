@@ -27,6 +27,8 @@ import com.merlinkitsune.astral_dice.item.HealingManager;
 import com.merlinkitsune.astral_dice.item.InvestigationEventUtil;
 import com.merlinkitsune.astral_dice.item.MarkManager;
 import com.merlinkitsune.astral_dice.item.StarLightManager;
+import com.merlinkitsune.astral_dice.item.chip.FlashlightBurstChipItem;
+import com.merlinkitsune.astral_dice.item.chip.SensorChipItem;
 import com.merlinkitsune.astral_dice.item.sign.MisakiSignItem;
 import com.merlinkitsune.astral_dice.item.sign.SignHookDispatcher;
 import com.merlinkitsune.astral_dice.item.ModItems;
@@ -339,6 +341,8 @@ public class DiceCombatEvents {
         }
         if (target == player) return;
 
+        FlashlightBurstChipItem.onAttack(player, target);
+
         // 电磁炮筹码:对敌对目标发起攻击时消耗 6 层充能,延迟 1 秒对目标 3 格内敌对目标降下雷击。
         // ⚠️ **触发限「该玩家本人的近战武器攻击」**（2026-10-01 用户裁决）：判据见
         //    {@link #isPlayerMeleeAttack} —— 排除任意非近战 / 非玩家自身的攻击、荆棘与其它反伤
@@ -395,6 +399,7 @@ public class DiceCombatEvents {
             ModAttachments.setDefenseCardConsumedThisBlessing(player, false);
             // 新赐福周期:重置诅咒之剑“本次赐福已触发”标记
             ModAttachments.setCursedSwordBlessingTriggered(player, false);
+            ModAttachments.setFortuneStickBlessingClaimed(player, false);
             // 玩家对玩家:若被攻击方也佩戴骰子,则同时触发其骰神赐福(双方都拥有骰子时)
             if (target instanceof Player targetPlayer) {
                 var targetCurios = CuriosApi.getCuriosInventory(targetPlayer);
@@ -406,6 +411,7 @@ public class DiceCombatEvents {
                                 AstralGameplayConstants.DICE_BLESSING_DURATION_TICKS, 0, false, false, true));
                         ModAttachments.setDefenseCardConsumedThisBlessing(targetPlayer, false);
                         ModAttachments.setCursedSwordBlessingTriggered(targetPlayer, false);
+                        ModAttachments.setFortuneStickBlessingClaimed(targetPlayer, false);
                     }
                 }
             }
@@ -1384,7 +1390,7 @@ public class DiceCombatEvents {
         com.merlinkitsune.astral_dice.item.chip.StarCoinHammerChipItem.onBlessingEnd(player);
         // 银行卡-用不完:赐福结束后使自身及团队所有成员获得 3 星币(死亡清场等已死亡时不发放)
         com.merlinkitsune.astral_dice.item.chip.BankCardUnlimitedChipItem.onBlessingEnd(player);
-        // 大碗炖肉筹码:赐福结束后,16 格范围内所有友方目标 +1 治愈并恢复 2 点生命值
+        // 大碗炖肉筹码：赐福结束时，自身和 16 格内友方玩家 +2 治愈并恢复 2 点生命值。
         com.merlinkitsune.astral_dice.item.chip.BigBowlStewChipItem.onBlessingEnd(player);
         // 石中剑-传说筹码:赐福结束后,对 24 格内所有敌对目标造成「状态层数×2」魔法伤害(最低 4 点)
         com.merlinkitsune.astral_dice.item.chip.SwordInStoneLegendaryChipItem.onBlessingEnd(player);
@@ -1888,6 +1894,9 @@ public static boolean attackerHasDiceCurio(Player player) {
         if (!target.level().isClientSide() && target instanceof Player player) {
             BaseSignItem.invokeHurtHooks(player, event.getSource(), event.getAmount());
             com.merlinkitsune.astral_dice.item.chip.BufferShieldChipItem.onHurt(player, event.getSource(), event.getAmount());
+            if (!isInCounterChain()) {
+                SensorChipItem.onDodgeSuccess(player, event.getSource());
+            }
         }
     }
 

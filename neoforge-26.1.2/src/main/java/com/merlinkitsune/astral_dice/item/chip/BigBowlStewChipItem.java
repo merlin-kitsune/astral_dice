@@ -1,7 +1,6 @@
 package com.merlinkitsune.astral_dice.item.chip;
 
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
-import com.merlinkitsune.starengine.event.EventTargetCollector;
 import com.merlinkitsune.astral_dice.item.HealingManager;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import net.minecraft.server.level.ServerLevel;
@@ -11,18 +10,8 @@ import top.theillusivec4.curios.api.CuriosApi;
 import com.merlinkitsune.starengine.combat.PartyRelations;
 
 /**
- * 大碗炖肉筹码:骰神赐福效果结束后,使 16 格范围内所有友方目标获得 1 点治愈并恢复 2 点生命值
- * (由 {@link #onBlessingEnd} 在赐福结束时调用)。
- *
- * <p>友方判定:
- * <ul>
- *   <li>玩家:自身 + 队友(已加入队伍时 = 同队在线玩家;未加入任何队伍时 = 全服在线玩家,经
- *       {@link EventTargetCollector#collectTeamPlayers}),且距离不超过 {@link #RANGE} 格;
- *       玩家获得治愈点数并回血。</li>
- *   <li>非玩家友方(治愈点数是玩家级资源,生物只回血):仅「已驯服且主人为自己或同队玩家」的宠物与坐骑
- *       (排除野生坐骑与他人宠物),以及无归属的被动生物(猪/炽足兽)。</li>
- * </ul>
- * 筹码拥有者已死亡(死亡清场)时不发放。
+ * 骰神赐福结束后，给佩戴者及 16 格内友方玩家各恢复 2 点生命值、给予 2 层治愈。
+ * 佩戴者有队伍时仅作用于同队，未加入队伍时按距离判定。
  */
 public class BigBowlStewChipItem extends BaseChipItem {
     /** 作用范围(格) */
@@ -58,10 +47,11 @@ public class BigBowlStewChipItem extends BaseChipItem {
         if (!(player.level() instanceof ServerLevel serverLevel)) return;
 
         double rangeSqr = RANGE * RANGE;
-        java.util.List<Player> allies = PartyRelations.collectTeamPlayers(player);
+        boolean hasTeam = PartyRelations.hasTeam(player);
+        java.util.List<Player> allies = hasTeam ? PartyRelations.collectTeamPlayers(player) : java.util.List.of();
         for (ServerPlayer sp : serverLevel.players()) {
             // 自身无条件在列(用户口径:「使自身和 16 格范围内所有友方玩家」)
-            if (sp != player && !allies.contains(sp)) continue;
+            if (sp != player && hasTeam && !allies.contains(sp)) continue;
             if (sp.distanceToSqr(player) > rangeSqr) continue;
             HealingManager.add(sp, HEALING_POINTS);
             sp.heal(HEAL_AMOUNT);

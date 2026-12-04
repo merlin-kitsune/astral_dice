@@ -1,7 +1,9 @@
 package com.merlinkitsune.astral_dice.item.chip;
 
+import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.astral_dice.combat.SignHealthDamage;
 import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
@@ -20,6 +22,7 @@ import top.theillusivec4.curios.api.CuriosApi;
  * <p>触发判定与结算由事件类在最终伤害阶段执行(见 ChipDamageHandler),
  * 本类只负责条件判定与资源/冷却变更。
  */
+@EventBusSubscriber(modid = AstralDiceMod.MODID)
 public class AirbagChipItem extends BaseChipItem {
     /** 受击获得充能 +1；15 秒冷却（与 1.21.1 同值）。 */
     public static final int HIT_CHARGE_GAIN = 1;

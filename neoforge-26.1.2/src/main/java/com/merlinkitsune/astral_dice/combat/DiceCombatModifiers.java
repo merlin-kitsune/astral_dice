@@ -13,6 +13,8 @@ import com.merlinkitsune.astral_dice.item.chip.RevengeHalberdChipItem;
 import com.merlinkitsune.astral_dice.item.chip.ElectricSwordChipItem;
 import com.merlinkitsune.astral_dice.item.chip.AdvancedPeripheralsChipItem;
 import com.merlinkitsune.astral_dice.item.chip.CutterChipItem;
+import com.merlinkitsune.astral_dice.item.chip.EagleScopeChipItem;
+import com.merlinkitsune.astral_dice.item.chip.FlashlightBurstChipItem;
 import com.merlinkitsune.astral_dice.item.chip.CutterBladeChipItem;
 import com.merlinkitsune.astral_dice.item.sign.FenSignItem;
 import com.merlinkitsune.astral_dice.item.sign.NancyLuSignItem;
@@ -475,27 +477,23 @@ public final class DiceCombatModifiers {
             return healing * copies;
         });
 
-        // === 内置:普通瞄具/鹰眼瞄具(攻击力+2;骰神赐福期间攻击时施加 1 层标记 / 按标记层数×2 加攻击力) ===
-        // ⚠️ 2026-09-24 用户裁决:「瞄具类攻击实际上受**骰神赐福门控** —— 不按骰神赐福模式攻击目标
-        //   (近战类)则不应该触发」⇒ 标记与鹰眼的 ×2 都要求 `DICE_BLESSING` 生效;
-        //   普通瞄具的固定 +2 仍**无条件**(与 tooltip 同源:「攻击力 +2。骰神赐福期间攻击时对目标施加 1 层标记」)。
-        //   旧实现只判「是否佩戴」⇒ 未处于赐福期间也会施加标记/加成,与文案不符,本次补齐门控。
+        // 普通瞄具的固定攻击力始终生效。赐福期间，两种瞄具都可施加标记。
         registerAttackModifier((ctx, ap) -> {
             if (skipOnClient(ctx)) return ap;
-            boolean blessed = ctx.attacker.hasEffect(ModEffects.DICE_BLESSING);
+            boolean markOnHit = ctx.event != null && !ctx.displaySnapshot
+                    && ctx.attacker.hasEffect(ModEffects.DICE_BLESSING);
+            boolean eagleScope = markOnHit && hasCurio(ctx.attacker, ModItems.EAGLE_SCOPE_CHIP.get());
+            if (eagleScope) {
+                ctx.eagleScopeMarkLevel = MarkManager.getLevel(ctx.target);
+            }
             if (hasCurio(ctx.attacker, ModItems.SCOPE_CHIP.get())) {
                 ap += 2;
-                if (blessed && ctx.event != null) MarkManager.apply(ctx.target);
+                if (markOnHit) MarkManager.apply(ctx.target);
             }
-            if (hasCurio(ctx.attacker, ModItems.EAGLE_SCOPE_CHIP.get())) {
-                if (blessed && !ctx.displaySnapshot) {
-                    int markLevel = MarkManager.getLevel(ctx.target);
-                    ap += markLevel * 2;
-                    if (ctx.event != null) MarkManager.apply(ctx.target);
-                }
-            }
+            if (eagleScope) MarkManager.apply(ctx.target);
             return ap;
         });
+        registerExtraDamageModifier(ctx -> ctx.eagleScopeMarkLevel * EagleScopeChipItem.DAMAGE_PER_MARK);
 
         // === 内置:标靶(攻击力+1) ===
         // 手电筒-强光(每 4 星光 +1)自 2026-09-25 起改为**额外加伤**(见下方专属块)。
@@ -510,6 +508,11 @@ public final class DiceCombatModifiers {
         registerExtraDamageModifier(ctx -> {
             if (!hasCurio(ctx.attacker, ModItems.FLASHLIGHT_CHIP.get())) return 0;
             return StarLightManager.get(ctx.attacker) / 4;
+        });
+
+        registerExtraDamageModifier(ctx -> {
+            if (ctx.attacker.level().isClientSide()) return 0;
+            return FlashlightBurstChipItem.extraDamage(ctx.attacker);
         });
 
         // === 内置:电流剑(每 4 点充能 +1 攻击力) ===
