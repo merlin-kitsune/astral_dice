@@ -206,7 +206,6 @@ public class AstralDiceMod implements ModInitializer {
         LoaderBus.INSTANCE.register(com.merlinkitsune.astral_dice.item.AbyssMarkManager.class);
         LoaderBus.INSTANCE.register(com.merlinkitsune.astral_dice.item.MarkManager.class);
         LoaderBus.INSTANCE.register(com.merlinkitsune.astral_dice.item.RenShieldManager.class);
-        LoaderBus.INSTANCE.register(com.merlinkitsune.astral_dice.item.card.FateGuidanceCardItem.class);
         // 筹码事件钩子(B1-CHIPS-WIRING):AbyssReagentChipItem 带 @SubscribeEvent onPlayerDeath ⇒ 必须显式登记。
         // 受击充能(2026-10-15 用户裁决):AirbagChipItem 带 @SubscribeEvent onIncomingDamage(LivingHurtEvent)
         // ⇒ 必须显式登记;漏登记 = 受击不再攒充能(静默失效,编译与构建都不报错)。

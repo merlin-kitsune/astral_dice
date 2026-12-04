@@ -25,6 +25,7 @@
     "bridge.PlayerAttackBridgeMixin",
     "bridge.LivingHealBridgeMixin",
     "bridge.LivingUseItemFinishBridgeMixin",
+    "bridge.PlayerFoodMixin",
     "bridge.ItemTossBridgeMixin",
     "bridge.LivingEntityAbyssDarknessGateMixin",
     "sculk.SculkSensorVibrationUserMixin",

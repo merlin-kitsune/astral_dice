@@ -3,16 +3,12 @@ package com.merlinkitsune.astral_dice.item.card;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
-import com.merlinkitsune.astral_dice.AstralDiceMod;
-import com.merlinkitsune.astral_dice.platform.event.entity.living.LivingEntityUseItemEvent;
 import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.food.FoodData;
-import com.merlinkitsune.astral_dice.combat.DiceCombatEvents;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
-import com.merlinkitsune.astral_dice.platform.event.SubscribeEvent;
 import com.merlinkitsune.astral_dice.platform.util.Effects;
 
 /**
@@ -101,19 +97,8 @@ public class FateGuidanceCardItem extends BaseEffectCardItem {
 
     // 命运的指引·福运:激活期间所有食物提供的饱和度翻倍。
     // 原版完成进食后补一份饱和度增量，以更新后的饥饿值封顶。
-    @SubscribeEvent
-    public static void onEatSaturationDouble(
-            com.merlinkitsune.astral_dice.platform.event.entity.living.LivingEntityUseItemEvent.Finish event) {
-        if (!(event.getEntity() instanceof Player player)) return;
-        if (player.level().isClientSide()) return;
-        if (!isFateGuidanceActive(player)) return;
-        net.minecraft.world.item.ItemStack stack = event.getItem();
-        if (stack.isEmpty()) return;
-        // 1.21.1：食物数据是数据组件（DataComponents.FOOD），Item#getFoodProperties() 已删除。
-        //   ⚠️ 不要照抄 neoforge-1.21.1 的 getFoodProperties(stack, player) —— 那是 NeoForge 给 Item 打的
-        //   补丁方法，原版 Item 上没有；fabric 线只能走组件。
-        net.minecraft.world.food.FoodProperties food = stack.get(net.minecraft.core.component.DataComponents.FOOD);
-        if (food == null) return;
+    public static void onFoodEaten(Player player, FoodProperties food) {
+        if (player.level().isClientSide() || !isFateGuidanceActive(player)) return;
         // 食物组件的 saturation 已是原版一次进食的饱和度增量。
         float delta = food.saturation();
         net.minecraft.world.food.FoodData foodData = player.getFoodData();
