@@ -108,7 +108,7 @@ public final class SignHealthDamage {
     public static boolean withDamageInvocation(LivingEntity target, DamageSource source, BooleanSupplier hurt) {
         if (target.level().isClientSide()) return hurt.getAsBoolean();
         Deque<Hit> hits = HITS.get();
-        Hit enclosing = enclosingHit(hits, target);
+        Hit enclosing = outerHitToAdjust(hits, target);
         if (hits.isEmpty()) HITS.remove();
         float healthBefore = target.getHealth();
         float absorptionBefore = target.getAbsorptionAmount();
@@ -122,6 +122,17 @@ public final class SignHealthDamage {
             // 内层保命与回补也计入内层净变化，外层只读取自己的实扣血。
             recordNestedChange(enclosing, target, healthBefore, absorptionBefore);
         }
+    }
+
+    private static Hit outerHitToAdjust(Deque<Hit> hits, LivingEntity target) {
+        Hit hit = enclosingHit(hits, target);
+        if (hit == null) return null;
+        // 同一目标的中层调用若尚未进入 actuallyHurt，由中层完整记录其生命变化。
+        for (DamageInvocation parent = INVOCATION.get(); parent != null && parent != hit.invocation;
+             parent = parent.outer) {
+            if (parent.target == target) return null;
+        }
+        return hit;
     }
 
     private static Hit enclosingHit(Deque<Hit> hits, LivingEntity target) {
