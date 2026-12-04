@@ -20,7 +20,6 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -31,6 +30,8 @@ import net.minecraft.world.entity.NeutralMob;
 import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.monster.Ghast;
+import net.minecraft.world.entity.monster.Phantom;
 import net.minecraft.world.entity.monster.Vex;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -767,9 +768,9 @@ public class RepulsionEntity extends LivingEntity {
         return mob.getDeltaMovement().y > -1.0D;
     }
 
-    /** 飞行类目标：原版 {@link Mob}（幻翼 / 恶魂等）＋ 恼鬼。 */
+    /** 仅接管恶魂、幻翼和恼鬼的重力。 */
     private static boolean isFlying(Mob mob) {
-        return mob instanceof Mob || mob instanceof Vex;
+        return mob instanceof Ghast || mob instanceof Phantom || mob instanceof Vex;
     }
 
     /**

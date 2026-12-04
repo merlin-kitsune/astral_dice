@@ -61,7 +61,7 @@ public class YouHaveIHaveCardItem extends BaseEffectCardItem {
         if (!(applyTo instanceof Player target)) return;
         if (target == user) return;
         // 自身以及目标玩家各获得一张随机卡牌
-        RandomCardHandler.giveCardTo(user, RandomCardHandler.CardCategory.ALL);
-        RandomCardHandler.giveCardTo(target, RandomCardHandler.CardCategory.ALL);
+        RandomCardHandler.giveCardTo(user, user, RandomCardHandler.CardCategory.ALL);
+        RandomCardHandler.giveCardTo(user, target, RandomCardHandler.CardCategory.ALL);
     }
 }

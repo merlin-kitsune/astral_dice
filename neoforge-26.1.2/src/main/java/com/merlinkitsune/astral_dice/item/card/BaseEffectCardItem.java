@@ -145,6 +145,10 @@ public abstract class BaseEffectCardItem extends Item {
             case "you_have_i_have" -> new ItemStack(ModItems.YOU_HAVE_I_HAVE.get());
             case "express_delivery" -> new ItemStack(ModItems.EXPRESS_DELIVERY.get());
             case "fate_guidance" -> new ItemStack(ModItems.FATE_GUIDANCE_CARD.get());
+            case BarricadeCardItem.CARD_TYPE_ID -> new ItemStack(ModItems.EFFECT_CARD_BARRICADE.get());
+            case RepulsionCardItem.CARD_TYPE_ID -> new ItemStack(ModItems.EFFECT_CARD_REPULSION.get());
+            case FuCardItem.ACTION_ID -> new ItemStack(ModItems.FU_CARD.get());
+            case HuoCardItem.ACTION_ID -> new ItemStack(ModItems.HUO_CARD.get());
             default -> new ItemStack(ModItems.EFFECT_CARD_KING_POWER.get());
         };
     }
