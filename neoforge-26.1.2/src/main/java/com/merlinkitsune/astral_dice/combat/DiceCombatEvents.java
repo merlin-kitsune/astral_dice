@@ -30,6 +30,7 @@ import com.merlinkitsune.astral_dice.item.StarLightManager;
 import com.merlinkitsune.astral_dice.item.sign.MisakiSignItem;
 import com.merlinkitsune.astral_dice.item.sign.SignHookDispatcher;
 import com.merlinkitsune.astral_dice.item.ModItems;
+import com.merlinkitsune.astral_dice.item.sign.LinglingSignManager;
 import com.merlinkitsune.astral_dice.event.WeirdDiceHandler;
 import com.merlinkitsune.astral_dice.event.CrimsonDiceHandler;
 import com.merlinkitsune.astral_dice.item.sign.PadmanSignItem;
@@ -803,6 +804,10 @@ public class DiceCombatEvents {
         // 用处理器开头固化的局部变量:避免被后续嵌套伤害实例刷新的登记槽影响。
         finalDmg *= victimFactor;
 
+        if (LinglingSignManager.isEquipped(player) && LinglingSignManager.isTrackedByAny(target)) {
+            finalDmg += LinglingSignManager.TRACKED_TARGET_BONUS_DAMAGE;
+        }
+
         event.setNewDamage((float) finalDmg);
         // 跳数字不再在此直发(2026-09-26):登记组别,由 DamageNumberAggregator 在**伤害管线终值**
         // (LivingDamageEvent.Post 的 getHealthDamage() = 实际扣血量)上取值,并与本 tick 同目标的其它
@@ -919,10 +924,7 @@ public class DiceCombatEvents {
             }
         }
 
-        // 吸血鬼立牌(papara)主动"汲取":攻击时恢复骰神赐福最终伤害的一半生命(取整,至少 1 点)
-        if (!player.level().isClientSide() && player.hasEffect(ModEffects.PAPARA_BITE)) {
-            player.heal(Math.max(1, (int) finalDmg / 2));
-        }
+        SignHealthDamage.noteDiceAttack(player, target, source);
 
         if (hasShadowStrike && !player.level().isClientSide()) {
             EffectTimerGuard.apply(target, new MobEffectInstance(MobEffects.DARKNESS, 60, 0, false, false));
@@ -2078,23 +2080,6 @@ public static boolean attackerHasDiceCurio(Player player) {
         }
         return best;
     }
-    /**
-     * F7(2026-10-27 近战审计):修女(alana)被动「单次受击 >10 清空全部加成」的判定。
-     *
-     * <p>原判据挂在 {@code event/NewSignEvents}(非骰战)与玩家攻击路径上,读的是护甲前原版值;
-     * 骰战以自算终值覆盖式写入后该值已无意义(近战骰战下几乎永不触发)。故改为按<b>落地红心量</b>判定,
-     * 并放在两条骰战路径的共同出口:玩家攻击({@code event.setNewDamage} 之后)与生物近战
-     * ({@link #resolveMobMeleeAttack})。
-     *
-     * @param landing 落地红心量(= 终值 - min(终值, 吸收余额))
-     */
-    private static void applyAlanaBigHit(LivingEntity target, float landing) {
-        if (target instanceof Player victim && landing > 10.0F
-                && ModAttachments.getAlanaPassiveBonus(victim) > 0) {
-            com.merlinkitsune.astral_dice.item.sign.AlanaSignItem.clearBonus(victim);
-        }
-    }
-
     // 七咒减益:对骰子/卡牌点数施加 -40%(手持启示之证再 -20%;护法爆发/倒转之启/恩惠之典完全免疫)。
     // 用于攻击点数(骰点+卡牌)与闪避失败的"攻击点数最大值"结算。
     private static double applyCurseToDicePoints(Player player, double points) {

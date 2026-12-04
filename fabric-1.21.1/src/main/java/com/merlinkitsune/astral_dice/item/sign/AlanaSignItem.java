@@ -62,6 +62,12 @@ public class AlanaSignItem extends BaseSignItem {
     }
 
     /** 移除全部被动加成（受击 &gt;10 / 赐福结束 / 卸下）。 */
+    public static void onMeleeHealthDamage(Player player, float healthLost) {
+        if (healthLost > 10.0F && SignAttachments.getAlanaPassiveBonus(player) > 0) {
+            clearBonus(player);
+        }
+    }
+
     public static void clearBonus(Player player) {
         if (player == null) return;
         SignAttachments.setAlanaPassiveBonus(player, 0);

@@ -22,7 +22,7 @@ import com.merlinkitsune.astral_dice.platform.util.Effects;
  * <ul>
  *   <li>铁处女 / 摸鱼：免疫一切伤害与负面效果；摸鱼还要「不被怪物索敌」。</li>
  *   <li>多萝西：每次有效治疗叠 1 层【温暖】；瞬间治疗 / 生命恢复按效果等级计算。</li>
- *   <li>修女：受击 &gt;10 点移除被动加成；骰神赐福结束始终移除。</li>
+ *   <li>修女：骰神赐福结束时移除被动加成。</li>
  * </ul>
  *
  * <h3>平台差异（Fabric 1.20.1 / 逐条理由）</h3>
@@ -65,12 +65,6 @@ public final class NewSignEvents {
         if (player.level().isClientSide()) return;
         if (immune(player)) {
             event.setCanceled(true);
-            return;
-        }
-        // 修女被动：赐福期间单次受击 >10 点 ⇒ 立即移除全部加成
-        if (event.getAmount() > 10.0F && com.merlinkitsune.astral_dice.component.SignAttachments
-                .getAlanaPassiveBonus(player) > 0) {
-            AlanaSignItem.clearBonus(player);
         }
     }
 

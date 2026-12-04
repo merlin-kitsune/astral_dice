@@ -28,6 +28,7 @@ import com.merlinkitsune.astral_dice.item.MarkManager;
 import com.merlinkitsune.astral_dice.item.StarLightManager;
 import com.merlinkitsune.astral_dice.item.sign.MisakiSignItem;
 import com.merlinkitsune.astral_dice.item.ModItems;
+import com.merlinkitsune.astral_dice.item.sign.LinglingSignManager;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -177,7 +178,6 @@ public class DiceCombatEvents {
      *       护盾这一击消耗得略少(严格更保守,绝不漏血)。</li>
      *   <li><b>N2 终值</b>:只写 {@code event.setAmount(damage)},不回写吸收余额——平台会在事件之后
      *       按最终金额扣一次吸收({@code f1 = max(dmg - A0, 0)}),这正是 forge 想要却拿不到的时序。</li>
-     *   <li><b>F7 修女被动</b>:落在红心上的量({@code toHealth})交给 {@link #applyAlanaBigHit}。</li>
      * </ol>
      *
      * @return 落到**红心**上的那一段(已扣掉吸收),供调用方/数字显示参考
@@ -186,7 +186,7 @@ public class DiceCombatEvents {
         float damage = finalDamage;
         if (damage <= 0.0F) {
             event.setAmount(0.0F);
-            applyAlanaBigHit(target, 0.0F);
+
             return 0.0F;
         }
         PreHurtSnapshot snapshot = consumePreHurtAbsorption(target);
@@ -199,24 +199,8 @@ public class DiceCombatEvents {
         float absorbedShould = Math.min(damage, absorptionBefore);
         float toHealth = damage - absorbedShould;
         event.setAmount(damage);
-        // F7:修女被动一律在公共出口判(见 applyAlanaBigHit)
-        applyAlanaBigHit(target, toHealth);
-        return toHealth;
-    }
 
-    /**
-     * F7(近战审计):修女(Alana)被动「单次受击 >10 点则清空被动加成」。
-     *
-     * <p>判定放在两条骰战路径的**共同出口** {@link #settleDiceDamage},而不是各自的公式里,
-     * 以免某条路径漏判。本线无 {@code ModAttachments#getAlanaPassiveBonus},
-     * 被动层数记在 {@code SignAttachments#getAlanaPassiveBonus}。
-     */
-    private static void applyAlanaBigHit(LivingEntity target, float applied) {
-        if (target instanceof Player victim
-                && applied > 10.0F
-                && SignAttachments.getAlanaPassiveBonus(victim) > 0) {
-            AlanaSignItem.clearBonus(victim);
-        }
+        return toHealth;
     }
 
     /**
@@ -968,6 +952,10 @@ public class DiceCombatEvents {
         // 注:victimFactor 可能已被上面的七咒 ratio 规则(P2-C8)置为 1.0,避免与 ratio 链路重复计。
         finalDmg *= victimFactor;
 
+        if (LinglingSignManager.isEquipped(player) && LinglingSignManager.isTrackedByAny(target)) {
+            finalDmg += LinglingSignManager.TRACKED_TARGET_BONUS_DAMAGE;
+        }
+
         // N1 + N2:护盾钳制 + 吸收按终值只扣一次(两条写终值路径的唯一出口,见 settleDiceDamage)
         // applied 保留命名(与 forge :1158 同形):语义 = 落到红心上的量;此处后续逻辑(跳字/耐久)尚未消费它
         float applied = settleDiceDamage(target, event, (float) finalDmg);
@@ -1084,10 +1072,7 @@ public class DiceCombatEvents {
             }
         }
 
-        // 吸血鬼立牌(papara)主动"汲取":攻击时恢复骰神赐福最终伤害的一半生命(取整,至少 1 点)
-        if (!player.level().isClientSide() && player.hasEffect(ModEffects.PAPARA_BITE.get())) {
-            player.heal(Math.max(1, (int) finalDmg / 2));
-        }
+        SignHealthDamage.noteDiceAttack(player, target, source);
 
         if (hasShadowStrike && !player.level().isClientSide()) {
             EffectTimerGuard.apply(target, new MobEffectInstance(MobEffects.DARKNESS, 60, 0, false, false));

@@ -8,11 +8,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import com.merlinkitsune.astral_dice.compat.curios.SlotContext;
-import com.merlinkitsune.astral_dice.AstralDiceMod;
-import com.merlinkitsune.astral_dice.platform.event.entity.living.LivingDamageEvent;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
-import com.merlinkitsune.astral_dice.platform.event.SubscribeEvent;
-import com.merlinkitsune.astral_dice.platform.event.EventPriority;
 import com.merlinkitsune.astral_dice.platform.util.Effects;
 
 /**
@@ -67,17 +63,10 @@ public class PaparaSignItem extends BaseSignItem {
     }
 
     // 吸血鬼立牌(papara)主动"汲取":受伤时恢复单次受到伤害的一半生命(取整,至少 1 点)
-    @SubscribeEvent(priority = EventPriority.LOWEST)
-    public static void onPaparaBiteHurtHeal(LivingDamageEvent event) {
-        if (!(event.getEntity() instanceof Player player)) return;
-        if (player.level().isClientSide()) return;
-        if (!player.hasEffect(Effects.holder(ModEffects.PAPARA_BITE.get()))) return;
-        // 2026-09-29 用户裁决:只有**敌对目标**的攻击才回血(环境伤害与自伤不算)
-        if (!com.merlinkitsune.astral_dice.combat.DiceCombatEvents
-                .isHostileAttack(player, event.getSource())) return;
-        int heal = Math.max(1, (int) event.getAmount() / 2);
-        player.heal(heal);
+    public static boolean hasBite(Player player) {
+        return player.hasEffect(Effects.holder(ModEffects.PAPARA_BITE.get()));
     }
+
 
     // 2026-11-11 P1 补齐：与 P0 同口径的机器可读拒绝。
     @Override
