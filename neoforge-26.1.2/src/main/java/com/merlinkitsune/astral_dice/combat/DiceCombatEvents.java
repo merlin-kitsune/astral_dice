@@ -45,6 +45,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
@@ -351,7 +352,8 @@ public class DiceCombatEvents {
         //    （以玩家为归属但非其挥击）、宠物（狼与车万女仆均走 mob_attack）。
         // 雷击伤害 = 本次攻击伤害的 50%:此处骰战尚未结算,先按即时伤害兜底登记,
         // 骰战最终伤害确定后(下方 setNewDamage 之后)回填。
-        var railgunStrike = isPlayerMeleeAttack(player, source)
+        boolean playerMeleeHit = isPlayerMeleeAttack(player, source);
+        var railgunStrike = playerMeleeHit
                 ? com.merlinkitsune.astral_dice.item.chip.RailgunChipItem.onAttack(
                         player, target, event.getNewDamage())
                 : null;
@@ -612,6 +614,7 @@ public class DiceCombatEvents {
                 new com.merlinkitsune.astral_dice.combat.DiceCombatContext(
                         player, target, event, baseDice, diceStack, enhancement,
                         triggeredBlessing, misakiBurst, misakiStar, misakiStacks);
+        ctx.meleeHit = playerMeleeHit;
 
         // === 基础段:属性攻击力 × 攻击冷却缩放(2026-09-26 裁决③:冷却一并处理) ===
         // 原版 Player#attack 的分段(baseDamage = 属性值、attackStrengthScale = s):
@@ -1140,6 +1143,8 @@ public class DiceCombatEvents {
             DiceCombatContext participantCtx = new DiceCombatContext(
                     mob, target, null, mobRoll, attackerDie, enhForCtx, false, false,
                     enhForCtx.starLevel(), 0);
+            participantCtx.meleeHit = source.getEntity() == mob
+                    && (source.is(DamageTypes.MOB_ATTACK) || source.is(DamageTypes.MOB_ATTACK_NO_AGGRO));
             double modified = mobAttack;
             for (var modifier : com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.attackModifiers()) {
                 modified = modifier.apply(participantCtx, modified);

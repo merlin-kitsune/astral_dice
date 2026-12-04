@@ -60,6 +60,9 @@ public class DiceCombatContext {
      */
     public int eagleScopeMarkLevel;
 
+    /** 本次结算是否来自真实近战。显示、反击和反伤上下文默认关闭。 */
+    public boolean meleeHit;
+
     /**
      * 本次求值是否为**显示口径**（HUD 攻击力条等纯展示用途）。
      *

@@ -483,7 +483,7 @@ public final class DiceCombatModifiers {
             boolean blessed = ctx.attacker.hasEffect(ModEffects.DICE_BLESSING) && !ctx.displaySnapshot;
             boolean markOnHit = blessed && ctx.event != null;
             // 骰战参与者的生物近战也结算追加伤害，但没有玩家伤害事件上下文。
-            boolean eagleScope = blessed && !DiceCombatEvents.isInCounterChain()
+            boolean eagleScope = blessed && ctx.meleeHit
                     && hasCurio(ctx.attacker, ModItems.EAGLE_SCOPE_CHIP.get());
             if (eagleScope) {
                 ctx.eagleScopeMarkLevel = MarkManager.getLevel(ctx.target);
