@@ -17,6 +17,18 @@
       "text": "astral_dice.guide.entry.bonnie_sign.3"
     },
     {
+      "type": "patchouli:text",
+      "text": "astral_dice.guide.entry.bonnie_sign.4"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "astral_dice.guide.entry.bonnie_sign.5"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "astral_dice.guide.entry.bonnie_sign.6"
+    },
+    {
       "type": "patchouli:crafting",
       "recipe": "astral_dice:bonnie_sign"
     }
