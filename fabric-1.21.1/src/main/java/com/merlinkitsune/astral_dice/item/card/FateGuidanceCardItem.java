@@ -114,8 +114,8 @@ public class FateGuidanceCardItem extends BaseEffectCardItem {
         //   补丁方法，原版 Item 上没有；fabric 线只能走组件。
         net.minecraft.world.food.FoodProperties food = stack.get(net.minecraft.core.component.DataComponents.FOOD);
         if (food == null) return;
-        // 原版单次进食的饱和度增量 = 营养 × 饱食度修正 × 2（1.21.1：saturation() 返回的仍是「每点营养的饱和度」）
-        float delta = food.nutrition() * food.saturation() * 2.0f;
+        // 食物组件的 saturation 已是原版一次进食的饱和度增量。
+        float delta = food.saturation();
         net.minecraft.world.food.FoodData foodData = player.getFoodData();
         float newSat = Math.min(foodData.getFoodLevel(), foodData.getSaturationLevel() + delta);
         foodData.setSaturation(newSat);

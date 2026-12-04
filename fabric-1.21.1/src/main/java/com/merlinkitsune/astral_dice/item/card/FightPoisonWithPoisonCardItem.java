@@ -3,6 +3,8 @@ package com.merlinkitsune.astral_dice.item.card;
 import com.merlinkitsune.starengine.event.EffectTimerGuard;
 
 import com.merlinkitsune.astral_dice.component.ModAttachments;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -64,8 +66,8 @@ public class FightPoisonWithPoisonCardItem extends BaseEffectCardItem {
         for (MobEffectInstance instance : new java.util.ArrayList<>(player.getActiveEffects())) {
             if (removed >= 3) break;
             MobEffect effect = instance.getEffect().value();
-            String id = instance.getEffect().value().getDescriptionId();
-            if (id != null && id.startsWith("minecraft:")
+            ResourceLocation id = BuiltInRegistries.MOB_EFFECT.getKey(effect);
+            if (id != null && "minecraft".equals(id.getNamespace())
                     && effect.getCategory() == MobEffectCategory.HARMFUL) {
                 player.removeEffect(Effects.holder(instance.getEffect()));
                 removed++;
