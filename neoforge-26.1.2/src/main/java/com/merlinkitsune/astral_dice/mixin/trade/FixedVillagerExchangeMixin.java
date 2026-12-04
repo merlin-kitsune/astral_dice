@@ -175,21 +175,19 @@ public abstract class FixedVillagerExchangeMixin extends AbstractVillager implem
         ItemStack secondCost = additionalPayment.map(FixedVillagerExchangeMixin::astralDice$costTemplate)
                 .orElse(ItemStack.EMPTY);
         Set<ItemStack> payouts = astralDice$possiblePayouts(trade, false);
-        ItemStack fixedPayout = payouts != null && payouts.size() == 1 ? payouts.iterator().next().copy() : null;
-        if (fixedPayout != null) fixedPayout.remove(DataComponents.ADDITIONAL_TRADE_COST);
-        Set<ItemStack> pricePayouts = fixedPayout == null ? astralDice$possiblePayouts(trade, true) : null;
-        ItemStack expectedPayout = fixedPayout;
+        ItemStack expectedPayout = payouts != null && payouts.size() == 1 ? payouts.iterator().next().copy() : null;
+        if (expectedPayout != null) expectedPayout.remove(DataComponents.ADDITIONAL_TRADE_COST);
+        Set<ItemStack> pricePayouts = payouts == null ? astralDice$possiblePayouts(trade, true) : payouts;
 
         // Legacy saves lack a trade ID. A randomized payout may also come from an older
         // data pack, so preserve an existing offer with the same payments in that case.
         return offers.stream().anyMatch(offer ->
                 ItemStack.isSameItemSameComponents(offer.getBaseCostA(), baseCost)
                         && ItemStack.isSameItemSameComponents(offer.getCostB(), secondCost)
-                        && (expectedPayout != null
-                                ? ItemStack.isSameItemSameComponents(offer.getResult(), expectedPayout)
-                                : astralDice$matchesPrimaryPayment(trade, payment, offer.getBaseCostA(), pricePayouts)
-                                        && additionalPayment.map(cost -> astralDice$matchesPaymentCount(cost, offer.getCostB(), 0))
-                                                .orElse(true)));
+                        && (expectedPayout == null || ItemStack.isSameItemSameComponents(offer.getResult(), expectedPayout))
+                        && astralDice$matchesPrimaryPayment(trade, payment, offer.getBaseCostA(), pricePayouts)
+                        && additionalPayment.map(cost -> astralDice$matchesPaymentCount(cost, offer.getCostB(), 0))
+                                .orElse(true));
     }
 
     @Unique
@@ -248,7 +246,7 @@ public abstract class FixedVillagerExchangeMixin extends AbstractVillager implem
     @Unique
     private static boolean astralDice$matchesPaymentCount(TradeCost cost, ItemStack stack, int surcharge) {
         if (!(cost.count() instanceof ConstantValue fixed)) return true;
-        int expected = Mth.clamp(Mth.floor(fixed.value()) + surcharge, 0, cost.item().value().getDefaultMaxStackSize());
+        int expected = Mth.clamp(Math.round(fixed.value()) + surcharge, 0, cost.item().value().getDefaultMaxStackSize());
         return stack.getCount() == expected;
     }
 
