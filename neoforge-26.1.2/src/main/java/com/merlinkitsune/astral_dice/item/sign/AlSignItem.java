@@ -25,7 +25,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import org.slf4j.Logger;
@@ -93,13 +92,9 @@ public class AlSignItem extends BaseSignItem {
     /** 背包里可用的卡牌数量（战斗牌 + 效果牌）。 */
     public static int countCards(Player player) {
         int count = 0;
-        // 26.1.2 平台差异：Inventory#items 已私有化 ⇒ 走 getNonEquipmentItems()（主背包 + 快捷栏）,
-        // 副手已并入 EntityEquipment，只能按 Container 索引取（同 MegasSignItem#countHandCards 口径）。
         for (ItemStack stack : player.getInventory().getNonEquipmentItems()) {
             if (ModItems.isCardItem(stack)) count += stack.getCount();
         }
-        ItemStack offhand = player.getInventory().getItem(Inventory.SLOT_OFFHAND);
-        if (!offhand.isEmpty() && ModItems.isCardItem(offhand)) count += offhand.getCount();
         return count;
     }
 

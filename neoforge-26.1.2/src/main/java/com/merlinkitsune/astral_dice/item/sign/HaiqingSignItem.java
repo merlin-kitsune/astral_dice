@@ -17,6 +17,7 @@ import com.merlinkitsune.astral_dice.item.card.ExclusiveCardUtil;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.chip.VitaminPillChipItem;
 import com.merlinkitsune.astral_dice.network.ActionBarPayload;
+import com.merlinkitsune.astral_dice.resource.ResourceConversion;
 import com.merlinkitsune.starengine.event.EffectTimerGuard;
 import com.merlinkitsune.starengine.target.TargetSelectionAction;
 import com.merlinkitsune.astral_dice.target.TargetSelectionManager;
@@ -103,10 +104,7 @@ public class HaiqingSignItem extends BaseSignItem {
     // 「命运的指引」归**击杀者**(击杀者可能是占星师自己,也可能不是玩家——非玩家击杀时不发牌)。
     public static void grantWeakMarkKillReward(Player applier, Player killer) {
         if (applier == null || applier.level().isClientSide()) return;
-        ItemStack coinStack = new ItemStack(ModItems.STAR_COIN.get(), 3);
-        if (!applier.getInventory().add(coinStack)) {
-            applier.drop(coinStack, false);
-        }
+        ResourceConversion.giveItem(applier, new ItemStack(ModItems.STAR_COIN.get(), 3));
         if (killer != null) {
             ItemStack card = new ItemStack(ModItems.FATE_GUIDANCE_CARD.get());
             ExclusiveCardUtil.setOwner(card, killer);

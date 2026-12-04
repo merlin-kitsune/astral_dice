@@ -11,6 +11,7 @@ import com.merlinkitsune.astral_dice.effect.HannaDollCraftEffect;
 import com.merlinkitsune.astral_dice.effect.HannaFloatEffect;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
 import com.merlinkitsune.astral_dice.item.ModItems;
+import com.merlinkitsune.astral_dice.resource.ResourceConversion;
 import com.merlinkitsune.starengine.event.EffectTimerGuard;
 import com.merlinkitsune.starengine.event.ModEffectRemoval;
 import net.minecraft.world.damagesource.DamageSource;
@@ -348,13 +349,10 @@ public class HannaSignItem extends BaseSignItem implements SignHooks.DiceRollRes
         }).isPresent();
     }
 
-    /** 走既有发币漏斗(物品栏放不下则落地,与枪匠/大侦探的星币发放同款) */
+    /** 走既有发币漏斗，按星币钱包设置发放。 */
     private static void giveCoins(Player player, int count) {
         if (player == null || count <= 0) return;
-        ItemStack coins = new ItemStack(ModItems.STAR_COIN.get(), count);
-        if (!player.getInventory().add(coins)) {
-            player.drop(coins, false);
-        }
+        ResourceConversion.giveItem(player, new ItemStack(ModItems.STAR_COIN.get(), count));
     }
 
     // ══════════════════════════════════════════════════════════════════════════
