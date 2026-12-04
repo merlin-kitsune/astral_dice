@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.item.chip;
 
+import com.merlinkitsune.astral_dice.combat.SignHealthDamage;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
@@ -62,6 +63,7 @@ public class AirbagChipItem extends BaseChipItem {
         float healthBefore = player.getHealth();
         ChargeManager.consume(player, CHARGE_COST);
         ModAttachments.setAirbagCooldownEnd(player, player.level().getGameTime() + COOLDOWN_TICKS);
+        SignHealthDamage.negateFatalDamage(player, source);
         if (healthBefore < RECOVERY_HEALTH) {
             player.setHealth(Math.min(RECOVERY_HEALTH, player.getMaxHealth()));
         }
