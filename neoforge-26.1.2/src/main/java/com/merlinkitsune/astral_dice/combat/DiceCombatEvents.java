@@ -721,6 +721,7 @@ public class DiceCombatEvents {
             }
         }
 
+        defenseBaseDice = SensorChipItem.reduceTargetDice(player, target, defenseBaseDice);
         double finalDmg;
         if (dodgeFailed) {
             // 闪避失败结算(与上方闪避对骰一起保留供未来使用;当前 dodgeFailed 恒为 false)
