@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.Optional;
 import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.trading.TradeCost;
+import net.minecraft.core.HolderSet;
+import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.trading.VillagerTrade;
 import net.minecraft.world.level.storage.loot.functions.LootItemFunction;
 import org.spongepowered.asm.mixin.Mixin;
@@ -22,4 +24,6 @@ public interface VillagerTradeTemplateAccess {
 
     @Accessor("givenItemModifiers")
     List<LootItemFunction> astralDice$getGivenItemModifiers();
+    @Accessor("doubleTradePriceEnchantments")
+    Optional<HolderSet<Enchantment>> astralDice$getDoubleTradePriceEnchantments();
 }

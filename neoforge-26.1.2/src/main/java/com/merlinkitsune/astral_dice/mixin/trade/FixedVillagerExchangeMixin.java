@@ -5,6 +5,7 @@ import com.merlinkitsune.astral_dice.trade.EmeraldDiceTrade;
 import com.merlinkitsune.astral_dice.trade.VillagerExchangeTracker;
 import com.merlinkitsune.astral_dice.world.ModVillagerProfessions;
 import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
@@ -29,6 +30,7 @@ import net.minecraft.world.level.storage.loot.functions.LimitCount;
 import net.minecraft.world.level.storage.loot.functions.LootItemFunction;
 import net.minecraft.world.level.storage.loot.functions.SetItemCountFunction;
 import net.minecraft.world.level.storage.loot.functions.SetItemFunction;
+import net.minecraft.world.level.storage.loot.functions.SetNameFunction;
 import net.minecraft.world.level.storage.loot.predicates.InvertedLootItemCondition;
 import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
 import net.minecraft.world.level.storage.loot.predicates.LootItemRandomChanceCondition;
@@ -39,6 +41,8 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+import java.util.Set;
 
 @Mixin(Villager.class)
 public abstract class FixedVillagerExchangeMixin extends AbstractVillager implements VillagerExchangeTracker {
@@ -170,22 +174,26 @@ public abstract class FixedVillagerExchangeMixin extends AbstractVillager implem
         ItemStack baseCost = astralDice$costTemplate(payment);
         ItemStack secondCost = additionalPayment.map(FixedVillagerExchangeMixin::astralDice$costTemplate)
                 .orElse(ItemStack.EMPTY);
-        ItemStack fixedPayout = astralDice$fixedPayout(trade);
+        Set<ItemStack> payouts = astralDice$possiblePayouts(trade, false);
+        ItemStack fixedPayout = payouts != null && payouts.size() == 1 ? payouts.iterator().next().copy() : null;
+        if (fixedPayout != null) fixedPayout.remove(DataComponents.ADDITIONAL_TRADE_COST);
+        Set<ItemStack> pricePayouts = fixedPayout == null ? astralDice$possiblePayouts(trade, true) : null;
+        ItemStack expectedPayout = fixedPayout;
 
         // Legacy saves lack a trade ID. A randomized payout may also come from an older
         // data pack, so preserve an existing offer with the same payments in that case.
         return offers.stream().anyMatch(offer ->
                 ItemStack.isSameItemSameComponents(offer.getBaseCostA(), baseCost)
                         && ItemStack.isSameItemSameComponents(offer.getCostB(), secondCost)
-                        && (fixedPayout != null
-                                ? ItemStack.isSameItemSameComponents(offer.getResult(), fixedPayout)
-                                : astralDice$matchesPaymentCount(payment, offer.getBaseCostA())
-                                        && additionalPayment.map(cost -> astralDice$matchesPaymentCount(cost, offer.getCostB()))
+                        && (expectedPayout != null
+                                ? ItemStack.isSameItemSameComponents(offer.getResult(), expectedPayout)
+                                : astralDice$matchesPrimaryPayment(trade, payment, offer.getBaseCostA(), pricePayouts)
+                                        && additionalPayment.map(cost -> astralDice$matchesPaymentCount(cost, offer.getCostB(), 0))
                                                 .orElse(true)));
     }
 
     @Unique
-    private static @Nullable ItemStack astralDice$fixedPayout(VillagerTradeTemplateAccess trade) {
+    private static @Nullable Set<ItemStack> astralDice$possiblePayouts(VillagerTradeTemplateAccess trade, boolean priceOnly) {
         var payouts = ItemStackLinkedSet.createTypeAndComponentsSet();
         payouts.add(trade.astralDice$getGives().create());
         for (LootItemFunction modifier : trade.astralDice$getGivenItemModifiers()) {
@@ -201,11 +209,12 @@ public abstract class FixedVillagerExchangeMixin extends AbstractVillager implem
                 }
                 payouts = replaced;
             } else if (!(modifier instanceof SetItemCountFunction || modifier instanceof LimitCount
-                    || modifier instanceof ApplyBonusCount || modifier instanceof EnchantedCountIncreaseFunction)) {
+                    || modifier instanceof ApplyBonusCount || modifier instanceof EnchantedCountIncreaseFunction
+                    || priceOnly && modifier instanceof SetNameFunction)) {
                 return null;
             }
         }
-        return payouts.size() == 1 ? payouts.iterator().next() : null;
+        return payouts;
     }
 
     @Unique
@@ -222,9 +231,24 @@ public abstract class FixedVillagerExchangeMixin extends AbstractVillager implem
     }
 
     @Unique
-    private static boolean astralDice$matchesPaymentCount(TradeCost cost, ItemStack stack) {
+    private static boolean astralDice$matchesPrimaryPayment(VillagerTradeTemplateAccess trade, TradeCost cost,
+                                                            ItemStack saved, @Nullable Set<ItemStack> payouts) {
+        if (payouts == null || !(cost.count() instanceof ConstantValue)) return true;
+        return payouts.stream().anyMatch(payout -> {
+            int surcharge = payout.getOrDefault(DataComponents.ADDITIONAL_TRADE_COST, 0);
+            var stored = payout.get(DataComponents.STORED_ENCHANTMENTS);
+            if (stored != null && trade.astralDice$getDoubleTradePriceEnchantments()
+                    .filter(enchantments -> stored.keySet().stream().anyMatch(enchantments::contains)).isPresent()) {
+                surcharge *= 2;
+            }
+            return astralDice$matchesPaymentCount(cost, saved, surcharge);
+        });
+    }
+
+    @Unique
+    private static boolean astralDice$matchesPaymentCount(TradeCost cost, ItemStack stack, int surcharge) {
         if (!(cost.count() instanceof ConstantValue fixed)) return true;
-        int expected = Mth.clamp(Mth.floor(fixed.value()), 0, cost.item().value().getDefaultMaxStackSize());
+        int expected = Mth.clamp(Mth.floor(fixed.value()) + surcharge, 0, cost.item().value().getDefaultMaxStackSize());
         return stack.getCount() == expected;
     }
 
