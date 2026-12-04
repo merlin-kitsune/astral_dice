@@ -100,7 +100,7 @@ public class FateGuidanceCardItem extends BaseEffectCardItem {
 
 
     // 命运的指引·福运:激活期间所有食物提供的饱和度翻倍。
-    // Finish 事件在原版 eat(更新食物数据)之前触发,此处预先补一份饱和度增量。
+    // 原版完成进食后补一份饱和度增量，以更新后的饥饿值封顶。
     @SubscribeEvent
     public static void onEatSaturationDouble(
             com.merlinkitsune.astral_dice.platform.event.entity.living.LivingEntityUseItemEvent.Finish event) {

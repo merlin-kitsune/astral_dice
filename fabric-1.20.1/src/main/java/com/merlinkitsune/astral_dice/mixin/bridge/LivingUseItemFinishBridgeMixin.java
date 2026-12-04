@@ -35,9 +35,10 @@ public abstract class LivingUseItemFinishBridgeMixin {
                     target = "Lnet/minecraft/world/item/ItemStack;finishUsingItem(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/LivingEntity;)Lnet/minecraft/world/item/ItemStack;"))
     private ItemStack astralDice$onItemUseFinish(ItemStack instance, Level level, LivingEntity entity,
                                                  Operation<ItemStack> original) {
+        ItemStack consumed = instance.copy();
         ItemStack result = original.call(instance, level, entity);
         LoaderBus.INSTANCE.post(new LivingEntityUseItemEvent.Finish(
-                entity, instance, entity.getUseItemRemainingTicks(), result));
+                entity, consumed, entity.getUseItemRemainingTicks(), result));
         return result;
     }
 }
