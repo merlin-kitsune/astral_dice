@@ -37,8 +37,8 @@ public final class AstralEventSystem {
         applyRinSignPassive(triggerer, eventId, targets);
     }
 
-    /** 已接收的事件各分发一次。连续击杀可在同一 tick 完成各自的联动。 */
-    static void applyEventBonus(java.util.List<Player> targets) {
+    /** 每次已接收的调查击杀都单独结算，包括同一 tick 的连续击杀。 */
+    static void applyInvestigationKillBonus(java.util.List<Player> targets) {
         applySignBuffs(targets);
         for (Player player : targets) {
             if (holdsSign(player, ModItems.RIN_SIGN.get())) {

@@ -11,9 +11,11 @@ import net.minecraft.world.entity.player.Player;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * 校验事件来源和阶段，并用各自的目标集合分发事件效果与立牌联动。
@@ -104,6 +106,7 @@ public final class AstralEventDispatcher {
             effectTargets = eventAudience;
         }
 
+        List<UUID> rewardRecipients = eventAudience.stream().map(Player::getUUID).toList();
         final Player effectSource = effectTriggerer;
         final int eventTier = tier;
         EventCardService.showThenRun(serverLevel, effectTargets, event, eventTier, level -> {
@@ -116,7 +119,12 @@ public final class AstralEventDispatcher {
                 event.effect().apply(level, effectSource, target, event, source, eventTier);
             }
             EventEffects.afterDispatch(effectSource, event, effectTargets);
-            AstralEventSystem.applyEventBonus(eventAudience);
+            List<Player> rewardTargets = onlineRewardTargets(level, rewardRecipients);
+            if (investigationKill) {
+                AstralEventSystem.applyInvestigationKillBonus(rewardTargets);
+            } else {
+                AstralEventSystem.applyEventBonus(triggerer, event.id().toString(), rewardTargets);
+            }
             EventCardService.playTriggerSounds(effectTargets, event);
             LOGGER.info("AP_EVENT_FIRE: id={}:src={}:tier={}:targetsFinal={}", event.id(), source,
                     eventTier, effectTargets.size());
@@ -131,6 +139,16 @@ public final class AstralEventDispatcher {
      */
     public static boolean trigger(Player triggerer, ResourceLocation eventId) {
         return trigger(triggerer, eventId, AstralEventTrigger.CUSTOM);
+    }
+
+    private static List<Player> onlineRewardTargets(ServerLevel level, List<UUID> recipients) {
+        List<Player> players = new ArrayList<>();
+        for (UUID id : recipients) {
+            Player player = level.getServer().getPlayerList().getPlayer(id);
+            if (player == null) player = level.getPlayerByUUID(id);
+            if (player != null) players.add(player);
+        }
+        return players;
     }
 
     /** 去重后取两名玩家(任一为 null 时只取另一名)。 */
