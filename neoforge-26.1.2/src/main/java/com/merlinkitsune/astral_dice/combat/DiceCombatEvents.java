@@ -341,7 +341,9 @@ public class DiceCombatEvents {
         }
         if (target == player) return;
 
-        FlashlightBurstChipItem.onAttack(player, target);
+        if (isPlayerAttackType(source)) {
+            FlashlightBurstChipItem.onAttack(player, target);
+        }
 
         // 电磁炮筹码:对敌对目标发起攻击时消耗 6 层充能,延迟 1 秒对目标 3 格内敌对目标降下雷击。
         // ⚠️ **触发限「该玩家本人的近战武器攻击」**（2026-10-01 用户裁决）：判据见

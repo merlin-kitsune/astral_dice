@@ -480,9 +480,11 @@ public final class DiceCombatModifiers {
         // 普通瞄具的固定攻击力始终生效。赐福期间，两种瞄具都可施加标记。
         registerAttackModifier((ctx, ap) -> {
             if (skipOnClient(ctx)) return ap;
-            boolean markOnHit = ctx.event != null && !ctx.displaySnapshot
-                    && ctx.attacker.hasEffect(ModEffects.DICE_BLESSING);
-            boolean eagleScope = markOnHit && hasCurio(ctx.attacker, ModItems.EAGLE_SCOPE_CHIP.get());
+            boolean blessed = ctx.attacker.hasEffect(ModEffects.DICE_BLESSING) && !ctx.displaySnapshot;
+            boolean markOnHit = blessed && ctx.event != null;
+            // 骰战参与者的生物近战也结算追加伤害，但没有玩家伤害事件上下文。
+            boolean eagleScope = blessed && !DiceCombatEvents.isInCounterChain()
+                    && hasCurio(ctx.attacker, ModItems.EAGLE_SCOPE_CHIP.get());
             if (eagleScope) {
                 ctx.eagleScopeMarkLevel = MarkManager.getLevel(ctx.target);
             }
@@ -490,7 +492,7 @@ public final class DiceCombatModifiers {
                 ap += 2;
                 if (markOnHit) MarkManager.apply(ctx.target);
             }
-            if (eagleScope) MarkManager.apply(ctx.target);
+            if (eagleScope && markOnHit) MarkManager.apply(ctx.target);
             return ap;
         });
         registerExtraDamageModifier(ctx -> ctx.eagleScopeMarkLevel * EagleScopeChipItem.DAMAGE_PER_MARK);
