@@ -10,6 +10,8 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * {@code LivingHurtEvent} 桥 —— <b>Puzzles Lib 没有这一项，必须自写</b>。
@@ -52,5 +54,11 @@ public abstract class LivingHurtBridgeMixin {
             return;
         }
         SignHealthDamage.measure(self, source, () -> original.call(self, source, event.getAmount()));
+    }
+
+    @Inject(method = "hurt", at = @At("RETURN"))
+    private void astralDice$finishDeathProtection(DamageSource source, float amount,
+                                                 CallbackInfoReturnable<Boolean> cir) {
+        SignHealthDamage.finishProtection((LivingEntity) (Object) this, source);
     }
 }

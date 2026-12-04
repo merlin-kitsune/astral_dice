@@ -6,12 +6,9 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(LivingEntity.class)
-abstract class TotemBiteHealMixin implements TotemDrainTarget {
+abstract class DeathProtectionDrainMixin implements TotemDrainTarget {
     @Unique
     private DamageSource astralDice$drainSource;
     @Unique
@@ -23,13 +20,13 @@ abstract class TotemBiteHealMixin implements TotemDrainTarget {
         this.astralDice$drainAmount = amount;
     }
 
-    @Inject(method = "checkTotemDeathProtection", at = @At("RETURN"))
-    private void astralDice$settleTotemDrain(DamageSource source, CallbackInfoReturnable<Boolean> cir) {
+    @Override
+    public void astralDice$settleTotemDrain(DamageSource source) {
         if (this.astralDice$drainSource != source) return;
         int amount = this.astralDice$drainAmount;
         this.astralDice$drainSource = null;
         this.astralDice$drainAmount = 0;
-        if (cir.getReturnValueZ() && (Object) this instanceof Player player) {
+        if ((Object) this instanceof Player player && player.isAlive()) {
             player.heal(amount);
         }
     }

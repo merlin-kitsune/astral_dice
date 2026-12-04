@@ -92,8 +92,16 @@ public final class SignHealthDamage {
         }
     }
 
+    public static void finishProtection(LivingEntity target, DamageSource source) {
+        if (target instanceof Player player) {
+            ((TotemDrainTarget) player).astralDice$settleTotemDrain(source);
+        }
+    }
+
     public interface TotemDrainTarget {
         void astralDice$prepareTotemDrain(DamageSource source, int amount);
+
+        void astralDice$settleTotemDrain(DamageSource source);
     }
 
     private static int biteHealing(float healthLost) {

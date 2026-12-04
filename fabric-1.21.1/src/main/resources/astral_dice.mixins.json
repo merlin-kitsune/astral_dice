@@ -6,7 +6,7 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "NancyLuInvisibilityMixin",
-    "TotemBiteHealMixin",
+    "DeathProtectionDrainMixin",
     "BuriedTreasureLootMixin",
     "EntityThunderHitMixin",
     "LightningBoltStrikeScopeMixin",

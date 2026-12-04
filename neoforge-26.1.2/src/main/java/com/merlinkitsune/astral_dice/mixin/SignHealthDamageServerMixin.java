@@ -8,6 +8,8 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(LivingEntity.class)
 abstract class SignHealthDamageServerMixin {
@@ -17,5 +19,11 @@ abstract class SignHealthDamageServerMixin {
     private void astralDice$measureHealthDamage(LivingEntity target, ServerLevel level, DamageSource source,
                                                float amount, Operation<Void> original) {
         SignHealthDamage.measure(target, source, () -> original.call(target, level, source, amount));
+    }
+
+    @Inject(method = "hurtServer", at = @At("RETURN"))
+    private void astralDice$finishDeathProtection(ServerLevel level, DamageSource source, float amount,
+                                                 CallbackInfoReturnable<Boolean> cir) {
+        SignHealthDamage.finishProtection((LivingEntity) (Object) this, source);
     }
 }
