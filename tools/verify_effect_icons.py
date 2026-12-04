@@ -22,6 +22,7 @@ MobEffect 的 HUD 图标是**按注册名查贴图**（`assets/<ns>/textures/mob
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import struct
@@ -80,6 +81,23 @@ def png_size(path: str):
     return w, h
 
 
+def has_cloak_alias(line: str) -> bool:
+    # 完全隐身在两个版本的图集里复用原版隐身药水纹理。
+    modern = line == "neoforge-26.1.2"
+    name = "gui.json" if modern else "mob_effects.json"
+    sprite = "astral_dice:mob_effect/nancy_lu_stealth" if modern else "astral_dice:nancy_lu_stealth"
+    atlas = os.path.join(ROOT, line, "src/main/resources/assets/minecraft/atlases", name)
+    if not os.path.isfile(atlas):
+        return False
+    with open(atlas, encoding="utf-8") as f:
+        return any(
+            source.get("type") == "minecraft:single"
+            and source.get("resource") == "minecraft:mob_effect/invisibility"
+            and source.get("sprite") == sprite
+            for source in json.load(f).get("sources", [])
+        )
+
+
 def main() -> int:
     total_ids = 0
     shared_texdir = os.path.join(ROOT, "common", EFFECT_TEXTURE_DIR)
@@ -91,7 +109,7 @@ def main() -> int:
         allow = ALLOW_MISSING.get(line, {})
         missing, bad, sizes = [], [], {}
         for eid in ids:
-            if eid in allow:
+            if eid in allow or (eid == "nancy_lu_stealth" and has_cloak_alias(line)):
                 continue
             filename = eid + ".png"
             p = os.path.join(texdir, filename)

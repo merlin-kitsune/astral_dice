@@ -2,6 +2,7 @@ package com.merlinkitsune.astral_dice.mixin.bridge;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.merlinkitsune.astral_dice.combat.SignHealthDamage;
 import com.merlinkitsune.astral_dice.platform.event.LoaderBus;
 import com.merlinkitsune.astral_dice.platform.event.entity.living.LivingHurtEvent;
 
@@ -50,6 +51,6 @@ public abstract class LivingHurtBridgeMixin {
             // Forge:onLivingHurt 被取消 ⇒ 返回 0 ⇒ 后续 f1 <= 0 早退 ⇒ 根本不进 actuallyHurt
             return;
         }
-        original.call(self, source, event.getAmount());
+        SignHealthDamage.measure(self, source, () -> original.call(self, source, event.getAmount()));
     }
 }

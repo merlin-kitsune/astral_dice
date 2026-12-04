@@ -3,6 +3,7 @@ package com.merlinkitsune.astral_dice.combat;
 import com.merlinkitsune.astral_dice.damage.ModDamageTypes;
 import com.merlinkitsune.astral_dice.item.sign.AlanaSignItem;
 import com.merlinkitsune.astral_dice.item.sign.PaparaSignItem;
+import com.merlinkitsune.astral_dice.platform.AstralDicePlatforms;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.LivingEntity;
@@ -18,11 +19,6 @@ public final class SignHealthDamage {
     private SignHealthDamage() {
     }
 
-    public static void begin(LivingEntity target, DamageSource source) {
-        if (target.level().isClientSide()) return;
-        HITS.get().push(new Hit(target, source));
-    }
-
     static void noteDiceAttack(Player attacker, LivingEntity target, DamageSource source) {
         if (!PaparaSignItem.hasBite(attacker)) return;
         Hit hit = HITS.get().peek();
@@ -31,28 +27,24 @@ public final class SignHealthDamage {
         }
     }
 
-    public static void finish(LivingEntity target) {
-        if (target.level().isClientSide()) return;
+    public static void measure(LivingEntity target, DamageSource source, Runnable applyDamage) {
+        if (target.level().isClientSide()) {
+            applyDamage.run();
+            return;
+        }
         Deque<Hit> hits = HITS.get();
-        Hit hit = hits.poll();
-        if (hit == null) return;
-        float healthLost = Math.max(0.0F, hit.healthBefore - target.getHealth() - hit.nestedHealthLost);
-        float absorptionLost = hit.absorptionBefore - target.getAbsorptionAmount() - hit.nestedAbsorptionLost;
+        Hit hit = new Hit(target, source);
+        hits.push(hit);
 
         try {
-            if (hit.bitingAttacker != null && (healthLost > 0.0F || absorptionLost > 0.0F)) {
-                hit.bitingAttacker.heal(biteHealing(healthLost));
+            try {
+                applyDamage.run();
+            } finally {
+                hits.pop();
             }
-            if (target instanceof Player player && healthLost > 0.0F) {
-                if (isMelee(hit.source)) {
-                    AlanaSignItem.onMeleeHealthDamage(player, healthLost);
-                }
-                if (player.isAlive() && PaparaSignItem.hasBite(player) && isHostileHit(player, hit.source)) {
-                    player.heal(biteHealing(healthLost));
-                }
-            }
+            settle(hit);
         } finally {
-            // 同一次近战可在结算中递归发出追加伤害。父帧扣除这些独立伤害的变化。
+            // 把同一目标的嵌套伤害从外层近战的读数中扣除。
             for (Hit parent : hits) {
                 if (parent.target != target) continue;
                 parent.nestedHealthLost += hit.healthBefore - target.getHealth();
@@ -63,10 +55,28 @@ public final class SignHealthDamage {
         }
     }
 
+    private static void settle(Hit hit) {
+        LivingEntity target = hit.target;
+        float healthLost = Math.max(0.0F, hit.healthBefore - target.getHealth() - hit.nestedHealthLost);
+        float absorptionLost = hit.absorptionBefore - target.getAbsorptionAmount() - hit.nestedAbsorptionLost;
+        if (hit.bitingAttacker != null && (healthLost > 0.0F || absorptionLost > 0.0F)) {
+            hit.bitingAttacker.heal(biteHealing(healthLost));
+        }
+        if (target instanceof Player player && healthLost > 0.0F) {
+            if (isMelee(hit.source)) {
+                AlanaSignItem.onMeleeHealthDamage(player, healthLost);
+            }
+            if (player.isAlive() && PaparaSignItem.hasBite(player) && isHostileHit(player, hit.source)) {
+                player.heal(biteHealing(healthLost));
+            }
+        }
+    }
+
     private static boolean isMelee(DamageSource source) {
         return source.getEntity() instanceof LivingEntity && source.getDirectEntity() == source.getEntity()
                 && (source.is(DamageTypes.PLAYER_ATTACK) || source.is(DamageTypes.MOB_ATTACK)
-                    || source.is(DamageTypes.MOB_ATTACK_NO_AGGRO));
+                    || source.is(DamageTypes.MOB_ATTACK_NO_AGGRO)
+                    || AstralDicePlatforms.get().isAdditionalMeleeDamage(source));
     }
 
     private static boolean isHostileHit(Player player, DamageSource source) {

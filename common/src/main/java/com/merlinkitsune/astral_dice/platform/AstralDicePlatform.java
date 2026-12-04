@@ -14,6 +14,7 @@ import com.merlinkitsune.starengine.api.astral.event.AstralEventTrigger;
 import java.util.Set;
 
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -73,6 +74,11 @@ public interface AstralDicePlatform {
     }
 
     // ------------------------------------------------------------- B2 战斗注册口
+
+    /** 此版本额外提供的原版近战伤害类型。 */
+    default boolean isAdditionalMeleeDamage(DamageSource source) {
+        return false;
+    }
 
     /** 骰战攻击力修饰器。各线实现负责转调 {@code CombatApiAdapters}（内部上下文类型各线各一份）。 */
     default void registerAttackModifier(AttackPowerModifier modifier) {

@@ -135,6 +135,15 @@ public final class EventChoiceManager {
         Session session = SESSIONS.get(player.getUUID());
         if (session == null || session.token != token || session.resolving >= 0) return;
         if (optionIndex < 0 || optionIndex >= OPTION_COUNT) return;
+        if (player.level().getGameTime() >= session.expireTick) {
+            forceFirst(player, session, "timeout");
+            return;
+        }
+        Identifier selected = optionIndex == 0 ? session.firstEvent : session.secondEvent;
+        if (!isDispatchable(player, selected)) {
+            forceFirst(player, session, "invalidated");
+            return;
+        }
         // ③ 2026-10-29 用户裁决 D1（真解绑）：大侦探立牌主动技能全流程**不查也不占** GlobalEventGate ——
         //    原「canStart 只读预判 + notifyBlocked」整段删除。副作用（已接受）：侦探事件生效期间
         //    不占用全局事件窗口，可能与另一条计时事件在时间上重叠；节流改由技能自身冷却承担
@@ -154,7 +163,7 @@ public final class EventChoiceManager {
         //    （弹卡 → 1.4s 动画 + 0.5s → 结算/音效）。
         // 用户裁决 2026-10-11：**移除确认后的 1 秒等待** —— 关界面与事件触发都在本 tick 立即执行；
         // 主动技能音效只在按下技能键那一刻播（BaseSignItem#performSkill），确认时不再有任何音效。
-        SESSIONS.remove(player.getUUID(), session);
+        if (!SESSIONS.remove(player.getUUID(), session)) return;
         PacketDistributor.sendToPlayer(player, new EventChoiceClosePayload(token));
         AstralEventDispatcher.trigger(player, session.chosen(), AstralEventTrigger.ACTIVE_SKILL);
     }

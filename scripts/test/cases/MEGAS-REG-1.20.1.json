@@ -1,6 +1,6 @@
 {
   "case_id": "MEGAS-REG-1.20.1",
-  "title": "机械师立牌(megas)注册与装配取证：stand 槽装入后产品 isEquipped=1；冷却键脚手架 present 档读到 60 秒窗口(2400t)、fresh 档归零；佩戴态冷却常量 cd_cfg=2400（120s 基础，无减免源）。本用例不触发轰炸（无靶），只做注册面与状态键基线。",
+  "title": "机械师立牌(megas)注册与装配取证：stand 槽装入后产品 isEquipped=1；冷却键脚手架 present 档读到 60 秒窗口(2400t)、fresh 档归零；佩戴态冷却常量 cd_cfg=3600（180s 基础，无减免源）。本用例不触发轰炸（无靶），只做注册面与状态键基线。",
   "version": "1.20.1",
   "target": {
     "type": "new",
@@ -120,12 +120,12 @@
     {
       "type": "log",
       "source": "latest",
-      "pattern": "AP_RG0_MPREP:phase=prep:equipped=1:hand=[0-9]+:cd_end=0:cd_rem=0:cd_max=0:cd_cfg=2400:[^\\n]*:near_ok=0:far_ok=0"
+      "pattern": "AP_RG0_MPREP:phase=prep:equipped=1:hand=[0-9]+:cd_end=0:cd_rem=0:cd_max=0:cd_cfg=3600:[^\\n]*:near_ok=0:far_ok=0"
     },
     {
       "type": "log",
       "source": "latest",
-      "pattern": "AP_RG1_MCD:phase=cd_present:equipped=1:[^\\n]*:cd_rem=2[0-9]{3}:"
+      "pattern": "AP_RG1_MCD:phase=cd_present:equipped=1:[^\\n]*:cd_rem=(?:35[0-9]{2}|3600):"
     },
     {
       "type": "log",
@@ -135,7 +135,7 @@
     {
       "type": "log",
       "source": "latest",
-      "pattern": "AP_RG3_MEGAS:phase=REG:equipped=1:[^\\n]*:cd_end=0:cd_rem=0:[^\\n]*:cd_cfg=2400:"
+      "pattern": "AP_RG3_MEGAS:phase=REG:equipped=1:[^\\n]*:cd_end=0:cd_rem=0:[^\\n]*:cd_cfg=3600:"
     },
     {
       "type": "log",

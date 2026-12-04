@@ -1230,16 +1230,10 @@ def check_nancy(line, res):
         res.run(None, "NAN-1 [%s] 无法定位 onAttackWhileHidden(Player) 方法" % line)
     else:
         body = attack["body"]
-        require(res, body, r"isSignActiveLocked\s*\(\s*player\s*\)",
-                "NAN-1", line, "保留锁定态检查（isSignActiveLocked）")
-        require(res, body,
-                r"hasEffect\s*\([^)]*\bINVISIBILITY\b",
-                "NAN-1", line, "保留完全隐身检查")
-        require(res, body, r"setNancyLuHiddenUntil\s*\(\s*player\s*,\s*0\s*\)",
-                "NAN-1", line, "攻击破隐（隐藏截止刻归零）")
-        require(res, body,
-                r"removeNow\s*\([^;]*\bINVISIBILITY\b",
-                "NAN-1", line, "攻击破隐（移除隐身效果）")
+        require(res, body, r"isHiddenLockActive\s*\(\s*player\s*\)",
+                "NAN-1", line, "破隐要求本立牌的技能锁仍生效")
+        require(res, body, r"clearActiveInvisibility\s*\(\s*player\s*\)",
+                "NAN-1", line, "破隐走共用的隐身清理入口")
         require(res, body,
                 r"setNancyLuActiveBonus\s*\(\s*player\s*,\s*ACTIVE_ATTACK_BONUS\s*\)",
                 "NAN-1", line, "破隐后固定写入 +ACTIVE_ATTACK_BONUS")
@@ -1249,6 +1243,23 @@ def check_nancy(line, res):
         require(res, body,
                 r"NANCY_LU_HACK[\s\S]{0,160}ACTIVE_DURATION_TICKS",
                 "NAN-1", line, "NANCY_LU_HACK 效果时长 2400 tick")
+
+    for method, pattern, description in (
+        ("isHiddenLockActive", r"SIGN_ID[\s\S]*isSignActiveLocked\s*\(",
+         "只有骇客自己的玩家级锁有效时才算隐身"),
+        ("hasActiveInvisibility", r"NANCY_LU_STEALTH",
+         "门控读取技能专用隐身效果"),
+        ("clearActiveInvisibility", r"setNancyLuHiddenUntil\s*\(\s*player\s*,\s*0\s*\)",
+         "清除技能的同步标记"),
+        ("clearActiveInvisibility", r"removeNow\s*\([^;]*NANCY_LU_STEALTH",
+         "仅移除技能专用隐身效果"),
+    ):
+        helper = find_method(src, method, "Player")
+        require(res, helper["body"] if helper else "", pattern, "NAN-1", line, description)
+    clear = find_method(src, "clearActiveInvisibility", "Player")
+    if clear:
+        forbid(res, clear["body"], r"\bINVISIBILITY\b",
+               "NAN-1", line, "破隐与卸装不得清除原版隐身药水")
 
     use = find_method(src, "handleUse", "Player")
     if use is None:

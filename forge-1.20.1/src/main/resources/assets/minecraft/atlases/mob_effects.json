@@ -3,7 +3,7 @@
     {
       "type": "minecraft:single",
       "resource": "minecraft:mob_effect/invisibility",
-      "sprite": "astral_dice:mob_effect/nancy_lu_stealth"
+      "sprite": "astral_dice:nancy_lu_stealth"
     }
   ]
 }

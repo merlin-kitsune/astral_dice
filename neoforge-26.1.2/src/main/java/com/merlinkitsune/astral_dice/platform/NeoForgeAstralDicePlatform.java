@@ -24,6 +24,8 @@ import com.merlinkitsune.starengine.api.astral.event.AstralEventTrigger;
 import com.merlinkitsune.astral_dice.item.sign.BaseSignItem;
 import com.merlinkitsune.astral_dice.target.PlayerLikeTargets;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import java.util.LinkedHashSet;
@@ -36,6 +38,11 @@ import net.neoforged.neoforge.registries.DeferredHolder;
 
 /** neoforge 平台实现（2026-11-18 门面桥接：类玩家注册 / 立牌激活 / 骰子祝福）。 */
 public final class NeoForgeAstralDicePlatform implements AstralDicePlatform {
+
+    @Override
+    public boolean isAdditionalMeleeDamage(DamageSource source) {
+        return source.is(DamageTypes.MACE_SMASH);
+    }
 
     @Override
     public String id() {

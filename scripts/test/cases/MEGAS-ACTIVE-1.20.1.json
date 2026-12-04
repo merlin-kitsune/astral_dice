@@ -1,6 +1,6 @@
 {
   "case_id": "MEGAS-ACTIVE-1.20.1",
-  "title": "机械师立牌(megas)主动「轨道轰炸」核心取证：① 激活门控 —— 手牌 1 张(<2) 时产品拒绝(performOrbitalBombardment 返回 false)，不消耗、不冷却、靶血量不变；② 基础口径 —— 4 张效果牌 => 次数 strikes=floor(4/2)=2、单轮伤害=基础 2(效果牌无费用) => 总伤害 4 => 靶 500->496，且 confirm 真实路径当拍把手牌清空、写入玩家级冷却(cd_rem 约 2400t)。伤害以**靶血量差**为独立观测，不引用产品的中间量。",
+  "title": "机械师立牌(megas)主动「轨道轰炸」核心取证：① 激活门控 —— 手牌 1 张(<2) 时产品拒绝(performOrbitalBombardment 返回 false)，不消耗、不冷却、靶血量不变；② 基础口径 —— 4 张效果牌 => 次数 strikes=floor(4/2)=2、单轮伤害=基础 2(效果牌无费用) => 总伤害 4 => 靶 500->496，且 confirm 真实路径当拍把手牌清空、写入玩家级冷却(cd_rem 约 3600t)。伤害以**靶血量差**为独立观测，不引用产品的中间量。",
   "version": "1.20.1",
   "target": {
     "type": "new",
@@ -139,7 +139,7 @@
     },
     {
       "op": "note",
-      "text": "相位 B（基础口径）：4 张效果牌(无费用) => strikes=min(4/2,10)=2、per=2、无精准打击\n=> 期望总伤害 2x2=4 => 靶 500 -> 496。冷却写在 apply 内 => confirm 档应读到 cd_rem 约 2400。"
+      "text": "相位 B（基础口径）：4 张效果牌(无费用) => strikes=min(4/2,10)=2、per=2、无精准打击\n=> 期望总伤害 2x2=4 => 靶 500 -> 496。冷却写在 apply 内 => confirm 档应读到 cd_rem 约 3600。"
     },
     {
       "op": "inject_command",
@@ -260,7 +260,7 @@
     {
       "type": "log",
       "source": "latest",
-      "pattern": "AP_B3_MCAST:phase=cast_confirm:equipped=1:hand=0:cd_end=[1-9][0-9]*:cd_rem=2[0-9]{3}:[^\\n]*:cd_cfg=2400:[^\\n]*:mode=confirm:ret=1:"
+      "pattern": "AP_B3_MCAST:phase=cast_confirm:equipped=1:hand=0:cd_end=[1-9][0-9]*:cd_rem=(?:35[0-9]{2}|3600):[^\\n]*:cd_cfg=3600:[^\\n]*:mode=confirm:ret=1:"
     },
     {
       "type": "log",
