@@ -2,6 +2,8 @@ package com.merlinkitsune.astral_dice.platform;
 
 
 import com.merlinkitsune.astral_dice.screen.ModMenuTypes;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerPlayer;
 import com.merlinkitsune.starengine.api.astral.combat.AttackPowerModifier;
 import com.merlinkitsune.starengine.api.astral.combat.DefensePowerModifier;
@@ -42,6 +44,11 @@ public final class NeoForgeAstralDicePlatform implements AstralDicePlatform {
     @Override
     public boolean isAdditionalMeleeDamage(DamageSource source) {
         return source.is(DamageTypes.MACE_SMASH);
+    }
+
+    @Override
+    public void enqueueServerTask(MinecraftServer server, Runnable task) {
+        server.schedule(new TickTask(server.getTickCount(), task));
     }
 
     @Override

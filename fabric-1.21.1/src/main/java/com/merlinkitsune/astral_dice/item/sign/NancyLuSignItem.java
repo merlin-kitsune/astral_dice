@@ -187,12 +187,6 @@ public class NancyLuSignItem extends BaseSignItem {
         if (duration > 0) {
             PlayerEffectProtection.apply(player, new MobEffectInstance(Effects.holder(ModEffects.NANCY_LU_STEALTH.get()), duration,
                     0, false, false, true));
-            // 旧主动隐藏粒子，且效果时长与保存的锁只差至多一刻。其它原版实例继续独立保留。
-            if (!legacy.isInfiniteDuration() && legacy.getAmplifier() == 0 && !legacy.isAmbient()
-                    && !legacy.isVisible() && legacy.showIcon()
-                    && Math.abs(lockRemaining - legacy.getDuration()) <= 1) {
-                PlayerEffectProtection.removeNow(player, Effects.holder(MobEffects.INVISIBILITY));
-            }
         }
     }
 

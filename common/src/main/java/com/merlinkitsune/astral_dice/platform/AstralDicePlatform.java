@@ -13,6 +13,7 @@ import com.merlinkitsune.starengine.api.astral.event.AstralEventTrigger;
 
 import java.util.Set;
 
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
@@ -72,6 +73,9 @@ public interface AstralDicePlatform {
     default boolean hasDiceBlessing(LivingEntity entity) {
         return false;
     }
+
+    /** 入队，由服务器在当前调用结束后运行。 */
+    void enqueueServerTask(MinecraftServer server, Runnable task);
 
     // ------------------------------------------------------------- B2 战斗注册口
 
