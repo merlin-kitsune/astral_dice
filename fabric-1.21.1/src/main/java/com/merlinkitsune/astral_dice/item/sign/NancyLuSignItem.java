@@ -100,29 +100,25 @@ public class NancyLuSignItem extends BaseSignItem {
         if (level.isClientSide) {
             return InteractionResultHolder.success(stack);
         }
-        long now = level.getGameTime();
-
         PlayerEffectProtection.apply(player, new MobEffectInstance(Effects.holder(ModEffects.NANCY_LU_STEALTH.get()),
                 HIDDEN_DURATION_TICKS, 0, false, false, true));
-        ModAttachments.setNancyLuHiddenUntil(player, now + HIDDEN_DURATION_TICKS);
         // 清除附近已经锁定该玩家的生物目标,确保“绝对无法被生物索敌”
         clearNearbyMobTargets(player);
 
         return InteractionResultHolder.success(stack);
     }
 
-    // 以本次施法写入的时刻作为锁定硬上界。
+    // 技能效果和玩家级截止刻共同限定本次隐身。
     @Override
     protected boolean startActiveLockOnUse(Player player, long now) {
-        long hiddenUntil = ModAttachments.getNancyLuHiddenUntil(player);
-        if (hiddenUntil <= now) return false;
-        beginActiveLock(player, SIGN_ID, hiddenUntil);
+        if (!hasCloakEffect(player)) return false;
+        beginActiveLock(player, SIGN_ID, now + HIDDEN_DURATION_TICKS);
         return true;
     }
 
     @Override
     protected boolean isGateEffectActive(Player player) {
-        return isEquipped(player) && hasActiveInvisibility(player);
+        return isEquipped(player) && hasCloakEffect(player);
     }
 
     // 隐身状态下攻击敌对目标/玩家时调用:先解除隐身,再固定给 +6 攻击力(不消耗战斗牌)
@@ -175,7 +171,10 @@ public class NancyLuSignItem extends BaseSignItem {
             clearActiveInvisibility(player);
             return;
         }
-        if (ModAttachments.getNancyLuHiddenUntil(player) <= 0 || player.hasEffect(Effects.holder(ModEffects.NANCY_LU_STEALTH.get()))) return;
+        if (ModAttachments.getNancyLuHiddenUntil(player) <= 0) return;
+        // 专用效果会自行保存。消费旧标记，避免今后重登时重建已解除的技能。
+        ModAttachments.setNancyLuHiddenUntil(player, 0);
+        if (hasCloakEffect(player)) return;
         MobEffectInstance legacy = player.getEffect(Effects.holder(MobEffects.INVISIBILITY));
         if (legacy == null) return;
 
@@ -199,13 +198,9 @@ public class NancyLuSignItem extends BaseSignItem {
         }
     }
 
-    // 客户端使用已同步的隐身效果和标记，不读取服务端截止刻。
+    // 客户端使用原版同步的专用效果。
     public static boolean isHiddenClient(Player player) {
-        return player != null && hasActiveInvisibility(player);
-    }
-
-    private static boolean hasActiveInvisibility(Player player) {
-        return ModAttachments.getNancyLuHiddenUntil(player) > 0 && player.hasEffect(Effects.holder(ModEffects.NANCY_LU_STEALTH.get()));
+        return player != null && hasCloakEffect(player);
     }
 
     /** 原版隐身旗标只依赖实际生效的效果，由技能锁负责清除。 */

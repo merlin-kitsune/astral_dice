@@ -4,7 +4,6 @@ import com.merlinkitsune.astral_dice.damage.ModDamageTypes;
 import com.merlinkitsune.astral_dice.item.sign.AlanaSignItem;
 import com.merlinkitsune.astral_dice.item.sign.PaparaSignItem;
 import com.merlinkitsune.astral_dice.platform.AstralDicePlatforms;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.LivingEntity;
@@ -68,7 +67,7 @@ public final class SignHealthDamage {
                 AlanaSignItem.onMeleeHealthDamage(player, healthLost);
             }
             if (PaparaSignItem.hasBite(player) && isHostileHit(player, hit.source)) {
-                healBiteVictim(player, biteHealing(healthLost));
+                healBiteVictim(player, hit.source, biteHealing(healthLost));
             }
         }
     }
@@ -85,15 +84,16 @@ public final class SignHealthDamage {
                 && !source.is(ModDamageTypes.CARD_COST) && DiceCombatEvents.isHostileAttack(player, source);
     }
 
-    private static void healBiteVictim(Player player, int amount) {
+    private static void healBiteVictim(Player player, DamageSource source, int amount) {
         if (player.isAlive()) {
             player.heal(amount);
-        } else if (player.level() instanceof ServerLevel level) {
-            // 此时原版尚未检查不死图腾。只对当前受击后存活的同一实体结算。
-            AstralDicePlatforms.get().enqueueServerTask(level.getServer(), () -> {
-                if (player.isAlive()) player.heal(amount);
-            });
+        } else {
+            ((TotemDrainTarget) player).astralDice$prepareTotemDrain(source, amount);
         }
+    }
+
+    public interface TotemDrainTarget {
+        void astralDice$prepareTotemDrain(DamageSource source, int amount);
     }
 
     private static int biteHealing(float healthLost) {

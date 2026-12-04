@@ -1247,7 +1247,7 @@ def check_nancy(line, res):
     for method, pattern, description in (
         ("isHiddenLockActive", r"SIGN_ID[\s\S]*isSignActiveLocked\s*\(",
          "只有骇客自己的玩家级锁有效时才算隐身"),
-        ("hasActiveInvisibility", r"NANCY_LU_STEALTH",
+        ("hasCloakEffect", r"NANCY_LU_STEALTH",
          "门控读取技能专用隐身效果"),
         ("clearActiveInvisibility", r"setNancyLuHiddenUntil\s*\(\s*player\s*,\s*0\s*\)",
          "清除技能的同步标记"),

@@ -2,8 +2,6 @@ package com.merlinkitsune.astral_dice.platform;
 
 
 import com.merlinkitsune.astral_dice.screen.ModMenuTypes;
-import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerPlayer;
 import com.merlinkitsune.starengine.api.astral.combat.AttackPowerModifier;
 import com.merlinkitsune.starengine.api.astral.combat.DefensePowerModifier;
@@ -39,11 +37,6 @@ import net.minecraft.world.entity.player.Player;
 
 /** fabric 平台实现（2026-11-18 门面桥接：类玩家注册 / 立牌激活 / 骰子祝福）。 */
 public final class FabricAstralDicePlatform implements AstralDicePlatform {
-
-    @Override
-    public void enqueueServerTask(MinecraftServer server, Runnable task) {
-        server.tell(new TickTask(server.getTickCount(), task));
-    }
 
     @Override
     public String id() {
