@@ -26,6 +26,7 @@
 - On NeoForge 26.1.2, HaiQing and Hanna rewards respect the Star Coin wallet settings. A.L. counts cards in the main inventory. Bonnie, Mimi, and Fen now display their current skill rules.
 - The Slime Sign has a 15-second interval between hurt triggers and the Mechanic Sign has a 180-second base cooldown across loaders. Foxlight counts attack cards actually received. Temporary combat cards retain their owner when they lose durability.
 - LingLing deals 5 additional dice damage to targets caught by Reinforced Repulsion. Vampire healing uses actual health lost. Alana loses Courage when a single melee hit costs more than 10 health.
+- Investigation kills now use one registered event and advance the applier's stage with each accepted kill. Fanny and Rin event rewards reach the triggerer's whole team in the same dimension and players within 64 blocks.
 
 ## 1.6.3
 
