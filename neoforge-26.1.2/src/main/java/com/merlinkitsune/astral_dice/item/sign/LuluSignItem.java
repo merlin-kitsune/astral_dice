@@ -178,7 +178,8 @@ public class LuluSignItem extends BaseSignItem {
     @Override
     protected void onHurt(Player player, DamageSource source, float amount) {
         long nowTick = player.level().getGameTime();
-        if (nowTick - com.merlinkitsune.astral_dice.component.ModAttachments.getLuluLastHurtTick(player) < 20) {
+        long lastHurtTick = ModAttachments.getLuluLastHurtTick(player);
+        if (lastHurtTick > 0 && nowTick - lastHurtTick < HURT_COOLDOWN_TICKS) {
             return;
         }
         com.merlinkitsune.astral_dice.component.ModAttachments.setLuluLastHurtTick(player, nowTick);
@@ -188,10 +189,10 @@ public class LuluSignItem extends BaseSignItem {
         // 由锁定结束起冷却时一次性抵扣(不在这里改任何冷却数值)
         long cdEnd = com.merlinkitsune.astral_dice.component.ModAttachments.getSignActiveCooldownEnd(player);
         if (BaseSignItem.isSignActiveLocked(player)) {
-            com.merlinkitsune.astral_dice.component.ModAttachments.addSignActiveReductionPool(player, 200L);
+            com.merlinkitsune.astral_dice.component.ModAttachments.addSignActiveReductionPool(player, COOLDOWN_REDUCTION_TICKS);
         } else if (cdEnd > nowTick) {
             com.merlinkitsune.astral_dice.component.ModAttachments.setSignActiveCooldownEnd(player,
-                    Math.max(nowTick, cdEnd - 200));
+                    Math.max(nowTick, cdEnd - COOLDOWN_REDUCTION_TICKS));
         }
         // 治愈点 +1(上限为玩家最大生命值的一半,即 ♥ 数)
         HealingManager.add(player, 1);

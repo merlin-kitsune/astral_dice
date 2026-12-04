@@ -22,8 +22,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.ItemStack;
 import com.merlinkitsune.astral_dice.platform.event.entity.player.PlayerEvent;
+import net.minecraft.world.item.ItemStack;
 import com.merlinkitsune.astral_dice.platform.event.SubscribeEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -416,16 +416,6 @@ public class TeruSignItem extends BaseSignItem {
         if (stack == null || stack.isEmpty()) return false;
         String type = CardRegistry.itemToType(stack);
         return type != null && !CardRegistry.isDefense(type);
-    }
-
-    /** 合成攻击牌(ItemCraftedEvent 挂点;与维生素药丸/看板娘同一事件的机制) */
-    @SubscribeEvent
-    public static void onItemCrafted(PlayerEvent.ItemCraftedEvent event) {
-        Player player = event.getEntity();
-        if (player == null || player.level().isClientSide()) return;
-        ItemStack result = event.getCrafting();
-        if (!isAttackCard(result)) return;
-        onAttackCardCount(player, result.getCount());
     }
 
     /**

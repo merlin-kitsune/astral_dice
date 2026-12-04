@@ -169,7 +169,8 @@ public class LuluSignItem extends BaseSignItem {
     @Override
     protected void onHurt(Player player, DamageSource source, float amount) {
         long nowTick = player.level().getGameTime();
-        if (nowTick - com.merlinkitsune.astral_dice.component.ModAttachments.getLuluLastHurtTick(player) < HURT_COOLDOWN_TICKS) {
+        long lastHurtTick = ModAttachments.getLuluLastHurtTick(player);
+        if (lastHurtTick > 0 && nowTick - lastHurtTick < HURT_COOLDOWN_TICKS) {
             return;
         }
         com.merlinkitsune.astral_dice.component.ModAttachments.setLuluLastHurtTick(player, nowTick);

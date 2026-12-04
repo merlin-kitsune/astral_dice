@@ -51,20 +51,21 @@ public class VitaminPillChipItem extends BaseChipItem {
         // 教主立牌「狐光」:经本模组发牌漏斗**成功入包**的攻击牌 +1 层/张(掉落不计)。
         // ⚠️ 必须在 add(...) 之前判定/取数:add 会把传入栈清空;且拾取路径**刻意不挂钩**(防刷,见 TeruSignItem)。
         boolean attackCard = com.merlinkitsune.astral_dice.item.sign.TeruSignItem.isAttackCard(card);
-        if (!receiver.getInventory().add(card)) {
-            receiver.drop(card, false);
-        } else {
-            onCardGained(receiver, amount);
-            if (attackCard) {
-                com.merlinkitsune.astral_dice.item.sign.TeruSignItem.onAttackCardCount(receiver, amount);
-            }
-            // 蛟龙立牌(mamushi)被动:仅"使其他角色获得卡牌"才计层(giver == receiver 时由立牌侧自行判空)
-            if (giver != null) {
-                com.merlinkitsune.astral_dice.item.sign.MamushiSignItem.onCardGivenToOther(giver, receiver);
-                // 2026-11-09（C）：少主立牌「双赢」A 面 —— 中立发牌钩子（发牌方已知为玩家时）
-                if (giver instanceof net.minecraft.server.level.ServerPlayer serverGiver) {
-                    com.merlinkitsune.astral_dice.item.sign.CardGivenHooks.fire(serverGiver, receiver);
-                }
+        receiver.getInventory().add(card);
+        int inserted = amount - card.getCount();
+        if (!card.isEmpty()) receiver.drop(card, false);
+        if (inserted <= 0) return;
+
+        onCardGained(receiver, inserted);
+        if (attackCard) {
+            com.merlinkitsune.astral_dice.item.sign.TeruSignItem.onAttackCardCount(receiver, inserted);
+        }
+        // 蛟龙立牌(mamushi)被动:仅"使其他角色获得卡牌"才计层(giver == receiver 时由立牌侧自行判空)
+        if (giver != null) {
+            com.merlinkitsune.astral_dice.item.sign.MamushiSignItem.onCardGivenToOther(giver, receiver);
+            // 2026-11-09（C）：少主立牌「双赢」A 面 —— 中立发牌钩子（发牌方已知为玩家时）
+            if (giver instanceof net.minecraft.server.level.ServerPlayer serverGiver) {
+                com.merlinkitsune.astral_dice.item.sign.CardGivenHooks.fire(serverGiver, receiver);
             }
         }
     }

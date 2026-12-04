@@ -1,6 +1,7 @@
 package com.merlinkitsune.astral_dice.event;
 
 import com.merlinkitsune.astral_dice.item.ModItems;
+import com.merlinkitsune.astral_dice.resource.ResourceConversion;
 import com.merlinkitsune.astral_dice.item.card.LivingPageItem;
 import com.merlinkitsune.astral_dice.item.chip.VitaminPillChipItem;
 import net.minecraft.server.level.ServerLevel;
@@ -120,8 +121,8 @@ public final class AstralEventSystem {
     private static void giveItem(Player player, ItemStack item) {
         if (ModItems.isCardItem(item)) {
             VitaminPillChipItem.giveCard(player, item);
-        } else if (!player.getInventory().add(item)) {
-            player.drop(item, false);
+        } else {
+            ResourceConversion.giveItem(player, item);
         }
     }
 }

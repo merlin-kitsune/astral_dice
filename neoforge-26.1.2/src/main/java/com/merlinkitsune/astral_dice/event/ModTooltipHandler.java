@@ -750,9 +750,7 @@ public class ModTooltipHandler {
             addSignActiveTitle(tooltip, "tooltip.astral_dice.sign.parunan.active");
             addSignLines(tooltip, "tooltip.astral_dice.sign.parunan_active");
             addSignPassiveTitle(tooltip, "tooltip.astral_dice.sign.parunan.passive");
-            addSignLines(tooltip, "tooltip.astral_dice.sign.parunan_passive",
-                    formatSignTime(AstralGameplayConstants.PARUNAN_PASSIVE_INTERVAL_SECONDS),
-                    AstralGameplayConstants.MAX_STARLIGHT);
+            addSignLines(tooltip, "tooltip.astral_dice.sign.parunan_passive");
             if (event.getEntity() instanceof Player p) {
                 addSignCounter(tooltip, "tooltip.astral_dice.sign.parunan_starlight",
                         StarLightManager.get(p), StarLightManager.getCap());

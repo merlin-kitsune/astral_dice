@@ -15,7 +15,6 @@ import com.merlinkitsune.astral_dice.component.ModDataComponents;
 import com.merlinkitsune.astral_dice.component.WeaponEnhancement;
 import com.merlinkitsune.astral_dice.network.DamageNumberPayload;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
-import com.merlinkitsune.astral_dice.item.sign.ParunanSignItem;
 import com.merlinkitsune.astral_dice.item.sign.BaseSignItem;
 import com.merlinkitsune.astral_dice.item.sign.MosesSignItem;
 import com.merlinkitsune.astral_dice.item.sign.PandamanSignItem;
@@ -563,14 +562,6 @@ public class DiceCombatEvents {
             SignHookDispatcher.fireDiceRollResult(player, baseDice);
         }
 
-        // 经商立牌(parunan):触发骰神赐福后立即获得 触发时骰点*2 的星光
-        if (triggeredBlessing && attackerCurios.isPresent()) {
-            var parunanResult = attackerCurios.get().findFirstCurio(s -> s.is(ModItems.PARUNAN_SIGN.get()));
-            if (parunanResult.isPresent()) {
-                ParunanSignItem.gainStarlightOnBlessing(player, baseDice);
-            }
-        }
-
         // 占星师立牌被动:骰神赐福期间骰点=6 时立即获得 6 星币
         if (!player.level().isClientSide() && baseDice == 6 && attackerCurios.isPresent()) {
             var haiqingResult = attackerCurios.get().findFirstCurio(s -> s.is(ModItems.HAIQING_SIGN.get()));
@@ -972,7 +963,7 @@ public class DiceCombatEvents {
                 attackCostFreed += MisakiSignItem.effectiveCost(player, stone.type());
                 dirty = true;
             } else {
-                newStones.add(new AppliedStone(stone.type(), newUses, stone.temporary()));
+                newStones.add(new AppliedStone(stone.type(), newUses, stone.temporary(), stone.owner()));
                 dirty = true;
             }
         }
@@ -1025,7 +1016,7 @@ public class DiceCombatEvents {
                 defenseCostFreed += MisakiSignItem.effectiveCost(defender, s.type());
             } else {
                 // temporary 必须透传(临时牌不会因扣耐久变回永久牌),同 consumeAttackCardDurabilityOnce 口径
-                newStones.add(new AppliedStone(s.type(), newUses, s.temporary()));
+                newStones.add(new AppliedStone(s.type(), newUses, s.temporary(), s.owner()));
             }
         }
         if (!dirty) return;

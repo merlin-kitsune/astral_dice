@@ -53,21 +53,22 @@ public class VitaminPillChipItem extends BaseChipItem {
         // 教主立牌「狐光」:经本模组发牌漏斗**成功入包**的攻击牌 +1 层/张(掉落不计)。
         // ⚠️ 必须在 add(...) 之前判定/取数:add 会把传入栈清空;且拾取路径**刻意不挂钩**(防刷,见 TeruSignItem)。
         boolean attackCard = com.merlinkitsune.astral_dice.item.sign.TeruSignItem.isAttackCard(card);
-        if (!player.getInventory().add(card)) {
-            player.drop(card, false);
-        } else {
-            onCardGained(player, amount);
-            if (attackCard) {
-                com.merlinkitsune.astral_dice.item.sign.TeruSignItem.onAttackCardCount(player, amount);
-            }
-            // 蛟龙立牌被动「湖沼之王」:佩戴者使其他角色获得卡牌时累计觉醒层数(自己给自己不计)。
-            if (giver != null) {
-                com.merlinkitsune.astral_dice.item.sign.MamushiSignItem.onCardGivenToOther(giver, player);
-                // 少主立牌被动「双赢」A 面:佩戴者使**其他**角色获得卡牌 ⇒ 双方各 +1 星光
-                // (2026-11-08 用户裁决:主动发卡 /「你有我有」/ 一切走本漏斗的发牌都算)
-                // 2026-11-09（C）：改走中立钩子（非玩家发牌方也会进钩子并留 AP_CARD_GIVEN 锚点）
-                com.merlinkitsune.astral_dice.item.sign.CardGivenHooks.fire(giver, player);
-            }
+        player.getInventory().add(card);
+        int inserted = amount - card.getCount();
+        if (!card.isEmpty()) player.drop(card, false);
+        if (inserted <= 0) return;
+
+        onCardGained(player, inserted);
+        if (attackCard) {
+            com.merlinkitsune.astral_dice.item.sign.TeruSignItem.onAttackCardCount(player, inserted);
+        }
+        // 蛟龙立牌被动「湖沼之王」:佩戴者使其他角色获得卡牌时累计觉醒层数(自己给自己不计)。
+        if (giver != null) {
+            com.merlinkitsune.astral_dice.item.sign.MamushiSignItem.onCardGivenToOther(giver, player);
+            // 少主立牌被动「双赢」A 面:佩戴者使**其他**角色获得卡牌 ⇒ 双方各 +1 星光
+            // (2026-11-08 用户裁决:主动发卡 /「你有我有」/ 一切走本漏斗的发牌都算)
+            // 2026-11-09（C）：改走中立钩子（非玩家发牌方也会进钩子并留 AP_CARD_GIVEN 锚点）
+            com.merlinkitsune.astral_dice.item.sign.CardGivenHooks.fire(giver, player);
         }
     }
 

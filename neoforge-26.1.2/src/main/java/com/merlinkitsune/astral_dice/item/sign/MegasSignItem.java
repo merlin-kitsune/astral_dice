@@ -53,7 +53,7 @@ public class MegasSignItem extends BaseSignItem {
     private static final Logger LOGGER = LoggerFactory.getLogger(MegasSignItem.class);
 
     /** 主动冷却基础秒数。 */
-    public static final int ACTIVE_COOLDOWN_SECONDS = 120;
+    public static final int ACTIVE_COOLDOWN_SECONDS = 180;
 
     /** 被动「物资补充」的发放间隔 tick = 1:00。 */
     public static final int RESUPPLY_INTERVAL_TICKS = 1200;
