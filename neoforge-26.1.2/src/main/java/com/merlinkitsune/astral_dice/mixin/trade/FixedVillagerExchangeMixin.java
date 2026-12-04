@@ -30,6 +30,7 @@ import net.minecraft.world.level.storage.loot.functions.LimitCount;
 import net.minecraft.world.level.storage.loot.functions.LootItemFunction;
 import net.minecraft.world.level.storage.loot.functions.SetItemCountFunction;
 import net.minecraft.world.level.storage.loot.functions.SetItemFunction;
+import net.minecraft.world.level.storage.loot.functions.SetLoreFunction;
 import net.minecraft.world.level.storage.loot.functions.SetNameFunction;
 import net.minecraft.world.level.storage.loot.predicates.InvertedLootItemCondition;
 import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
@@ -208,7 +209,7 @@ public abstract class FixedVillagerExchangeMixin extends AbstractVillager implem
                 payouts = replaced;
             } else if (!(modifier instanceof SetItemCountFunction || modifier instanceof LimitCount
                     || modifier instanceof ApplyBonusCount || modifier instanceof EnchantedCountIncreaseFunction
-                    || priceOnly && modifier instanceof SetNameFunction)) {
+                    || priceOnly && (modifier instanceof SetNameFunction || modifier instanceof SetLoreFunction))) {
                 return null;
             }
         }
