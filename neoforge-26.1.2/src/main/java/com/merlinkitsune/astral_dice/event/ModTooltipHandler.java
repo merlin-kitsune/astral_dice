@@ -1445,6 +1445,8 @@ public class ModTooltipHandler {
             addSignLines(tooltip, "tooltip.astral_dice.sign.fen_active");
             addSignPassiveTitle(tooltip, "tooltip.astral_dice.sign.fen.passive");
             addSignLines(tooltip, "tooltip.astral_dice.sign.fen_passive");
+            tooltip.add(Component.empty());
+            addSignNoteLines(tooltip, "tooltip.astral_dice.sign.fen_xinyi");
             if (event.getEntity() instanceof Player p) {
                 addSignCounter(tooltip, "tooltip.astral_dice.sign.fen_recharge",
                         ModAttachments.getFenRecharge(p),

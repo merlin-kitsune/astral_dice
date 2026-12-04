@@ -23,6 +23,7 @@
 
 - Hacker cloak keeps its remaining online duration on reconnect. Breaking cloak, unequipping the Sign and natural expiry preserve potion invisibility. Breaking cloak by attacking still grants +6 ATK for 120 seconds.
 - On NeoForge 26.1.2, the Merchant Sign can open the shop with zero Starlight and pays the entry reward into the wallet. The Detective Sign lets you choose between two global events. Confirming or timing out after 15 seconds dispatches one event.
+- On NeoForge 26.1.2, HaiQing and Hanna rewards respect the Star Coin wallet settings. A.L. counts cards in the main inventory. Bonnie, Mimi, and Fen now display their current skill rules.
 - The Slime Sign has a 15-second interval between hurt triggers and the Mechanic Sign has a 180-second base cooldown across loaders. Foxlight counts attack cards actually received. Temporary combat cards retain their owner when they lose durability.
 - LingLing deals 5 additional dice damage to targets caught by Reinforced Repulsion. Vampire healing uses actual health lost. Alana loses Courage when a single melee hit costs more than 10 health.
 
