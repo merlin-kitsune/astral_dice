@@ -11,6 +11,7 @@ import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.card.RandomCardHandler;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
@@ -52,6 +53,8 @@ public class NancyLuSignItem extends BaseSignItem implements SignHooks.BlessingE
     public static final int PASSIVE_DEFENSE = 2;
     public static final int PASSIVE_BONUS = 3;
     public static final double PASSIVE_RANGE = 3.0;
+    private static final String SIGN_ID = "astral_dice:nancy_lu_sign";
+
     public static final int ACTIVE_ATTACK_BONUS = 6;
     public static final int ACTIVE_DURATION_TICKS = 2400;
     public static final int HIDDEN_DURATION_TICKS = 600;
@@ -67,17 +70,6 @@ public class NancyLuSignItem extends BaseSignItem implements SignHooks.BlessingE
         if (player.level().isClientSide()) return;
         long now = player.level().getGameTime();
 
-        // 主动完全隐身到期(仅立牌自身授予的隐身到期时才移除,避免误清其他来源的隐身)。
-        // ⚠️ 到期判据必须取**已补偿**的锁定硬上界:触发当刻 sign_active_lock_end == nancy_lu_hidden_until
-        // (见 startActiveLockOnUse),但只有硬上界会被 BaseSignItem#tickSignActiveLock 的离线补偿后移
-        // ⇒ 若仍按本键判定,跨离线重登的第一拍就会清掉仍有效的隐身实例、把刚补偿好的三态锁定一并打死
-        // (该锁定的门控效果正是这个隐身实例)。取 max 保留原语义:锁定已提前结束(硬上界为 0)时回退本键。
-        long hiddenUntil = ModAttachments.getNancyLuHiddenUntil(player);
-        long hiddenExpiry = Math.max(hiddenUntil, ModAttachments.getSignActiveLockEnd(player));
-        if (hiddenUntil > 0 && now >= hiddenExpiry) {
-            ModAttachments.setNancyLuHiddenUntil(player, 0);
-            PlayerEffectProtection.removeNow(player, net.minecraft.world.effect.MobEffects.INVISIBILITY);
-        }
         // 主动攻击力加成到期
         if (now >= ModAttachments.getNancyLuActiveBonusUntil(player)) {
             ModAttachments.setNancyLuActiveBonus(player, 0);
@@ -92,15 +84,10 @@ public class NancyLuSignItem extends BaseSignItem implements SignHooks.BlessingE
     @Override
     protected void clearSignData(Player player, ItemStack stack) {
         super.clearSignData(player, stack);
-        // 仅清除立牌自身授予的状态(附件标记仍有效时),不触碰其他来源的公共数值:
-        // 隐身可能由其他模组或原版机制授予,卸载立牌不得一并清除
-        if (ModAttachments.getNancyLuHiddenUntil(player) > 0) {
-            PlayerEffectProtection.removeNow(player, net.minecraft.world.effect.MobEffects.INVISIBILITY);
-        }
+        clearActiveInvisibility(player);
         ModAttachments.setNancyLuPassiveType(player, PASSIVE_NONE);
         ModAttachments.setNancyLuActiveBonus(player, 0);
         ModAttachments.setNancyLuActiveBonusUntil(player, 0);
-        ModAttachments.setNancyLuHiddenUntil(player, 0);
         ModAttachments.setNancyLuEnderPearlImmuneUntil(player, 0);
         ModEffectRemoval.remove(player, ModEffects.NANCY_LU_HACK.get());
         com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.setDefenseArmorBonus(player, "nancy_lu_def_armor", 0);
@@ -113,13 +100,7 @@ public class NancyLuSignItem extends BaseSignItem implements SignHooks.BlessingE
         }
         long now = level.getGameTime();
 
-        // 立即进入完全隐身状态(最多持续 30 秒)
-        // visible=false:不产生药水粒子——1.20.1 的药水粒子颜色由 PotionUtils.getColor
-        // 汇总(只统计 isVisible() 的效果实例,全部不可见时返回 0),而
-        // LivingEntity.tickEffects 只在颜色 > 0 时生成 ENTITY_EFFECT 粒子;
-        // 置 true 时隐身期间自身会持续冒粒子而暴露位置。
-        // showIcon=true 只保留 HUD 图标,不影响世界可见性。
-        PlayerEffectProtection.apply(player, new MobEffectInstance(net.minecraft.world.effect.MobEffects.INVISIBILITY,
+        PlayerEffectProtection.apply(player, new MobEffectInstance(ModEffects.NANCY_LU_STEALTH.get(),
                 HIDDEN_DURATION_TICKS, 0, false, false, true));
         ModAttachments.setNancyLuHiddenUntil(player, now + HIDDEN_DURATION_TICKS);
         // 清除附近已经锁定该玩家的生物目标,确保“绝对无法被生物索敌”
@@ -128,36 +109,27 @@ public class NancyLuSignItem extends BaseSignItem implements SignHooks.BlessingE
         return InteractionResultHolder.success(stack);
     }
 
-    // 第二批「三态化」:主动施加"完全隐身"(效果实例 + 附件 nancy_lu_hidden_until 同长 0:30)⇒ 进入锁定态。
-    // 硬上界取**本技能自己写入的附件**(而不是回读隐身实例剩余时长)——隐身是原版效果,回读会把
-    // 外部来源的隐身药水误算成本技能的计时器
+    // 以本次施法写入的时刻作为锁定硬上界。
     @Override
     protected boolean startActiveLockOnUse(Player player, long now) {
         long hiddenUntil = ModAttachments.getNancyLuHiddenUntil(player);
         if (hiddenUntil <= now) return false;
-        beginActiveLock(player, "astral_dice:nancy_lu_sign", hiddenUntil);
+        beginActiveLock(player, SIGN_ID, hiddenUntil);
         return true;
     }
 
-    // 门控效果实例仍在:攻击破隐(player.removeEffect)或外力清除时锁定提前结束(硬上界不延长)
     @Override
     protected boolean isGateEffectActive(Player player) {
-        return player.hasEffect(net.minecraft.world.effect.MobEffects.INVISIBILITY);
+        return isEquipped(player) && hasActiveInvisibility(player);
     }
 
     // 隐身状态下攻击敌对目标时调用:先解除隐身,再固定给 +6 攻击力(不消耗战斗牌)
     public static void onAttackWhileHidden(Player player) {
         if (player == null || player.level().isClientSide()) return;
         long now = player.level().getGameTime();
-        // 判据改用**已补偿**的锁定态(硬上界未到 且 隐身效果仍在 = 仍在隐身窗口内):触发当刻两个
-        // 截止刻相等,但只有 sign_active_lock_end 会被离线补偿后移 ⇒ 旧写法(now < nancy_lu_hidden_until)
-        // 在跨离线重登后立刻判假,隐身仍在却不给"攻击破隐"加成。
-        if (!isSignActiveLocked(player)) return;
-        if (!player.hasEffect(net.minecraft.world.effect.MobEffects.INVISIBILITY)) return;
+        if (!isHiddenLockActive(player)) return;
 
-        // 解除完全隐身
-        ModAttachments.setNancyLuHiddenUntil(player, 0);
-        PlayerEffectProtection.removeNow(player, net.minecraft.world.effect.MobEffects.INVISIBILITY);
+        clearActiveInvisibility(player);
 
         // 破隐奖励固定 +6 / 2:00:只有"攻击敌对目标并破除隐身"这一条路径给加成,
         // 按下主动本身与隐身自然到期都不给,也不消耗任何卡牌。
@@ -182,29 +154,57 @@ public class NancyLuSignItem extends BaseSignItem implements SignHooks.BlessingE
         return SignEquipCheck.isEquipped(player, ModItems.NANCY_LU_SIGN.get());
     }
 
-    // 是否处于完全隐身(绝对无法被生物索敌)状态
+    // 服务端索敌使用玩家级锁定的截止刻。
     public static boolean isHidden(Player player) {
-        if (player == null || player.level().isClientSide()) return false;
-        if (!isEquipped(player)) return false;
-        if (!player.hasEffect(net.minecraft.world.effect.MobEffects.INVISIBILITY)) return false;
-        // 隐身窗口判据改用**已补偿**的锁定态(理由见 onAttackWhileHidden):效果仍在 + 上界未到
-        // 才算"仍在隐身"——否则跨离线重登后,生物会重新索敌一个实际仍在隐身的玩家。
-        return isSignActiveLocked(player);
+        return player != null && !player.level().isClientSide() && isHiddenLockActive(player);
     }
 
-    // 客户端渲染抑制判定:玩家当前是否处于本立牌主动授予的完全隐身状态。
-    // 服务端附件 nancy_lu_hidden_until 已加入 synced 键(登录/重生/切维度快照 + 写入即推送;键非零 =
-    // 服务端仍认这个窗口)。**刻意不比较绝对刻**(本轮裁决的 α 方案):该截止刻跨离线后会被服务端
-    // BaseSignItem 的离线补偿后移,而本键是**未补偿**的原值,客户端又拿不到未同步的
-    // sign_active_lock_end ⇒ 比较绝对刻会在跨离线重登后立刻判假、本机自身渲染抑制提前失效。改为
-    // 「键非零 + 原版隐身实例仍在」两个**都已同步到客户端**的事实:服务端在对称到期刻(onCurioTick 的
-    // max 判据)必清零该键并推送 ⇒「键仍在」等价于「窗口仍在」;效果被提前解除(攻击破隐/外力清除)时
-    // hasEffect 立假 ⇒ 立即停止抑制,不会多盖。
-    // 仅供 client/NancyLuClientEvents 抑制渲染使用,不参与任何伤害与数值结算。
+    private static boolean isHiddenLockActive(Player player) {
+        return SIGN_ID.equals(getSignActiveLockSignId(player)) && isSignActiveLocked(player);
+    }
+
+    /** 旧档仍有效的骇客锁定用剩余在线时长恢复，原版隐身继续独立计时。 */
+    public static void restoreSavedInvisibility(Player player) {
+        if (!SIGN_ID.equals(getSignActiveLockSignId(player)) || !isEquipped(player)) {
+            clearActiveInvisibility(player);
+            return;
+        }
+        if (ModAttachments.getNancyLuHiddenUntil(player) <= 0 || player.hasEffect(ModEffects.NANCY_LU_STEALTH.get())) return;
+        MobEffectInstance legacy = player.getEffect(MobEffects.INVISIBILITY);
+        if (legacy == null) return;
+
+        long lastSeen = ModAttachments.getSignActiveLockLastSeen(player);
+        long savedAt = lastSeen > 0 ? lastSeen : player.level().getGameTime();
+        long lockRemaining = Math.max(0L, ModAttachments.getSignActiveLockEnd(player) - savedAt);
+        int legacyRemaining = legacy.isInfiniteDuration() ? HIDDEN_DURATION_TICKS : legacy.getDuration();
+        int duration = (int) Math.min(Math.min(legacyRemaining, HIDDEN_DURATION_TICKS), lockRemaining);
+        if (duration > 0) {
+            PlayerEffectProtection.apply(player, new MobEffectInstance(ModEffects.NANCY_LU_STEALTH.get(), duration,
+                    0, false, false, true));
+        }
+    }
+
+    static void clearActiveInvisibility(Player player) {
+        if (ModAttachments.getNancyLuHiddenUntil(player) > 0) {
+            ModAttachments.setNancyLuHiddenUntil(player, 0);
+        }
+        if (player.hasEffect(ModEffects.NANCY_LU_STEALTH.get())) {
+            PlayerEffectProtection.removeNow(player, ModEffects.NANCY_LU_STEALTH.get());
+        }
+    }
+
+    // 客户端使用已同步的隐身效果和标记，不读取服务端截止刻。
     public static boolean isHiddenClient(Player player) {
-        if (player == null) return false;
-        return ModAttachments.getNancyLuHiddenUntil(player) > 0
-                && player.hasEffect(net.minecraft.world.effect.MobEffects.INVISIBILITY);
+        return player != null && hasActiveInvisibility(player);
+    }
+
+    private static boolean hasActiveInvisibility(Player player) {
+        return ModAttachments.getNancyLuHiddenUntil(player) > 0 && player.hasEffect(ModEffects.NANCY_LU_STEALTH.get());
+    }
+
+    /** 原版隐身旗标只依赖实际生效的效果，由技能锁负责清除。 */
+    public static boolean hasCloakEffect(Player player) {
+        return player.hasEffect(ModEffects.NANCY_LU_STEALTH.get());
     }
 
     public static int getAttackBonus(Player player) {

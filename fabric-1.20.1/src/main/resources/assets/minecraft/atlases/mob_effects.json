@@ -1,0 +1,9 @@
+{
+  "sources": [
+    {
+      "type": "minecraft:single",
+      "resource": "minecraft:mob_effect/invisibility",
+      "sprite": "astral_dice:mob_effect/nancy_lu_stealth"
+    }
+  ]
+}

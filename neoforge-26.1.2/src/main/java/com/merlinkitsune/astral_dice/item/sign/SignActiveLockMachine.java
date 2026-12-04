@@ -116,6 +116,9 @@ public final class SignActiveLockMachine {
         ModAttachments.setSignActiveReductionPool(player, 0L);
         ModAttachments.setSignActiveLockSign(player, "");
         ModAttachments.setSignActiveLockEnd(player, 0L);
+        if (lockSign instanceof NancyLuSignItem) {
+            NancyLuSignItem.clearActiveInvisibility(player);
+        }
         ModAttachments.setSignActiveLockGraceEnd(player, 0L);
         ModAttachments.setSignActiveLockPlayed(player, false);
         // 解锁即清零离线补偿基准:下一次锁定由 beginActiveLock 重新落笔,避免"本次锁定结束刻"被

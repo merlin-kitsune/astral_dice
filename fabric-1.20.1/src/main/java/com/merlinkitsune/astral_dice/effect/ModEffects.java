@@ -3,6 +3,7 @@ package com.merlinkitsune.astral_dice.effect;
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.effect.MobEffectInstance;
 import com.merlinkitsune.astral_dice.platform.registry.RegistryObject;
 import com.merlinkitsune.astral_dice.platform.registry.DeferredRegister;
@@ -170,6 +171,9 @@ public class ModEffects {
             EFFECTS.register("blue_curse", BlueCurseEffect::new);
 
     // 骇客立牌主动"远程侵入":攻击力加成(数值由附件提供)
+    public static final RegistryObject<MobEffect> NANCY_LU_STEALTH =
+            EFFECTS.register("nancy_lu_stealth", () -> new MobEffect(MobEffectCategory.BENEFICIAL, 0x7F8392) {});
+
     public static final RegistryObject<MobEffect> NANCY_LU_HACK =
             EFFECTS.register("nancy_lu_hack", NancyLuHackEffect::new);
 

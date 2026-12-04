@@ -503,6 +503,7 @@ public abstract class BaseSignItem extends Item implements ICurioItem {
             return;
         }
         long now = player.level().getGameTime();
+        boolean nancyLock = lockSignItem(getSignActiveLockSignId(player)) instanceof NancyLuSignItem;
         long base = ModAttachments.getSignActiveMaxCooldown(player);
         long pool = ModAttachments.getSignActiveReductionPool(player);
         long effective = Math.max(0L, base - pool);
@@ -511,6 +512,9 @@ public abstract class BaseSignItem extends Item implements ICurioItem {
         ModAttachments.setSignActiveReductionPool(player, 0L);
         ModAttachments.setSignActiveLockSign(player, "");
         ModAttachments.setSignActiveLockEnd(player, 0L);
+        if (nancyLock) {
+            NancyLuSignItem.clearActiveInvisibility(player);
+        }
         ModAttachments.setSignActiveLockGraceEnd(player, 0L);
         ModAttachments.setSignActiveLockPlayed(player, false);
         // 解锁即清零离线补偿基准:下一次锁定由 beginActiveLock 重新落笔,避免"本次锁定结束刻"被
