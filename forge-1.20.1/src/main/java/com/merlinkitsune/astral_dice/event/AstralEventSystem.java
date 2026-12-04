@@ -39,6 +39,16 @@ public final class AstralEventSystem {
 
     // 事件触发后的统一附加效果:立牌被动(如大侦探 +3 星币)与调查员立牌联动
 
+    /** 已接收的事件各分发一次。连续击杀可在同一 tick 完成各自的联动。 */
+    static void applyEventBonus(java.util.List<Player> targets) {
+        applySignBuffs(targets);
+        for (Player player : targets) {
+            if (holdsSign(player, ModItems.RIN_SIGN.get())) {
+                giveItem(player, LivingPageItem.createFor(player));
+            }
+        }
+    }
+
     public static void onEventTriggered(Player triggerer, String eventId) {
         if (triggerer.level().isClientSide()) return;
         // 兼容入口(2026-10-10 事件体系重写):非注册表事件且非已知遗留 id ⇒ 记一条警告(不改变既有行为)。

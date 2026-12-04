@@ -28,9 +28,8 @@ import java.util.Optional;
 
 import com.merlinkitsune.starengine.combat.PartyRelations;
 /**
- * "调查阶段"事件核心逻辑。
- * 阶段:调查阶段 I / II / III / 真相揭露。仅由击杀"隐匿调查"目标触发(大侦探立牌的 11 项随机事件不包含该事件)。
- * 调查阶段属于事件,触发时同样触发调查员立牌被动等事件附加效果。
+ * 击杀带「隐匿调查」的目标时登记调查阶段。
+ * 阶段效果使用当次击杀的阶段，事件分发器结算进度与立牌联动。
  */
 @Mod.EventBusSubscriber(modid = com.merlinkitsune.astral_dice.AstralDiceMod.MODID)
 public final class InvestigationEventUtil {
@@ -39,22 +38,12 @@ public final class InvestigationEventUtil {
 
     // 秘密侦探立牌被动:击杀"隐匿调查"目标后触发调查阶段事件(推进施加者进度)
     public static void triggerByKill(Player killer, Player applier, int markLevel) {
-        if (killer.level().isClientSide()) return;
-        if (applier == null) return;
+        if (killer.level().isClientSide() || applier == null) return;
         int stage = ModAttachments.getInvestigationStage(applier);
-        if (killer == applier) {
-            // 释放者自己击杀隐匿调查目标:不存在其他攻击者,仅触发一次事件且仅自己获得效果
-            applyStageEffects(killer, null, stage, markLevel);
-            // 阶级推进改由 AstralEventDispatcher 的阶级闸门负责（仅 INVESTIGATION_KILL，归属施加者）。
-            AstralEventDispatcher.trigger(killer, applier, AstralEventIds.INVESTIGATION_STAGE, AstralEventTrigger.INVESTIGATION_KILL);
-            sendInvestigationActionBar(killer);
-            return;
-        }
+        if (!AstralEventDispatcher.trigger(killer, applier, AstralEventIds.INVESTIGATION_STAGE,
+                AstralEventTrigger.INVESTIGATION_KILL)) return;
         applyStageEffects(killer, applier, stage, markLevel);
-        // 推进进度(达到真相揭露阶段后永久保持,仅卸下立牌时清除)
-        // 阶级推进由 AstralEventDispatcher 的阶级闸门执行（仅 INVESTIGATION_KILL 可提升，归属施加者 applier）。
-        AstralEventDispatcher.trigger(killer, applier, AstralEventIds.INVESTIGATION_STAGE, AstralEventTrigger.INVESTIGATION_KILL);
-            sendInvestigationActionBar(killer);
+        sendInvestigationActionBar(killer);
     }
 
     /** 隐匿时长(调查阶段四阶段统一 1:00;2026-09-28 用户裁决) */

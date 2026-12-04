@@ -16,22 +16,8 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * 事件分发器(2026-10-10 事件体系重写)。
- *
- * <p>所有事件触发的<b>唯一入口</b>,固定六步:
- * ① 客户端守卫(客户端调用一律 no-op);
- * ② 解析注册项(未注册 ⇒ warn 跳过);
- * ③ <b>阶级闸门</b> —— {@code secretOnly} 事件读当前阶级,且<b>只有</b> {@link AstralEventTrigger#INVESTIGATION_KILL}
- *    允许写回 {@code min(当前+1, 4)}(用户 2026-10-10 裁决:其它任何触发方式只能触发当前阶级);
- * ④ 作用域:秘密侦探专属事件**收窄** —— 击杀且 {@code tier < 4} ⇒ {@code twoPlayers(击杀者, 标记施加者)};
- *    非击杀来源 ⇒ {@code twoPlayers(原触发者, 抽中的最高阶段侦探)};其余情形(含 {@code tier == 4})⇒
- *    非击杀来源 ⇒ {@code twoPlayers(原触发者, 抽中的最高阶段侦探)};其余情形(含 {@code tier == 4})⇒
- * ⑤ <b>全局硬间隔闸门</b>({@link GlobalEventGate}):<b>只拦</b>事件卡入口({@code ITEM_USE}) ——
- *     上一事件进行中或结束后 20t 内一律拒绝;{@code ACTIVE_SKILL}(大侦探)不占用也不受此闸门约束
- *     (2026-10-29 用户裁决 D1);
- * ⑥ 计时器(该事件登记了 {@code defaultDurationTicks} 时,对每个目标覆盖式 start)→ 逐目标施加效果 →
- *    收尾走既有「附加效果层」({@link AstralEventSystem#applyEventBonus});
- * 最后打机器行 {@code AP_EVENT_FIRE: …} 供测试断言。
+ * 校验事件来源和阶段，并用各自的目标集合分发事件效果与立牌联动。
+ * 调查击杀入队后推进标记施加者的阶段，动画和延迟回调保留本次使用的阶段。
  */
 public final class AstralEventDispatcher {
     private static final Logger LOGGER = LoggerFactory.getLogger(AstralEventDispatcher.class);
@@ -61,8 +47,7 @@ public final class AstralEventDispatcher {
      * 作用域仍以<b>触发者</b>为中心(沿用既有口径)。
      */
     public static boolean trigger(Player triggerer, Player tierOwner, Identifier eventId, AstralEventTrigger source) {
-        // ① 客户端守卫:客户端调用必须 no-op(不崩、不写数据)
-        if (triggerer.level().isClientSide()) {
+        if (!(triggerer.level() instanceof ServerLevel serverLevel)) {
             return false;
         }
         // ② 注册项
@@ -77,11 +62,13 @@ public final class AstralEventDispatcher {
             return false;
         }
         // ③ 阶级(2026-10-10 用户裁决 R1:先按<b>当前</b>阶级触发,触发之后再升阶)+ 多侦探仲裁
+        boolean investigationKill = event.secretOnly() && source == AstralEventTrigger.INVESTIGATION_KILL;
         int tier = 0;
-        Player bonusTriggerer = triggerer;
+        Player effectTriggerer = triggerer;
         Player involvedDetective = null;
         if (event.secretOnly()) {
-            if (source == AstralEventTrigger.INVESTIGATION_KILL) {
+            if (investigationKill) {
+                if (tierOwner == null) return false;
                 tier = ModAttachments.getInvestigationStage(tierOwner);
             } else {
                 // 无击杀者的其它来源:取同队阶段最高者;并列则随机抽一个作为触发者(用户裁决 Q1/Q6)
@@ -92,19 +79,8 @@ public final class AstralEventDispatcher {
                 }
                 involvedDetective = picked.get();
                 tier = ModAttachments.getInvestigationStage(involvedDetective);
-                bonusTriggerer = involvedDetective;
+                effectTriggerer = involvedDetective;
             }
-        }
-        // ④ 作用域:秘密侦探专属事件按用户裁决收窄(真相揭露级别恢复常规 64 格 ∪ 团队)
-        List<Player> targets;
-        if (event.secretOnly() && source == AstralEventTrigger.INVESTIGATION_KILL && tier < 4) {
-            // 击杀路径:除「真相揭露」外,只影响「该标记的施加者」与「击杀者」
-            targets = twoPlayers(triggerer, tierOwner);
-        } else if (event.secretOnly() && source != AstralEventTrigger.INVESTIGATION_KILL) {
-            // 其它来源:影响「原触发者」与「抽中的最高阶段侦探」
-            targets = twoPlayers(triggerer, involvedDetective);
-        } else {
-            targets = PartyRelations.collectEventTargets(triggerer, event.radius());
         }
         // ⑤ 全局硬间隔闸门(2026-10-21;2026-10-29 用户裁决 D1 收窄):**只**拦「事件卡使用」这一条入口
         //    (ITEM_USE)。立牌主动技能(ACTIVE_SKILL)既不受此闸门约束、也**不占用**它 ——
@@ -118,31 +94,35 @@ public final class AstralEventDispatcher {
             LOGGER.info("AP_EVENT_GATE_BLOCK: id={}:src={}", eventId, source);
             return false;
         }
-        // ⑥ 计时器(覆盖式)+ 效果 + 附加效果层
-        final Player bonusFinal = bonusTriggerer;
-        final java.util.List<Player> targetsFinal = targets;
-        final int tierFinal = tier;
-        if (triggerer.level() instanceof ServerLevel serverLevel) {
-            // 用户裁决 2026-10-10：先弹「事件效果卡」，弹卡开始后 40t（2.0s）才真正执行事件并播放音效。
-            EventCardService.showThenRun(serverLevel, targetsFinal, event, tierFinal, lvl -> {
-                // 用户裁决 2026-10-10（P3 修复）：计时器与事件效果**同刻**登记 —— 原先在弹卡前登记，
-                // 会让计时器在动画播放期间就开始倒数（比动画结束早 38t），违背「等待动画规则」。
-                if (event.timed()) {
-                    for (Player target : targetsFinal) {
-                        EventTimerStore.start(target, event.id(), event.defaultDurationTicks());
-                    }
+        List<Player> eventAudience = PartyRelations.collectEventTargets(triggerer, event.radius());
+        final List<Player> effectTargets;
+        if (investigationKill && tier < 4) {
+            effectTargets = twoPlayers(triggerer, tierOwner);
+        } else if (event.secretOnly() && !investigationKill) {
+            effectTargets = twoPlayers(triggerer, involvedDetective);
+        } else {
+            effectTargets = eventAudience;
+        }
+
+        final Player effectSource = effectTriggerer;
+        final int eventTier = tier;
+        EventCardService.showThenRun(serverLevel, effectTargets, event, eventTier, level -> {
+            if (event.timed()) {
+                for (Player target : effectTargets) {
+                    EventTimerStore.start(target, event.id(), event.defaultDurationTicks());
                 }
-                for (Player target : targetsFinal) {
-                    event.effect().apply(lvl, bonusFinal, target, event, source, tierFinal);
-                }
-                EventEffects.afterDispatch(bonusFinal, event, targetsFinal);
-                AstralEventSystem.applyEventBonus(bonusFinal, event.id().toString(), targetsFinal);
-                EventCardService.playTriggerSounds(targetsFinal, event);
-                LOGGER.info("AP_EVENT_FIRE: id={}:src={}:tier={}:targetsFinal={}", event.id(), source, tierFinal, targetsFinal.size());
-                if (event.secretOnly() && source == AstralEventTrigger.INVESTIGATION_KILL) {
-                    ModAttachments.setInvestigationStage(tierOwner, Math.min(tierFinal + 1, 4));
-                }
-            });
+            }
+            for (Player target : effectTargets) {
+                event.effect().apply(level, effectSource, target, event, source, eventTier);
+            }
+            EventEffects.afterDispatch(effectSource, event, effectTargets);
+            AstralEventSystem.applyEventBonus(eventAudience);
+            EventCardService.playTriggerSounds(effectTargets, event);
+            LOGGER.info("AP_EVENT_FIRE: id={}:src={}:tier={}:targetsFinal={}", event.id(), source,
+                    eventTier, effectTargets.size());
+        });
+        if (investigationKill) {
+            ModAttachments.setInvestigationStage(tierOwner, Math.min(eventTier + 1, 4));
         }
         return true;
     }

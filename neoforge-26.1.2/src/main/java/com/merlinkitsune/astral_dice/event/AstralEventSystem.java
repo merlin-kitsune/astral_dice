@@ -37,6 +37,16 @@ public final class AstralEventSystem {
         applyRinSignPassive(triggerer, eventId, targets);
     }
 
+    /** 已接收的事件各分发一次。连续击杀可在同一 tick 完成各自的联动。 */
+    static void applyEventBonus(java.util.List<Player> targets) {
+        applySignBuffs(targets);
+        for (Player player : targets) {
+            if (holdsSign(player, ModItems.RIN_SIGN.get())) {
+                giveItem(player, LivingPageItem.createFor(player));
+            }
+        }
+    }
+
     public static void onEventTriggered(Player triggerer, String eventId) {
         if (triggerer.level().isClientSide()) return;
         // 2026-10-03 用户裁决:事件效果按「队伍 + 64 格」广播(口径见 PartyRelations#collectEventTargets)——
