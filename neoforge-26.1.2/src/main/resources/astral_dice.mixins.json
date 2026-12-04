@@ -16,6 +16,7 @@
     "container.SignCounterSplitMixin",
     "trade.FixedVillagerExchangeMixin",
     "trade.VillagerTradeTemplateAccess",
+    "trade.VillagerTradeGenerationMixin",
     "trade.TradeLootConditionAccess",
     "trade.TradePayoutItemAccess",
     "trade.MerchantContainerMixin",

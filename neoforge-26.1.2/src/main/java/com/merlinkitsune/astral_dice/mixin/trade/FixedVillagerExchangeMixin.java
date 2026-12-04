@@ -2,6 +2,7 @@ package com.merlinkitsune.astral_dice.mixin.trade;
 
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.astral_dice.trade.EmeraldDiceTrade;
+import com.merlinkitsune.astral_dice.trade.VillagerExchangeTracker;
 import com.merlinkitsune.astral_dice.world.ModVillagerProfessions;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
@@ -17,6 +18,7 @@ import net.minecraft.world.item.ItemStackLinkedSet;
 import net.minecraft.world.item.trading.MerchantOffers;
 import net.minecraft.world.item.trading.TradeCost;
 import net.minecraft.world.item.trading.TradeSet;
+import net.minecraft.world.item.trading.VillagerTrade;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
@@ -37,10 +39,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import java.util.Set;
-
 @Mixin(Villager.class)
-public abstract class FixedVillagerExchangeMixin extends AbstractVillager {
+public abstract class FixedVillagerExchangeMixin extends AbstractVillager implements VillagerExchangeTracker {
     @Unique
     private static final String EXCHANGE_SAVE_KEY = "astral_dice:fixed_exchange";
 
@@ -86,13 +86,22 @@ public abstract class FixedVillagerExchangeMixin extends AbstractVillager {
         String exchangeId = exchange.identifier().toString();
         if (exchangeId.equals(astralDice$handledExchange)) return;
 
-        MerchantOffers current = getOffers();
-        boolean overlappingPools = astralDice$poolsOverlap(level, data, exchange);
-        if (astralDice$hasMatchingExchange(level, current, exchange, overlappingPools)) {
-            astralDice$handledExchange = exchangeId;
-        } else {
-            astralDice$addExchange(level, current, exchange);
-        }
+        astralDice$addExchange(level, getOffers(), exchange);
+    }
+
+    @Override
+    public void astralDice$recordGeneratedExchange(VillagerTrade trade) {
+        if (!(level() instanceof ServerLevel level)) return;
+        VillagerData data = ((Villager) (Object) this).getVillagerData();
+        if (data.level() != ModVillagerProfessions.EXCHANGE_LEVEL) return;
+        ResourceKey<TradeSet> exchange = astralDice$exchangeFor(data);
+        if (exchange == null) return;
+
+        boolean generatedExchange = level.registryAccess().lookupOrThrow(Registries.TRADE_SET)
+                .getOptional(exchange).stream()
+                .flatMap(tradeSet -> tradeSet.getTrades().stream())
+                .anyMatch(entry -> entry.value() == trade);
+        if (generatedExchange) astralDice$handledExchange = exchange.identifier().toString();
     }
 
     @Inject(method = "readAdditionalSaveData", at = @At("RETURN"))
@@ -112,7 +121,7 @@ public abstract class FixedVillagerExchangeMixin extends AbstractVillager {
                 && offer.getCostB().isEmpty()
                 && offer.getBaseCostA().getComponentsPatch().isEmpty()
                 && offer.getResult().getComponentsPatch().isEmpty());
-        if (hasOriginal || astralDice$hasMatchingExchange(level, offers, exchange, true)) {
+        if (hasOriginal || astralDice$hasMatchingExchange(level, offers, exchange)) {
             astralDice$handledExchange = exchangeId;
         } else {
             astralDice$addExchange(level, offers, exchange);
@@ -144,46 +153,31 @@ public abstract class FixedVillagerExchangeMixin extends AbstractVillager {
     }
 
     @Unique
-    private static boolean astralDice$poolsOverlap(ServerLevel level, VillagerData data,
-                                                    ResourceKey<TradeSet> exchange) {
-        ResourceKey<TradeSet> regularPool = data.profession().value().getTrades(data.level());
-        if (regularPool == null) return false;
-        var tradeSets = level.registryAccess().lookupOrThrow(Registries.TRADE_SET);
-        var regular = tradeSets.getOptional(regularPool);
-        var fixed = tradeSets.getOptional(exchange);
-        return regular.isPresent() && fixed.isPresent()
-                && fixed.get().getTrades().stream().anyMatch(regular.get().getTrades()::contains);
-    }
-
-    @Unique
     private static boolean astralDice$hasMatchingExchange(ServerLevel level, MerchantOffers offers,
-                                                           ResourceKey<TradeSet> exchange,
-                                                           boolean retainUnknownPayout) {
+                                                           ResourceKey<TradeSet> exchange) {
         return level.registryAccess().lookupOrThrow(Registries.TRADE_SET).getOptional(exchange).stream()
                 .flatMap(tradeSet -> tradeSet.getTrades().stream())
                 .map(Holder::value)
-                .anyMatch(trade -> astralDice$matchesTemplate(offers, (VillagerTradeTemplateAccess) trade,
-                        retainUnknownPayout));
+                .anyMatch(trade -> astralDice$matchesTemplate(offers, (VillagerTradeTemplateAccess) trade));
     }
 
     @Unique
-    private static boolean astralDice$matchesTemplate(MerchantOffers offers, VillagerTradeTemplateAccess trade,
-                                                     boolean retainUnknownPayout) {
+    private static boolean astralDice$matchesTemplate(MerchantOffers offers, VillagerTradeTemplateAccess trade) {
         ItemStack baseCost = astralDice$costTemplate(trade.astralDice$getWants());
         ItemStack secondCost = trade.astralDice$getAdditionalWants()
                 .map(FixedVillagerExchangeMixin::astralDice$costTemplate).orElse(ItemStack.EMPTY);
-        Set<ItemStack> payouts = astralDice$possiblePayouts(trade);
+        ItemStack fixedPayout = astralDice$fixedPayout(trade);
 
-        // An offer has no source trade ID. Fall back to its payments only when an
-        // unknown payout may be an existing exchange.
+        // Legacy saves lack a trade ID. A randomized payout may also come from an older
+        // data pack, so preserve an existing offer with the same payments in that case.
         return offers.stream().anyMatch(offer ->
                 ItemStack.isSameItemSameComponents(offer.getBaseCostA(), baseCost)
                         && ItemStack.isSameItemSameComponents(offer.getCostB(), secondCost)
-                        && (payouts == null ? retainUnknownPayout : payouts.contains(offer.getResult())));
+                        && (fixedPayout == null || ItemStack.isSameItemSameComponents(offer.getResult(), fixedPayout)));
     }
 
     @Unique
-    private static @Nullable Set<ItemStack> astralDice$possiblePayouts(VillagerTradeTemplateAccess trade) {
+    private static @Nullable ItemStack astralDice$fixedPayout(VillagerTradeTemplateAccess trade) {
         var payouts = ItemStackLinkedSet.createTypeAndComponentsSet();
         payouts.add(trade.astralDice$getGives().create());
         for (LootItemFunction modifier : trade.astralDice$getGivenItemModifiers()) {
@@ -203,7 +197,7 @@ public abstract class FixedVillagerExchangeMixin extends AbstractVillager {
                 return null;
             }
         }
-        return payouts;
+        return payouts.size() == 1 ? payouts.iterator().next() : null;
     }
 
     @Unique
