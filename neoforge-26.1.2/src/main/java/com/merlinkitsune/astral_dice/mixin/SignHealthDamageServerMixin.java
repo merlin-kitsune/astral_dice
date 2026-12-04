@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.merlinkitsune.astral_dice.combat.SignHealthDamage;
@@ -8,8 +9,6 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(LivingEntity.class)
 abstract class SignHealthDamageServerMixin {
@@ -21,9 +20,10 @@ abstract class SignHealthDamageServerMixin {
         SignHealthDamage.measure(target, source, () -> original.call(target, level, source, amount));
     }
 
-    @Inject(method = "hurtServer", at = @At("RETURN"))
-    private void astralDice$finishFatalSignDamage(ServerLevel level, DamageSource source, float amount,
-                                                 CallbackInfoReturnable<Boolean> cir) {
-        SignHealthDamage.finishFatalDamage((LivingEntity) (Object) this, source);
+    @WrapMethod(method = "hurtServer")
+    private boolean astralDice$trackSignDamage(ServerLevel level, DamageSource source, float amount,
+                                               Operation<Boolean> original) {
+        return SignHealthDamage.withDamageInvocation((LivingEntity) (Object) this, source,
+                () -> original.call(level, source, amount));
     }
 }

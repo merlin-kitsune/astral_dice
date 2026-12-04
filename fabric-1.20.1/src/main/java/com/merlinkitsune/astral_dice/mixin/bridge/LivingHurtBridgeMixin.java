@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.mixin.bridge;
 
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.merlinkitsune.astral_dice.combat.SignHealthDamage;
@@ -10,8 +11,6 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * {@code LivingHurtEvent} 桥 —— <b>Puzzles Lib 没有这一项，必须自写</b>。
@@ -56,9 +55,9 @@ public abstract class LivingHurtBridgeMixin {
         SignHealthDamage.measure(self, source, () -> original.call(self, source, event.getAmount()));
     }
 
-    @Inject(method = "hurt", at = @At("RETURN"))
-    private void astralDice$finishFatalSignDamage(DamageSource source, float amount,
-                                                 CallbackInfoReturnable<Boolean> cir) {
-        SignHealthDamage.finishFatalDamage((LivingEntity) (Object) this, source);
+    @WrapMethod(method = "hurt")
+    private boolean astralDice$trackSignDamage(DamageSource source, float amount, Operation<Boolean> original) {
+        return SignHealthDamage.withDamageInvocation((LivingEntity) (Object) this, source,
+                () -> original.call(source, amount));
     }
 }

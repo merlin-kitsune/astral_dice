@@ -22,9 +22,10 @@ public final class DamageBridge {
     /** 触发一个阶段；返回的上下文同时携带 amount 改写与 cancel 状态。 */
     public static DamageContext fire(DamagePhase phase, LivingEntity entity, DamageSource source, float amount) {
         DamageContext context = new DamageContext(entity, source, phase, amount);
-        if (phase != DamagePhase.POST || !SignHealthDamage.deferPost(context)) {
-            DamageHooks.fire(phase, context);
+        if (phase == DamagePhase.POST) {
+            SignHealthDamage.beforePost(entity, source);
         }
+        DamageHooks.fire(phase, context);
         return context;
     }
 }

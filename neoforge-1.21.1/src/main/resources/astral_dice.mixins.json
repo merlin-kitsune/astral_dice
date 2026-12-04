@@ -5,8 +5,8 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "NancyLuInvisibilityMixin",
-    "FatalSignDamageMixin",
     "SignHealthDamageMixin",
+    "SignDamageInvocationMixin",
     "BuriedTreasureLootMixin",
     "EntityThunderHitMixin",
     "LightningBoltStrikeScopeMixin",
