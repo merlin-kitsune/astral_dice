@@ -40,7 +40,7 @@ public class ChargeEffect extends MobEffect {
             player.addEffect(new MobEffectInstance(Effects.holder(ModEffects.CHARGE.get()) ,
                     DURATION_TICKS, total - 1, false, false, showIcon));
         }
-        return total;
+        return getStacks(player);
     }
 
     /** 当前层数(无效果为 0) */

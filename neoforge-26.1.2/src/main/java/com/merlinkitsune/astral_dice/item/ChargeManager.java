@@ -2,6 +2,7 @@ package com.merlinkitsune.astral_dice.item;
 
 import com.merlinkitsune.astral_dice.component.AstralGameplayConstants;
 import com.merlinkitsune.astral_dice.effect.ChargeEffect;
+import com.merlinkitsune.astral_dice.item.chip.InfiniteGridChipItem;
 import net.minecraft.world.entity.player.Player;
 
 import java.util.HashMap;
@@ -36,9 +37,9 @@ public final class ChargeManager {
      * <p>判定用**类**而不是 {@code ModItems} 的静态实例 —— 后者在静态字段里 {@code .get()}
      * 会有「注册未完成就被类加载」的顺序风险(DeferredItem/RegistryObject 未绑定)。
      *
-     * <p>⚠️ 名单与筹码 tooltip 调用 {@code addChargeCounter} 的那批**同源**(共 10 枚):
+     * <p>⚠️ 名单与筹码 tooltip 调用 {@code addChargeCounter} 的那批**同源**(共 11 枚):
      * 飞行引擎 / 能量回收器 / 电流剑 / 高级外设 / 永动机 / 电流核心 / 电击手套 / 安全气囊 /
-     * 电磁炮 / 原初核心。**新增充能类筹码时必须在此登记**,否则「未装备筹码 ⇒ 隐藏充能图标」
+     * 电磁炮 / 原初核心 / 无线输电杆。**新增充能类筹码时必须在此登记**,否则「未装备筹码 ⇒ 隐藏充能图标」
      * 的判定会漏(该筹码的持有者会看不到图标)。
      */
     private static boolean isChargeChipItem(net.minecraft.world.item.Item item) {
@@ -51,7 +52,8 @@ public final class ChargeManager {
                 || item instanceof com.merlinkitsune.astral_dice.item.chip.ElectricGloveChipItem
                 || item instanceof com.merlinkitsune.astral_dice.item.chip.AirbagChipItem
                 || item instanceof com.merlinkitsune.astral_dice.item.chip.RailgunChipItem
-                || item instanceof com.merlinkitsune.astral_dice.item.chip.PrimordialCoreChipItem;
+                || item instanceof com.merlinkitsune.astral_dice.item.chip.PrimordialCoreChipItem
+                || item instanceof InfiniteGridChipItem;
     }
 
     /**
@@ -70,9 +72,14 @@ public final class ChargeManager {
         return ChargeEffect.getStacks(player);
     }
 
-    /** 增加充能层数,返回增加后的层数 */
+    /** 增加充能并返回实际层数。无线输电杆只在层数增加时转发。 */
     public static int addStacks(Player player, int stacks) {
-        return ChargeEffect.addStacks(player, stacks);
+        int before = ChargeEffect.getStacks(player);
+        int total = ChargeEffect.addStacks(player, stacks);
+        if (total > before) {
+            InfiniteGridChipItem.onChargeGained(player, total - before);
+        }
+        return total;
     }
 
     /** 减少 1 层 */
