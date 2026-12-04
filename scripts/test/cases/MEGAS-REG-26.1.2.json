@@ -125,7 +125,7 @@
     {
       "type": "log",
       "source": "latest",
-      "pattern": "AP_RG1_MCD:phase=cd_present:equipped=1:[^\\n]*:cd_rem=2[0-9]{3}:"
+      "pattern": "AP_RG1_MCD:phase=cd_present:equipped=1:[^\\n]*:cd_rem=2400:"
     },
     {
       "type": "log",
