@@ -36,6 +36,8 @@ import net.neoforged.neoforge.registries.DeferredRegister;
  */
 public final class ModVillagerProfessions {
 
+    public static final int EXCHANGE_LEVEL = 3;
+
     public static final DeferredRegister<VillagerProfession> PROFESSIONS =
             DeferredRegister.create(Registries.VILLAGER_PROFESSION, AstralDiceMod.MODID);
 

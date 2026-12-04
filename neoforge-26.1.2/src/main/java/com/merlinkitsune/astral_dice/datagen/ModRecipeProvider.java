@@ -818,7 +818,7 @@ public class ModRecipeProvider extends RecipeProvider {
                 .pattern("RBR")
                 .pattern("PPP")
                 .define('Z', net.neoforged.neoforge.common.crafting.DataComponentIngredient.of(
-                        true, net.minecraft.core.component.DataComponents.POTION_CONTENTS,
+                        false, net.minecraft.core.component.DataComponents.POTION_CONTENTS,
                         new net.minecraft.world.item.alchemy.PotionContents(net.minecraft.world.item.alchemy.Potions.HEALING),
                         Items.POTION))
                 .define('X', Items.ENCHANTED_GOLDEN_APPLE)
@@ -846,7 +846,7 @@ public class ModRecipeProvider extends RecipeProvider {
                 .pattern("DCD")
                 .pattern("PPP")
                 .define('Z', net.neoforged.neoforge.common.crafting.DataComponentIngredient.of(
-                        true, net.minecraft.core.component.DataComponents.POTION_CONTENTS,
+                        false, net.minecraft.core.component.DataComponents.POTION_CONTENTS,
                         new net.minecraft.world.item.alchemy.PotionContents(net.minecraft.world.item.alchemy.Potions.REGENERATION),
                         Items.POTION))
                 .define('X', Items.ENDER_PEARL)

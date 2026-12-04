@@ -1,6 +1,7 @@
 package com.merlinkitsune.astral_dice.combat;
 
 import com.merlinkitsune.astral_dice.component.AppliedStone;
+import com.merlinkitsune.astral_dice.item.card.CardItem;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -183,7 +184,7 @@ public final class CardRegistry {
      *
      * <p>datagen 期 NeoForge 还没绑定物品组件，{@code new ItemStack(...)} 会抛
      * {@code NullPointerException: Components not bound yet}，所以数据生成路径（村民交易定价）
-     * 必须走这个只比 {@link net.minecraft.world.item.Item} 引用的重载。
+     * 必须走这个重载。数据生成也可能早于 {@link #init()}，此时直接读取战斗牌物品的类型。
      */
     public static String itemToType(net.minecraft.world.item.Item item) {
         if (item == null) {
@@ -194,7 +195,7 @@ public final class CardRegistry {
                 return t.typeId();
             }
         }
-        return null;
+        return item instanceof CardItem card ? card.getCardType() : null;
     }
 
     /** 类型 id → 物品;未知类型回退到攻击(中) */

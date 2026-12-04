@@ -14,6 +14,10 @@ public class CardItem extends Item {
         this.cardType = cardType;
     }
 
+    public String getCardType() {
+        return cardType;
+    }
+
     // 未消耗耐久(满耐久)的战斗牌可堆叠 16 个;已消耗耐久后单独存放(单张)
     @Override
     public int getMaxStackSize(ItemStack stack) {

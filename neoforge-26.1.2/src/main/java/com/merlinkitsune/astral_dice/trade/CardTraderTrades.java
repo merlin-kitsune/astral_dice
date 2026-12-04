@@ -4,6 +4,7 @@ import com.merlinkitsune.astral_dice.combat.CardRegistry;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.shop.CardShopCatalog;
 import com.merlinkitsune.astral_dice.shop.CardTradeFilter;
+import com.merlinkitsune.astral_dice.world.ModVillagerProfessions;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.util.RandomSource;
@@ -76,10 +77,7 @@ public final class CardTraderTrades {
     private static final int EXCHANGE_XP = 1;
     private static final float EXCHANGE_PRICE_MULTIPLIER = 0.0F;
 
-    /** 兑换条目所在的村民等级：老手（3 级）解锁。 */
-    private static final int EXCHANGE_LEVEL = 3;
-
-        /**
+    /**
      * 26.1.2 的报价装载表：把 1-5 级的卡池展开成「每张卡 × 它所在的等级」的静态条目。
      *
      * <p>原版每条 {@code VillagerTrade} 在数据包里有一份固定 JSON，价格不能按卡面点数在运行时算，
@@ -102,8 +100,8 @@ public final class CardTraderTrades {
 
     /** 「1 绿宝石 → 1 星币」兑换的静态条目（老手级解锁）。 */
     public static VillagerTradeEntry exchangeEntry() {
-        return new VillagerTradeEntry(EXCHANGE_LEVEL, ModItems.STAR_COIN.get(), 1, EXCHANGE_MAX_USES, EXCHANGE_XP,
-                EXCHANGE_PRICE_MULTIPLIER);
+        return new VillagerTradeEntry(ModVillagerProfessions.EXCHANGE_LEVEL, ModItems.STAR_COIN.get(), 1,
+                EXCHANGE_MAX_USES, EXCHANGE_XP, EXCHANGE_PRICE_MULTIPLIER);
     }
 
     /** 绿宝石价 = 档位下限 + 卡面固定点数，夹在档位区间内，且不低于 {@link #MIN_EMERALD_PRICE}。 */

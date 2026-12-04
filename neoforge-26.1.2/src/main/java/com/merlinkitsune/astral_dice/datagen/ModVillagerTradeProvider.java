@@ -99,7 +99,7 @@ public class ModVillagerTradeProvider implements DataProvider {
      *
      * @param profession 职业路径（同时是数据包里的目录名）
      * @param entries    该职业在 1-5 级的静态报价（来自 {@code trade/} 的构建器）
-     * @param exchange   老手级固定的「1 绿宝石 → 1 星币」兑换条目
+     * @param exchange   老手级固定的「1 绿宝石 → 1 星币」兑换条目，由独立交易表上架
      */
     private static void addProfession(Map<Identifier, VillagerTrade> trades, Map<Identifier, JsonObject> tags,
             Map<Identifier, JsonObject> tradeSets, String profession,
@@ -114,11 +114,6 @@ public class ModVillagerTradeProvider implements DataProvider {
                 trades.put(id, toTrade(entry));
                 values.add(id.toString());
             }
-            if (level == exchange.level()) {
-                Identifier id = id(profession + "/level_" + level + "/emerald_to_star_coin");
-                trades.put(id, toTrade(exchange));
-                values.add(id.toString());
-            }
             if (values.isEmpty()) {
                 // 职业侧对 1-5 级**全部**绑了 TradeSet 键，缺任何一级都会让数据包加载时报缺失注册项；
                 // 而静默跳过会变成「村民升级却永远不出新报价」的隐性缺陷 —— 直接失败更好排查。
@@ -130,11 +125,21 @@ public class ModVillagerTradeProvider implements DataProvider {
             tags.put(id(profession + "/level_" + level), tag);
 
             JsonObject set = new JsonObject();
-            // 写成 2.0 而不是 2：与官方 trade_set 的 JSON 形态一致（NumberProvider 也可接受整数）。
-            set.addProperty("amount", (float) OFFERS_PER_LEVEL);
+            // 老手级留一个报价给固定兑换。
+            int offerCount = level == exchange.level() ? OFFERS_PER_LEVEL - 1 : OFFERS_PER_LEVEL;
+            set.addProperty("amount", (float) offerCount);
             set.addProperty("trades", "#" + AstralDiceMod.MODID + ":" + profession + "/level_" + level);
             tradeSets.put(id(profession + "/level_" + level), set);
         }
+
+        Identifier exchangeId = id(profession + "/level_" + exchange.level() + "/emerald_to_star_coin");
+        trades.put(exchangeId, toTrade(exchange));
+        JsonArray fixedTrades = new JsonArray();
+        fixedTrades.add(exchangeId.toString());
+        JsonObject exchangeSet = new JsonObject();
+        exchangeSet.addProperty("amount", 1.0F);
+        exchangeSet.add("trades", fixedTrades);
+        tradeSets.put(id(profession + "/emerald_exchange"), exchangeSet);
     }
 
     /** 一条静态报价 → 原版 {@link VillagerTrade}（wants 固定为绿宝石，gives 为商品，其余沿用 trade/ 的常量）。 */
