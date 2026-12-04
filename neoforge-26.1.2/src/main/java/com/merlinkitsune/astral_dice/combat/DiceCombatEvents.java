@@ -1144,7 +1144,8 @@ public class DiceCombatEvents {
                     mob, target, null, mobRoll, attackerDie, enhForCtx, false, false,
                     enhForCtx.starLevel(), 0);
             participantCtx.meleeHit = source.getEntity() == mob
-                    && (source.is(DamageTypes.MOB_ATTACK) || source.is(DamageTypes.MOB_ATTACK_NO_AGGRO));
+                    && (source.is(DamageTypes.MOB_ATTACK) || source.is(DamageTypes.MOB_ATTACK_NO_AGGRO)
+                            || isPlayerAttackType(source));
             double modified = mobAttack;
             for (var modifier : com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.attackModifiers()) {
                 modified = modifier.apply(participantCtx, modified);
