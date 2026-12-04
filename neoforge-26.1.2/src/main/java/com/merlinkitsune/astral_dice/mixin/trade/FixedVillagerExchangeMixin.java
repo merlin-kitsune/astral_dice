@@ -9,6 +9,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.npc.villager.AbstractVillager;
 import net.minecraft.world.entity.npc.villager.Villager;
@@ -118,6 +119,7 @@ public abstract class FixedVillagerExchangeMixin extends AbstractVillager implem
 
         // Older offers have no trade ID. Preserve the original exchange even if its data changed.
         boolean hasOriginal = offers.stream().anyMatch(offer -> EmeraldDiceTrade.isEmeraldToStarCoin(offer)
+                && offer.getBaseCostA().getCount() == 1 && offer.getResult().getCount() == 1
                 && offer.getCostB().isEmpty()
                 && offer.getBaseCostA().getComponentsPatch().isEmpty()
                 && offer.getResult().getComponentsPatch().isEmpty());
@@ -163,9 +165,11 @@ public abstract class FixedVillagerExchangeMixin extends AbstractVillager implem
 
     @Unique
     private static boolean astralDice$matchesTemplate(MerchantOffers offers, VillagerTradeTemplateAccess trade) {
-        ItemStack baseCost = astralDice$costTemplate(trade.astralDice$getWants());
-        ItemStack secondCost = trade.astralDice$getAdditionalWants()
-                .map(FixedVillagerExchangeMixin::astralDice$costTemplate).orElse(ItemStack.EMPTY);
+        TradeCost payment = trade.astralDice$getWants();
+        var additionalPayment = trade.astralDice$getAdditionalWants();
+        ItemStack baseCost = astralDice$costTemplate(payment);
+        ItemStack secondCost = additionalPayment.map(FixedVillagerExchangeMixin::astralDice$costTemplate)
+                .orElse(ItemStack.EMPTY);
         ItemStack fixedPayout = astralDice$fixedPayout(trade);
 
         // Legacy saves lack a trade ID. A randomized payout may also come from an older
@@ -173,7 +177,11 @@ public abstract class FixedVillagerExchangeMixin extends AbstractVillager implem
         return offers.stream().anyMatch(offer ->
                 ItemStack.isSameItemSameComponents(offer.getBaseCostA(), baseCost)
                         && ItemStack.isSameItemSameComponents(offer.getCostB(), secondCost)
-                        && (fixedPayout == null || ItemStack.isSameItemSameComponents(offer.getResult(), fixedPayout)));
+                        && (fixedPayout != null
+                                ? ItemStack.isSameItemSameComponents(offer.getResult(), fixedPayout)
+                                : astralDice$matchesPaymentCount(payment, offer.getBaseCostA())
+                                        && additionalPayment.map(cost -> astralDice$matchesPaymentCount(cost, offer.getCostB()))
+                                                .orElse(true)));
     }
 
     @Unique
@@ -211,6 +219,13 @@ public abstract class FixedVillagerExchangeMixin extends AbstractVillager implem
             if (chance >= 1.0F) return 0.0F;
         }
         return Float.NaN;
+    }
+
+    @Unique
+    private static boolean astralDice$matchesPaymentCount(TradeCost cost, ItemStack stack) {
+        if (!(cost.count() instanceof ConstantValue fixed)) return true;
+        int expected = Mth.clamp(Mth.floor(fixed.value()), 0, cost.item().value().getDefaultMaxStackSize());
+        return stack.getCount() == expected;
     }
 
     @Unique
