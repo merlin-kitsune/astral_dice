@@ -197,11 +197,13 @@ def source_hint(line):
             tm = AT_TARGET_RE.search(body)
             if len(methods) != 1 or not tm:
                 continue
+            mname = selector_name(methods[0])
+            if not mname:  # 纯通配符没有可供源码计数定位的方法名。
+                continue
             n += 1
             req = REQ_RE.search(body)
             exp = EXP_RE.search(body)
             dec = f"require={req.group(1) if req else '未写'}" + (f", expect={exp.group(1)}" if exp else "")
-            mname = selector_name(methods[0])
             member = tm.group(2)
             if not target_cls:
                 out.append(f"  [{line}] {f.name}: 未解析到 @Mixin 目标类 ⇒ 跳过")
