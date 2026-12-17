@@ -75,9 +75,21 @@ SRC_ROOT = "src/main/java"
 ANN_RE = re.compile(r"@(Redirect|Inject|ModifyVariable|ModifyArg|ModifyConstant|ModifyReturnValue)\s*\(")
 REQ_RE = re.compile(r"\brequire\s*=\s*(-?\d+)")
 EXP_RE = re.compile(r"\bexpect\s*=\s*(-?\d+)")
-METHOD_RE = re.compile(r'\bmethod\s*=\s*"([^"]*)"')
+METHOD_RE = re.compile(r'\bmethod\s*=\s*(\{[^}]*\}|"[^"]*")')
+COMMENT_RE = re.compile(r'//[^\n]*|/\*.*?\*/', re.S)
 AT_TARGET_RE = re.compile(r'target\s*=\s*"L([^;]+);([^"(]+)(\([^)]*\)[^"]*)?"')
 MIXIN_TARGET_RE = re.compile(r"@Mixin\s*\(\s*(?:value\s*=\s*)?\{?\s*([A-Za-z0-9_.$]+)\.class")
+
+
+def method_selectors(body):
+    """读取 method 的单个字符串或字符串数组，忽略注释中的选择器。"""
+    match = METHOD_RE.search(COMMENT_RE.sub(" ", body))
+    return re.findall(r'"([^"]+)"', match.group(1)) if match else []
+
+
+def selector_name(selector):
+    """去掉方法描述符和可选的类名前缀。"""
+    return selector.partition("(")[0].rsplit(";", 1)[-1].rsplit(".", 1)[-1].strip()
 
 
 def iter_mixin_sources(line):
@@ -144,16 +156,16 @@ def audit_line(line):
                     hard.append(f"{tag} 用了 `expect = {e}` 但未配 `require = 1`"
                                 f"（当前 require={req.group(1) if req else '未写'}）")
             # H4：按方法名能找到目标时，Mixin 注解处理器仍可能漏掉回调参数类型错误。
-            method = METHOD_RE.search(body)
-            if (line.endswith("-1.20.1") and name == "Inject" and method
-                    and method.group(1).partition("(")[0] == "canReceiveVibration"):
-                signature = re.sub(r'//[^\n]*|/\*.*?\*/', '', declaration, flags=re.S)
+            methods = method_selectors(body)
+            if (line.endswith("-1.20.1") and name == "Inject"
+                    and any(selector_name(m) == "canReceiveVibration" for m in methods)):
+                signature = COMMENT_RE.sub(" ", declaration)
                 if re.search(r'\bHolder\s*<\s*(?:[\w.]+\.)?GameEvent\s*>', signature):
                     hard.append(f"{tag} 的 canReceiveVibration 在 1.20.1 应接收 GameEvent，不能使用 Holder<GameEvent>")
 
             # W1：require = 0
             if req and int(req.group(1)) == 0:
-                warn.append(f"{tag} 的 `require = 0`（目标 {method.group(1) if method else '?'}）"
+                warn.append(f"{tag} 的 `require = 0`（目标 {', '.join(methods) or '?'}）"
                             f" —— 有意静默失败，请确认确实允许目标不存在")
 
     return hard, warn, n_annot
@@ -179,15 +191,15 @@ def source_hint(line):
         for name, body, ln, _ in iter_mixin_annots(f):
             if name != "Redirect":
                 continue
-            mm = METHOD_RE.search(body)
+            methods = method_selectors(body)
             tm = AT_TARGET_RE.search(body)
-            if not (mm and tm):
+            if len(methods) != 1 or not tm:
                 continue
             n += 1
             req = REQ_RE.search(body)
             exp = EXP_RE.search(body)
             dec = f"require={req.group(1) if req else '未写'}" + (f", expect={exp.group(1)}" if exp else "")
-            mname = mm.group(1).split("(")[0]
+            mname = selector_name(methods[0])
             member = tm.group(2)
             if not target_cls:
                 out.append(f"  [{line}] {f.name}: 未解析到 @Mixin 目标类 ⇒ 跳过")
