@@ -170,10 +170,17 @@ public class ModEffects {
     public static final RegistryObject<MobEffect> BLUE_CURSE =
             EFFECTS.register("blue_curse", BlueCurseEffect::new);
 
-    // 骇客立牌主动"远程侵入":攻击力加成(数值由附件提供)
-    public static final RegistryObject<MobEffect> NANCY_LU_STEALTH =
-            EFFECTS.register("nancy_lu_stealth", () -> new MobEffect(MobEffectCategory.BENEFICIAL, 0x7F8392) {});
+    // 显式声明构造器，避免 Forge 1.20.1 的映射参数名在 javac 生成匿名类时冲突。
+    private static final class NancyLuStealthEffect extends MobEffect {
+        private NancyLuStealthEffect() {
+            super(MobEffectCategory.BENEFICIAL, 0x7F8392);
+        }
+    }
 
+    public static final RegistryObject<MobEffect> NANCY_LU_STEALTH =
+            EFFECTS.register("nancy_lu_stealth", NancyLuStealthEffect::new);
+
+    // 骇客立牌主动"远程侵入":攻击力加成(数值由附件提供)
     public static final RegistryObject<MobEffect> NANCY_LU_HACK =
             EFFECTS.register("nancy_lu_hack", NancyLuHackEffect::new);
 
