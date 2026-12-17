@@ -25,6 +25,7 @@
   必须在 `require` 已保证匹配的前提下才有意义。
 - **H3** 三线 `astral_dice.mixins.json` 缺 `injectors.defaultRequire` 或值 < 1
   —— 少了它，「不写 require」就不再 fail-loud。
+- **H4** 1.20.1 的 `canReceiveVibration` 回调误用 1.21 的 `Holder<GameEvent>`，导致幽匿方块首次加载时注入失败。
 
 提示（不影响 exit）：
 - **W1** `require = 0`：有意静默失败。请确认该 mixin 确实允许「目标不存在」（如面向可选联动模组）。
@@ -89,7 +90,7 @@ def iter_mixin_sources(line):
 
 
 def iter_mixin_annots(path):
-    """逐个产出 (注解名, 注解体文本, 行号)。"""
+    """逐个产出 (注解名, 注解体文本, 行号, 回调声明)。"""
     text = path.read_text(encoding="utf-8", errors="replace")
     for m in ANN_RE.finditer(text):
         i = m.end() - 1  # 指向 '('
@@ -101,7 +102,9 @@ def iter_mixin_annots(path):
             elif c == ")":
                 depth -= 1
                 if depth == 0:
-                    yield m.group(1), text[i:j + 1], text.count("\n", 0, j) + 1
+                    end = text.find("{", j + 1)
+                    declaration = text[j + 1:end] if end != -1 else ""
+                    yield m.group(1), text[i:j + 1], text.count("\n", 0, j) + 1, declaration
                     break
 
 
@@ -121,7 +124,7 @@ def audit_line(line):
     src = REPO / line / SRC_ROOT
     n_annot = 0
     for f in iter_mixin_sources(line):
-        for name, body, ln in iter_mixin_annots(f):
+        for name, body, ln, declaration in iter_mixin_annots(f):
             n_annot += 1
             req = REQ_RE.search(body)
             exp = EXP_RE.search(body)
@@ -140,10 +143,17 @@ def audit_line(line):
                 if not req or int(req.group(1)) != 1:
                     hard.append(f"{tag} 用了 `expect = {e}` 但未配 `require = 1`"
                                 f"（当前 require={req.group(1) if req else '未写'}）")
+            # H4：按方法名能找到目标时，Mixin 注解处理器仍可能漏掉回调参数类型错误。
+            method = METHOD_RE.search(body)
+            if (line.endswith("-1.20.1") and name == "Inject" and method
+                    and method.group(1).partition("(")[0] == "canReceiveVibration"):
+                signature = re.sub(r'//[^\n]*|/\*.*?\*/', '', declaration, flags=re.S)
+                if re.search(r'\bHolder\s*<\s*(?:[\w.]+\.)?GameEvent\s*>', signature):
+                    hard.append(f"{tag} 的 canReceiveVibration 在 1.20.1 应接收 GameEvent，不能使用 Holder<GameEvent>")
+
             # W1：require = 0
             if req and int(req.group(1)) == 0:
-                m = METHOD_RE.search(body)
-                warn.append(f"{tag} 的 `require = 0`（目标 {m.group(1) if m else '?'}）"
+                warn.append(f"{tag} 的 `require = 0`（目标 {method.group(1) if method else '?'}）"
                             f" —— 有意静默失败，请确认确实允许目标不存在")
 
     return hard, warn, n_annot
@@ -166,7 +176,7 @@ def source_hint(line):
         text = f.read_text(encoding="utf-8", errors="replace")
         mt = MIXIN_TARGET_RE.search(text)          # 本 mixin 应用到的原版类
         target_cls = mt.group(1) if mt else None
-        for name, body, ln in iter_mixin_annots(f):
+        for name, body, ln, _ in iter_mixin_annots(f):
             if name != "Redirect":
                 continue
             mm = METHOD_RE.search(body)
