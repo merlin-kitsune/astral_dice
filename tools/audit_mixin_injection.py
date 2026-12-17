@@ -75,7 +75,7 @@ SRC_ROOT = "src/main/java"
 ANN_RE = re.compile(r"@(Redirect|Inject|ModifyVariable|ModifyArg|ModifyConstant|ModifyReturnValue)\s*\(")
 REQ_RE = re.compile(r"\brequire\s*=\s*(-?\d+)")
 EXP_RE = re.compile(r"\bexpect\s*=\s*(-?\d+)")
-METHOD_RE = re.compile(r'\bmethod\s*=\s*(\{[^}]*\}|"[^"]*")')
+METHOD_RE = re.compile(r'\bmethod\s*=\s*(\{(?:[^"{}]|"[^"]*")*\}|"[^"]*")')
 COMMENT_RE = re.compile(r'//[^\n]*|/\*.*?\*/', re.S)
 AT_TARGET_RE = re.compile(r'target\s*=\s*"L([^;]+);([^"(]+)(\([^)]*\)[^"]*)?"')
 MIXIN_TARGET_RE = re.compile(r"@Mixin\s*\(\s*(?:value\s*=\s*)?\{?\s*([A-Za-z0-9_.$]+)\.class")
@@ -88,8 +88,10 @@ def method_selectors(body):
 
 
 def selector_name(selector):
-    """去掉方法描述符和可选的类名前缀。"""
-    return selector.partition("(")[0].rsplit(";", 1)[-1].rsplit(".", 1)[-1].strip()
+    """按 Mixin MemberInfo 的写法去掉描述符、类名和匹配次数。"""
+    head = "".join(selector.split()).partition("->")[0].partition("(")[0]
+    name = head.rsplit(";", 1)[-1].rsplit(".", 1)[-1]
+    return re.sub(r'(?:[+*]|\{[\d,]*\})$', '', name)
 
 
 def iter_mixin_sources(line):
