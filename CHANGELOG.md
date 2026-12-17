@@ -27,6 +27,9 @@
 - The Slime Sign has a 15-second interval between hurt triggers and the Mechanic Sign has a 180-second base cooldown across loaders. Foxlight counts attack cards actually received. Temporary combat cards retain their owner when they lose durability.
 - LingLing deals 5 additional dice damage to targets caught by Reinforced Repulsion. Vampire healing uses actual health lost. Alana loses Courage when a single melee hit costs more than 10 health.
 - Investigation kills now use one registered event and advance the applier's stage with each accepted kill. Fanny and Rin event rewards reach the triggerer's whole team in the same dimension and players within 64 blocks.
+- Fixed vanilla debuff selection for Fight Poison with Poison and the saturation bonus from Fate's Guide. Wireless Transmission Pole now requires an equipped die and only shares actual Charge gains.
+- NeoForge 26.1.2 restores interactions for Flashlight - Burst, Fortune Stick, Airbag, Sensor Device, Adrenaline, Eagle Scope and Big Bowl of Stew. Fixed card copying, gifting and gravity restoration after Reinforced Repulsion.
+- NeoForge 26.1.2 fixes regular potion recipes, 19 card prices and the level 3 Star Coin exchange for both traders. Existing saves retain stock, uses and demand.
 - Fixed a crash on Forge 1.20.1 when generating or loading chunks containing sculk shriekers or sculk sensors.
 
 ## 1.6.3
