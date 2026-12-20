@@ -231,41 +231,31 @@ public class ModClientEvents {
             var camera = mc.gameRenderer.getMainCamera();
             var camPos = camera.position();
 
-            boolean firstPersonSelf = mc.getCameraEntity() == player
-                    && mc.options.getCameraType().isFirstPerson();
             for (var number : activeNumbers) {
-                double x;
-                double y;
-                if (firstPersonSelf && number.entityId == player.getId()) {
-                    // The local player's eye position has no usable projection depth in first person.
-                    x = screenWidth / 2.0;
-                    y = screenHeight / 2.0 - 16.0;
-                } else {
-                    // 坐标由服务端在**命中那一刻**冻结后随包下发(见 DamageNumberStore 类头):
-                    // 不再每帧读实体位置 ⇒ 数字不再跟随敌对目标跳动;击杀那一下目标已被移除也照常显示。
-                    var clipPos = new Vector4f(
-                        (float)(number.x - camPos.x),
-                        (float)(number.y - camPos.y),
-                        (float)(number.z - camPos.z),
-                        1.0f
-                    );
-                    // 视图×投影矩阵一律取**本版本原版**的相机实现,禁止跨版本抄公式:
-                    //   MC 26.1.2 `Camera#getViewRotationProjectionMatrix`(Camera.java:409-419)
-                    //   = projection × viewRotation,其中 viewRotation = rotation().conjugate()
-                    //   (同文件 :399-407 `getViewRotationMatrix`);`LevelRenderer:583` 用同一个
-                    //   `getViewRotationMatrix`,`GameRenderer:851` 用的就是本方法。
-                    // ⇒ 26.1.2 侧不再手算 Quaternionf、也不再用 `GameRenderer#getProjectionMatrix(double)`
-                    //   (该签名的 public 访问器在 26.1.2 已不存在);1.21.1 的 conjugate 写法与
-                    //   1.20.1 的 `Axis.XP/Ry(yRot+180)` 写法都**不得**带进本版本。
-                    var mvp = camera.getViewRotationProjectionMatrix(new Matrix4f());
-                    mvp.transform(clipPos);
-                    if (clipPos.w <= 0) continue;
-                    clipPos.div(clipPos.w);
-                    Vec3 screenPos = new Vec3(clipPos.x, clipPos.y, clipPos.z);
+                if (number.entityId == player.getId()) continue;
+                // 投影命中时的坐标，击杀后无须再查找实体。
+                var clipPos = new Vector4f(
+                    (float)(number.x - camPos.x),
+                    (float)(number.y - camPos.y),
+                    (float)(number.z - camPos.z),
+                    1.0f
+                );
+                // 视图×投影矩阵一律取**本版本原版**的相机实现,禁止跨版本抄公式:
+                //   MC 26.1.2 `Camera#getViewRotationProjectionMatrix`(Camera.java:409-419)
+                //   = projection × viewRotation,其中 viewRotation = rotation().conjugate()
+                //   (同文件 :399-407 `getViewRotationMatrix`);`LevelRenderer:583` 用同一个
+                //   `getViewRotationMatrix`,`GameRenderer:851` 用的就是本方法。
+                // ⇒ 26.1.2 侧不再手算 Quaternionf、也不再用 `GameRenderer#getProjectionMatrix(double)`
+                //   (该签名的 public 访问器在 26.1.2 已不存在);1.21.1 的 conjugate 写法与
+                //   1.20.1 的 `Axis.XP/Ry(yRot+180)` 写法都**不得**带进本版本。
+                var mvp = camera.getViewRotationProjectionMatrix(new Matrix4f());
+                mvp.transform(clipPos);
+                if (clipPos.w <= 0) continue;
+                clipPos.div(clipPos.w);
+                Vec3 screenPos = new Vec3(clipPos.x, clipPos.y, clipPos.z);
 
-                    x = screenPos.x * (double) screenWidth / 2.0 + (double) screenWidth / 2.0;
-                    y = -screenPos.y * (double) screenHeight / 2.0 + (double) screenHeight / 2.0;
-                }
+                double x = screenPos.x * (double) screenWidth / 2.0 + (double) screenWidth / 2.0;
+                double y = -screenPos.y * (double) screenHeight / 2.0 + (double) screenHeight / 2.0;
 
                 if (x < 0 || x > screenWidth || y < 0 || y > screenHeight) continue;
 

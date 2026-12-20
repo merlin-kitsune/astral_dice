@@ -93,7 +93,7 @@ public class DamageNumberAggregator {
         if (group == null) return;
 
         if (!(target.level() instanceof ServerLevel hitLevel)) return;
-        ServerPlayer recipient = resolveRecipient(target, source, hitLevel);
+        ServerPlayer recipient = DamageNumberRecipient.resolve(target, source, hitLevel);
         if (recipient == null) return;
         PendingKey pkey = new PendingKey(target.getId(), group.ordinal(), recipient.getId(), hitLevel);
         Accumulator acc = PENDING.get(pkey);
@@ -120,31 +120,6 @@ public class DamageNumberAggregator {
         if (ModDamageTypes.isMagicDamage(source) || ModDamageTypes.isSkillDamage(source)) {
             return Group.SPELL;
         }
-        return null;
-    }
-
-    /**
-     * 收件人 = 造成伤害的玩家本人（2026-10-08 裁决：跳数字不再广播）。
-     * <p>顺序：causing - direct - 受击者本人（生物打玩家时至少当事人可见）。
-     */
-    private static ServerPlayer resolveRecipient(LivingEntity target, DamageSource source, ServerLevel hitLevel) {
-        Player p = playerOf(source);
-        if (p instanceof ServerPlayer sp && sp.level() == hitLevel) {
-            // Event penalties can hit players outside the source player's tracked area.
-            if (!(target instanceof ServerPlayer victim) || sp == victim
-                    || !source.is(ModDamageTypes.UNREDUCIBLE_DAMAGE)
-                    || hitLevel.getChunkSource().chunkMap.getPlayers(victim.chunkPosition(), false).contains(sp)) {
-                return sp;
-            }
-        }
-        if (target instanceof ServerPlayer victim) return victim;
-        return null;
-    }
-
-    /** 伤害源里的玩家：causing 优先，其次 direct（diceDamage 型只有 direct）。 */
-    private static Player playerOf(DamageSource source) {
-        if (source.getEntity() instanceof Player causing) return causing;
-        if (source.getDirectEntity() instanceof Player direct) return direct;
         return null;
     }
 

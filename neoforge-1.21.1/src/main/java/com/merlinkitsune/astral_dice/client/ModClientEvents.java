@@ -219,34 +219,24 @@ public class ModClientEvents {
             double fov = mc.options.fov().get();
             var projMatrix = mc.gameRenderer.getProjectionMatrix(fov);
 
-            boolean firstPersonSelf = mc.getCameraEntity() == player
-                    && mc.options.getCameraType().isFirstPerson();
             for (var number : activeNumbers) {
-                double x;
-                double y;
-                if (firstPersonSelf && number.entityId == player.getId()) {
-                    // The local player's eye position has no usable projection depth in first person.
-                    x = screenWidth / 2.0;
-                    y = screenHeight / 2.0 - 16.0;
-                } else {
-                    // 坐标由服务端在**命中那一刻**冻结后随包下发(见 DamageNumberStore 类头):
-                    // 不再每帧读实体位置 ⇒ 数字不再跟随敌对目标跳动;击杀那一下目标已被移除也照常显示。
-                    var clipPos = new Vector4f(
-                        (float)(number.x - camPos.x),
-                        (float)(number.y - camPos.y),
-                        (float)(number.z - camPos.z),
-                        1.0f
-                    );
-                    var mvp = new Matrix4f(projMatrix);
-                    mvp.mul(viewMatrix);
-                    mvp.transform(clipPos);
-                    if (clipPos.w <= 0) continue;
-                    clipPos.div(clipPos.w);
-                    Vec3 screenPos = new Vec3(clipPos.x, clipPos.y, clipPos.z);
+                if (number.entityId == player.getId()) continue;
+                // 投影命中时的坐标，击杀后无须再查找实体。
+                var clipPos = new Vector4f(
+                    (float)(number.x - camPos.x),
+                    (float)(number.y - camPos.y),
+                    (float)(number.z - camPos.z),
+                    1.0f
+                );
+                var mvp = new Matrix4f(projMatrix);
+                mvp.mul(viewMatrix);
+                mvp.transform(clipPos);
+                if (clipPos.w <= 0) continue;
+                clipPos.div(clipPos.w);
+                Vec3 screenPos = new Vec3(clipPos.x, clipPos.y, clipPos.z);
 
-                    x = screenPos.x * (double) screenWidth / 2.0 + (double) screenWidth / 2.0;
-                    y = -screenPos.y * (double) screenHeight / 2.0 + (double) screenHeight / 2.0;
-                }
+                double x = screenPos.x * (double) screenWidth / 2.0 + (double) screenWidth / 2.0;
+                double y = -screenPos.y * (double) screenHeight / 2.0 + (double) screenHeight / 2.0;
 
                 if (x < 0 || x > screenWidth || y < 0 || y > screenHeight) continue;
 
