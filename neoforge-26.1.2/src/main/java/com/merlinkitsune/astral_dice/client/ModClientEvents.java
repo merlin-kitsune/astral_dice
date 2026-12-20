@@ -20,6 +20,7 @@ import com.merlinkitsune.astral_dice.screen.CardShopScreen;
 import com.merlinkitsune.astral_dice.screen.AstralAnvilScreen;
 import com.merlinkitsune.astral_dice.screen.ModMenuTypes;
 import net.minecraft.client.DeltaTracker;
+import com.merlinkitsune.astral_dice.item.card.CardItem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.neoforged.neoforge.client.gui.GuiLayer;
@@ -33,6 +34,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
@@ -56,6 +58,14 @@ import com.merlinkitsune.starengine.client.ActionBarManager;
 //    三个 mod 总线事件,方向一致。
 @EventBusSubscriber(modid = AstralDiceMod.MODID, value = Dist.CLIENT)
 public class ModClientEvents {
+    @SubscribeEvent
+    public static void onClientSetup(FMLClientSetupEvent event) {
+        CardItem.setClientViewer(() -> {
+            Minecraft mc = Minecraft.getInstance();
+            return mc != null && mc.isSameThread() ? mc.player : null;
+        });
+    }
+
 
     @SubscribeEvent
     public static void hideInternalSignEffects(RegisterClientExtensionsEvent event) {

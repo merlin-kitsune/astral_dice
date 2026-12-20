@@ -142,7 +142,6 @@ import com.merlinkitsune.astral_dice.damage.ModDamageTypes;
 import com.merlinkitsune.astral_dice.item.sign.FenSignItem;
 import com.merlinkitsune.astral_dice.item.card.EffectCardPeriod;
 import com.merlinkitsune.astral_dice.item.chip.BankCardUnlimitedChipItem;
-import com.merlinkitsune.astral_dice.item.chip.VitaminPillChipItem;
 import com.merlinkitsune.astral_dice.item.chip.CursedSwordChipItem;
 import com.merlinkitsune.astral_dice.item.chip.FriendshipBadgeChipItem;
 import com.merlinkitsune.astral_dice.item.chip.RevengeHalberdChipItem;
@@ -1191,22 +1190,23 @@ public class DiceCombatEvents {
         }
     }
 
+    private static long blessingTicksLeft(Player player, MobEffectInstance effect) {
+        var timers = player.getData(ModAttachments.EFFECT_TIMER_ENDS.get());
+        var timer = timers == null ? null : timers.get(EffectTimerAccess.keyOf(effect));
+        return timer == null ? 0L : Math.max(1L, timer.endTick() - player.level().getGameTime());
+    }
+
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onDiceBlessingAdded(MobEffectEvent.Added event) {
         LivingEntity holder = event.getEntity();
         if (holder.level().isClientSide() || event.getOldEffectInstance() != null) return;
         MobEffectInstance effect = event.getEffectInstance();
         if (effect == null || effect.getEffect().value() != ModEffects.DICE_BLESSING.get()) return;
-        // 守卫按原计时的剩余时长补回效果，到期时补回 1 tick 以触发原版到期事件。
-        if (holder instanceof Player player) {
-            var timers = player.getData(ModAttachments.EFFECT_TIMER_ENDS.get());
-            var timer = timers == null ? null : timers.get(EffectTimerAccess.keyOf(effect));
-            if (timer != null) {
-                long remaining = Math.max(1L, timer.endTick() - holder.level().getGameTime());
-                if (effect.getDuration() == remaining) return;
-            }
-        }
         if (holder instanceof Player wearer) {
+            // 守卫校正的是同一轮赐福，不能重开计数。
+            long remaining = blessingTicksLeft(wearer, effect);
+            if (remaining > 0 && effect.getDuration() == remaining) return;
+            BlessingEnd.begin(wearer);
             com.merlinkitsune.astral_dice.research.ResearchCombat.startBlessing(wearer);
             BattleChipItem.onBlessing(wearer);
         }
@@ -1228,6 +1228,12 @@ public class DiceCombatEvents {
                 || effect.getEffect().value() != ModEffects.DICE_BLESSING.get()) {
             return;
         }
+        long remaining = blessingTicksLeft(player, effect);
+        if (!BlessingEnd.firstSettlement(player, remaining)) {
+            // 保留提前到期的效果，避免下一 tick 校正前的新攻击覆盖本轮计时。
+            if (remaining > 1) event.setCanceled(true);
+            return;
+        }
 
         // 赐福结束:重置防御牌消耗标记
         ModAttachments.setDefenseCardConsumedThisBlessing(player, false);
@@ -1247,43 +1253,13 @@ public class DiceCombatEvents {
         SignHookDispatcher.fireDiceBlessingEnded(player);
         // 精密技巧和推理时间各自按效果的计时器衰减，见 onPassiveStackExpired。
 
-        var curios = CuriosApi.getCuriosInventory(player);
-        if (curios.isEmpty()) return;
-        var diceResult = curios.get().findFirstCurio(DiceCurioItem::isDiceItem);
-        if (diceResult.isEmpty()) return;
-        ItemStack dice = diceResult.get().stack();
-        WeaponEnhancement enh = dice.getOrDefault(ModDataComponents.WEAPON_ENHANCEMENT.get(), null);
-        if (enh == null) return;
+        BlessingEnd.queueCharges(player, findEquippedDie(player));
+    }
 
-        List<AppliedStone> newStones = new ArrayList<>();
-        boolean foundCharge = false;
-        int costFreed = 0;
-        // 只转换参与本次赐福的蓄力，刚装入的蓄力留到下次。
-        for (AppliedStone stone : enh.appliedStones()) {
-            if (!stone.deferred() && "charge".equals(stone.type())) {
-                foundCharge = true;
-                costFreed += MisakiSignItem.effectiveCost(player, stone.type());
-            } else {
-                newStones.add(stone);
-            }
-        }
-        if (!foundCharge) return;
-
-        dice.set(ModDataComponents.WEAPON_ENHANCEMENT.get(),
-                new WeaponEnhancement(
-                        enh.usedCost() - costFreed,
-                        enh.maxCost(),
-                        enh.usedDefenseCost(),
-                        enh.maxDefenseCost(),
-                        enh.starLevel(),
-                        newStones
-                ));
-
-        ItemStack card = new ItemStack(ModItems.ATTACK_CARD_FULL_POWER.get());
-        VitaminPillChipItem.giveCard(player, card);
-        if (player instanceof ServerPlayer sp) {
-            ActionBars.notice(sp, "msg.astral_dice.charge_refund_full_power");
-        }
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void grantChargeCards(PlayerTickEvent.Post event) {
+        Player player = event.getEntity();
+        if (!player.level().isClientSide()) BlessingEnd.grantPending(player);
     }
 
     /**

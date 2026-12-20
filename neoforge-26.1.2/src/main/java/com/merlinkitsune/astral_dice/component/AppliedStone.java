@@ -28,7 +28,8 @@ import com.merlinkitsune.astral_dice.combat.CardRegistry;
  * 记在这里;老存档没有该字段 ⇒ 空串 = 无主 ⇒ 按「非本人持有」清掉
  * (见 {@code TemporaryCardUtil#purgeIllegalEquipped})。
  */
-public record AppliedStone(String type, int uses, boolean temporary, String owner, BlessingState blessingState, long mountId) {
+public record AppliedStone(String type, int uses, boolean temporary, String owner, BlessingState blessingState, long mountId,
+                           boolean pristine) {
     // 旧存档可能保存了闪避反击的部分耐久。该牌现在只在兑换时整张移除。
     public AppliedStone {
         if (com.merlinkitsune.astral_dice.combat.CardRegistry.DODGE_COUNTER_TYPE.equals(type)) {
@@ -57,10 +58,12 @@ public record AppliedStone(String type, int uses, boolean temporary, String owne
                             card.blessingState == BlessingState.ACTIVE ? Optional.empty() : Optional.of(card.blessingState)),
                     // 读取早期快照的等待标记，只保存新的三态字段。
                     Codec.BOOL.optionalFieldOf("deferred", false).forGetter(card -> false),
-                    Codec.LONG.optionalFieldOf("mount_id", 0L).forGetter(AppliedStone::mountId)
-            ).apply(instance, (type, uses, temporary, owner, state, deferred, mountId) ->
+                    Codec.LONG.optionalFieldOf("mount_id", 0L).forGetter(AppliedStone::mountId),
+                    // 旧存档只有剩余次数，不能凭它碰巧等于新默认值就当作未使用。
+                    Codec.BOOL.optionalFieldOf("pristine", false).forGetter(AppliedStone::pristine)
+            ).apply(instance, (type, uses, temporary, owner, state, deferred, mountId, pristine) ->
                     new AppliedStone(type, uses, temporary, owner,
-                            state.orElse(deferred ? BlessingState.DEFERRED : BlessingState.ACTIVE), mountId)));
+                            state.orElse(deferred ? BlessingState.DEFERRED : BlessingState.ACTIVE), mountId, pristine)));
 
     public static final StreamCodec<ByteBuf, AppliedStone> STREAM_CODEC = StreamCodec.composite(
             ByteBufCodecs.STRING_UTF8, AppliedStone::type,
@@ -68,9 +71,23 @@ public record AppliedStone(String type, int uses, boolean temporary, String owne
             ByteBufCodecs.BOOL, AppliedStone::temporary,
             ByteBufCodecs.STRING_UTF8, AppliedStone::owner,
             ByteBufCodecs.VAR_INT.map(BlessingState::byId, BlessingState::ordinal), AppliedStone::blessingState,
-            ByteBufCodecs.VAR_LONG, AppliedStone::mountId,
-            AppliedStone::new
+            ByteBufCodecs.VAR_LONG, AppliedStone::wireMountId,
+            AppliedStone::fromWire
     );
+
+    // 装配 ID 始终非负。网络复用符号位传递未使用标记，旧客户端仍可原样回传创造栏物品。
+    private long wireMountId() {
+        return pristine ? mountId | Long.MIN_VALUE : mountId;
+    }
+
+    private static AppliedStone fromWire(String type, int uses, boolean temporary, String owner,
+                                         BlessingState state, long wireId) {
+        return new AppliedStone(type, uses, temporary, owner, state, wireId & Long.MAX_VALUE, wireId < 0);
+    }
+
+    public AppliedStone(String type, int uses, boolean temporary, String owner, BlessingState blessingState, long mountId) {
+        this(type, uses, temporary, owner, blessingState, mountId, false);
+    }
 
     public AppliedStone(String type, int uses, boolean temporary, String owner) {
         this(type, uses, temporary, owner, BlessingState.ACTIVE, 0L);
@@ -80,7 +97,7 @@ public record AppliedStone(String type, int uses, boolean temporary, String owne
     public AppliedStone onEquipment(boolean deferred) {
         return new AppliedStone(type, uses, temporary, owner,
                 deferred ? BlessingState.DEFERRED : BlessingState.ACTIVE,
-                ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
+                ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE), pristine);
     }
 
     public boolean sameMount(AppliedStone other) {
@@ -99,11 +116,11 @@ public record AppliedStone(String type, int uses, boolean temporary, String owne
     /** 下次赐福开始时生效。通过受击开启赐福时，在之后的首场骰战攻击中结算这张牌的耐久。 */
     public AppliedStone activateDeferred() {
         BlessingState activeState = "charge".equals(type) ? BlessingState.ACTIVE : BlessingState.FIRST_ATTACK_PENDING;
-        return new AppliedStone(type, uses, temporary, owner, activeState, mountId);
+        return new AppliedStone(type, uses, temporary, owner, activeState, mountId, pristine);
     }
 
     public AppliedStone withUses(int uses) {
-        return new AppliedStone(type, uses, temporary, owner, blessingState, mountId);
+        return new AppliedStone(type, uses, temporary, owner, blessingState, mountId, pristine && uses == this.uses);
     }
 
     public AppliedStone spendAttackUse() {
@@ -129,7 +146,7 @@ public record AppliedStone(String type, int uses, boolean temporary, String owne
     }
 
     public static AppliedStone of(String type) {
-        return new AppliedStone(type, defaultUses(type), false, "");
+        return new AppliedStone(type, defaultUses(type), false, "", BlessingState.ACTIVE, 0L, true);
     }
 
     // 默认耐久:委托 CardRegistry(未注册类型回退 10)

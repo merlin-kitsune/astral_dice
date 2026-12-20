@@ -33,7 +33,7 @@ public class ModDataComponents {
     public static final ItemDataKey<Integer> MISAKI_SIGN_STACKS =
             ItemDataKey.create("misaki_sign_stacks", Codec.INT);
 
-    // 战斗牌剩余次数:默认值按物品类型决定(对应 1.21 Item.Properties.component 注册的默认次数)
+    // 已保存的剩余次数优先，未记录时按当前卡牌参数取默认值。
     public static final ItemDataKey<Integer> CARD_USES =
             ItemDataKey.withItemDefault("card_uses", Codec.INT,
                     item -> item instanceof com.merlinkitsune.astral_dice.item.card.CardItem cardItem

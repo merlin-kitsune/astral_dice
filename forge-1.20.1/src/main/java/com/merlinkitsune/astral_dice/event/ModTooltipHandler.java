@@ -6,6 +6,7 @@ import com.merlinkitsune.astral_dice.item.sign.LukaSkill;
 import com.merlinkitsune.astral_dice.item.sign.EmaSignItem;
 import com.merlinkitsune.astral_dice.client.SignAttributeTooltip;
 import com.merlinkitsune.astral_dice.combat.CardRegistry;
+import com.merlinkitsune.astral_dice.item.dice.DiceLoadoutAccess;
 import com.merlinkitsune.astral_dice.effect.WeaknessRevealEffect;
 import com.merlinkitsune.astral_dice.item.sign.BaseSignItem;
 import com.merlinkitsune.astral_dice.item.sign.SignEquipCheck;
@@ -430,7 +431,7 @@ public class ModTooltipHandler {
                         continue;
                     }
                     if ("charge".equals(stone.type())) {
-                        tooltip.add(tt("tooltip.astral_dice.dice_face.charge")
+                        tooltip.add(tt("tooltip.astral_dice.dice_face.charge", stone.uses())
                                 .withStyle(ChatFormatting.GRAY));
                         continue;
                     }
@@ -535,7 +536,7 @@ public class ModTooltipHandler {
             tooltip.add(Component.translatable("tooltip.astral_dice.card_cost").append(Component.literal("◆".repeat(
                             com.merlinkitsune.astral_dice.combat.CardRegistry.cost("medium", player))))
                     .withStyle(ChatFormatting.YELLOW));
-            int uses = ModDataComponents.CARD_USES.getOrDefault(stack, CardRegistry.defaultUses("medium", player));
+            int uses = DiceLoadoutAccess.cardUses(stack, CardRegistry.defaultUses("medium", player));
             tooltip.add(tt("tooltip.astral_dice.card.attack_medium", uses)
                     .withStyle(ChatFormatting.GRAY));
         }
@@ -543,7 +544,7 @@ public class ModTooltipHandler {
             tooltip.add(Component.translatable("tooltip.astral_dice.card_cost").append(Component.literal("◆".repeat(
                             com.merlinkitsune.astral_dice.combat.CardRegistry.cost("large", player))))
                     .withStyle(ChatFormatting.YELLOW));
-            int uses = ModDataComponents.CARD_USES.getOrDefault(stack, CardRegistry.defaultUses("large", player));
+            int uses = DiceLoadoutAccess.cardUses(stack, CardRegistry.defaultUses("large", player));
             tooltip.add(tt("tooltip.astral_dice.card.attack_large", uses)
                     .withStyle(ChatFormatting.GRAY));
         }
@@ -551,7 +552,7 @@ public class ModTooltipHandler {
             tooltip.add(Component.translatable("tooltip.astral_dice.card_cost").append(Component.literal("◆".repeat(
                             com.merlinkitsune.astral_dice.combat.CardRegistry.cost("epic", player))))
                     .withStyle(ChatFormatting.YELLOW));
-            int uses = ModDataComponents.CARD_USES.getOrDefault(stack, CardRegistry.defaultUses("epic", player));
+            int uses = DiceLoadoutAccess.cardUses(stack, CardRegistry.defaultUses("epic", player));
             tooltip.add(tt("tooltip.astral_dice.card.attack_epic", uses)
                     .withStyle(ChatFormatting.GRAY));
         }
@@ -559,7 +560,7 @@ public class ModTooltipHandler {
             tooltip.add(Component.translatable("tooltip.astral_dice.card_cost").append(Component.literal("◆".repeat(
                             com.merlinkitsune.astral_dice.combat.CardRegistry.cost("shadow_strike", player))))
                     .withStyle(ChatFormatting.YELLOW));
-            int uses = ModDataComponents.CARD_USES.getOrDefault(stack, CardRegistry.defaultUses("shadow_strike", player));
+            int uses = DiceLoadoutAccess.cardUses(stack, CardRegistry.defaultUses("shadow_strike", player));
             tooltip.add(tt("tooltip.astral_dice.card.shadow_strike", uses)
                     .withStyle(ChatFormatting.GRAY));
         }
@@ -567,7 +568,7 @@ public class ModTooltipHandler {
             tooltip.add(Component.translatable("tooltip.astral_dice.card_cost").append(Component.literal("◆".repeat(
                             com.merlinkitsune.astral_dice.combat.CardRegistry.cost("meito", player))))
                     .withStyle(ChatFormatting.YELLOW));
-            int uses = ModDataComponents.CARD_USES.getOrDefault(stack, CardRegistry.defaultUses("meito", player));
+            int uses = DiceLoadoutAccess.cardUses(stack, CardRegistry.defaultUses("meito", player));
             tooltip.add(tt("tooltip.astral_dice.card.meito", uses)
                     .withStyle(ChatFormatting.GRAY));
         }
@@ -575,7 +576,7 @@ public class ModTooltipHandler {
             tooltip.add(Component.translatable("tooltip.astral_dice.card_cost").append(Component.literal("◆".repeat(
                             com.merlinkitsune.astral_dice.combat.CardRegistry.cost("charge", player))))
                     .withStyle(ChatFormatting.YELLOW));
-            int uses = ModDataComponents.CARD_USES.getOrDefault(stack, CardRegistry.defaultUses("charge", player));
+            int uses = DiceLoadoutAccess.cardUses(stack, CardRegistry.defaultUses("charge", player));
             tooltip.add(tt("tooltip.astral_dice.card.charge", uses)
                     .withStyle(ChatFormatting.GRAY));
         }
@@ -583,7 +584,7 @@ public class ModTooltipHandler {
             tooltip.add(Component.translatable("tooltip.astral_dice.card_cost").append(Component.literal("◆".repeat(
                             com.merlinkitsune.astral_dice.combat.CardRegistry.cost("full_power", player))))
                     .withStyle(ChatFormatting.YELLOW));
-            int uses = ModDataComponents.CARD_USES.getOrDefault(stack, CardRegistry.defaultUses("full_power", player));
+            int uses = DiceLoadoutAccess.cardUses(stack, CardRegistry.defaultUses("full_power", player));
             tooltip.add(tt("tooltip.astral_dice.card.full_power", uses)
                     .withStyle(ChatFormatting.GRAY));
         }
@@ -591,7 +592,7 @@ public class ModTooltipHandler {
             tooltip.add(Component.translatable("tooltip.astral_dice.card_cost").append(Component.literal("◆".repeat(
                             com.merlinkitsune.astral_dice.combat.CardRegistry.cost("defense_medium", player))))
                     .withStyle(ChatFormatting.YELLOW));
-            int uses = ModDataComponents.CARD_USES.getOrDefault(stack, CardRegistry.defaultUses("defense_medium", player));
+            int uses = DiceLoadoutAccess.cardUses(stack, CardRegistry.defaultUses("defense_medium", player));
             tooltip.add(tt("tooltip.astral_dice.card.defense_medium", uses)
                     .withStyle(ChatFormatting.GRAY));
         }
@@ -599,7 +600,7 @@ public class ModTooltipHandler {
             tooltip.add(Component.translatable("tooltip.astral_dice.card_cost").append(Component.literal("◆".repeat(
                             com.merlinkitsune.astral_dice.combat.CardRegistry.cost("defense_large", player))))
                     .withStyle(ChatFormatting.YELLOW));
-            int uses = ModDataComponents.CARD_USES.getOrDefault(stack, CardRegistry.defaultUses("defense_large", player));
+            int uses = DiceLoadoutAccess.cardUses(stack, CardRegistry.defaultUses("defense_large", player));
             tooltip.add(tt("tooltip.astral_dice.card.defense_large", uses)
                     .withStyle(ChatFormatting.GRAY));
         }
@@ -607,7 +608,7 @@ public class ModTooltipHandler {
             tooltip.add(Component.translatable("tooltip.astral_dice.card_cost").append(Component.literal("◆".repeat(
                             com.merlinkitsune.astral_dice.combat.CardRegistry.cost("defense_epic", player))))
                     .withStyle(ChatFormatting.YELLOW));
-            int uses = ModDataComponents.CARD_USES.getOrDefault(stack, CardRegistry.defaultUses("defense_epic", player));
+            int uses = DiceLoadoutAccess.cardUses(stack, CardRegistry.defaultUses("defense_epic", player));
             tooltip.add(tt("tooltip.astral_dice.card.defense_epic", uses)
                     .withStyle(ChatFormatting.GRAY));
         }
@@ -1823,7 +1824,7 @@ public class ModTooltipHandler {
             tooltip.add(Component.translatable("tooltip.astral_dice.card_cost").append(Component.literal("◆".repeat(
                             com.merlinkitsune.astral_dice.combat.CardRegistry.cost("bite", player))))
                     .withStyle(ChatFormatting.YELLOW));
-            int uses = ModDataComponents.CARD_USES.getOrDefault(stack, CardRegistry.defaultUses("bite", player));
+            int uses = DiceLoadoutAccess.cardUses(stack, CardRegistry.defaultUses("bite", player));
             tooltip.add(tt("tooltip.astral_dice.card.bite", uses)
                     .withStyle(ChatFormatting.GRAY));
             tooltip.add(Component.translatable("tooltip.astral_dice.card.exclusive_combat_owner")
@@ -1833,7 +1834,7 @@ public class ModTooltipHandler {
             tooltip.add(Component.translatable("tooltip.astral_dice.card_cost").append(Component.literal("◆".repeat(
                             com.merlinkitsune.astral_dice.combat.CardRegistry.cost("dragon_roar", player))))
                     .withStyle(ChatFormatting.YELLOW));
-            int uses = ModDataComponents.CARD_USES.getOrDefault(stack, CardRegistry.defaultUses("dragon_roar", player));
+            int uses = DiceLoadoutAccess.cardUses(stack, CardRegistry.defaultUses("dragon_roar", player));
             tooltip.add(tt("tooltip.astral_dice.card.dragon_roar", uses)
                     .withStyle(ChatFormatting.GRAY));
             tooltip.add(Component.translatable("tooltip.astral_dice.card.exclusive_combat_owner")

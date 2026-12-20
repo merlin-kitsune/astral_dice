@@ -3070,7 +3070,7 @@
         {
           "section": "Obtaining",
           "title": "Cards from Different Sources",
-          "l": "Universal cards can appear in the Card Shop. Exclusive cards are granted by their respective character mechanics and bound to the recipient. The special card Full Power Attack is converted from Charge and cannot be rolled in the shop.",
+          "l": "Universal cards can appear in the Card Shop. Exclusive cards are granted by their respective character mechanics and bound to the recipient. Charge grants Full Power Attack. This special card never appears in the shop.",
           "r": "When checking cards in your inventory, look at category first, then source. Combat cards include Attack and Defense cards. Cards that target entities, target yourself, or place objects on the ground follow their respective Effect Card instructions.",
           "ref": "Card Shop",
           "kw": "",
@@ -3159,8 +3159,8 @@
         {
           "section": "Attack Cards",
           "title": "Charge",
-          "l": "Legendary — Universal Attack Card\n\nATK +5. When Dice God's Blessing ends, consumes Charge on the dice and grants 1 Full Power Attack.\n\nBase shop price: 3 Star Coins, draw weight: 2. Added to the pool once your dice reaches 2 stars. Equip cost: 5, 1 use.",
-          "r": "Equip Charge into an attack slot and keep it until Dice God's Blessing ends.",
+          "l": "Legendary — Universal Attack Card\n\nATK +5. When Dice God's Blessing ends, each active Charge spends 1 use. You gain 1 Full Power Attack in total.\n\nBase shop price: 3 Star Coins, draw weight: 2. Added to the pool once your dice reaches 2 stars. Equip cost 5. Default uses 1.",
+          "r": "Keep Charge in an attack slot until Dice God's Blessing ends. The card is removed after its last use.",
           "ref": "Full Power Attack",
           "kw": "Universal, Attack Card",
           "gate": "",
@@ -3175,7 +3175,7 @@
           "section": "Attack Cards",
           "title": "Full Power Attack",
           "l": "Apex — Special Attack Card\n\nATK +6; final ATK for this attack +50%.\n\nEquip cost: 3, 5 uses.",
-          "r": "This special card is converted from Charge. Adds 6 ATK first, then multiplies by 1.5 after all other bonuses are calculated.",
+          "r": "Charge grants this special card. Add 6 ATK first, then multiply the total by 1.5 after all other bonuses.",
           "ref": "Attack & Defense Order",
           "kw": "Special, Attack Card",
           "gate": "",

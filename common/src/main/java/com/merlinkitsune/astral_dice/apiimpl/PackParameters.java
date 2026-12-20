@@ -108,8 +108,13 @@ public final class PackParameters {
         return copy.values.getOrDefault(group + "/" + id + "/" + field, base);
     }
 
+    /** 服务端快照的不可变编码。参数不变时，已打开的菜单可以复用原有槽位。 */
+    public static String encodedValues() {
+        return server.encoded;
+    }
+
     public static void sync(ServerPlayer player) {
-        String data = server.encoded;
+        String data = encodedValues();
         if (!data.equals(ModAttachments.packValues(player))) ModAttachments.setPackValues(player, data);
     }
 

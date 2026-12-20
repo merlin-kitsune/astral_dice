@@ -8,7 +8,7 @@
 
 - Fixed Living Page and other non-weapons triggering dice battles. The main-hand allowlist supports spears, maces, axes, paxels and other hybrid tools, selected Tinkers' Construct weapons, Farmer's Delight knives and Kaleidoscope Cookery kitchen knives. Thrown javelins and the cooking wok do not trigger dice battles.
 - Crafting a higher-tier die resets it to 0 stars and returns its cards to your inventory. Same-tier variants keep stars and cards. Anvil upgrades cost 10 XP levels per star by default.
-- Add modpack controls for research, combat, shops, selected item parameters and public events. Expose resource awards and settlement notifications through StarEngine.
+- Add modpack controls for research, combat, shops, selected item parameters and public events. Expose resource awards and settlement notifications through StarEngine. New battle cards use the configured durability. Cards with saved uses keep their remaining uses. Each active Charge spends one use per blessing and the player receives one Full Power Attack in total.
 
 - The main branch now builds for three platforms. Install StarEngine 2.0.0-pre.1 for the matching game version and loader first.
 

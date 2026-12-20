@@ -6,6 +6,7 @@ import com.merlinkitsune.astral_dice.item.card.DiceCardLoadout;
 import com.merlinkitsune.astral_dice.combat.CardRegistry;
 import com.merlinkitsune.astral_dice.combat.CombatPowerSnapshot;
 import com.merlinkitsune.astral_dice.combat.DiceCombatModifiers;
+import com.merlinkitsune.astral_dice.apiimpl.PackParameters;
 import com.merlinkitsune.astral_dice.component.AppliedStone;
 import com.merlinkitsune.astral_dice.component.AstralGameplayConstants;
 import com.merlinkitsune.astral_dice.component.WeaponEnhancement;
@@ -52,6 +53,7 @@ public class CardInventoryMenu extends AbstractContainerMenu {
     private final ItemStack equippedDice;
     private final EquippedCard[] equippedCards;
     private WeaponEnhancement syncedEnhancement;
+    private String syncedPackValues;
 
     private record EquippedCard(ItemStack stack, AppliedStone card) {}
     private int maxAttackCost = AstralGameplayConstants.MAX_CARD_COST;
@@ -249,8 +251,11 @@ public class CardInventoryMenu extends AbstractContainerMenu {
     // 骰子上的记录为准。结算扣耐久、事件抹牌或 API 改牌后更新菜单槽位。
     private boolean syncFromDice() {
         WeaponEnhancement enhancement = DiceLoadoutAccess.enhancement(equippedDice);
-        if (enhancement.equals(syncedEnhancement)) return false;
+        // 重载可能改变未使用卡牌的默认次数，即便骰子上的记录没有变化也需重建槽位。
+        String packValues = PackParameters.encodedValues();
+        if (enhancement.equals(syncedEnhancement) && packValues.equals(syncedPackValues)) return false;
         syncedEnhancement = enhancement;
+        syncedPackValues = packValues;
         setConfiguredStarLevel(DiceCurioItem.configStarLevel(equippedDice));
         cardContainer.clearContent();
         Arrays.fill(equippedCards, null);
@@ -262,7 +267,7 @@ public class CardInventoryMenu extends AbstractContainerMenu {
             ItemStack stack = stoneToItem(stone);
             if (stack.isEmpty()) continue;
             if (!CardRegistry.DODGE_COUNTER_TYPE.equals(stone.type())) {
-                DiceLoadoutAccess.setCardUses(stack, stone.uses());
+                DiceLoadoutAccess.restoreCardUses(stack, stone);
             }
             if (stone.temporary()) {
                 TemporaryCardUtil.mark(player, stack, stone.ownerId());

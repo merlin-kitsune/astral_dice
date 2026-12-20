@@ -15,7 +15,6 @@ import com.merlinkitsune.astral_dice.item.chip.BattleChipItem;
 import com.merlinkitsune.astral_dice.item.dice.DiceLoadoutAccess;
 import com.merlinkitsune.astral_dice.item.sign.SignLevelSixEnchantments;
 import com.merlinkitsune.starengine.item.CuriosCompat;
-import com.merlinkitsune.starengine.event.EffectTimerAccess;
 import com.merlinkitsune.starengine.event.ModEffectRemoval;
 
 import com.merlinkitsune.starengine.api.astral.combat.CombatResolutionListeners;
@@ -101,7 +100,6 @@ import com.merlinkitsune.astral_dice.item.chip.PerpetualMotionChipItem;
 import com.merlinkitsune.astral_dice.item.chip.AdvancedPeripheralsChipItem;
 import com.merlinkitsune.astral_dice.item.chip.BufferShieldChipItem;
 import com.merlinkitsune.astral_dice.combat.DiceCombatContext;
-import com.merlinkitsune.astral_dice.item.chip.VitaminPillChipItem;
 import com.merlinkitsune.astral_dice.item.sign.NancyLuSignItem;
 import com.merlinkitsune.astral_dice.combat.DiceCombatModifiers;
 import com.merlinkitsune.astral_dice.combat.DiceCombatAbilities;
@@ -542,8 +540,9 @@ public class DiceCombatEvents {
         boolean triggeredBlessing = false;
         // 大当家立牌被动"战斗爽·溅射":满层赐福触发时置位,本次攻击伤害定稿后立即引爆一次
         boolean fenSplashArmed = false;
+        // Forge 的 Expired 可能不可取消。计时器守卫补回效果前，不能覆盖尚未结算的赐福。
         if (hasAttackDie && !player.level().isClientSide() && !player.hasEffect(ModEffects.DICE_BLESSING.get())
-                && isBlessingTarget(target, player)) {
+                && isBlessingTarget(target, player) && BlessingEnd.canStart(player, blessingTicksLeft(player))) {
             // 六参构造:visible=false 禁用粒子,showIcon=true 让赐福图标(含剩余时间)在 HUD 效果栏正常显示。
             // ⚠️ 五参构造 (…, ambient, visible) 内部等价于 showIcon=visible ⇒ 传 false 会把 HUD 图标一并隐藏
             // (物品栏效果面板不读 showIcon,故只在物品栏可见)——与本模组其它状态效果(充能/赋能/精密技巧/治愈)
@@ -562,7 +561,8 @@ public class DiceCombatEvents {
                 var targetCurios = CuriosCompat.getCuriosInventory(targetPlayer);
                 if (targetCurios.isPresent()) {
                     var targetDiceResult = targetCurios.get().findFirstCurio(DiceCurioItem::isDiceItem);
-                    if (targetDiceResult.isPresent() && !targetPlayer.hasEffect(ModEffects.DICE_BLESSING.get())) {
+                    if (targetDiceResult.isPresent() && !targetPlayer.hasEffect(ModEffects.DICE_BLESSING.get())
+                            && BlessingEnd.canStart(targetPlayer, blessingTicksLeft(targetPlayer))) {
                         // 同主分支:六参构造保持 HUD 图标可见(粒子仍由 visible=false 关闭)
                         targetPlayer.addEffect(new MobEffectInstance(ModEffects.DICE_BLESSING.get(),
                                 AstralGameplayConstants.DICE_BLESSING_DURATION_TICKS, 0, false, false, true));
@@ -1453,22 +1453,23 @@ public class DiceCombatEvents {
         }
     }
 
+    private static long blessingTicksLeft(Player player) {
+        var timers = ModAttachments.EFFECT_TIMER_ENDS.get(player);
+        var timer = timers == null ? null : timers.get(ModEffects.DICE_BLESSING.getId().toString());
+        return timer == null ? 0L : Math.max(1L, timer.endTick() - player.level().getGameTime());
+    }
+
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onDiceBlessingAdded(MobEffectEvent.Added event) {
         LivingEntity holder = event.getEntity();
         if (holder.level().isClientSide() || event.getOldEffectInstance() != null) return;
         MobEffectInstance effect = event.getEffectInstance();
         if (effect == null || effect.getEffect() != ModEffects.DICE_BLESSING.get()) return;
-        // 守卫按原计时的剩余时长补回效果，到期时补回 1 tick 以触发原版到期事件。
-        if (holder instanceof Player player) {
-            var timers = ModAttachments.EFFECT_TIMER_ENDS.get(player);
-            var timer = timers == null ? null : timers.get(EffectTimerAccess.keyOf(effect));
-            if (timer != null) {
-                long remaining = Math.max(1L, timer.endTick() - holder.level().getGameTime());
-                if (effect.getDuration() == remaining) return;
-            }
-        }
         if (holder instanceof Player wearer) {
+            // 守卫校正的是同一轮赐福，不能重开计数。
+            long remaining = blessingTicksLeft(wearer);
+            if (remaining > 0 && effect.getDuration() == remaining) return;
+            BlessingEnd.begin(wearer);
             com.merlinkitsune.astral_dice.research.ResearchCombat.startBlessing(wearer);
             BattleChipItem.onBlessing(wearer);
         }
@@ -1488,6 +1489,12 @@ public class DiceCombatEvents {
         MobEffectInstance effect = event.getEffectInstance();
         if (effect == null || effect.getEffect() == null
                 || effect.getEffect() != ModEffects.DICE_BLESSING.get()) {
+            return;
+        }
+
+        long remaining = blessingTicksLeft(player);
+        if (!BlessingEnd.firstSettlement(player, remaining)) {
+            if (remaining > 1 && event.isCancelable()) event.setCanceled(true);
             return;
         }
 
@@ -1513,41 +1520,13 @@ public class DiceCombatEvents {
         // 规格 §4.4 冻结口径)。理由:Expired 在"效果被外力移除 / 死亡 / 重连清场"时不触发会漏掉结束,
         // 且与下降沿同时订阅会重复消费 skip 计数。本处理器对骰神赐福自身的语义保持原样。
 
-        var curios = CuriosCompat.getCuriosInventory(player);
-        if (curios.isEmpty()) return;
-        var diceResult = curios.get().findFirstCurio(DiceCurioItem::isDiceItem);
-        if (diceResult.isEmpty()) return;
-        ItemStack dice = diceResult.get().stack();
-        WeaponEnhancement enh = ModDataComponents.WEAPON_ENHANCEMENT.getOrDefault(dice, null);
-        if (enh == null) return;
+        BlessingEnd.queueCharges(player, findEquippedDie(player));
+    }
 
-        List<AppliedStone> newStones = new ArrayList<>();
-        boolean foundCharge = false;
-        int costFreed = 0;
-        // 只转换参与本次赐福的蓄力，刚装入的蓄力留到下次。
-        for (AppliedStone stone : enh.appliedStones()) {
-            if (!stone.deferred() && "charge".equals(stone.type())) {
-                foundCharge = true;
-                costFreed += MisakiSignItem.effectiveCost(player, stone.type());
-            } else {
-                newStones.add(stone);
-            }
-        }
-        if (!foundCharge) return;
-
-        ModDataComponents.WEAPON_ENHANCEMENT.set(dice, new WeaponEnhancement(
-                        enh.usedCost() - costFreed,
-                        enh.maxCost(),
-                        enh.usedDefenseCost(),
-                        enh.maxDefenseCost(),
-                        enh.starLevel(),
-                        newStones
-                ));
-
-        ItemStack card = new ItemStack(ModItems.ATTACK_CARD_FULL_POWER.get());
-        VitaminPillChipItem.giveCard(player, card);
-        if (player instanceof ServerPlayer sp) {
-            ActionBars.notice(sp, "msg.astral_dice.charge_refund_full_power");
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void grantChargeCards(TickEvent.PlayerTickEvent event) {
+        if (event.phase == TickEvent.Phase.END && !event.player.level().isClientSide()) {
+            BlessingEnd.grantPending(event.player);
         }
     }
 

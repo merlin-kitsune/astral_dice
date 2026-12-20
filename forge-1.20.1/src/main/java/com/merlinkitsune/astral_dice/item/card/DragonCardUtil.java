@@ -6,7 +6,6 @@ import com.merlinkitsune.astral_dice.component.ModDataComponents;
 import com.merlinkitsune.astral_dice.component.WeaponEnhancement;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.chip.VitaminPillChipItem;
-import com.merlinkitsune.astral_dice.item.sign.MamushiSignItem;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
@@ -205,13 +204,7 @@ public final class DragonCardUtil {
      * 与规格 §2.3「按装配顺序逐个转换」及 1.21.1 线(3/2/1)不符(1.20.1 实测 3/1/0)。
      * 已按 1.21.1 的 {@code DragonCardUtil#convertEquipped} 改写为"基准扣除 + 逐项累加判超支"。
      *
-     * <p><b>F2(2026-09-27 收口)—— 转换后的耐久</b>:写回的装配项 {@code uses} 一律取
-     * {@link MamushiSignItem#ROAR_USES}(= 5,规格 §1 冻结常量;与 {@code ModDataComponents.CARD_USES}
-     * 给卡牌物品的默认耐久同一真值),**不再**保留撕咬的剩余耐久。理由:背包侧转换产出的是全新物品,
-     * 自带 {@code CARD_USES} 的默认值(= 龙之咆哮满耐久 5)⇒ 骰子侧若保留"撕咬 leftover"(耐久 1)
-     * 会造成同一次真龙转换两处口径不一致(1 耐久 / 5 耐久)。两线(1.21.1 / 1.20.1)同批统一为满耐久。
-     *
-     * <p>⚠️ 只处理 {@code bite};{@code dragon_roar} 已装配项原样保留(幂等)。
+     * <p>只有新转换的牌使用龙之咆哮的当前默认耐久。已经装入的龙之咆哮保留剩余次数。
      *
      * @return 实际转换(写回为龙之咆哮)的装配项数
      */
@@ -230,6 +223,7 @@ public final class DragonCardUtil {
 
         // 费用口径与 CardInventoryMenu#saveToDice / TemporaryCardUtil#purgeEquipped 同源:CardRegistry.cost(type, player)
         int roarCost = CardRegistry.cost(TYPE_DRAGON_ROAR, player);
+        int roarUses = CardRegistry.defaultUses(TYPE_DRAGON_ROAR);
         int biteCost = CardRegistry.cost(TYPE_BITE, player);
         boolean roarIsDefense = CardRegistry.isDefense(TYPE_DRAGON_ROAR);
         boolean biteIsDefense = CardRegistry.isDefense(TYPE_BITE);
@@ -260,9 +254,8 @@ public final class DragonCardUtil {
             } else {
                 runningCost += roarCost;
             }
-            // 耐久口径(两线统一,见方法注释 F2):写回为龙之咆哮的**满耐久**;临时牌标记原样保留
-            kept.add(new AppliedStone(TYPE_DRAGON_ROAR, MamushiSignItem.ROAR_USES, stone.temporary(),
-                    stone.owner(), stone.blessingState(), stone.mountId()));
+            kept.add(new AppliedStone(TYPE_DRAGON_ROAR, roarUses, stone.temporary(),
+                    stone.owner(), stone.blessingState(), stone.mountId(), true));
             converted++;
         }
         if (converted <= 0 && dropped <= 0) return 0;

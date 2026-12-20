@@ -271,47 +271,41 @@ public class ModItems {
                 s -> 5 + s, 12));
     }
 
+    // 可配置的战斗牌仅在记录剩余耐久时写入 CARD_USES。新牌按当前规则读取默认值。
     public static final DeferredItem<Item> ATTACK_CARD_MEDIUM = registerItem("attack_card_medium",
             () -> new CardItem(new Item.Properties()
                     .stacksTo(16)
-                    .rarity(AstralRarities.rare())
-                    .component(ModDataComponents.CARD_USES.get(), AppliedStone.defaultUses("medium")), "medium"));
+                    .rarity(AstralRarities.rare()), "medium"));
 
     public static final DeferredItem<Item> ATTACK_CARD_LARGE = registerItem("attack_card_large",
             () -> new CardItem(new Item.Properties()
                     .stacksTo(16)
-                    .rarity(AstralRarities.rare())
-                    .component(ModDataComponents.CARD_USES.get(), AppliedStone.defaultUses("large")), "large"));
+                    .rarity(AstralRarities.rare()), "large"));
 
     public static final DeferredItem<Item> ATTACK_CARD_EPIC = registerItem("attack_card_epic",
             () -> new CardItem(new Item.Properties()
                     .stacksTo(16)
-                    .rarity(AstralRarities.epic())
-                    .component(ModDataComponents.CARD_USES.get(), AppliedStone.defaultUses("epic")), "epic"));
+                    .rarity(AstralRarities.epic()), "epic"));
 
     public static final DeferredItem<Item> ATTACK_CARD_SHADOW_STRIKE = registerItem("attack_card_shadow_strike",
             () -> new CardItem(new Item.Properties()
                     .stacksTo(16)
-                    .rarity(AstralRarities.rare())
-                    .component(ModDataComponents.CARD_USES.get(), AppliedStone.defaultUses("shadow_strike")), "shadow_strike"));
+                    .rarity(AstralRarities.rare()), "shadow_strike"));
 
     public static final DeferredItem<Item> ATTACK_CARD_MEITO = registerItem("attack_card_meito",
             () -> new CardItem(new Item.Properties()
                     .stacksTo(16)
-                    .rarity(AstralRarities.epic())
-                    .component(ModDataComponents.CARD_USES.get(), AppliedStone.defaultUses("meito")), "meito"));
+                    .rarity(AstralRarities.epic()), "meito"));
 
     public static final DeferredItem<Item> ATTACK_CARD_CHARGE = registerItem("attack_card_charge",
             () -> new CardItem(new Item.Properties()
                     .stacksTo(16)
-                    .rarity(AstralRarities.legendary())
-                    .component(ModDataComponents.CARD_USES.get(), AppliedStone.defaultUses("charge")), "charge"));
+                    .rarity(AstralRarities.legendary()), "charge"));
 
     public static final DeferredItem<Item> ATTACK_CARD_FULL_POWER = registerItem("attack_card_full_power",
             () -> new CardItem(new Item.Properties()
                     .stacksTo(16)
-                    .rarity(AstralRarities.pinnacle())
-                    .component(ModDataComponents.CARD_USES.get(), AppliedStone.defaultUses("full_power")), "full_power"));
+                    .rarity(AstralRarities.pinnacle()), "full_power"));
 
     // 撕咬(蛟龙立牌 mamushi 专属战斗牌):费用 2 / 耐久 1 / 定值攻击 +3(对齐暗影突袭)。
     // 专属绑定:获得者由 ExclusiveCardUtil 绑定(owner_uuid),非获得者无法放入骰子卡牌栏;
@@ -320,8 +314,7 @@ public class ModItems {
     public static final DeferredItem<Item> ATTACK_CARD_BITE = registerItem("attack_card_bite",
             () -> new CardItem(new Item.Properties()
                     .stacksTo(16)
-                    .rarity(AstralRarities.bizarre())
-                    .component(ModDataComponents.CARD_USES.get(), AppliedStone.defaultUses("bite")), "bite"));
+                    .rarity(AstralRarities.bizarre()), "bite"));
 
     // 龙之咆哮(蛟龙立牌 mamushi 专属战斗牌):费用 3 / 耐久 5 / 定值攻击 +3。
     // 命中使目标 缓慢 III 1:00 并怪物减 3.2 / 玩家减 2.4 点防御 1:00(见 MamushiSignItem.applyRoarDebuff);
@@ -329,26 +322,22 @@ public class ModItems {
     public static final DeferredItem<Item> ATTACK_CARD_DRAGON_ROAR = registerItem("attack_card_dragon_roar",
             () -> new CardItem(new Item.Properties()
                     .stacksTo(16)
-                    .rarity(AstralRarities.bizarre())
-                    .component(ModDataComponents.CARD_USES.get(), AppliedStone.defaultUses("dragon_roar")), "dragon_roar"));
+                    .rarity(AstralRarities.bizarre()), "dragon_roar"));
 
     public static final DeferredItem<Item> DEFENSE_CARD_MEDIUM = registerItem("defense_card_medium",
             () -> new CardItem(new Item.Properties()
                     .stacksTo(16)
-                    .rarity(AstralRarities.rare())
-                    .component(ModDataComponents.CARD_USES.get(), AppliedStone.defaultUses("defense_medium")), "defense_medium"));
+                    .rarity(AstralRarities.rare()), "defense_medium"));
 
     public static final DeferredItem<Item> DEFENSE_CARD_LARGE = registerItem("defense_card_large",
             () -> new CardItem(new Item.Properties()
                     .stacksTo(16)
-                    .rarity(AstralRarities.rare())
-                    .component(ModDataComponents.CARD_USES.get(), AppliedStone.defaultUses("defense_large")), "defense_large"));
+                    .rarity(AstralRarities.rare()), "defense_large"));
 
     public static final DeferredItem<Item> DEFENSE_CARD_EPIC = registerItem("defense_card_epic",
             () -> new CardItem(new Item.Properties()
                     .stacksTo(16)
-                    .rarity(AstralRarities.epic())
-                    .component(ModDataComponents.CARD_USES.get(), AppliedStone.defaultUses("defense_epic")), "defense_epic"));
+                    .rarity(AstralRarities.epic()), "defense_epic"));
 
     public static final DeferredItem<Item> DEFENSE_CARD_DODGE_COUNTER = registerItem("defense_card_dodge_counter",
             () -> new CardItem(new Item.Properties().stacksTo(16).rarity(AstralRarities.epic())

@@ -2,7 +2,7 @@ package com.merlinkitsune.astral_dice.item;
 
 import com.merlinkitsune.astral_dice.combat.CardRegistry;
 import com.merlinkitsune.astral_dice.component.AppliedStone;
-import com.merlinkitsune.astral_dice.component.ModDataComponents;
+import com.merlinkitsune.astral_dice.item.dice.DiceLoadoutAccess;
 import com.merlinkitsune.astral_dice.item.card.TemporaryCardUtil;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -53,7 +53,7 @@ public final class CardReturnHelper {
         ItemStack stack = CardRegistry.typeToItem(stone.type());
         if (stack.isEmpty()) return ItemStack.EMPTY;
         if (!CardRegistry.DODGE_COUNTER_TYPE.equals(stone.type())) {
-            ModDataComponents.CARD_USES.set(stack, stone.uses());
+            DiceLoadoutAccess.restoreCardUses(stack, stone);
         }
         if (stone.temporary()) {
             TemporaryCardUtil.mark(player, stack, stone.ownerId());

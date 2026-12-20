@@ -172,7 +172,7 @@ public final class DiceCardLoadout {
                 ItemStack stack = CardRegistry.typeToItem(stone.type());
                 if (stack.isEmpty()) continue;
                 if (!CardRegistry.DODGE_COUNTER_TYPE.equals(stone.type())) {
-                    DiceLoadoutAccess.setCardUses(stack, stone.uses());
+                    DiceLoadoutAccess.restoreCardUses(stack, stone);
                 }
                 if (!AstralDiceApi.giveItemTo(holder, stack)) {
                     DiceLoadoutAccess.drop(holder, stack);
@@ -194,8 +194,7 @@ public final class DiceCardLoadout {
 
     /** 从新装入的物品读取耐久和归属，并应用当前骰神赐福的装配规则。 */
     public static AppliedStone createEquippedCard(Player owner, ItemStack stack, String type) {
-        int uses = DiceLoadoutAccess.cardUses(stack, AppliedStone.defaultUses(type));
-        AppliedStone card = new AppliedStone(type, uses, TemporaryCardUtil.isTemporary(stack),
+        AppliedStone card = DiceLoadoutAccess.readCard(stack, type, TemporaryCardUtil.isTemporary(stack),
                 TemporaryCardUtil.ownerKeyOf(stack));
         var platform = AstralDicePlatforms.get();
         return platform == null ? card : platform.prepareCardForEquipment(owner, card);

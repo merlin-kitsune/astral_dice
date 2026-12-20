@@ -11,6 +11,7 @@ import com.merlinkitsune.astral_dice.screen.CardShopScreen;
 import com.merlinkitsune.astral_dice.screen.ChipShopScreen;
 import com.merlinkitsune.astral_dice.screen.AstralAnvilScreen;
 import com.merlinkitsune.astral_dice.screen.ModMenuTypes;
+import com.merlinkitsune.astral_dice.item.card.CardItem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.player.LocalPlayer;
@@ -108,6 +109,10 @@ public class ModClientEvents {
 
     @SubscribeEvent
     public static void onClientSetup(FMLClientSetupEvent event) {
+        CardItem.setClientViewer(() -> {
+            Minecraft mc = Minecraft.getInstance();
+            return mc != null && mc.isSameThread() ? mc.player : null;
+        });
         event.enqueueWork(() -> {
             // 卡牌商店模型的贴图含全透明像素（64×64，1030 个 alpha=0）⇒ 必须走 cutout 渲染层。
             // 该方块已在模型 JSON 里声明 "render_type": "minecraft:cutout" —— 1.20.1 的 Forge 用

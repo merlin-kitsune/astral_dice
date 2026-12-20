@@ -1,13 +1,25 @@
 package com.merlinkitsune.astral_dice.item.card;
 
-import com.merlinkitsune.astral_dice.component.AppliedStone;
-import com.merlinkitsune.astral_dice.component.ModDataComponents;
+import com.merlinkitsune.astral_dice.combat.CardRegistry;
+import com.merlinkitsune.astral_dice.item.dice.DiceLoadoutAccess;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
+import java.util.function.Supplier;
+
 public class CardItem extends Item {
+    private static volatile Supplier<Player> clientViewer = () -> null;
     private final String cardType;
+
+    /** 无玩家参数的物品钩子在客户端读取同步值，服务端始终使用自己的参数。 */
+    public static void setClientViewer(Supplier<Player> viewer) {
+        clientViewer = viewer;
+    }
+
+    private int maxUses() {
+        return CardRegistry.defaultUses(cardType, clientViewer.get());
+    }
 
     public CardItem(Properties properties, String cardType) {
         super(properties);
@@ -18,35 +30,26 @@ public class CardItem extends Item {
         return cardType;
     }
 
-    // 未消耗耐久(满耐久)的战斗牌可堆叠 16 个;已消耗耐久后单独存放(单张)
-    @Override
-    public int getMaxStackSize(ItemStack stack) {
-        if (com.merlinkitsune.astral_dice.combat.CardRegistry.DODGE_COUNTER_TYPE.equals(cardType)) return 16;
-        int max = AppliedStone.defaultUses(cardType);
-        int uses = stack.getOrDefault(ModDataComponents.CARD_USES.get(), max);
-        return uses >= max ? 16 : 1;
-    }
-
     @Override
     public boolean isBarVisible(ItemStack stack) {
-        if (com.merlinkitsune.astral_dice.combat.CardRegistry.DODGE_COUNTER_TYPE.equals(cardType)) return false;
-        int max = AppliedStone.defaultUses(cardType);
-        int uses = stack.getOrDefault(ModDataComponents.CARD_USES.get(), max);
+        if (CardRegistry.DODGE_COUNTER_TYPE.equals(cardType)) return false;
+        int max = maxUses();
+        int uses = DiceLoadoutAccess.cardUses(stack, max);
         return uses > 0 && uses < max;
     }
 
     @Override
     public int getBarWidth(ItemStack stack) {
-        int max = AppliedStone.defaultUses(cardType);
-        int uses = stack.getOrDefault(ModDataComponents.CARD_USES.get(), max);
+        int max = maxUses();
+        int uses = DiceLoadoutAccess.cardUses(stack, max);
         if (max <= 0) return 0;
-        return Math.round(13.0f * uses / max);
+        return Math.max(0, Math.min(13, Math.round(13.0f * uses / max)));
     }
 
     @Override
     public int getBarColor(ItemStack stack) {
-        float max = AppliedStone.defaultUses(cardType);
-        float uses = stack.getOrDefault(ModDataComponents.CARD_USES.get(), (int) max);
+        float max = maxUses();
+        float uses = DiceLoadoutAccess.cardUses(stack, (int) max);
         float ratio = max > 0 ? uses / max : 0;
         if (ratio > 0.5f) {
             return 0x00FF00;
