@@ -980,7 +980,7 @@ for key in targets:
                 Fail(line + ": AnvilUpdateEvent 预览分支不得授予刷新次数（每次重算都会白送）")
             if "DiceStarUpgrade.starCoinCost(" not in preview:
                 Fail(line + ": 预览和领奖须共用 DiceStarUpgrade 的星币成本")
-        dice_src = code_src(os.path.join(java_dir, "item/DiceStarUpgrade.java"))
+        dice_src = code_src(os.path.join(ROOT, "common/src/main/java/com/merlinkitsune/astral_dice/item/DiceStarUpgrade.java"))
         fallback_cost = get_body(dice_src, "private static int fallbackStarCoinCost(")
         for t in ("case 0 -> 15;", "case 1 -> 20;", "case 2 -> 25;"):
             if t not in fallback_cost or t in anvil_src:
@@ -1056,8 +1056,13 @@ for key in targets:
     if "withRefreshGranted().withUpgradeRefreshesGranted(SignLevelUpgrade.shopRefreshesForDiceUpgrade(player))" not in star_grant:
         Fail(line + ": 骰子升星须先发普通刷新再发立牌额外刷新")
     craft_src = code_src(os.path.join(java_dir, "event/DiceUpgradeCraftHandler.java"))
-    craft_grant = get_body(craft_src, "private static void grantRefreshForDiceUpgrade(")
-    for token in ("getRecipeUsed()", "instanceof DiceUpgradeShapedRecipe", "ingredients.hasAnyMatching",
+    craft_grant = get_body(craft_src, "private static void settleDiceCraft(")
+    selected_recipe = get_body(craft_src, "private static DiceUpgradeShapedRecipe selectedRecipe(")
+    for token in ("getRecipeUsed()", "instanceof DiceUpgradeShapedRecipe"):
+        if token not in selected_recipe:
+            Fail(line + ": 骰子升阶奖励缺配方校验 " + token)
+    for token in ("selectedRecipe(player)", "DiceStarUpgrade.inputs(", "ingredients::getItem",
+                  "inputs.source().isEmpty()", "inputs.upgraded()", "DiceCardLoadout.unequipAll(source, player)",
                   "shopRefreshesForDiceUpgrade(player)", "grantSignUpgradeShopRefreshes(player, bonus)"):
         if token not in craft_grant:
             Fail(line + ": 骰子升阶奖励缺校验/授予锚点 " + token)

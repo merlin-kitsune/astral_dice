@@ -6,6 +6,7 @@
 
 ## 2.0.0-pre.1
 
+- Crafting a higher-tier die resets it to 0 stars and returns its cards to your inventory. Same-tier variants keep stars and cards. Anvil upgrades cost 10 XP levels per star by default.
 - Add modpack controls for research, combat, shops, selected item parameters and public events. Expose resource awards and settlement notifications through StarEngine.
 
 - The main branch now builds for three platforms. Install StarEngine 2.0.0-pre.1 for the matching game version and loader first.

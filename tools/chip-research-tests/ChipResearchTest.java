@@ -65,6 +65,7 @@ public final class ChipResearchTest {
 
     public static void main(String[] args) throws IOException {
         com.merlinkitsune.astral_dice.loot.FlashLootTest.run();
+        com.merlinkitsune.astral_dice.item.DiceUpgradeTest.run();
         com.merlinkitsune.astral_dice.research.TerminalTest.run();
         check(ChipResearch.values().length == TOPICS.size(), "topic count");
         Map<String, Topic> requirements = new HashMap<>();

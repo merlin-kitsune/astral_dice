@@ -8,7 +8,7 @@ import net.neoforged.neoforge.common.ModConfigSpec;
  * 修改配置文件结构时递增 {@link #CONFIG_VERSION}，以便迁移前备份。
  */
 public final class ModCommonConfig {
-    public static final int CONFIG_VERSION = 11;
+    public static final int CONFIG_VERSION = 12;
 
     public static final ModConfigSpec SPEC;
 
@@ -20,11 +20,6 @@ public final class ModCommonConfig {
     /** 客户端边框兼容。系统属性 {@code -Dastral_dice.modernUITooltipCompat=false} 优先。 */
     public static final ModConfigSpec.BooleanValue MODERNUI_TOOLTIP_FRAME_COMPAT;
 
-    /** 实验性升星开关的**权威默认值**(与 {@link #EXPERIMENTAL_STAR_UPGRADE} 对应)。 */
-    public static final boolean EXPERIMENTAL_STAR_UPGRADE_DEFAULT = false;
-
-    /** 控制骰子升阶重置和升星分级经验，实际消耗见 DiceStarUpgrade。 */
-    public static final ModConfigSpec.BooleanValue EXPERIMENTAL_STAR_UPGRADE;
     public static final ModConfigSpec.BooleanValue PARTY_ALLOW_FTB_INVITES;
     public static final ModConfigSpec.BooleanValue PARTY_ALLOW_OPAC_INVITES;
     public static final ModConfigSpec.BooleanValue PARTY_ALLOW_VANILLA_INVITES;
@@ -67,12 +62,6 @@ public final class ModCommonConfig {
                         "false = 不介入,本模组物品在 Modern UI 下沿用其自身的边框配色;",
                         "多个第三方提示框模组同时存在时,本项只对 Modern UI 生效")
                 .define("modernui_tooltip_frame_compat", true);
-
-        // 实验性升星开关(默认 false;关闭时行为与改动前完全一致:升阶合成继承母体、铁砧固定 10 级、星级 +1 —— 权威默认值见 EXPERIMENTAL_STAR_UPGRADE_DEFAULT)。
-        EXPERIMENTAL_STAR_UPGRADE = builder.comment("实验性升星(默认：false)",
-                        "false = 升阶合成继承母体星阶/卡牌/费用,铁砧升星固定 10 级经验、星级 +1;",
-                        "true = 升阶合成产物重置为 0★、清空卡牌与费用并归还母体卡牌(费用不退),铁砧经验按输入骰子的分级标签取 5 / 10 / 15 / 20 / 30 级")
-                .define("experimental_star_upgrade", false);
 
         builder.push("party").comment("=== 星之骰戏队伍 ===");
         PARTY_ALLOW_FTB_INVITES = builder.comment("允许队长批量邀请自己在 FTB Teams 的正式队员")

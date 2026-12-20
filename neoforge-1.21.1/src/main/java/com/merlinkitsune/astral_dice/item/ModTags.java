@@ -55,13 +55,7 @@ public final class ModTags {
         public static final TagKey<Item> SCHOOL_CHARGE =
                 ItemTags.create(ResourceLocation.fromNamespaceAndPath(AstralDiceMod.MODID, "school_charge"));
 
-        /**
-         * 骰子分级标签（实验性升星开关「分级经验」的依据；开关关闭时无消费方）。
-         *
-         * <p>T0=基础骰；T1=黄金/玻璃/下界岩；T2=钻石/绿宝石/黑曜石/诡异/紫晶；
-         * T3=下界合金/绯红/末影；T4=下界之星 —— 13 枚骰子全部分级、无遗漏。
-         * 经验表见 {@link com.merlinkitsune.astral_dice.item.DiceStarUpgrade#xpCostFor(net.minecraft.world.item.ItemStack)}。
-         */
+        /** 工作台升阶按输入和产物的品阶标签比较，T0 至 T4 对应普通至下界之星。 */
         public static final TagKey<Item> DICE_T0 =
                 ItemTags.create(ResourceLocation.fromNamespaceAndPath(AstralDiceMod.MODID, "dice_t0"));
 

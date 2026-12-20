@@ -8,7 +8,7 @@ import net.neoforged.neoforge.common.ModConfigSpec;
  * 修改配置文件结构时递增 {@link #CONFIG_VERSION}，以便迁移前备份。
  */
 public final class ModCommonConfig {
-    public static final int CONFIG_VERSION = 11;
+    public static final int CONFIG_VERSION = 12;
 
     public static final ModConfigSpec SPEC;
 
@@ -28,11 +28,6 @@ public final class ModCommonConfig {
     /** 动作栏消息末尾的淡出时长，单位为 tick。 */
     public static final int ACTIONBAR_FADE_TICKS = 10;
     public static final ModConfigSpec.BooleanValue ENABLE_STAR_COIN_WALLET;
-    /** 实验性升星开关的**权威默认值**(与 {@link #EXPERIMENTAL_STAR_UPGRADE} 对应)。 */
-    public static final boolean EXPERIMENTAL_STAR_UPGRADE_DEFAULT = false;
-
-    /** 控制骰子升阶重置和升星分级经验，实际消耗见 DiceStarUpgrade。 */
-    public static final ModConfigSpec.BooleanValue EXPERIMENTAL_STAR_UPGRADE;
     public static final ModConfigSpec.BooleanValue DEPOSIT_STAR_COIN_ON_OBTAIN;
     public static final ModConfigSpec.IntValue STAR_COIN_WALLET_OFFSET_X;
     public static final ModConfigSpec.IntValue STAR_COIN_WALLET_OFFSET_Y;
@@ -82,12 +77,6 @@ public final class ModCommonConfig {
         // 面额口径固定为「1 星币 = 1、1 星币袋 = 9」(常量在 item/StarCoinCurrency,不开放配置)。
         // 余额本体由前置库 starengine 的 economy 账本承载(玩家持久化数据,不受死亡掉落影响)。
         builder.push("star_coin_wallet").comment("=== 星币钱包 ===");
-        // 实验性升星开关(默认 false;关闭时行为与改动前完全一致:升阶合成继承母体、铁砧固定 10 级、星级 +1 —— 权威默认值见 EXPERIMENTAL_STAR_UPGRADE_DEFAULT)。
-        EXPERIMENTAL_STAR_UPGRADE = builder.comment("实验性升星(默认：false)",
-                        "false = 升阶合成继承母体星阶/卡牌/费用,铁砧升星固定 10 级经验、星级 +1;",
-                        "true = 升阶合成产物重置为 0★、清空卡牌与费用并归还母体卡牌(费用不退),铁砧经验按输入骰子的分级标签取 5 / 10 / 15 / 20 / 30 级")
-                .define("experimental_star_upgrade", false);
-
         ENABLE_STAR_COIN_WALLET = builder.comment("是否启用星币钱包(默认：true)",
                         "false = 物品栏不出现钱包按钮,星币/星币袋维持普通物品行为(与改动前一致);",
                         "true = 物品栏(生存/创造)左上角出现星币钱包按钮,点击可把物品栏与副手持有的",

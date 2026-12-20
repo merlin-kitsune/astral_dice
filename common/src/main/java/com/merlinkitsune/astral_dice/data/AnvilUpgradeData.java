@@ -16,12 +16,10 @@ import java.util.Map;
  * <p>字段口径：
  * <ul>
  *   <li>{@code star_coin_costs}：按星阶索引的升星材料面额总量（0★→第 0 项）；索引越界或 >= max_star 视为不可升；</li>
- *   <li>{@code xp_costs}：实验模式按骰子分级 dice_t0..dice_t4 索引的经验等级成本（与星级无关，沿用 2026-11-15 之前的语义）；</li>
- *   <li>{@code xp_cost_normal}：非实验模式的固定经验等级成本（缺省 10，与旧硬编码一致）；</li>
+ *   <li>{@code xp_cost_normal}：升星所需的经验等级（缺省 10，与旧硬编码一致）；</li>
  *   <li>{@code max_star}：可升到的最高星级（默认数据文件为 3）；</li>
  *   <li>{@code material_tag}：材料槽的标签口径（改这个字段即可替换槽位过滤）；</li>
  *   <li>{@code materials}：物品 id → 单件面额；只被标签收录、未列入本表的物品按面额 1 计；</li>
- *   <li>{@code reset_on_craft}：升阶合成是否归还母体卡牌；{@code null}（缺省）= 回退配置项 experimental_star_upgrade；</li>
  *   <li>{@code overrides}：保留区，本版不消费任何键，仅原样保存，便于数据包留自定义字段。</li>
  * </ul>
  *
@@ -39,45 +37,37 @@ public final class AnvilUpgradeData {
     /** 默认星币物品 id（兜底面额表用）。 */
     private static final String DEFAULT_MATERIAL_ITEM = "astral_dice:star_coin";
 
-    /** 未加载数据包时的兜底快照：数值与 2026-11-15 之前的硬编码逐字一致，保证行为不变。 */
+    /** 未加载数据包时的默认升星费用。 */
     private static final AnvilUpgradeData FALLBACK = new AnvilUpgradeData(
             SCHEMA_VERSION,
             List.of(15, 20, 25),
-            List.of(5, 10, 15, 20, 30),
             10,
             3,
             ResourceId.require(DEFAULT_MATERIAL_TAG, "内置 material_tag"),
             Map.of(ResourceId.require(DEFAULT_MATERIAL_ITEM, "内置 materials"), 1),
-            null,
             Map.of());
 
     private final int schemaVersion;
     private final List<Integer> starCoinCosts;
-    private final List<Integer> xpCosts;
     private final int xpCostNormal;
     private final int maxStar;
     private final String materialTag;
     private final Map<String, Integer> materials;
-    private final Boolean resetOnCraft;
     private final Map<String, JsonElement> overrides;
 
     private AnvilUpgradeData(int schemaVersion,
                              List<Integer> starCoinCosts,
-                             List<Integer> xpCosts,
                              int xpCostNormal,
                              int maxStar,
                              String materialTag,
                              Map<String, Integer> materials,
-                             Boolean resetOnCraft,
                              Map<String, JsonElement> overrides) {
         this.schemaVersion = schemaVersion;
         this.starCoinCosts = List.copyOf(starCoinCosts);
-        this.xpCosts = List.copyOf(xpCosts);
         this.xpCostNormal = xpCostNormal;
         this.maxStar = maxStar;
         this.materialTag = materialTag;
         this.materials = Collections.unmodifiableMap(new LinkedHashMap<>(materials));
-        this.resetOnCraft = resetOnCraft;
         this.overrides = Collections.unmodifiableMap(new LinkedHashMap<>(overrides));
     }
 
@@ -100,7 +90,6 @@ public final class AnvilUpgradeData {
             throw new IllegalArgumentException("不支持的 schema_version=" + schemaVersion + "（本模组只支持 " + SCHEMA_VERSION + "）");
         }
         List<Integer> starCoinCosts = readIntList(json, "star_coin_costs", FALLBACK.starCoinCosts, 1);
-        List<Integer> xpCosts = readIntList(json, "xp_costs", FALLBACK.xpCosts, 0);
         int xpCostNormal = optInt(json, "xp_cost_normal", FALLBACK.xpCostNormal);
         if (xpCostNormal < 1) {
             throw new IllegalArgumentException("xp_cost_normal 必须 >= 1，实际 " + xpCostNormal);
@@ -111,9 +100,8 @@ public final class AnvilUpgradeData {
         }
         String materialTag = ResourceId.require(optString(json, "material_tag", DEFAULT_MATERIAL_TAG), "material_tag");
         Map<String, Integer> materials = readMaterials(json.get("materials"));
-        Boolean resetOnCraft = readNullableBoolean(json, "reset_on_craft");
         Map<String, JsonElement> overrides = readOverrides(json.get("overrides"));
-        return new AnvilUpgradeData(schemaVersion, starCoinCosts, xpCosts, xpCostNormal, maxStar, materialTag, materials, resetOnCraft, overrides);
+        return new AnvilUpgradeData(schemaVersion, starCoinCosts, xpCostNormal, maxStar, materialTag, materials, overrides);
     }
 
     public int schemaVersion() {
@@ -124,11 +112,7 @@ public final class AnvilUpgradeData {
         return this.starCoinCosts;
     }
 
-    public List<Integer> xpCosts() {
-        return this.xpCosts;
-    }
-
-    /** 非实验模式的固定经验等级成本；默认 10。 */
+    /** 升星所需的经验等级；默认 10。 */
     public int xpCostNormal() {
         return this.xpCostNormal;
     }
@@ -143,11 +127,6 @@ public final class AnvilUpgradeData {
 
     public Map<String, Integer> materials() {
         return this.materials;
-    }
-
-    /** {@code null} = 数据包未表态，回退配置项语义。 */
-    public Boolean resetOnCraft() {
-        return this.resetOnCraft;
     }
 
     public Map<String, JsonElement> overrides() {
@@ -166,17 +145,6 @@ public final class AnvilUpgradeData {
         return this.starCoinCosts.get(starLevel);
     }
 
-    /**
-     * 某个骰子分级（dice_t0..dice_t4 ⇒ 0..4）的经验成本；未命中任何分级（-1）按第 0 项（既有的「未分级 = 5 级」口径）。
-     */
-    public int xpCostForTier(int tier) {
-        if (this.xpCosts.isEmpty()) {
-            return 0;
-        }
-        int index = tier < 0 ? 0 : Math.min(tier, this.xpCosts.size() - 1);
-        return this.xpCosts.get(index);
-    }
-
     /** 物品 id 的单件面额；未列入 materials ⇒ 0（是否按面额 1 兜底由调用方决定）。 */
     public int denomination(String itemId) {
         if (itemId == null) {
@@ -189,8 +157,8 @@ public final class AnvilUpgradeData {
     @Override
     public String toString() {
         return "AnvilUpgradeData[schema=" + this.schemaVersion + ", star_coin_costs=" + this.starCoinCosts
-                + ", xp_costs=" + this.xpCosts + ", xp_cost_normal=" + this.xpCostNormal + ", max_star=" + this.maxStar + ", material_tag=" + this.materialTag
-                + ", materials=" + this.materials + ", reset_on_craft=" + this.resetOnCraft + "]";
+                + ", xp_cost_normal=" + this.xpCostNormal + ", max_star=" + this.maxStar + ", material_tag=" + this.materialTag
+                + ", materials=" + this.materials + "]";
     }
 
     // ---------------------------------------------------------------- 解析辅助
@@ -243,17 +211,6 @@ public final class AnvilUpgradeData {
             materials.put(id, value);
         }
         return materials;
-    }
-
-    private static Boolean readNullableBoolean(JsonObject json, String key) {
-        JsonElement element = json.get(key);
-        if (element == null || element.isJsonNull()) {
-            return null;
-        }
-        if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isBoolean()) {
-            throw new IllegalArgumentException(key + " 必须是布尔值或 null");
-        }
-        return element.getAsBoolean();
     }
 
     private static Map<String, JsonElement> readOverrides(JsonElement element) {

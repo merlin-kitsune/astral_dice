@@ -56,12 +56,11 @@ public class AnvilUpgradeHandler {
         if (req < 0) return;
         if (right.getCount() < req) return;
         // 产出形态 / 星币成本 / 经验等级全部集中在 item.DiceStarUpgrade(唯一事实源)。
-        // 铁砧任何模式都只星级 +1、卡牌随骰子保留;实验开关只把经验改为按输入骰子的分级标签取。
         ItemStack output = DiceStarUpgrade.resultFor(left);
         if (output.isEmpty()) return;
         event.setOutput(output);
         event.setMaterialCost(req);
-        event.setXpCost(DiceStarUpgrade.xpCostFor(left));
+        event.setXpCost(DiceStarUpgrade.xpCost());
     }
 
     /**
@@ -77,7 +76,6 @@ public class AnvilUpgradeHandler {
      * <p>{@link ChipShopState#withDiceStarUpgradeRefreshes} 先发放普通刷新（最多补到
      * {@value ChipShopCatalog#REFRESH_MAX}），再将 LV6 立牌奖励直接加入余额。
      *
-     * <p>实验开关只影响经验等级；铁砧任何模式都要求产物星阶恰好比输入 +1，卡牌随骰子保留。
      */
     @SubscribeEvent
     public static void onAnvilRepair(AnvilCraftEvent.Post event) {
@@ -106,7 +104,6 @@ public class AnvilUpgradeHandler {
         if (right.getCount() < required) {
             return;
         }
-        // 铁砧只做星级 +1；实验性重置已移到骰子升阶合成，不在铁砧发生。
         if (upgraded.starLevel() != input.starLevel() + 1) {
             return;
         }

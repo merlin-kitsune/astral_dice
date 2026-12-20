@@ -340,7 +340,7 @@ public final class AstralAnvilJeiCategory implements IRecipeCategory<AstralAnvil
 
         public int xpCost() {
             return switch (this.kind) {
-                case DICE_STAR -> DiceStarUpgrade.xpCostFor(new ItemStack(this.item));
+                case DICE_STAR -> DiceStarUpgrade.xpCost();
                 case SIGN_UPGRADE -> {
                     SignLevelUpgrade.Cost cost = SignLevelUpgrade.nextCost(this.level);
                     yield cost == null ? 0 : cost.experienceLevels();

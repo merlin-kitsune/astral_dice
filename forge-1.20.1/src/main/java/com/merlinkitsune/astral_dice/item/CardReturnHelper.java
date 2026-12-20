@@ -10,7 +10,7 @@ import net.minecraft.world.item.ItemStack;
 import java.util.List;
 
 /**
- * 把骰子上已装配的卡牌（{@link AppliedStone}）还原成卡牌物品栈并归还玩家（2026-11-15 用户裁决，实验性升星专用）。
+ * 把骰子上已装配的卡牌（{@link AppliedStone}）还原成卡牌物品栈并归还玩家。
  *
  * <p>只在**服务端**生效（客户端直接返回 0）——装配会销毁卡牌物品栈，返还必须由服务端权威执行一次。
  *
@@ -47,7 +47,9 @@ public final class CardReturnHelper {
      * 按 (type, uses, temporary, owner) 重建卡牌栈 —— 与 {@code screen.CardInventoryMenu#loadFromDice} 同一范式：
      * {@code CARD_USES} 写回剩余耐久，临时牌补 {@link TemporaryCardUtil#mark(Player, ItemStack, java.util.UUID)}。
      */
-    private static ItemStack buildCard(Player player, AppliedStone stone) {
+    static ItemStack buildCard(Player player, AppliedStone stone) {
+        // 临时牌只能退到玩家背包，不能进入机器、容器或地面掉落物。
+        if (player == null && stone.temporary()) return ItemStack.EMPTY;
         ItemStack stack = CardRegistry.typeToItem(stone.type());
         if (stack.isEmpty()) return ItemStack.EMPTY;
         if (!CardRegistry.DODGE_COUNTER_TYPE.equals(stone.type())) {

@@ -4,10 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonSyntaxException;
-import com.merlinkitsune.astral_dice.component.ModDataComponents;
-import com.merlinkitsune.astral_dice.component.WeaponEnhancement;
 import com.merlinkitsune.astral_dice.item.DiceStarUpgrade;
-import com.merlinkitsune.astral_dice.item.dice.DiceCurioItem;
 import net.minecraft.core.NonNullList;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.FriendlyByteBuf;
@@ -23,13 +20,9 @@ import net.minecraft.world.item.crafting.ShapedRecipe;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import net.minecraftforge.common.ForgeHooks;
 
-/**
- * 骰子升级有序合成配方:基础骰子/黄金骰子/钻石骰子按各自配方
- * (见 data/astral_dice/recipes/{golden_dice,diamond_dice,netherite_dice}.json)
- * 由骰子 + 材料(星币/星盘/黄金星盘/原版金属)合成出更高阶骰子。
- * 合成产物会完整继承输入骰子的 WeaponEnhancement(星级 + 已装配攻防牌配置 + cost)。
- */
+/** 骰子合成按配方输入、产物的实际品阶决定是否清星。 */
 public class DiceUpgradeShapedRecipe extends ShapedRecipe {
     private final ItemStack output;
     private final CraftingBookCategory category;
@@ -64,19 +57,16 @@ public class DiceUpgradeShapedRecipe extends ShapedRecipe {
     @Override
     public ItemStack assemble(CraftingContainer input, RegistryAccess registries) {
         ItemStack resultStack = super.assemble(input, registries);
-        for (int i = 0; i < input.getContainerSize(); i++) {
-            ItemStack stack = input.getItem(i);
-            // 任意骰子(基础/黄金/钻石)都可作为升级母体,星级与已装配攻防牌配置原样继承
-            if (DiceCurioItem.isDiceItem(stack)) {
-                WeaponEnhancement enh = ModDataComponents.WEAPON_ENHANCEMENT.getOrDefault(stack, WeaponEnhancement.EMPTY);
-                ModDataComponents.WEAPON_ENHANCEMENT.set(resultStack, enh);
-                break;
-            }
-        }
-        if (DiceStarUpgrade.experimentalEnabled()) {
-            resultStack = DiceStarUpgrade.resetCraftedResult(resultStack);
-        }
-        return resultStack;
+        ItemStack source = DiceStarUpgrade.inputs(input.getContainerSize(), input::getItem, resultStack).source();
+        return source.isEmpty() ? resultStack : DiceStarUpgrade.craft(source, resultStack);
+    }
+
+    @Override
+    public NonNullList<ItemStack> getRemainingItems(CraftingContainer input) {
+        var base = super.getRemainingItems(input);
+        var player = ForgeHooks.getCraftingPlayer();
+        if (player != null && player.level().isClientSide()) return base;
+        return DiceStarUpgrade.remainders(DiceStarUpgrade.inputs(input.getContainerSize(), input::getItem, output()), base);
     }
 
     public static class Serializer implements RecipeSerializer<DiceUpgradeShapedRecipe> {

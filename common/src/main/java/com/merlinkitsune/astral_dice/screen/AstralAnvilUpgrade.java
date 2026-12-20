@@ -175,7 +175,7 @@ public final class AstralAnvilUpgrade {
                     price = required;
                     useFirst = unitsIn(first, required, firstValue);
                     useSecond = unitsIn(second, required - (long) useFirst * firstValue, secondValue);
-                    xp = DiceStarUpgrade.xpCostFor(input);
+                    xp = DiceStarUpgrade.xpCost();
                 }
             } else {
                 notice = this.isBound() ? Hint.MATERIALS_MISSING : Hint.NONE;
