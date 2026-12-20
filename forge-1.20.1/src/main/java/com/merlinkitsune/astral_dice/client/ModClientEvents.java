@@ -1,10 +1,12 @@
 package com.merlinkitsune.astral_dice.client;
 
+import com.merlinkitsune.astral_dice.network.ActionBars;
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.astral_dice.entity.ModEntityTypes;
 import com.merlinkitsune.astral_dice.init.ModParticles;
 import com.merlinkitsune.astral_dice.screen.CardInventoryScreen;
 import com.merlinkitsune.astral_dice.screen.CardChoiceScreen;
+import com.merlinkitsune.astral_dice.screen.ShopCardChoiceScreen;
 import com.merlinkitsune.astral_dice.screen.CardShopScreen;
 import com.merlinkitsune.astral_dice.screen.ChipShopScreen;
 import com.merlinkitsune.astral_dice.screen.AstralAnvilScreen;
@@ -21,6 +23,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.client.event.RegisterGuiOverlaysEvent;
+import net.minecraftforge.client.event.RegisterClientTooltipComponentFactoriesEvent;
 import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
 import net.minecraftforge.client.event.RegisterParticleProvidersEvent;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
@@ -49,6 +52,7 @@ public class ModClientEvents {
 
     @SubscribeEvent
     public static void registerGuiOverlays(RegisterGuiOverlaysEvent event) {
+        ActionBars.bindClient(ActionBarManager::show);
         // 事件效果卡：接在准星之上（瞬时动画，不遮准星本身）
         event.registerAbove(VanillaGuiOverlay.CROSSHAIR.id(), "event_card", EventCardOverlay.OVERLAY);
         // 1.20.1:registerAbove 的 id 参数是纯 path,Forge 自动拼 modid 前缀
@@ -67,7 +71,7 @@ public class ModClientEvents {
         event.registerAbove(VanillaGuiOverlay.FOOD_LEVEL.id(),
                 "attack_bar", CombatPowerHud.ATTACK_OVERLAY);
 
-        // 附属注册的 HUD 图层（B5）：与库侧 AstralHudLayers 的注册面接线，只在本线客户端入口登记。
+        // 附属注册的 HUD 图层（B5）；1.20.1 的 overlay id 只接受 path。
         for (AstralHudLayers.Registration registration : AstralHudLayers.registered()) {
             event.registerAbove(VanillaGuiOverlay.CROSSHAIR.id(), AstralHudLayers.pathOf(registration.id()),
                     (gui, graphics, partialTick, width, height) -> registration.layer().render(graphics, partialTick));
@@ -85,12 +89,12 @@ public class ModClientEvents {
      */
     @SubscribeEvent
     public static void registerEntityRenderers(EntityRenderersEvent.RegisterRenderers event) {
+        event.registerEntityRenderer(ModEntityTypes.MOTORCYCLE.get(), MotorcycleRenderer::new);
         event.registerEntityRenderer(ModEntityTypes.BARRICADE.get(), BarricadeRenderer::new);
         event.registerEntityRenderer(ModEntityTypes.REPULSION.get(), RepulsionRenderer::new);
         event.registerEntityRenderer(ModEntityTypes.SYKE_TENTACLE.get(), SykeTentacleRenderer::new);
-        // 金鲤立牌的漂浮饮品(2026-11-09):GeoEntityRenderer，无需注册 LayerDefinition
         event.registerEntityRenderer(ModEntityTypes.SOURI_DRINK.get(), SouriDrinkRenderer::new);
-        // 小猎手立牌的【传送门】(2026-11-10):GeoEntityRenderer，无需注册 LayerDefinition
+        event.registerEntityRenderer(ModEntityTypes.LITTLE_SLIME.get(), LittleSlimeRenderer::new);
         event.registerEntityRenderer(ModEntityTypes.INKSHADOW_PORTAL.get(), InkShadowPortalRenderer::new);
         event.registerEntityRenderer(ModEntityTypes.GRAPPLING_HOOK.get(), GrapplingHookRenderer::new);
     }
@@ -116,11 +120,15 @@ public class ModClientEvents {
             net.minecraft.client.gui.screens.MenuScreens.register(
                     ModMenuTypes.ASTRAL_ANVIL.get(), AstralAnvilScreen::new);
             net.minecraft.client.gui.screens.MenuScreens.register(
+                    ModMenuTypes.PARTY_TERMINAL.get(), com.merlinkitsune.astral_dice.screen.PartyTerminalScreen::new);
+            net.minecraft.client.gui.screens.MenuScreens.register(
                     ModMenuTypes.CARD_SHOP.get(), CardShopScreen::new);
             net.minecraft.client.gui.screens.MenuScreens.register(
                     ModMenuTypes.CHIP_SHOP.get(), ChipShopScreen::new);
             net.minecraft.client.gui.screens.MenuScreens.register(
                     ModMenuTypes.CARD_CHOICE.get(), CardChoiceScreen::new);
+            net.minecraft.client.gui.screens.MenuScreens.register(
+                    ModMenuTypes.SHOP_CARD_CHOICE.get(), ShopCardChoiceScreen::new);
         });
     }
 
@@ -133,8 +141,15 @@ public class ModClientEvents {
             // 写成裸 `hideGui` 会在「F1 + 界面打开」时多隐藏一层（R2-04）。此处只求与 1.21.1 同形。
             Minecraft mc = Minecraft.getInstance();
             if (mc.options.hideGui && mc.screen == null) return;
+            if (mc.screen instanceof EventChoiceScreen) return;
             ActionBarManager.render(guiGraphics, partialTick);
         }
+    }
+
+    @SubscribeEvent
+    public static void registerTooltipComponents(RegisterClientTooltipComponentFactoriesEvent event) {
+        event.register(SignAttributeTooltip.class, tooltip -> tooltip);
+        event.register(SignAttributeTooltip.UpgradeRewardLine.class, tooltip -> tooltip);
     }
 
     @SubscribeEvent
@@ -143,7 +158,7 @@ public class ModClientEvents {
         event.register(KeyBindingSetup.OPEN_CARD_INVENTORY_KEY);
         // 目标选择器不注册键盘确认键：确认 = 鼠标左键、取消 = 右键+潜行 / ESC 菜单（强力胶式语义）
 
-        // 附属注册的按键（B5）：翻译键 key.astral_dice.<id>，分类沿用本线既有分类。
+        // 附属注册的按键（B5）；翻译键 key.astral_dice.<id>，分类沿用本线既有分类。
         for (AstralKeyBindings.Request request : AstralKeyBindings.registered()) {
             event.register(new KeyMapping(request.translationKey(), InputConstants.Type.KEYSYM,
                     request.defaultKeyCode(), "key.categories.astral_dice"));
@@ -171,42 +186,52 @@ public class ModClientEvents {
             var poseStack = guiGraphics.pose();
             poseStack.pushPose();
 
+            boolean firstPersonSelf = mc.getCameraEntity() == player
+                    && mc.options.getCameraType().isFirstPerson();
             for (var number : activeNumbers) {
-                // 坐标由服务端在**命中那一刻**冻结后随包下发(见 DamageNumberStore 类头):
-                // 不再每帧读实体位置 ⇒ 数字不再跟随敌对目标跳动;击杀那一下目标已被移除也照常显示。
-                var camera = mc.gameRenderer.getMainCamera();
-                var camPos = camera.getPosition();
-                var clipPos = new Vector4f(
-                    (float)(number.x - camPos.x),
-                    (float)(number.y - camPos.y),
-                    (float)(number.z - camPos.z),
-                    1.0f
-                );
-                // 视矩阵必须与**本版本原版的世界渲染**同构(1.20.1 GameRenderer#renderLevel:1127-1128):
-                //     poseStack.mulPose(Axis.XP.rotationDegrees(camera.getXRot()));
-                //     poseStack.mulPose(Axis.YP.rotationDegrees(camera.getYRot() + 180.0F));
-                // ⚠️ 禁止照搬 1.21.1 的写法 `new Matrix4f().rotation(camera.rotation().conjugate())`:
-                //    1.21.1 原版确实用该式(neoforge 源 GameRenderer#renderLevel:1272-1273),
-                //    但 1.20.1 原版的视图旋转与它**相差绕 Y 的 180° 与 pitch 符号**
-                //    (1.20.1 相机四元数是 rotationYXZ(-yRot, xRot, 0),不等于该式的逆)。
-                //    照搬的后果:正前方的目标算出 w<0,被下面的「相机背后」分支整段丢弃,
-                //    伤害数字**永远**不绘制(生产环境实测:正前方 3 格目标 w=-3.0,1064 次 skip / 0 次 draw)。
-                // 说明:ComputeCameraAngles 的 roll 只存在于事件对象里(相机不保存),正常为 0,故不参与;
-                //      FOV 取 options.fov() 原值(原版 getFov(...,true) 为 private,冲刺激活时会有极小偏差)。
-                var viewMatrix = new Matrix4f()
-                        .rotate(Axis.XP.rotationDegrees(camera.getXRot()))
-                        .rotate(Axis.YP.rotationDegrees(camera.getYRot() + 180.0F));
-                double fov = mc.options.fov().get();
-                var projMatrix = mc.gameRenderer.getProjectionMatrix(fov);
-                var mvp = new Matrix4f(projMatrix);
-                mvp.mul(viewMatrix);
-                mvp.transform(clipPos);
-                if (clipPos.w <= 0) continue;
-                clipPos.div(clipPos.w);
-                Vec3 screenPos = new Vec3(clipPos.x, clipPos.y, clipPos.z);
+                double x;
+                double y;
+                if (firstPersonSelf && number.entityId == player.getId()) {
+                    // The local player's eye position has no usable projection depth in first person.
+                    x = screenWidth / 2.0;
+                    y = screenHeight / 2.0 - 16.0;
+                } else {
+                    // 坐标由服务端在**命中那一刻**冻结后随包下发(见 DamageNumberStore 类头):
+                    // 不再每帧读实体位置 ⇒ 数字不再跟随敌对目标跳动;击杀那一下目标已被移除也照常显示。
+                    var camera = mc.gameRenderer.getMainCamera();
+                    var camPos = camera.getPosition();
+                    var clipPos = new Vector4f(
+                        (float)(number.x - camPos.x),
+                        (float)(number.y - camPos.y),
+                        (float)(number.z - camPos.z),
+                        1.0f
+                    );
+                    // 视矩阵必须与**本版本原版的世界渲染**同构(1.20.1 GameRenderer#renderLevel:1127-1128):
+                    //     poseStack.mulPose(Axis.XP.rotationDegrees(camera.getXRot()));
+                    //     poseStack.mulPose(Axis.YP.rotationDegrees(camera.getYRot() + 180.0F));
+                    // ⚠️ 禁止照搬 1.21.1 的写法 `new Matrix4f().rotation(camera.rotation().conjugate())`:
+                    //    1.21.1 原版确实用该式(neoforge 源 GameRenderer#renderLevel:1272-1273),
+                    //    但 1.20.1 原版的视图旋转与它**相差绕 Y 的 180° 与 pitch 符号**
+                    //    (1.20.1 相机四元数是 rotationYXZ(-yRot, xRot, 0),不等于该式的逆)。
+                    //    照搬的后果:正前方的目标算出 w<0,被下面的「相机背后」分支整段丢弃,
+                    //    伤害数字**永远**不绘制(生产环境实测:正前方 3 格目标 w=-3.0,1064 次 skip / 0 次 draw)。
+                    // 说明:ComputeCameraAngles 的 roll 只存在于事件对象里(相机不保存),正常为 0,故不参与;
+                    //      FOV 取 options.fov() 原值(原版 getFov(...,true) 为 private,冲刺激活时会有极小偏差)。
+                    var viewMatrix = new Matrix4f()
+                            .rotate(Axis.XP.rotationDegrees(camera.getXRot()))
+                            .rotate(Axis.YP.rotationDegrees(camera.getYRot() + 180.0F));
+                    double fov = mc.options.fov().get();
+                    var projMatrix = mc.gameRenderer.getProjectionMatrix(fov);
+                    var mvp = new Matrix4f(projMatrix);
+                    mvp.mul(viewMatrix);
+                    mvp.transform(clipPos);
+                    if (clipPos.w <= 0) continue;
+                    clipPos.div(clipPos.w);
+                    Vec3 screenPos = new Vec3(clipPos.x, clipPos.y, clipPos.z);
 
-                double x = screenPos.x * (double) screenWidth / 2.0 + (double) screenWidth / 2.0;
-                double y = -screenPos.y * (double) screenHeight / 2.0 + (double) screenHeight / 2.0;
+                    x = screenPos.x * (double) screenWidth / 2.0 + (double) screenWidth / 2.0;
+                    y = -screenPos.y * (double) screenHeight / 2.0 + (double) screenHeight / 2.0;
+                }
 
                 if (x < 0 || x > screenWidth || y < 0 || y > screenHeight) continue;
 

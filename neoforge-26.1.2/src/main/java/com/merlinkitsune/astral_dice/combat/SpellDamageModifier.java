@@ -1,7 +1,7 @@
 package com.merlinkitsune.astral_dice.combat;
 
 /**
- * 法伤(远程/魔法伤害)加成修饰器:卡牌/筹码/立牌等对法伤的作用统一实现本接口,
+ * 本模组魔法伤害的增益修饰器:卡牌/筹码/立牌等对法伤的作用统一实现本接口,
  * 通过 {@link SpellDamageRegistry#registerModifier} 注册后由主结算链路聚合,无需修改主流程。
  */
 public interface SpellDamageModifier {
@@ -26,7 +26,7 @@ public interface SpellDamageModifier {
 
     /**
      * 命中副作用钩子:在作用域判定通过且本修饰器激活时调用(无论加成是否大于 0)。
-     * 用于"造成远程/魔法伤害后施加标记"、"定向爆破对周围目标造成同样伤害"等行为。
+     * 用于标记、返牌等确认命中后执行的行为。
      *
      * @param ctx   本次法伤上下文
      * @param bonus 本次结算的总加成(apply 完成后)

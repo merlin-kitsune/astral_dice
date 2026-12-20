@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.component;
 
+import com.merlinkitsune.astral_dice.item.sign.SignLevelUpgrade;
 import com.mojang.serialization.Codec;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.world.item.ItemStack;
@@ -18,6 +19,15 @@ public class ModDataComponents {
             ItemDataKey.create("weapon_enhancement", WeaponEnhancement.CODEC);
 
 
+
+    public static final ItemDataKey<Integer> SIGN_LEVEL =
+            ItemDataKey.create("sign_level", Codec.intRange(0, SignLevelUpgrade.MAX_LEVEL));
+
+    public static final ItemDataKey<Boolean> SIGN_SHOP_REFRESH_PENDING =
+            ItemDataKey.create("sign_shop_refresh_pending", Codec.BOOL);
+
+    public static final ItemDataKey<Boolean> SIGN_AWAKENED =
+            ItemDataKey.create("sign_awakened", Codec.BOOL);
 
     // 护法立牌(misaki):触发骰神赐福累计的被动层数(最大 3 层)
     public static final ItemDataKey<Integer> MISAKI_SIGN_STACKS =
@@ -46,6 +56,9 @@ public class ModDataComponents {
     public static final ItemDataKey<Boolean> PADMAN_FORCE_SIX =
             ItemDataKey.create("padman_force_six", Codec.BOOL);
 
+    public static final ItemDataKey<Boolean> PADMAN_ACTIVE_SPEED =
+            ItemDataKey.create("padman_active_speed", Codec.BOOL);
+
     public static final ItemDataKey<Integer> JASMINE_ATK_BONUS =
             ItemDataKey.create("jasmine_atk_bonus", Codec.INT);
 
@@ -69,6 +82,10 @@ public class ModDataComponents {
     public static final ItemDataKey<Boolean> TEMPORARY_CARD =
             ItemDataKey.create("temporary_card", Codec.BOOL);
 
+    /** A returned physical card may build scales again, but cannot earn another Token pair. */
+    public static final ItemDataKey<Boolean> QUIVER_REFUND =
+            ItemDataKey.create("quiver_refund", Codec.BOOL);
+
     /**
      * 临时牌的**到期刻**(绝对 gameTime;{@code 0} = 未设限,判据见
      * {@code item/card/TemporaryCardUtil#NO_EXPIRY})。
@@ -89,16 +106,19 @@ public class ModDataComponents {
     public static final ItemDataKey<UUID> TEMPORARY_CARD_OWNER =
             ItemDataKey.create("temporary_card_owner", UUIDUtil.CODEC);
 
+    public static final ItemDataKey<UUID> RECURRENCE_SERIAL =
+            ItemDataKey.create("recurrence_serial", UUIDUtil.CODEC);
+
     // 专属效果牌:获得者 UUID(空表示尚未绑定,首次使用时绑定)
     public static final ItemDataKey<Optional<UUID>> OWNER_UUID =
             ItemDataKey.create("owner_uuid", UUIDUtil.CODEC.optionalFieldOf("id").codec());
 
-    // 专属物品:获得者显示名(2026-10-27)。tooltip 在客户端渲染,按 UUID 反查只认在线玩家,
+    // 专属物品:获得者显示名。tooltip 在客户端渲染,按 UUID 反查只认在线玩家,
     // 故绑定时一并写名字;空串 = 未绑定 / 名字缺失(tooltip 显示「未知」)。
     public static final ItemDataKey<String> OWNER_NAME =
             ItemDataKey.create("owner_name", Codec.STRING);
 
-    // 强化拒止物品形态(2026-10-25):回收进物品时带走的三份状态 —— 关联血量 / 已存活 tick / 已发放充能。
+    // 强化拒止物品形态:回收进物品时带走的三份状态 —— 关联血量 / 已存活 tick / 已发放充能。
     // 1.20.1 由 ItemDataKey(ItemStack NBT)承载,随物品同步到客户端(据此画耐久条与 tooltip)。
     public static final ItemDataKey<Integer> REPULSION_HEALTH =
             ItemDataKey.create("repulsion_health", Codec.INT);

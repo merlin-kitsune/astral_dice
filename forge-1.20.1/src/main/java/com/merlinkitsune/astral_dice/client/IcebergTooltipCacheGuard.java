@@ -91,8 +91,6 @@ import org.slf4j.LoggerFactory;
  *       与真正的绘制（`:1517`）；</li>
  *   <li>26.1.2：同一事件，落点 {@code GuiGraphicsExtractor#tooltip}（源码 `:1148`）——
  *       ⚠️ 注意 Iceberg 1.4.1.1 的**方法头**注入在它之前，这正是「必须跳过被管理态」的原因；</li>
- *   <li>Fabric 1.20.1：本线没有该事件的派发源，改由 {@code ClientTooltipBridgeMixin} 在
- *       {@code GuiGraphics#renderTooltipInternal} 的 `HEAD` 直接调用 {@link #reset()}。</li>
  * </ul>
  *
  * <h2>⚠️ 边界与安全</h2>

@@ -35,51 +35,23 @@ public final class ModTags {
         public static final TagKey<Item> IS_EXCLUSIVE =
                 ItemTags.create(Identifier.fromNamespaceAndPath(AstralDiceMod.MODID, "is_exclusive"));
 
-        /**
-         * 专属筹码（6 枚：诅咒之剑 / 复仇之戟 / 贯穿之铳 / 石中剑-精良 / 石中剑-传说 / 完美树枝）。
-         *
-         * <p>目前只作为数据标签存在，尚无任何消费方；后续玩法设计再接入。
-         */
+        /** 高阶筹码的研究标签。 */
         public static final TagKey<Item> EXCLUSIVE_CHIPS =
                 ItemTags.create(Identifier.fromNamespaceAndPath(AstralDiceMod.MODID, "exclusive_chips"));
 
-        /**
-         * 筹码流派标签：{@code School.STARLIGHT}（11 枚）。
-         *
-         * <p>收录 {@code ChipShopCatalog.POOL} 中该流派的全部筹码，顺序与 POOL 一致。
-         *
-         * <p>目前只作为数据标签存在，尚无任何消费方；后续研究系统接入时再使用。
-         */
+        /** 星光筹码。 */
         public static final TagKey<Item> SCHOOL_STARLIGHT =
                 ItemTags.create(Identifier.fromNamespaceAndPath(AstralDiceMod.MODID, "school_starlight"));
 
-        /**
-         * 筹码流派标签：{@code School.HEALING}（10 枚）。
-         *
-         * <p>收录 {@code ChipShopCatalog.POOL} 中该流派的全部筹码，顺序与 POOL 一致。
-         *
-         * <p>目前只作为数据标签存在，尚无任何消费方；后续研究系统接入时再使用。
-         */
+        /** 治愈筹码。 */
         public static final TagKey<Item> SCHOOL_HEALING =
                 ItemTags.create(Identifier.fromNamespaceAndPath(AstralDiceMod.MODID, "school_healing"));
 
-        /**
-         * 筹码流派标签：{@code School.MARK}（9 枚）。
-         *
-         * <p>收录 {@code ChipShopCatalog.POOL} 中该流派的全部筹码，顺序与 POOL 一致。
-         *
-         * <p>目前只作为数据标签存在，尚无任何消费方；后续研究系统接入时再使用。
-         */
+        /** 标记筹码。 */
         public static final TagKey<Item> SCHOOL_MARK =
                 ItemTags.create(Identifier.fromNamespaceAndPath(AstralDiceMod.MODID, "school_mark"));
 
-        /**
-         * 筹码流派标签：{@code School.CHARGE}（11 枚）。
-         *
-         * <p>收录 {@code ChipShopCatalog.POOL} 中该流派的全部筹码，顺序与 POOL 一致。
-         *
-         * <p>目前只作为数据标签存在，尚无任何消费方；后续研究系统接入时再使用。
-         */
+        /** 充能筹码。 */
         public static final TagKey<Item> SCHOOL_CHARGE =
                 ItemTags.create(Identifier.fromNamespaceAndPath(AstralDiceMod.MODID, "school_charge"));
 

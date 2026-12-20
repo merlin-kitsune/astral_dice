@@ -2,6 +2,9 @@
   "values": [
     "astral_dice:card_cost",
     "astral_dice:unreducible_damage",
-    "astral_dice:skill_damage"
+    "astral_dice:card_spell",
+    "astral_dice:chip_spell",
+    "astral_dice:skill_damage",
+    "astral_dice:railgun_lightning"
   ]
 }

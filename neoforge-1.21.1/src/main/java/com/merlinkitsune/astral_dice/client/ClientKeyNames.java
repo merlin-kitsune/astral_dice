@@ -30,10 +30,11 @@ public final class ClientKeyNames {
 
     /**
      * 立牌主动技能键的当前显示名（如 {@code J}，或玩家改键后的实际按键名）。
-     * <p>取值失败时返回 {@code null}，由调用方决定回退字面量。
+     * <p>未绑定或取值失败时返回 {@code null}。
      */
     public static String activateSignKey() {
-        return keyName(KeyBindingSetup.ACTIVATE_SIGN_KEY);
+        KeyMapping mapping = KeyBindingSetup.ACTIVATE_SIGN_KEY;
+        return mapping.isUnbound() ? null : keyName(mapping);
     }
 
     /**

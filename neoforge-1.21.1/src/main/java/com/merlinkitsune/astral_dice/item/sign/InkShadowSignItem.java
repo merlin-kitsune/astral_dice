@@ -30,7 +30,7 @@ import net.minecraft.world.phys.HitResult;
  * 因此<b>第二次按键不经过 {@code performSkill}</b>：{@code network/SignActivatePayload} 先用
  * {@link InkShadowSignManager#tryPlaceEndFromKey} 这个前置钩子直接放终点门（与 forge-1.20.1 同构）；
  * pending 一清空，锁定机下一拍自然结束锁定，冷却走<b>全局立牌规则</b>
- * （{@code AstralGameplayConstants.SIGN_ACTIVE_COOLDOWN_SECONDS}，默认 180 s，含充能封顶与电池减免）。
+ * （基础 3:00，额外电池可缩短 30%）。
  */
 public class InkShadowSignItem extends BaseSignItem {
 
@@ -70,7 +70,7 @@ public class InkShadowSignItem extends BaseSignItem {
     /**
      * 判定「踩在门正上方」的水平半径（格）。
      *
-     * <p>2026-11-10 用户裁决：原实现用实体包围箱外扩 0.6 格判定，范围过大（贴着门边走过也会被传）。
+     * <p>原实现用实体包围箱外扩 0.6 格判定，范围过大（贴着门边走过也会被传）。
      * 现在必须落在门盘中心 {@code STAND_RADIUS} 之内才算站上，配合 {@code STAND_TICKS} 站定后才传送。
      */
     public static final double STAND_RADIUS = 0.55D;
@@ -123,7 +123,7 @@ public class InkShadowSignItem extends BaseSignItem {
         }
         BlockPos target = resolvePlacePos(player);
         if (target == null) {
-            sendSignActionBar(player, "msg.astral_dice.inkshadow_no_ground");
+            sendSignActionBarColored(player, SignActionBar.DENY_COLOR, "msg.astral_dice.inkshadow_no_ground");
             return InteractionResultHolder.fail(stack);
         }
         return InkShadowSignManager.placePortal(serverLevel, serverPlayer, target)
@@ -158,7 +158,7 @@ public class InkShadowSignItem extends BaseSignItem {
         }
     }
 
-    // 2026-11-11 补齐：暗影之门依赖 ServerPlayer 会话（准星射线 + 门对记录），类玩家宿主不可复刻。
+    // 暗影之门依赖 ServerPlayer 会话（准星射线 + 门对记录），类玩家宿主不可复刻。
     @Override
     protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
         return SignEntitySkills.deny("inkshadow", owner, "needs_player_session");

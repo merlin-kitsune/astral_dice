@@ -1,327 +1,377 @@
-"""守卫:枪械/枪弹判定常量与证据表的一致性。
+#!/usr/bin/env python3
+"""Check Astral Dice damage IDs, melee eligibility and the pinned Minecraft mod samples.
 
-用法:
-    python tools/verify_firearm_detection.py              # 0 = 通过, 1 = 有漂移
-    python tools/verify_firearm_detection.py --jars temp/t04/mods
-                                                          # 额外回查实物 jar(强烈建议)
+    python tools/verify_firearm_detection.py          # offline, requires temp/t04/mods
+    python tools/verify_firearm_detection.py --fetch  # fetch missing files, then verify
+    python tools/verify_firearm_detection.py --jars <sample-directory>
+    python tools/verify_firearm_detection.py --no-jars  # source-only diagnostic
 
-四道判据:
-  ① 四线(`neoforge-1.21.1`/`forge-1.20.1`/`neoforge-26.1.2`/`fabric-1.20.1`)常量**逐项同构**;
-  ② Java 常量与 `tools/firearm-detection-evidence.json` **一一对应**(两个方向都比);
-  ③ 近战判定的硬约束(黑名单六项排除 / 无条件 `return true;` 收尾 / 显式纳入清单及其**平台期望**
-     `PAN_EXPECT`(缺期望项=FAIL,非期望项=note) / 顺序判据:纳入判定必须先于 BlockItem 与非武器工具排除);
-  ④ **实物回查(默认强制)** —— 在真实 jar 里验证三件事:
-     a. 每个伤害类型 key 都能找到 `data/<ns>/damage_type/<path>.json`;
-     b. 每条**弹丸包名前缀**都真的存在对应的包(至少一个 `.class`);
-     c. 证据 JSON 的 `projectileClasses` 的 FQCN 前缀落在上面某条包名前缀之内。
-     ⚠️ 这条才拦得住「四线 Java 与证据表**一起**改错」的假绿(判据 ①②③ 只做三方自洽比对)。
-     jar 目录缺失时**默认判 FAIL**;确实要跳过(如干净检出)必须显式 `--no-jars`。
-
-为什么需要它:枪弹判定表是**逐条从第三方实物 jar 取证**得到的;一旦与证据表脱钩(或四线之间
-不同步),就会静默退化成「部分模组漏判」。本脚本把这条约定机械化。
+Samples are read as ZIP archives. They are never loaded into a game or committed.
 """
+import argparse
+import hashlib
 import io
 import json
 import os
+from pathlib import Path
 import re
+import shutil
 import sys
-import zipfile
-# --- stdout/stderr 编码自愈（统一口径：python 侧强制 UTF-8；勿删）---
-# 背景：Windows 默认代码页 936 下 python 子进程的 sys.stdout.encoding 为 gbk，
-# 本脚本打印的 ⇒/⚠/✅/↔ 等符号 GBK 不可表示 ⇒ 直接 UnicodeEncodeError
-# 退出码 1（“门会红但红的原因是崩溃”）。此块使脚本不依赖调用者环境与宿主编码。
-# ⚠ 块内引用 sys ⇒ 必须位于**所有 import 之后**；也**不得**加 except-pass（会静默失效）。
-def _astral_heal_stdio() -> None:  # pragma: no cover - 环境适配
-    for _stream_name in ("stdout", "stderr"):
-        _stream = getattr(sys, _stream_name, None)
-        _reconf = getattr(_stream, "reconfigure", None)
-        if _reconf is None:
-            continue
-        try:
-            _reconf(encoding="utf-8", errors="replace")
-        except Exception as _exc:  # noqa: BLE001 - 明确告警，绝不静默
-            sys.stderr.write(
-                "[astral-gate] WARN: %s.reconfigure(utf-8) failed: %r\n"
-                % (_stream_name, _exc)
-            )
+import tempfile
+from urllib.parse import unquote
+from urllib.request import Request, urlopen
+from zipfile import BadZipFile, ZipFile
 
-
-_astral_heal_stdio()
-
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LINES = ["neoforge-1.21.1", "forge-1.20.1", "neoforge-26.1.2", "fabric-1.20.1"]
-PKG = "src/main/java/com/merlinkitsune/astral_dice/"
-EVIDENCE = os.path.join(ROOT, "tools", "firearm-detection-evidence.json")
-
-fails = []
-notes = []
-
-
-def read(p):
-    with open(p, "rb") as fh:
-        return fh.read().decode("utf-8")
-
-
-def grab(text, name, opener):
-    m = re.search(re.escape(name) + r"\s*=\s*" + re.escape(opener) + r"\((.*?)\);", text, re.S)
-    return m.group(1) if m else None
-
-
-def strings(block):
-    return re.findall(r'"([^"]*)"', block or "")
-
-
-def keys(block):
-    return ["%s:%s" % (a, b) for a, b in re.findall(r'key\(\s*"([^"]+)"\s*,\s*"([^"]+)"\s*\)', block or "")]
-
-
-# ------------------------------------------------------------------ ① 解析四线
-data = {}
-for ln in LINES:
-    dice = read(os.path.join(ROOT, ln, PKG, "combat", "DiceCombatEvents.java"))
-    spell = read(os.path.join(ROOT, ln, PKG, "combat", "SpellDamageRegistry.java"))
-    blk = {
-        "namespaces": grab(dice, "FIREARM_ITEM_NAMESPACES", "java.util.Set.of"),
-        "itemIds": grab(dice, "FIREARM_ITEM_IDS", "java.util.Set.of"),
-        "damageTypes": grab(spell, "FIREARM_DAMAGE_TYPES", "List.of"),
-        "packages": grab(spell, "FIREARM_PROJECTILE_PACKAGES", "List.of"),
-    }
-    for tag, raw in blk.items():
-        if raw is None:
-            fails.append("%s: 未找到常量 %s(grab 返回 None)" % (ln, tag))
-    data[ln] = {
-        "namespaces": sorted(strings(blk["namespaces"])),
-        "itemIds": sorted(strings(blk["itemIds"])),
-        "damageTypes": sorted(keys(blk["damageTypes"])),
-        "packages": sorted(strings(blk["packages"])),
-        "hasIsFirearmItem": "public static boolean isFirearmItem(ItemStack stack)" in dice,
-        # ---- 2026-10-03 第二批:近战判定**回退为黑名单** + 两口「饕餮之锅」显式纳入 ----
-        "meleeChecksEmptyHand": "if (held.isEmpty()) return false;" in dice,
-        "meleeChecksShield": "held.is(Items.SHIELD)" in dice,
-        "meleeChecksProjectileWeapon": "ProjectileWeaponItem) return false;" in dice,
-        "meleeChecksBlock": "BlockItem) return false;" in dice,
-        "meleeChecksFirearm": "if (isFirearmItem(held)) return false;" in dice,
-        # 黑名单收尾:排除完毕后无条件放行(不再有任何「必须是武器/工具」的收口)
-        "meleeReturnsTrue": "        return true;" in dice,
-        # 显式纳入清单(两口锅)—— id 必须逐字来自实物 jar
-        "meleeHasIncludeList": "MELEE_WEAPON_EXTRA_INCLUDES" in dice,
-        "meleeHasIncludeHelper": "private static boolean isExplicitMeleeWeapon(ItemStack held)" in dice,
-        "meleeChecksInclude": "if (isExplicitMeleeWeapon(held)) return true;" in dice,
-        "meleeIncludesEldritchPan": '"enigmaticlegacy:eldritch_pan"' in dice,
-        "meleeIncludesVoraciousPan": '"enigmaticdelicacy:voracious_pan"' in dice,
-        # 非武器工具(剪刀/钓竿/打火石/刷子)—— 2026-10-03 同日二版**重新纳入黑名单**(用户裁决)
-        "meleeChecksNonCombatTools": all(
-            s in dice for s in ("held.is(Items.SHEARS)", "held.is(Items.FISHING_ROD)",
-                                "held.is(Items.FLINT_AND_STEEL)", "held.is(Items.BRUSH)")),
-        # 白名单形态必须彻底消失(否则宁可报错也不要静默留下半套逻辑)
-        "meleeWhitelistHelperLeft": "isWeaponOrTool" in dice,
-        "meleeNonCombatToolsConstantLeft": "VANILLA_NON_COMBAT_TOOLS" in dice,
-        # 顺序判据要用原文(不参与上面按 key 的同构比对)
-        "_dice": dice,
-    }
-
-base = data[LINES[0]]
-for ln in LINES[1:]:
-    for k in ("namespaces", "itemIds", "damageTypes", "packages"):
-        if data[ln][k] != base[k]:
-            fails.append("四线不同构: %s 的 %s 与 %s 不一致" % (ln, k, LINES[0]))
-
-# --------------------------------------------------- ③ 近战判定的硬约束
-# ⚠️ 移植线豁免（**仅限本批新增的「非武器工具」判据**）：按 AGENTS 第 221 行 ①，`fabric-1.20.1`
-#    不参与三线的「同批实施」—— 这四件是否重新纳入黑名单由用户单独下达移植批次。
-#    此处**记为 SKIP 并打印在摘要里**，不判 FAIL（判据不许模糊回退：SKIP 必须有存在感，
-#    不能靠静默通过）。
-TRANSPLANT_SKIPS = {"fabric-1.20.1": {"meleeChecksNonCombatTools"}}
-skips = []
-
-# ---- 「两口锅」显式纳入项的**平台期望矩阵**（2026-10-05 同步 2026-10-04 的联动裁决）----
-# 为什么不能写「四线同构」:`MELEE_WEAPON_EXTRA_INCLUDES` 是按**注册名**的字符串集合 ——
-#   未装对应模组时恒 false ⇒ **多一项无害**,但**少一项**会让该模组的锅被 `BlockItem` 排除(静默漏判)。
-#   而「哪些线装了哪个模组」是**平台事实**,不是常量漂移 ⇒ 判据必须按线给期望:
-#   缺期望项 = FAIL;非期望项出现 = 记 note(冗余项,不阻断)。
-# · `enigmaticlegacy:eldritch_pan` = **1.20.1 版「神秘遗物」**(modId `enigmaticlegacy`)的饕餮之锅。
-#     forge-1.20.1    → 必须存在(该线实装此模组)
-#     neoforge-1.21.1 → **保留**:2026-10-03 加入时的通用防御;该线实装的是 `enigmaticlegacyplus`,
-#                        故此条属**无害冗余**,有意留作基准线现状(清理须单独裁决,不在守门里静默允许)
-#     fabric-1.20.1   → **不在期望内**:2026-10-04 用户裁决「fabric 端排除全部第三方模组联动
-#                        (该端无神秘遗物)」,提交 45405f0e
-#     neoforge-26.1.2 → **不在期望内**:2026-10-04 裁决「按平台存在性对齐,移除神秘遗物联动」,提交 4ec86207
-# · `enigmaticdelicacy:voracious_pan` = 1.21.1 版「饕餮之锅」,且本身是 **BlockItem**
-#     ⇒ **四线全需**(任一缺失都不得放行;靠本清单才不被 `BlockItem` 排除)
-PAN_EXPECT = {
-    "meleeIncludesEldritchPan": ({"neoforge-1.21.1", "forge-1.20.1"},
-                                 "enigmaticlegacy:eldritch_pan", "1.20.1 版「神秘遗物」的饕餮之锅"),
-    "meleeIncludesVoraciousPan": (set(LINES),
-                                  "enigmaticdelicacy:voracious_pan", "1.21.1 版「饕餮之锅」(本身是 BlockItem)"),
+ROOT = Path(__file__).resolve().parents[1]
+EVIDENCE = ROOT / "tools/firearm-detection-evidence.json"
+DEFAULT_JARS = ROOT / "temp/t04/mods"
+LINES = ("forge-1.20.1", "neoforge-1.21.1", "neoforge-26.1.2")
+JAVA = Path("src/main/java/com/merlinkitsune/astral_dice")
+COMMON = ROOT / "common" / JAVA
+PANS = {"enigmaticlegacy:eldritch_pan", "enigmaticdelicacy:voracious_pan", "kaleidoscope_cookery:pot"}
+# Required inheritance chain, from the Minecraft base outward. Keep it independent of the manifest.
+CONTROL_CLASSES = {
+    "supplementaries:slingshot": ("net.mehvahdjukaar.supplementaries.common.items.SlingshotItem",),
+    "anvilcraft:spectral_slingshot": (
+        "dev.dubhe.anvilcraft.item.SpectralSlingshotItem",
+        "dev.dubhe.anvilcraft.item.weapon.SpectralWeaponLauncherItem",
+    ),
+    None: (),  # Quark pickarang
 }
 
-for ln in LINES:
-    d = data[ln]
-    if not d["hasIsFirearmItem"]:
-        fails.append("%s: 缺少 isFirearmItem(ItemStack)" % ln)
-    if d["meleeWhitelistHelperLeft"]:
-        fails.append("%s: 近战判定仍残留 isWeaponOrTool(白名单形态未清理干净)" % ln)
-    if d["meleeNonCombatToolsConstantLeft"]:
-        fails.append("%s: 近战判定仍残留 VANILLA_NON_COMBAT_TOOLS(白名单批次的命名常量 —— "
-                     "黑名单形态应改用 Items.SHEARS 等直接判定)" % ln)
-    for flag, desc in (("meleeChecksEmptyHand", "未排除空手"),
-                       ("meleeChecksShield", "未排除盾牌"),
-                       ("meleeChecksProjectileWeapon", "未排除 ProjectileWeaponItem(弓/弩/弹弓)"),
-                       ("meleeChecksBlock", "未排除方块"),
-                       ("meleeChecksFirearm", "未调用 isFirearmItem(枪械本体应被排除)"),
-                       ("meleeChecksNonCombatTools", "未排除非武器工具(剪刀 / 钓竿 / 打火石 / 刷子 —— "
-                        "2026-10-03 同日二版按用户裁决重新纳入黑名单)"),
-                       ("meleeReturnsTrue", "未以无条件 `return true;` 收尾(黑名单模式未生效)"),
-                       ("meleeHasIncludeList", "缺少 MELEE_WEAPON_EXTRA_INCLUDES 显式纳入清单"),
-                       ("meleeHasIncludeHelper", "缺少 isExplicitMeleeWeapon 辅助方法"),
-                       ("meleeChecksInclude", "isMeleeWeaponAttack 未先查显式纳入清单")):
-        if not d[flag]:
-            if flag in TRANSPLANT_SKIPS.get(ln, ()):
-                skips.append("%s: %s（移植线滞后，待用户下达批次）" % (ln, desc))
-                continue
-            fails.append("%s: %s" % (ln, desc))
-    # ★ 「两口锅」按**平台期望矩阵**判定(不做四线同构) —— 由来见上方 PAN_EXPECT 注释。
-    for flag, (expect, pid, why) in PAN_EXPECT.items():
-        if ln in expect and not d[flag]:
-            fails.append("%s: 显式纳入清单缺 %s（%s）—— 缺它会让该锅被 BlockItem 排除"
-                         % (ln, pid, why))
-        elif d[flag] and ln not in expect:
-            notes.append("%s: 显式纳入清单含 %s，但该线按平台口径不含对应联动模组（%s）"
-                         "⇒ 冗余项（无害：未装该模组时恒 false）" % (ln, pid, why))
-    # ★ 顺序判据:显式纳入必须**先于** BlockItem 排除 —— 1.21.1 的饕餮之锅正是 BlockItem,
-    #   顺序写反 = 该锅被排除,而上面所有「存在性」断言仍会通过(典型的假绿)。
-    try:
-        i_inc = d["_dice"].index("if (isExplicitMeleeWeapon(held)) return true;")
-        i_blk = d["_dice"].index("BlockItem) return false;")
-        if i_inc > i_blk:
-            fails.append("%s: 显式纳入判定写在 BlockItem 排除之后 ⇒ 方块化的饕餮之锅仍会被排除" % ln)
-        # ★ 同理:显式纳入也必须先于「非武器工具」排除 —— 否则将来某模组的合法武器若恰好是
-        #   剪刀/钓竿/打火石/刷子的同 id 或子类,会被这一条静默杀掉,而存在性断言照样全绿。
-        if "meleeChecksNonCombatTools" in TRANSPLANT_SKIPS.get(ln, ()):
-            pass                       # 该线未纳入本批 ⇒ 顺序判据随之豁免（已在 skips 里登记）
+
+def source(path):
+    text = path.read_text(encoding="utf-8")
+    return re.sub(r"//[^\n]*|/\*.*?\*/", "", text, flags=re.S)
+
+
+def compact(text):
+    return re.sub(r"\s+", "", text)
+
+
+def method(java, signature):
+    """Select the exact overload and ignore formatting of its body."""
+    match = re.search(signature + r"\s*\{", java)
+    if not match:
+        raise ValueError("找不到方法 " + signature)
+    depth = 1
+    for index in range(match.end(), len(java)):
+        if java[index] == "{":
+            depth += 1
+        elif java[index] == "}":
+            depth -= 1
+            if depth == 0:
+                return compact(java[match.end():index])
+    raise ValueError("方法体未闭合 " + signature)
+
+
+def literals(java, name):
+    block = re.search(r"\b" + name + r"\s*=\s*(?:Set|List)\.of\((.*?)\);", java, re.S)
+    if not block:
+        raise ValueError("找不到常量 " + name)
+    return re.findall(r'"([^"]+)"', block[1])
+
+
+def compare(errors, title, actual, expected):
+    if sorted(actual) != sorted(expected):
+        errors.append("%s: 实际 %s，预期 %s" % (title, sorted(actual), sorted(expected)))
+
+
+def check_categories(ev, errors):
+    expected = {}
+    controls = [m["itemId"] for m in ev["slingshots"]]
+    if len(controls) != len(CONTROL_CLASSES) or set(controls) != CONTROL_CLASSES.keys():
+        errors.append("需分别提供 Supplementaries、AnvilCraft、Quark 各 1 份对照")
+    if any("damageTypes" in m for m in ev["slingshots"]):
+        errors.append("对照样本不能作为伤害样本处理")
+    artifacts = [m["artifact"] for m in ev["mods"] + ev["slingshots"]]
+    if len(artifacts) != len(set(artifacts)):
+        errors.append("证据表中存在重复文件")
+    if "tacz-neoforge-1.21.1-1.2.0.jar" not in artifacts or not any(
+            name.startswith("tacz-1.20.1-") for name in artifacts):
+        errors.append("TaCZ 缺少 Forge 1.20.1 或官方 NeoForge 1.21.1（1.2.0）样本")
+    for mod in ev["mods"]:
+        if not mod["damageTypes"]:
+            errors.append(mod["artifact"] + " 未声明任何伤害类型")
+        for entry in mod["damageTypes"]:
+            key = entry["key"]
+            category = entry.get("category", "GUN")
+            if category not in ("GUN", "EXPLOSION") or expected.setdefault(key, category) != category:
+                errors.append("证据表伤害分类冲突 " + key)
+            if not entry.get("messageId"):
+                errors.append("证据表缺少 messageId " + key)
+
+    defaults = source(COMMON / "damage/DefaultDamageCategories.java")
+    actual = {}
+    for category, args in re.findall(r"register\(\s*sources,\s*Category\.(\w+),(.+?)\);", defaults, re.S):
+        for key in re.findall(r'"([^"]+)"', args):
+            if key in actual:
+                errors.append("重复注册伤害源 " + key)
+            actual[key] = category
+    for key, category in expected.items():
+        if actual.get(key) != category:
+            errors.append("%s: 实际 %s，预期 %s" % (key, actual.get(key), category))
+    for key, category in actual.items():
+        if category == "GUN" and key not in expected:
+            errors.append("未登记证据的枪弹伤害源 " + key)
+
+    rules = source(COMMON / "damage/DamageRuleRegistry.java")
+    classify = method(rules, r"static\s+Category\s+classifySource\([^)]*\)")
+    lookup = classify.find("DefaultDamageCategories.find(id)")
+    exact = classify.find(compact("if (builtin != null && builtin != Category.RANGED) return builtin;"))
+    fallback = classify.find(compact("if (SpellDamageRegistry.matchesFirearmFallback(source)) return Category.GUN;"))
+    if not 0 <= lookup < exact < fallback:
+        errors.append("内置伤害分类须先于枪弹兜底判定")
+    hit = method(rules, r"static\s+Hit\s+resolveHit\([^)]*\)")
+    if "hasWeapon.test(attacker)" not in hit:
+        errors.append("resolveHit 缺少进攻方武器检查")
+    print("伤害源 %d，枪弹 %d，爆炸 %d" % (
+        len(expected), list(expected.values()).count("GUN"), list(expected.values()).count("EXPLOSION")))
+
+
+def check_melee(ev, errors):
+    java = source(COMMON / "combat/DiceCombatWeapons.java")
+    compare(errors, "命名空间", literals(java, "FIREARM_ITEM_NAMESPACES"), ev["namespaceWideExclusion"])
+    compare(errors, "物品 ID", literals(java, "FIREARM_ITEM_IDS"), ev["itemIdExclusion"])
+    missing = PANS - set(literals(java, "SPECIAL_MELEE_WEAPONS"))
+    if missing:
+        errors.append("缺少特殊锅 " + str(sorted(missing)))
+
+    signature = r"static\s+boolean\s+isMeleeWeapon\(\s*ItemStack\s+stack,\s*boolean\s+isDiggerItem"
+    tagged = method(java, signature + r",\s*TagKey<Item>\s+toolTag\s*\)")
+    melee = method(java, signature + r"\s*\)")
+    tool_checks = ("boolean isTool = isDiggerItem || item instanceof BucketItem "
+                   "|| item instanceof SpyglassItem || stack.is(toolTag);")
+    if compact(tool_checks) not in tagged or compact("return isMeleeWeapon(stack, isTool);") not in tagged:
+        errors.append("工具标签和额外工具判定未交给共用近战入口")
+
+    empty = melee.find(compact("if (stack.isEmpty()) return false;"))
+    pans = melee.find(compact("if (id != null && SPECIAL_MELEE_WEAPONS.contains(id.toString())) return true;"))
+    final = melee.find(compact("return id == null || !isFirearm(id.getNamespace(), id.toString());"))
+    if not 0 <= empty < pans < final:
+        errors.append("近战判定须按空手、特殊锅、普通排除项、枪械的顺序执行")
+        return
+    reject = re.findall(r"if\(([^;{}]+?)\)(?:\{returnfalse;\}|returnfalse;)", melee[pans:final])
+    exclusions = (
+        "isDiggerItem||stack.is(Items.SHIELD)", "item instanceof ProjectileWeaponItem",
+        "item instanceof BlockItem", "stack.is(ItemTags.AXES)", "stack.is(ItemTags.PICKAXES)",
+        "stack.is(ItemTags.SHOVELS)", "stack.is(ItemTags.HOES)", "item instanceof ShearsItem",
+        "item instanceof FishingRodItem", "item instanceof FlintAndSteelItem", "item instanceof BrushItem",
+        "UTILITY_TOOL_TAGS.contains(tag.location().toString())",
+    )
+    for test in exclusions:
+        if not any(compact(test) in condition for condition in reject):
+            errors.append("特殊锅放行后缺少排除条件 " + test)
+    item_check = method(java, r"static\s+boolean\s+isFirearm\([^)]*\)")
+    if compact("return FIREARM_ITEM_NAMESPACES.contains(namespace) || FIREARM_ITEM_IDS.contains(id);") not in item_check:
+        errors.append("枪械物品判定未使用命名空间和物品 ID 两张表")
+
+
+def check_line(line, ev, errors):
+    combat = ROOT / line / JAVA / "combat"
+    dice = source(combat / "DiceCombatEvents.java")
+    spell = source(combat / "SpellDamageRegistry.java")
+    compare(errors, line + " 弹丸包名前缀", literals(spell, "FIREARM_PROJECTILE_PACKAGES"),
+            ev["projectilePackagePrefixes"])
+    fallback = method(spell, r"static\s+boolean\s+matchesFirearmFallback\([^)]*\)")
+    if "FIREARM_PROJECTILE_PACKAGES" not in fallback or "cls.startsWith(pkg)" not in fallback:
+        errors.append(line + " 未使用弹丸包名前缀")
+    mining = "false" if line == "neoforge-26.1.2" else "held.getItem() instanceof DiggerItem"
+    calls = (
+        "return DiceCombatWeapons.isFirearmItem(stack);",
+        "return isMeleeWeapon(player.getMainHandItem());",
+        "return DiceCombatWeapons.isMeleeWeapon(held, " + mining + ", ModTags.Items.DICE_COMBAT_TOOLS);",
+        "attacker -> isMeleeWeapon(attacker.getMainHandItem()), DiceCombatEvents::findEquippedDie",
+    )
+    body = compact(dice)
+    for call in calls:
+        if compact(call) not in body:
+            errors.append(line + " 缺少 " + call)
+    shared = (ROOT / "common/src/main/java/com/merlinkitsune/astral_dice/combat/Counterattack.java").read_text(encoding="utf-8")
+    if "doubleattack=attackPower(player,ctx,stats);" not in compact(shared):
+        errors.append(line + " 反击未调用攻击力计算")
+    counter = method(shared, r"static\s+double\s+attackPower\([^)]*\)")
+    if ("DiceCombatModifiers.playerBaseAttackDamage(player)" not in counter
+            or compact("return DiceCombatEvents.finishDiceAttack(ctx, stats, attack, multiplier);") not in counter
+            or "highestHeldMeleeBaseDamage(" in counter):
+        errors.append(line + " 反击应使用当前攻击属性与共享牌点结算")
+
+
+def sha512(path):
+    digest = hashlib.sha512()
+    with path.open("rb") as stream:
+        for data in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(data)
+    return digest.hexdigest()
+
+
+def sample_path(directory, sample, fetch):
+    name = sample["artifact"]
+    url = sample["url"]
+    if (not re.fullmatch(r"[\w.+-]+\.jar", name)
+            or not re.fullmatch(r"https://cdn\.modrinth\.com/data/\w+/versions/\w+/[\w.%+-]+", url)
+            or unquote(url.split("/")[-1]) != name):
+        raise ValueError("无效的样本名称或来源")
+    path = directory / name
+    if not path.exists():
+        if not fetch:
+            raise ValueError("缺少样本，请使用 --fetch 或指定完整的 --jars 目录")
+        directory.mkdir(parents=True, exist_ok=True)
+        request = Request(url, headers={"User-Agent": "AstralDice/local-compat-check"})
+        with tempfile.TemporaryDirectory(dir=directory) as temp:
+            partial = Path(temp) / name
+            with urlopen(request, timeout=90) as src, partial.open("xb") as dst:
+                shutil.copyfileobj(src, dst)
+            if sha512(partial) != sample["sha512"]:
+                raise ValueError("下载内容的 SHA-512 不符")
+            # Publish only a verified file. A concurrent download must not be overwritten.
+            os.link(partial, path)
+    if sha512(path) != sample["sha512"]:
+        raise ValueError("SHA-512 不符，保留原文件")
+    return path
+
+
+def collect(archive, classes, messages):
+    """Keep nested mods with their parent, including Confluence's terra_guns."""
+    for name in archive.namelist():
+        if name.endswith(".class"):
+            classes.add(name[:-6].replace("/", "."))
+        elif name.endswith(".jar"):
+            with ZipFile(io.BytesIO(archive.read(name))) as nested:
+                collect(nested, classes, messages)
+        elif match := re.fullmatch(r"data/([^/]+)/damage_type/(.+)\.json", name):
+            key = match[1] + ":" + match[2]
+            value = json.loads(archive.read(name)).get("message_id")
+            if messages.setdefault(key, value) != value:
+                raise ValueError("同一个包中出现冲突的伤害类型 " + key)
+
+
+def check_mod(archive, mod, prefixes, seen):
+    classes, messages = set(), {}
+    collect(archive, classes, messages)
+    for entry in mod["damageTypes"]:
+        key = entry["key"]
+        if messages.get(key) != entry["messageId"]:
+            raise ValueError("%s message_id 为 %r，应为 %r" % (key, messages.get(key), entry["messageId"]))
+    for field in ("projectileClasses", "relatedProjectileClasses"):
+        for description in mod.get(field, []):
+            name = description.split()[0]
+            if name not in classes:
+                raise ValueError("缺少类 " + name)
+            if field == "projectileClasses":
+                matched = {prefix for prefix in prefixes if name.startswith(prefix)}
+                if not matched:
+                    raise ValueError("弹丸类不在已登记的包中 " + name)
+                seen.update(matched)
+
+
+def superclass(data, name):
+    """Read this_class and super_class without loading or executing the sample (JVMS 4.1, 4.4)."""
+    stream = io.BytesIO(data)
+
+    def number(size):
+        raw = stream.read(size)
+        if len(raw) != size:
+            raise ValueError("类文件不完整 " + name)
+        return int.from_bytes(raw, "big")
+
+    if number(4) != 0xCAFEBABE:
+        raise ValueError("类文件头错误 " + name)
+    stream.seek(4, 1)  # minor_version, major_version
+    count = number(2)
+    utf8, classes = {}, {}
+    # Other constant pool entries have fixed lengths. Long and double occupy two slots.
+    sizes = {3: 4, 4: 4, 5: 8, 6: 8, 8: 2, 9: 4, 10: 4, 11: 4, 12: 4,
+             15: 3, 16: 2, 17: 4, 18: 4, 19: 2, 20: 2}
+    index = 1
+    while index < count:
+        tag = number(1)
+        if tag == 1:
+            utf8[index] = stream.read(number(2))
+        elif tag == 7:
+            classes[index] = number(2)
+        elif tag in sizes:
+            stream.seek(sizes[tag], 1)
         else:
-            i_tools = d["_dice"].index("held.is(Items.SHEARS)")
-            if i_inc > i_tools:
-                fails.append("%s: 「非武器工具」排除写在显式纳入之后面（顺序写反）⇒ 同名合法武器无法被清单救回" % ln)
-    except (ValueError, KeyError) as e:
-        fails.append("%s: 无法校验近战排除项的顺序判据: %s" % (ln, e))
-    if not d["damageTypes"]:
-        fails.append("%s: FIREARM_DAMAGE_TYPES 为空(解析失败?)" % ln)
-    if not d["namespaces"]:
-        fails.append("%s: FIREARM_ITEM_NAMESPACES 为空(解析失败?)" % ln)
+            raise ValueError("未知常量池标签 %s (%s)" % (tag, name))
+        index += 2 if tag in (5, 6) else 1
+    number(2)  # access_flags
+    if utf8[classes[number(2)]] != name.replace(".", "/").encode("utf-8"):
+        raise ValueError("内部类名与路径不符 " + name)
+    return utf8[classes[number(2)]].decode("utf-8").replace("/", ".")
 
-# ------------------------------------------------------ ② 与证据表比对
-with open(EVIDENCE, encoding="utf-8") as fh:
-    ev = json.load(fh)
 
-ev_keys = sorted({t["key"] for m in ev["mods"] for t in m["damageTypes"]})
-if ev_keys != base["damageTypes"]:
-    fails.append("伤害类型表与证据 JSON 不一致: Java 独有 %s / JSON 独有 %s"
-                 % (sorted(set(base["damageTypes"]) - set(ev_keys)),
-                    sorted(set(ev_keys) - set(base["damageTypes"]))))
-if sorted(ev["namespaceWideExclusion"]) != base["namespaces"]:
-    fails.append("命名空间排除表与证据 JSON 不一致: Java %s / JSON %s"
-                 % (base["namespaces"], sorted(ev["namespaceWideExclusion"])))
-if sorted(ev["itemIdExclusion"]) != base["itemIds"]:
-    fails.append("物品 id 排除表与证据 JSON 不一致: Java %s / JSON %s"
-                 % (base["itemIds"], sorted(ev["itemIdExclusion"])))
-if sorted(ev["projectilePackagePrefixes"]) != base["packages"]:
-    fails.append("弹丸包名前缀与证据 JSON 不一致: Java %s / JSON %s"
-                 % (base["packages"], sorted(ev["projectilePackagePrefixes"])))
+def check_control(archive, sample):
+    item = sample["itemId"]
+    if item is None:
+        lang = json.loads(archive.read("assets/quark/lang/en_us.json"))
+        if "item.quark.pickarang" not in lang or any("slingshot" in key for key in lang):
+            raise ValueError("Quark 对照物品与证据不符")
+        return
+    namespace, key = item.split(":")
+    lang = json.loads(archive.read("assets/" + namespace + "/lang/en_us.json"))
+    if "item." + namespace + "." + key not in lang:
+        raise ValueError(item + " 缺少物品名")
+    names = set(archive.namelist())
+    ancestor = "net.minecraft.world.item.ProjectileWeaponItem"
+    for child in CONTROL_CLASSES[item]:
+        name = child
+        chain = set()
+        while name != ancestor:
+            path = name.replace(".", "/") + ".class"
+            if name in chain or path not in names:
+                raise ValueError(item + " 的继承链未到达 " + ancestor + "，停在 " + name)
+            chain.add(name)
+            name = superclass(archive.read(path), name)
+        ancestor = child
 
-for m in ev["mods"]:
-    if not m.get("artifact"):
-        fails.append("证据表缺 artifact: %s" % m.get("label"))
-    for t in m["damageTypes"]:
-        if not t.get("messageId"):
-            fails.append("证据表缺 messageId: %s" % t.get("key"))
 
-# ------------------------------------------- ④ 实物回查(默认强制,拦假绿)
-allow_no_jars = "--no-jars" in sys.argv
-jar_dir = None
-if "--jars" in sys.argv:
-    jar_dir = sys.argv[sys.argv.index("--jars") + 1]
-else:
-    cand = os.path.join(ROOT, "temp", "t04", "mods")
-    if os.path.isdir(cand):
-        jar_dir = cand
-
-if jar_dir and os.path.isdir(jar_dir):
-    present = set()       # data/<ns>/damage_type/<path>
-    class_paths = set()   # 全部 class 条目路径(含内嵌 jar)
-    roots = [os.path.join(jar_dir, f) for f in sorted(os.listdir(jar_dir)) if f.endswith(".jar")]
-    nested_dir = os.path.join(os.path.dirname(jar_dir), "_nested")
-    if os.path.isdir(nested_dir):
-        roots += [os.path.join(nested_dir, f)
-                  for f in sorted(os.listdir(nested_dir)) if f.endswith(".jar")]
-
-    def harvest(names, read):
-        for n in names:
-            if n.endswith(".class"):
-                class_paths.add(n)
-            m = re.match(r"data/([^/]+)/damage_type/(.+)\.json$", n)
-            if m:
-                present.add("%s:%s" % (m.group(1), m.group(2)))
-            if n.endswith(".jar"):
-                try:
-                    with zipfile.ZipFile(io.BytesIO(read(n))) as nz:
-                        harvest(nz.namelist(), nz.read)
-                except Exception:
-                    pass
-
-    for jp in roots:
+def check_samples(ev, directory, fetch, errors):
+    seen = set()
+    for sample in ev["mods"] + ev["slingshots"]:
         try:
-            with zipfile.ZipFile(jp) as z:
-                harvest(z.namelist(), z.read)
-        except Exception as e:
-            notes.append("跳过 %s: %s" % (os.path.basename(jp), e))
+            path = sample_path(directory, sample, fetch)
+            with ZipFile(path) as archive:
+                if "damageTypes" in sample:
+                    check_mod(archive, sample, ev["projectilePackagePrefixes"], seen)
+                else:
+                    check_control(archive, sample)
+            print("  OK " + path.name)
+        except (OSError, ValueError, KeyError, BadZipFile) as exc:
+            errors.append("%s: %s" % (sample["artifact"], exc))
+    compare(errors, "实物弹丸包名前缀", seen, ev["projectilePackagePrefixes"])
 
-    if not present:
-        fails.append("实物 jar 目录 %s 存在却未解析出任何 damage_type —— 判据 ④ 不可评估，拒绝通过" % jar_dir)
+
+def main():
+    parser = argparse.ArgumentParser(description="检查三线伤害分类、近战判定及第三方模组样本")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--fetch", action="store_true", help="从 Modrinth 补齐默认目录缺失的样本并校验 SHA-512")
+    group.add_argument("--jars", type=Path, default=DEFAULT_JARS, help="离线检查指定目录中的原版文件")
+    group.add_argument("--no-jars", action="store_true", help="仅诊断源码，跳过实物回查")
+    args = parser.parse_args()
+    errors = []
+    try:
+        ev = json.loads(EVIDENCE.read_text(encoding="utf-8"))
+        check_categories(ev, errors)
+        check_melee(ev, errors)
+        for line in LINES:
+            check_line(line, ev, errors)
+        if not args.no_jars:
+            check_samples(ev, args.jars, args.fetch, errors)
+    except (OSError, ValueError, KeyError) as exc:
+        errors.append(str(exc))
+    if errors:
+        print("FAIL (%d)" % len(errors))
+        for error in errors:
+            print("  - " + error)
+        return 1
+    if args.no_jars:
+        print("SOURCE ONLY — 已显式跳过第三方样本，未完成全量验证")
     else:
-        for k in base["damageTypes"]:
-            if k not in present:
-                fails.append("实物 jar 中找不到该伤害类型: %s" % k)
-        # b. 包名前缀必须在实物里真实存在
-        for pkg in base["packages"]:
-            prefix = pkg.replace(".", "/")
-            if not any(c.startswith(prefix) for c in class_paths):
-                fails.append("实物 jar 中找不到该弹丸包: %s" % pkg)
-        # c. 证据表里的弹丸类 FQCN 必须落在某条包名前缀内
-        for m in ev["mods"]:
-            for pc in m.get("projectileClasses", []):
-                fqcn = pc.split(" (")[0].strip()
-                if not any(fqcn.startswith(pk) for pk in base["packages"]):
-                    fails.append("证据表 projectileClasses 不落在任何包名前缀内: %s" % fqcn)
-        notes.append("实物回查: damage_type=%d, class 条目=%d;四线 %d 个 key 全命中=%s;%d 条包名前缀全存在=%s"
-                     % (len(present), len(class_paths), len(base["damageTypes"]),
-                        all(k in present for k in base["damageTypes"]),
-                        len(base["packages"]),
-                        all(any(c.startswith(pk.replace(".", "/")) for c in class_paths)
-                            for pk in base["packages"])))
-elif allow_no_jars:
-    notes.append("已显式 --no-jars ⇒ **仅**执行判据 ①②③(三方自洽比对);"
-                 "⚠️ 该模式**拦不住**「四线 Java 与证据表一起改错」的漂移,结论强度下降")
-else:
-    fails.append("未提供实物 jar(既无 --jars,默认目录 %s 也不存在)⇒ 判据 ④ 无法执行。"
-                 "证据不足,拒绝通过。确实要跳过请显式加 --no-jars(会降低强度)"
-                 % os.path.join(ROOT, "temp", "t04", "mods"))
+        print("PASS — 三线源码、%d 份伤害样本、%d 份对照样本" % (len(ev["mods"]), len(ev["slingshots"])))
+    return 0
 
-# ------------------------------------------------------------------ 输出
-print("FIREARM-DETECTION  verify")
-print("  lines                : %s" % ", ".join(LINES))
-print("  namespaces(%d)        : %s" % (len(base["namespaces"]), base["namespaces"]))
-print("  itemIds(%d)           : %s" % (len(base["itemIds"]), base["itemIds"]))
-print("  damageTypes(%d)       : %s" % (len(base["damageTypes"]), base["damageTypes"]))
-print("  projectilePackages(%d): %s" % (len(base["packages"]), base["packages"]))
-print("  evidence mods        : %d" % len(ev["mods"]))
-for n in notes:
-    print("  note: " + n)
-for s in skips:
-    print("  skip: " + s)
-if fails:
-    print("\nFAIL (%d)" % len(fails))
-    for f in fails:
-        print("  - " + f)
-    sys.exit(1)
-print("\nPASS — 四线同构,与 tools/firearm-detection-evidence.json 逐项一致")
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.exit(main())

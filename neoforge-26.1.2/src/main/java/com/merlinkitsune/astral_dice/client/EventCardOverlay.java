@@ -9,6 +9,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.FontDescription;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.neoforged.neoforge.client.gui.GuiLayer;
@@ -23,7 +25,7 @@ import java.util.List;
  * 卡框 `textures/gui/event/card_frame.png`（44×67，= `fanny_skill_event.png`）先画，事件图
  * `textures/gui/event/<path>.png`（64×64）等比缩到 **38×38 贴 (3,3)** —— 与商店的
  * {@code FACE_SIZE=38 / FACE_X_OFF=3 / FACE_Y_OFF=3} 完全一致；两者**在同一 pose 内**绘制
- * ⇒ 缩放时框与图永不失配。卡名 y=47、计时器 y=56（均在框内），**MC 自带字体**、居中、随卡缩放。
+ * ⇒ 缩放时框与图永不失配。标题与时间随整卡进出场。标题不单独缩放，五字以内的中日文使用手册同源点阵字形。
  *
  * <p>动画：单时间源 + 单进度 —— 进场 0.2s（scale 0.775→1.0、alpha 0→255）｜停留｜收起 0.2s
  * （**scale 1.0→0.8 缩小**、alpha 255→0）。
@@ -92,7 +94,12 @@ public final class EventCardOverlay implements GuiLayer {
                 eventId, tier, ANIM_MS, TOTAL_MS);
     }
 
-    private record Card(Identifier eventId, int durationTicks, int tier, long startMs) {
+    private static final Style PIXEL_FONT = Style.EMPTY.withFont(new FontDescription.Resource(Minecraft.UNIFORM_FONT));
+
+    record Card(Identifier eventId, int durationTicks, int tier, long startMs, EventCardTitle title) {
+        Card(Identifier eventId, int durationTicks, int tier, long startMs) {
+            this(eventId, durationTicks, tier, startMs, new EventCardTitle(cardName(eventId, tier), PIXEL_FONT));
+        }
     }
 
     @Override
@@ -126,12 +133,12 @@ public final class EventCardOverlay implements GuiLayer {
                 scale = 1.0F - (1.0F - OUT_END_SCALE) * p;
                 alpha = 1.0F - p;
             }
-            drawCard(guiGraphics, mc, card, sw / 2, sh / 2 + i * 76, scale, alpha);
+            drawCard(guiGraphics, mc, card, sw / 2, sh / 2 + i * 76, scale, alpha, t);
         }
     }
 
     private void drawCard(GuiGraphicsExtractor g, Minecraft mc, Card card, int centerX, int centerY,
-                          float scale, float alpha) {
+                          float scale, float alpha, long ageMs) {
         Identifier icon = Identifier.fromNamespaceAndPath(card.eventId().getNamespace(),
                 "textures/gui/event/" + iconPath(card) + ".png");
         // 26.1.2：GUI 的 pose 是 JOML 的 Matrix3x2fStack（纯 2D），推栈/平移/缩放的
@@ -151,13 +158,12 @@ public final class EventCardOverlay implements GuiLayer {
                 FRAME_W, FRAME_H, FRAME_W, FRAME_H, tint);
         // ② 事件图 64×64 → 38×38 贴 (3,3)（与商店卡牌同口径）
         drawFaceCentered(g, icon, x, y, tint);
-        // ③ 文字（MC 字体、居中、随卡缩放）——名称按类型染色，计时器同色
+        // ③ 标题与时间——名称按类型染色，计时器同色
         // ⚠️ a < 4 时跳过文字：原版 Font#adjustColor 会把 alpha≤3 的颜色强制改回不透明。
         if (a >= 4) {
             AstralEvent ev = AstralEventRegistry.get(card.eventId()).orElse(null);
             int color = (ev == null ? 0xFFFFFF : ev.polarity().color().getColor()) | (a << 24);
-            Component name = Component.translatable("event.astral_dice." + card.eventId().getPath() + ".name");
-            g.text(mc.font, name, x + FRAME_W / 2 - mc.font.width(name) / 2, y + NAME_Y_OFF, color, false);
+            drawTitle(g, mc, card.title(), x + FRAME_W / 2, y + NAME_Y_OFF, color, ageMs - IN_MS, HOLD_MS);
             if (card.durationTicks() > 0) {
                 Component timer = Component.literal(formatTicks(card.durationTicks()));
                 g.text(mc.font, timer, x + FRAME_W / 2 - mc.font.width(timer) / 2, y + TIME_Y_OFF, color, false);
@@ -169,15 +175,17 @@ public final class EventCardOverlay implements GuiLayer {
     /**
      * 把一张事件卡画在**屏幕绝对坐标** (frameX, frameY)（左上角）——供事件选择界面复用。
      *
-     * <p>与 {@link #drawCard} 逐字同源（同一套「框架图 + 事件图标 + MC 字体文本」口径），
+     * <p>与 {@link #drawCard} 逐字同源（同一套「框架图 + 事件图标 + 标题与时间」口径），
      * 只去掉「居中 + 缩放 + 淡入淡出」那层变换（选择界面里的卡是静止、不缩放的）。
      *
      * @param frameTex 卡框底图：默认 {@code textures/gui/shop/fanny_skill_event.png}；
      *                 鼠标指向 / 单击选中后传 {@code ..._select.png}（用户需求：指向高亮、单击后底图替换）
      */
-    public static void drawCardAt(GuiGraphicsExtractor g, Minecraft mc, Identifier frameTex,
-                                  Identifier eventId, int durationTicks, int tier,
-                                  int frameX, int frameY) {
+    static void drawCardAt(GuiGraphicsExtractor g, Minecraft mc, Identifier frameTex,
+                           Card card, int frameX, int frameY, long titleWindowMs) {
+        var eventId = card.eventId();
+        int tier = card.tier();
+        int durationTicks = card.durationTicks();
         Identifier icon = Identifier.fromNamespaceAndPath(eventId.getNamespace(),
                 "textures/gui/event/" + iconPath(eventId, tier) + ".png");
         int a = 255;
@@ -187,17 +195,53 @@ public final class EventCardOverlay implements GuiLayer {
         drawFaceCentered(g, icon, frameX, frameY, tint);
         AstralEvent ev = AstralEventRegistry.get(eventId).orElse(null);
         int color = (ev == null ? 0xFFFFFF : ev.polarity().color().getColor()) | (a << 24);
-        Component name = Component.translatable("event.astral_dice." + eventId.getPath() + ".name");
-        g.text(mc.font, name, frameX + FRAME_W / 2 - mc.font.width(name) / 2, frameY + NAME_Y_OFF, color, false);
+        drawTitle(g, mc, card.title(), frameX + FRAME_W / 2, frameY + NAME_Y_OFF, color,
+                System.currentTimeMillis() - card.startMs(), titleWindowMs);
         if (durationTicks > 0) {
             Component timer = Component.literal(formatTicks(durationTicks));
             g.text(mc.font, timer, frameX + FRAME_W / 2 - mc.font.width(timer) / 2, frameY + TIME_Y_OFF, color, false);
         }
     }
 
+    public static Component cardName(Identifier eventId, int tier) {
+        if ("investigation_stage".equals(eventId.getPath()) && tier >= 1) {
+            int clamped = Math.min(4, tier);
+            return Component.translatable("event.astral_dice.investigation_stage.tier_" + clamped + ".name");
+        }
+        return Component.translatable("event.astral_dice." + eventId.getPath() + ".name");
+    }
+
+    private static void drawTitle(GuiGraphicsExtractor g, Minecraft mc, EventCardTitle title, int centerX, int y,
+                                  int color, long ageMs, long windowMs) {
+        Component[] cells = title.fixedCells(mc.font);
+        if (cells != null) {
+            int x = centerX - cells.length * EventCardTitle.CELL / 2;
+            for (Component glyph : cells) {
+                int inset = Math.max(0, EventCardTitle.CELL + 1 - mc.font.width(glyph)) / 2;
+                g.text(mc.font, glyph, x + inset, y, color, false);
+                x += EventCardTitle.CELL;
+            }
+            return;
+        }
+        int width = mc.font.width(title.name());
+        int overflow = width - EventCardTitle.WIDTH;
+        if (overflow <= 0) {
+            g.text(mc.font, title.name(), centerX - width / 2, y, color, false);
+            return;
+        }
+        int left = centerX - EventCardTitle.WIDTH / 2;
+        g.enableScissor(left, y - 1, left + EventCardTitle.WIDTH, y + 9);
+        try {
+            int x = left - EventCardTitle.offset(overflow, ageMs, windowMs);
+            g.text(mc.font, title.name(), x, y, color, false);
+        } finally {
+            g.disableScissor();
+        }
+    }
+
     /**
      * 图标路径（公开版：供事件选择界面在**没有 Card 实例**时复用）：
-     * **阶级 > 0 时取 `<id>_<suffix>`**（「调查阶段」4 张分阶图 `_1/_2/_3/_revelation`），否则取 `<id>`。
+     * **阶级 > 0 时取 `<id>_<suffix>`**（「隐匿调查」4 张分阶图 `_1/_2/_3/_revelation`），否则取 `<id>`。
      */
     public static String iconPath(Identifier eventId, int tier) {
         String base = eventId.getPath();
@@ -212,7 +256,7 @@ public final class EventCardOverlay implements GuiLayer {
         int total = Math.max(0, ticks) / 20;
         return String.format("%d:%02d", total / 60, total % 60);
     }
-    // ────────────────────── 事件图「按内容居中」绘制（2026-10-10 修正） ──────────────────────
+    // ────────────────────── 事件图「按内容居中」绘制 ──────────────────────
 
     /** 事件图的内容矩形缓存（x,y,w,h；来自 alpha>8 的 bbox）。 */
     private static final java.util.Map<Identifier, int[]> RECT_CACHE = new java.util.HashMap<>();
@@ -267,7 +311,7 @@ public final class EventCardOverlay implements GuiLayer {
         }
     }
     /**
-     * 图标路径：**阶级 > 0 时取 `<id>_<suffix>`**（「调查阶段」一条事件 4 张分阶图：
+     * 图标路径：**阶级 > 0 时取 `<id>_<suffix>`**（「隐匿调查」一条事件 4 张分阶图：
      * `_1 / _2 / _3 / _revelation`），否则取 `<id>`（用户裁决 2026-10-10：它与其他事件触发方式一致，
      * 仅图标随阶级切换）。
      */

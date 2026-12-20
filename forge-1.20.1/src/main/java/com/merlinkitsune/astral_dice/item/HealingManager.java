@@ -1,17 +1,20 @@
 package com.merlinkitsune.astral_dice.item;
 
+import com.merlinkitsune.astral_dice.component.AstralGameplayConstants;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
 import com.merlinkitsune.astral_dice.item.chip.AbyssReagentChipItem;
+import com.merlinkitsune.astral_dice.item.sign.LuluPotential;
 import com.merlinkitsune.starengine.event.EffectTimerGuard;
 import com.merlinkitsune.starengine.event.ModEffectRemoval;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 
 /** 玩家级治愈层数。装备发放与一分钟结算共用独立计时器。 */
 public final class HealingManager {
-    /** 治愈点上限(固定 32 点,不再随最大生命值变化) */
-    public static final int HEALING_POINT_CAP = 32;
+    /** 治愈点上限(固定 30 点,不再随最大生命值变化) */
+    public static final int HEALING_POINT_CAP = AstralGameplayConstants.MAX_HEALING;
     public static final int HEALING_TIMER_SECONDS = 60;
     private static final long HEALING_PERIOD_TICKS = HEALING_TIMER_SECONDS * 20L;
     private static final String HEALING_EFFECT_ID = "astral_dice:healing";
@@ -102,6 +105,11 @@ public final class HealingManager {
         int granted = grantedMedkitPoints(player, bit);
         clearGrantedMedkitPoints(player, bit);
         releaseMedkitEquipGrant(player, bit);
+        revokeGrant(player, granted);
+    }
+
+    // 回收装备赠送的层数不属于技能消耗。
+    private static void revokeGrant(Player player, int granted) {
         if (granted <= 0) return;
         ModAttachments.setHealingPoints(player, Math.max(0, getPoints(player) - granted));
         updateEffect(player);
@@ -118,7 +126,7 @@ public final class HealingManager {
     }
 
     /**
-     * 治愈点上限 = 固定 32 点(不再随最大生命值变化)。
+     * 治愈点上限 = 固定 30 点(不再随最大生命值变化)。
      */
     public static int getCap(Player player) {
         return HEALING_POINT_CAP;
@@ -131,11 +139,19 @@ public final class HealingManager {
      * 返回增加后的总治愈点。
      */
     public static int add(Player player, int amount) {
-        if (player.level().isClientSide() || !player.isAlive()) return getPoints(player);
-        int cap = getCap(player);
-        int newPoints = Math.min(getPoints(player) + amount, cap);
-        ModAttachments.setHealingPoints(player, newPoints);
-        updateEffect(player);
+        if (amount < 0) {
+            if (player.isAlive()) spend(player, (int) Math.min(-(long) amount, HEALING_POINT_CAP));
+            return getPoints(player);
+        }
+        return add((LivingEntity) player, amount);
+    }
+
+    static int add(LivingEntity holder, int amount) {
+        int before = ModAttachments.getHealingPoints(holder);
+        if (holder.level().isClientSide() || !holder.isAlive()) return before;
+        int newPoints = (int) Math.min((long) before + amount, HEALING_POINT_CAP);
+        ModAttachments.setHealingPoints(holder, newPoints);
+        updateEffect(holder);
         return newPoints;
     }
 
@@ -143,12 +159,13 @@ public final class HealingManager {
      * 消耗治愈点(按总点扣除,下限 0),返回实际消耗的量。
      */
     public static int spend(Player player, int amount) {
-        if (player.level().isClientSide()) return 0;
+        if (amount <= 0 || player.level().isClientSide()) return 0;
         int total = getPoints(player);
         int spent = Math.min(total, amount);
         if (spent > 0) {
             ModAttachments.setHealingPoints(player, total - spent);
             updateEffect(player);
+            LuluPotential.onSpent(player, spent);
         }
         return spent;
     }
@@ -156,6 +173,7 @@ public final class HealingManager {
     /** 玩家死亡时清除治愈层数、计时与装备发放记录。 */
     public static void clear(Player player) {
         if (player.level().isClientSide()) return;
+        LuluPotential.resetProgress(player);
         ModAttachments.setHealingPoints(player, 0);
         ModAttachments.setHealingTimerEnd(player, 0);
         ModAttachments.setMedkitEquipGrantFlags(player, 0);
@@ -183,7 +201,7 @@ public final class HealingManager {
         if (!legacyGrant && !ModAttachments.hasAbyssReagentGrant(player)) return;
         releaseMedkitEquipGrant(player, LEGACY_RETAINED_ABYSS_REAGENT_BIT);
         ModAttachments.releaseAbyssReagentGrant(player);
-        spend(player, AbyssReagentChipItem.EQUIP_POINTS);
+        revokeGrant(player, AbyssReagentChipItem.EQUIP_POINTS);
     }
 
     /** 登录时恢复旧存档的治愈周期。装备基础筹码但未保存计时的空池从完整周期开始。 */
@@ -198,10 +216,13 @@ public final class HealingManager {
 
     /** 先将现有层数减半并向下取整，再补给装备的筹码，最后回血。 */
     private static void onTimerEnded(Player player) {
-        int points = Math.min(HEALING_POINT_CAP, getPoints(player) / 2 + equippedBasePoints(player));
+        int before = getPoints(player);
+        int retained = before / 2;
+        int points = Math.min(HEALING_POINT_CAP, retained + equippedBasePoints(player));
         ModAttachments.setHealingPoints(player, points);
         long nextEnd = points > 0 ? player.level().getGameTime() + HEALING_PERIOD_TICKS : 0;
         ModAttachments.setHealingTimerEnd(player, nextEnd);
+        LuluPotential.onSpent(player, before - retained);
         AbyssReagentChipItem.onPeriodicHealing(player, triggerHealing(player));
         updateEffect(player);
     }
@@ -211,7 +232,7 @@ public final class HealingManager {
         int total = getPoints(player);
         float before = player.getHealth();
         if (total <= 0 || before >= player.getMaxHealth()) return 0;
-        player.heal(total * 2);
+        player.heal(total * AstralGameplayConstants.HEALING_HP_PER_POINT);
         return Math.max(0, player.getHealth() - before);
     }
 
@@ -232,9 +253,6 @@ public final class HealingManager {
 
     public static void tick(Player player) {
         if (player.level().isClientSide() || !player.isAlive()) return;
-        if (getPoints(player) > HEALING_POINT_CAP) {
-            ModAttachments.setHealingPoints(player, HEALING_POINT_CAP);
-        }
         long timerEnd = ModAttachments.getHealingTimerEnd(player);
         if (timerEnd > 0 && player.level().getGameTime() >= timerEnd) {
             onTimerEnded(player);
@@ -244,33 +262,33 @@ public final class HealingManager {
     }
 
     /** 指示器显示当前层数和独立治愈周期的剩余时间。 */
-    public static void updateEffect(Player player) {
-        if (player.level().isClientSide() || !player.isAlive()) return;
-        int total = getPoints(player);
+    public static void updateEffect(LivingEntity holder) {
+        if (holder.level().isClientSide() || !holder.isAlive()) return;
+        int total = ModAttachments.getHealingPoints(holder);
         if (total <= 0) {
-            ModEffectRemoval.remove(player, ModEffects.HEALING.get());
+            ModEffectRemoval.remove(holder, ModEffects.HEALING.get());
             return;
         }
-        long now = player.level().getGameTime();
-        long timerEnd = ModAttachments.getHealingTimerEnd(player);
+        long now = holder.level().getGameTime();
+        long timerEnd = ModAttachments.getHealingTimerEnd(holder);
         if (timerEnd == 0) {
             timerEnd = now + HEALING_PERIOD_TICKS;
-            ModAttachments.setHealingTimerEnd(player, timerEnd);
+            ModAttachments.setHealingTimerEnd(holder, timerEnd);
         }
         int remain = (int) Math.max(1L, timerEnd - now);
         // 效果已存在、层级一致且剩余充足时不重复施加,避免每 tick 触发效果更新/同步包。
-        MobEffectInstance existing = player.getEffect(ModEffects.HEALING.get());
+        MobEffectInstance existing = holder.getEffect(ModEffects.HEALING.get());
         if (existing != null && existing.getAmplifier() == total - 1 && Math.abs(existing.getDuration() - remain) <= 1) return;
         MobEffectInstance instance =
                 new MobEffectInstance(ModEffects.HEALING.get(), remain, total - 1, false, false, true);
         if (existing == null) {
-            player.addEffect(instance);
+            holder.addEffect(instance);
             return;
         }
 
         // HUD 必须跟随附件的截止刻。原版合并会保留更长时长或更高层数。
-        EffectTimerGuard.forget(player, HEALING_EFFECT_ID);
-        player.forceAddEffect(instance, null);
-        EffectTimerGuard.record(player, instance);
+        if (holder instanceof Player player) EffectTimerGuard.forget(player, HEALING_EFFECT_ID);
+        holder.forceAddEffect(instance, null);
+        if (holder instanceof Player player) EffectTimerGuard.record(player, instance);
     }
 }

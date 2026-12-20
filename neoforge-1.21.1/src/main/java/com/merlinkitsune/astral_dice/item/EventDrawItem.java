@@ -21,8 +21,8 @@ import java.util.Optional;
 /**
  * 奇怪的问号(2026-10-10 事件体系重写 · 用户需求②「玩家使用抽事件的物品」)。
  *
- * <p>使用后从<b>公共事件池</b>({@link AstralEventRegistry#publicPool(net.minecraft.world.entity.player.Player)})随机抽一条事件并以
- * {@link AstralEventTrigger#ITEM_USE} 触发;池为空时安全失败(只记 warn 机器行,不崩)。
+ * <p>使用后从抽取池({@link AstralEventRegistry#drawPool(net.minecraft.world.entity.player.Player)})随机抽一条事件并以
+ * {@link AstralEventTrigger#ITEM_USE} 触发(队内有秘密侦探时含「隐匿调查」);池为空时安全失败(只记 warn 机器行,不崩)。
  * 生存模式消耗 1 张,创造模式不消耗。
  *
  * <p><b>冷却</b>(2026-10-29 用户裁决 D3):使用成功(事件确实开起来)即进物品冷却
@@ -52,7 +52,7 @@ public class EventDrawItem extends Item {
                 LOGGER.warn("AP_EVENT_DRAW: src=ITEM_USE:empty");
             } else {
                 LOGGER.info("AP_EVENT_DRAW: src=ITEM_USE:id={}", drawn.get().id());
-                // 权威入口 = AstralEventDispatcher；被全局硬间隔闸门拒绝时不消耗卡（2026-10-21）
+                // 权威入口 = AstralEventDispatcher；被全局硬间隔闸门拒绝时不消耗卡
                 boolean started = AstralEventDispatcher.trigger(player, drawn.get().id(), AstralEventTrigger.ITEM_USE);
                 if (started) {
                     // 2026-10-29 用户裁决 D3：使用成功即进物品冷却（唯一来源 = EventCardService

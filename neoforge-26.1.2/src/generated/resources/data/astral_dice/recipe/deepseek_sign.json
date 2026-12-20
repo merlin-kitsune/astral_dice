@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": "minecraft:lapis_block",
+    "D": "astral_dice:amethyst_dice",
+    "P": "astral_dice:golden_star_plate",
+    "R": "minecraft:tropical_fish",
+    "S": "astral_dice:blank_sign"
+  },
+  "pattern": [
+    "RPR",
+    "BSB",
+    "PDP"
+  ],
+  "result": {
+    "id": "astral_dice:deepseek_sign"
+  }
+}

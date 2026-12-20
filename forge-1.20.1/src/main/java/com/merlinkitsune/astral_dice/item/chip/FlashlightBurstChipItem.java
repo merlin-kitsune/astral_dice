@@ -61,7 +61,6 @@ public class FlashlightBurstChipItem extends BaseChipItem {
     /** 玩家是否佩戴本筹码(总闸门:未佩戴骰子 ⇒ 本件功能一律不生效,与 {@code FlashlightChipItem} 同款)。 */
     public static boolean isEquipped(net.minecraft.world.entity.LivingEntity player) {
         if (player == null) return false;
-        // 总闸门(骰子装备和卸除调整):未佩戴骰子 ⇒ 本件功能一律不生效(数值保留)
         if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
         var curios = CuriosCompat.getCuriosInventory(player);
         return curios.isPresent()
@@ -93,9 +92,7 @@ public class FlashlightBurstChipItem extends BaseChipItem {
         return StarLightManager.get(player) / STARLIGHT_PER_DAMAGE;
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  「该玩家已发放过的目标」记录(「玩家 × 目标」去重的唯一判据)
-    // ══════════════════════════════════════════════════════════════════════════
 
     /**
      * 登记「该目标已向**该玩家**发放过 1 层星光」;返回 {@code true} = **本次是新目标**(调用方据此 +1 星光),

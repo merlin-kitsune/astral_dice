@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.command;
 
+import com.merlinkitsune.astral_dice.combat.RadiusTargets;
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
@@ -44,33 +45,23 @@ import java.util.Optional;
 /**
  * {@code /astralparty} 调试命令(仅 OP,权限级 2)。
  *
- * <p>八个:五个写入类按「出牌锁的三条判据」分工——出牌锁判定见
- * {@link EffectCardPeriod#isBlocked(net.minecraft.world.entity.player.Player)}:
- * <ol>
- *   <li>{@code isBurstFull} —— 出牌数达当轮上限;</li>
- *   <li>{@code isCooldownActive} —— 出牌冷却进行中;</li>
- *   <li>{@code isEffectPending} —— 效果牌留下的效果仍在生效(「效果待定」)。</li>
- * </ol>
+ * <p>出牌限制由 {@link EffectCardPeriod#isBlocked} 根据本轮剩余次数判定。
+ * 调试命令分别处理轮次、冷却和牌面效果。
  * <ul>
- *   <li>{@code /astralparty resetcardlock [目标]} —— 只解 <b>①②</b>:调
- *       {@link EffectCardPeriod#forceResetRound} 把出牌数(含全部「每轮一次」标记)与出牌冷却归零。
- *       <b>不</b>解 ③、<b>不</b>碰立牌锁定态({@code sign_active_lock_*})与待命等待器({@code sign_ready_*})。</li>
- *   <li>{@code /astralparty clearcardeffect [目标]} —— 只解 <b>③</b>:移除
- *       {@link EffectCardPeriod#effectPendingEffects()}(效果牌施加且会锁住出牌的那批效果实例)。</li>
- *   <li>{@code /astralparty cleareffect [目标]} —— <b>全部</b>本模组效果({@link ModEffects#ALL},33 个),
- *       是上面两者的并集口径再加上立牌主动效果等其余效果;用于排障兜底,不是解锁出牌的最小手段。</li>
+ *   <li>{@code /astralparty resetcardlock [目标]} 重置本轮计数、逐轮标记和公共冷却。</li>
+ *   <li>{@code /astralparty clearcardeffect [目标]} 清除 {@link EffectCardPeriod#effectPendingEffects()} 中的效果。</li>
+ *   <li>{@code /astralparty cleareffect [目标]} 清除本模组的全部已注册效果。</li>
  *   <li>{@code /astralparty dump [目标]} —— <b>只读</b>:把本模组自身的出牌锁原始值 / 派生判定、
  *       立牌三态原始值、玩家实际携带的本模组效果、效果待定来源明细倾倒成
  *       {@code APDUMP|<组>|<键>=<值>} 行(见 {@link #DUMP_PREFIX});**不改变任何状态**。</li>
  *   <li>{@code /astralparty finishsigncooldown [目标]} —— 立即<b>结束立牌主动技能的玩家级冷却</b>
  *       (把 {@code sign_active_cooldown_end} 写成当前时刻)。**只结束冷却计时**:不碰锁定(生效中)态
- *       {@code sign_active_lock_*},不碰 {@code sign_active_max_cooldown}(蛟龙立牌 mamushi 的 60s
- *       生效期即锁定态 {@code sign_active_lock_*},同样不碰);**不带任何数值参数**(见文末「能力边界」红线②)。</li>
+ *       {@code sign_active_lock_*} 和冷却基准 {@code sign_active_max_cooldown}。</li>
  *   <li>{@code /astralparty killbarricade [radius|all]} —— 清掉**当前维度**里的
- *       {@link BarricadeEntity 路障实体}(2026-10-22 新增);默认半径 {@value #DEFAULT_KILL_RADIUS} 格,
+ *       {@link BarricadeEntity 路障实体};默认半径 {@value #DEFAULT_KILL_RADIUS} 格,
  *       {@code all} = 整个维度。走 {@code discard} ⇒ 隐形碰撞方块一并删除、半径 10 内的仇恨解除。</li>
  *   <li>{@code /astralparty killrepulsion [radius|all]} —— 清掉**当前维度**里的
- *       {@link RepulsionEntity 强化拒止实体}(2026-10-22 新增);同一套参数口径。被它关掉重力的飞行目标
+ *       {@link RepulsionEntity 强化拒止实体};同一套参数口径。被它关掉重力的飞行目标
  *       会随之还原 ⇒ 不留"浮空怪"。这是「拿不到实体 id、{@code /kill} 也打不掉」时的兜底。</li>
  *   <li>{@code /astralparty clearportals} —— 清掉**服务器全部维度**里的
  *       {@link InkShadowPortalEntity 暗影之门}，并复位在线玩家的待放起始门状态；无参数。</li>
@@ -190,6 +181,7 @@ public final class AstralPartyCommand {
     public static void onRegisterCommands(RegisterCommandsEvent event) {
         LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal(ROOT_LITERAL)
                 .requires(AstralPartyCommand::hasPermission)
+                .then(ChipResearchCommand.build())
                 .then(Commands.literal("cleareffect")
                         .requires(AstralPartyCommand::hasPermission)
                         .executes(ctx -> onSelf(ctx, AstralPartyCommand::clearAllEffects))
@@ -274,7 +266,7 @@ public final class AstralPartyCommand {
     /**
      * {@code killbarricade} / {@code killrepulsion} 的构建器工厂：清掉**当前维度**里的本模组实体。
      *
-     * <p>为什么需要（2026-10-22 用户需求）：强化拒止历史上 {@code hurt} 恒 false ⇒ 玩家拿它没办法；
+     * <p>为什么需要：强化拒止历史上 {@code hurt} 恒 false ⇒ 玩家拿它没办法；
      * 叠加「界面里读不到实体 id」时连 {@code /kill @e[type=astral_dice:repulsion]} 都不好使
      * （手输 id 也容易错）⇒ 给一条**不依赖实体 id**的兜底命令。
      *
@@ -317,9 +309,7 @@ public final class AstralPartyCommand {
             }
         } else {
             Vec3 center = source.getPosition();
-            AABB area = new AABB(center.x - radius, center.y - radius, center.z - radius,
-                    center.x + radius, center.y + radius, center.z + radius);
-            for (Entity entity : level.getEntitiesOfClass(Entity.class, area)) {
+            for (Entity entity : RadiusTargets.find(level, Entity.class, center, radius, type::isInstance)) {
                 if (type.isInstance(entity)) {
                     found.add(entity);
                 }
@@ -402,14 +392,7 @@ public final class AstralPartyCommand {
         return Command.SINGLE_SUCCESS;
     }
 
-    /**
-     * {@code clearcardeffect}:只清除**效果牌施加的效果**——权威清单取
-     * {@link EffectCardPeriod#effectPendingEffects()}(= 出牌锁第 ③ 条的全部效果来源)。
-     *
-     * <p>不清立牌主动效果({@code misaki_burst}/{@code papara_bite}/{@code nancy_lu_hack}/
-     * {@code weak_mark} 等),也不清效果牌顺带施加的原版 rider(迅捷/中毒/生命恢复/抗性提升)——
-     * 它们不参与出牌锁,且来源众多(药水/信标等),清掉会波及与效果牌无关的增益。
-     */
+    /** 清除已登记的牌面效果，保留出牌计数、冷却和其他来源的效果。 */
     private static int clearCardEffects(CommandSourceStack source, List<ServerPlayer> targets) {
         List<MobEffect> cardEffects = EffectCardPeriod.effectPendingEffects();
         int cleared = 0;
@@ -425,18 +408,7 @@ public final class AstralPartyCommand {
         return Command.SINGLE_SUCCESS;
     }
 
-    /**
-     * {@code resetcardlock}:重置出牌锁的 ①②——出牌数(含全部「每轮一次」标记)与出牌冷却。
-     *
-     * <p><b>明确不做 ③</b>:不清 {@code EFFECT_PENDING_SOURCES} 对应的效果(那是
-     * {@link #clearCardEffects} 的职责)、不清立牌锁定态 {@code sign_active_lock_*}、不清待命等待器
-     * {@code sign_ready_*}、也不补 {@code EffectCardPeriod#onRoundFullyReset} 回调。
-     *
-     * <p>幂等安全性:{@link EffectCardPeriod#forceResetRound} 只做 4 个轮次附件的**无条件**赋值
-     * (出牌冷却 0 / 出牌数 0 / 一次性出牌数加成与「每轮一次」标记归零),不读任何旧值、不依赖前置状态,
-     * 因此对「未处于任何轮次状态」的玩家重复调用没有任何副作用。
-     * (2026-10-05 起电击手套已无玩家级武装状态,原先随本条一并复位的 {@code disarmAoe} 已移除。)
-     */
+    /** 重置出牌轮次和公共冷却，保留已施加的牌面效果。 */
     private static int resetCardLock(CommandSourceStack source, List<ServerPlayer> targets) {
         for (ServerPlayer target : targets) {
             EffectCardPeriod.forceResetRound(target);
@@ -455,7 +427,7 @@ public final class AstralPartyCommand {
      * (与电流核心筹码的「立即完成冷却」同款写法:{@code CurrentCoreChipItem} 也是写当前时刻)。
      *
      * <p><b>边界(用户 2026-09-23 裁决:「只结束冷却计时,不动冻结期」)</b>:冷却判定在
-     * {@code BaseSignItem.performSkill} 侧是**三道**闸门,本命令只解最后一道 ——
+     * {@code BaseSignItem.performSkill} 会独立检查效果生效期和冷却期。
      * <ol>
      *   <li><b>锁定(生效中)态</b> {@code sign_active_lock_*}(五个键)一律不动:主动技能「生效中」
      *       窗口由各立牌自己的计时器决定,提前解开会让同一技能被重复施放(效果叠加、计时器重挂)。
@@ -465,11 +437,9 @@ public final class AstralPartyCommand {
      *   <li><b>{@code sign_active_max_cooldown}</b> 不动:它是「本次冷却实际使用的基准」,锁定态下
      *       还**尚未**被用于那次"还没开始的冷却"(冷却开始那一刻按 {@code max(0, 基准 − 减免池)} 起算)。
      *       若一并清零,等于把玩家**冻结期结束后本该开始的冷却**也一起取消 —— 那属于「动冻结期」,越界。</li>
-     *   <li><b>蛟龙立牌(mamushi)的 60s 生效期</b> = 锁定态 {@code sign_active_lock_*}(见第 1 条),本命令
-     *       同样不碰;生效期结束才起默认冷却,与"冷却计时"不是同一个东西。</li>
      * </ol>
      *
-     * <p>同样**不**碰:待命等待器 {@code sign_ready_*}(现已无写入方)、出牌锁(那是
+     * <p>同样**不**碰:出牌锁(那是
      * {@link #resetCardLock} 的职责)、任何效果实例、以及任何非本模组状态。
      *
      * <p><b>不带数值参数</b>(能力边界红线②):本命令只有一个动作「结束计时」,没有
@@ -598,8 +568,6 @@ public final class AstralPartyCommand {
                 ModAttachments.getSignActiveCooldownEnd(player)));
         lines.add(row(DUMP_GROUP_SIGN, "sign_active_max_cooldown",
                 ModAttachments.getSignActiveMaxCooldown(player)));
-        lines.add(row(DUMP_GROUP_SIGN, "sign_ready_type", ModAttachments.getSignReadyType(player)));
-        lines.add(row(DUMP_GROUP_SIGN, "sign_ready_expire", ModAttachments.getSignReadyExpire(player)));
         lines.add(derivedRow(DUMP_GROUP_SIGN, "is_sign_active_locked",
                 BaseSignItem.isSignActiveLocked(player)));
     }
@@ -708,10 +676,6 @@ public final class AstralPartyCommand {
             ModAttachments.setWeakMarkSource(player, Optional.empty());
             return;
         }
-        // 三个「待命」提示效果(haiqing_ready / bonnie_ready / moses_ready)与旧「待命等待器」
-        // 已随目标选择器并入而整体移除(2026-09-17 主线 → dev-next 合并裁决):
-        // 这三个效果不再注册、sign_ready_type / sign_ready_expire 也不再有写入方,
-        // 故此处不再需要「清效果时同步清等待窗口」的伴生清理。
         // **刻意不动** MARKED 的伴生原版发光(minecraft:glowing):本命令的能力边界是
         // 「只重置/清除本模组自身状态」,不得去动原版或其它模组的状态(光谱箭等也会施加发光)。
         // 后果(已知取舍,勿在此处补代码):清掉 marked 后发光按它自己的计时自然结束,

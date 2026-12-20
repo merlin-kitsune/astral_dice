@@ -52,8 +52,6 @@ public final class ModEntityTypes {
                     .build("repulsion"));
 
     /**
-     * Syke 触手（2026-10-29）：本仓第一个 GeckoLib 动画实体，同时作为另外三条加载器线的移植参考。
-     *
      * <p>尺寸 {@code sized(2.6F, 3.0F)} 来自模型实测：底盘（触手最外圈）约 2.45 格宽、通高约 2.96 格，
      * 向上取整并留少量余量，避免命中框比可见模型窄。{@code clientTrackingRange(10)} 与命中框同量级，
      * 保证渲染距离内的客户端都收到该实体 —— 动画在客户端播放，追踪范围偏小会直接看不到。
@@ -68,7 +66,6 @@ public final class ModEntityTypes {
                     .build("sykestentacle"));
 
     /**
-     * 金鲤漂浮饮品（2026-11-09）：无碰撞、无重力、不可推动的纯展示实体；
      * 尺寸按 bbmodel 实测（约 0.9 格高、0.6 格宽），拾取扫描在实体自己的 tick 内完成。
      */
     public static final DeferredHolder<EntityType<?>, EntityType<SouriDrinkEntity>> SOURI_DRINK =
@@ -79,7 +76,6 @@ public final class ModEntityTypes {
                     .build("souri_drink"));
 
     /**
-     * 小猎手立牌「暗影之门」（2026-11-10）：无碰撞、无重力、不可攻击的传送门实体；
      * 模型实测约 1.19 × 0.37 × 0.94 格（渲染时整体 ×1.6），碰撞箱取 1.2×1.2 覆盖门面。
      * 穿门判定在实体自己的 tick 内扫描，故 clientTrackingRange 放到 10 保证隔壁玩家也能看到门。
      */
@@ -101,6 +97,22 @@ public final class ModEntityTypes {
                     .sized(0.5F, 0.5F)
                     .clientTrackingRange(10)
                     .build("grappling_hook"));
+
+    public static final DeferredHolder<EntityType<?>, EntityType<MotorcycleEntity>> MOTORCYCLE =
+            ENTITY_TYPES.register("motorcycle", () -> EntityType.Builder
+                    .of(MotorcycleEntity::new, MobCategory.MISC)
+                    .sized(1.1F, 1.25F)
+                    .clientTrackingRange(10)
+                    .updateInterval(1)
+                    .build("motorcycle"));
+
+    public static final DeferredHolder<EntityType<?>, EntityType<LittleSlimeEntity>> LITTLE_SLIME =
+            ENTITY_TYPES.register("littleslime", () -> EntityType.Builder
+                    .of(LittleSlimeEntity::new, MobCategory.MISC)
+                    .sized(0.88F, 0.4F)
+                    .clientTrackingRange(6)
+                    .noSummon()
+                    .build("littleslime"));
 
     private ModEntityTypes() {
     }

@@ -25,7 +25,7 @@ import java.util.Map;
  *   <li>{@code overrides}：保留区，本版不消费任何键，仅原样保存，便于数据包留自定义字段。</li>
  * </ul>
  *
- * <p>本类只做**解析与只读快照**，不持有注册表引用，因此可被五条加载器线共用：id 只保存字符串，
+ * <p>本类只做**解析与只读快照**，不持有注册表引用，因此可被三条加载器线共用：id 只保存字符串，
  * 由各平台在边界上转换成自己的 id 类型（1.20.1/1.21.1 的 ResourceLocation、26.1.2 的 Identifier）。
  */
 public final class AnvilUpgradeData {

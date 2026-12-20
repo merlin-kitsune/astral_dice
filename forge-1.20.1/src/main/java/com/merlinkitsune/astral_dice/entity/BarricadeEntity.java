@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.entity;
 
+import com.merlinkitsune.astral_dice.combat.RadiusTargets;
 import com.merlinkitsune.astral_dice.block.ModBlocks;
 import com.merlinkitsune.starengine.combat.EliteTargets;
 import net.minecraft.core.BlockPos;
@@ -66,7 +67,7 @@ import java.util.List;
  * <p><b>不掉落</b>：{@link #shouldDropLoot()} / {@link #shouldDropExperience()} 恒 false
  * ⇒ 死亡时既不产战利品也不给经验（用户需求未要求掉落，且路障是「工具」不是战利品）。
  *
- * <p><b>寿命</b>（2026-10-21 用户需求）：一生固定 {@link #LIFETIME_TICKS} tick（20:00 = 1200 秒），
+ * <p><b>寿命</b>：一生固定 {@link #LIFETIME_TICKS} tick（20:00 = 1200 秒），
  * 到点 {@link #discard()}（走 {@code DISCARDED} ⇒ {@link #release} 会一并删掉碰撞方块并解除仇恨）。
  * ⚠️ 判据是 {@link Level#getGameTime()} 与落盘字段 {@link #TAG_CREATED_AT} 的差值，
  * **不用** {@code tickCount}（存档重载会归零）；老存档缺该字段时在
@@ -326,7 +327,7 @@ public class BarricadeEntity extends LivingEntity {
 
     // ── 死亡 / 移除：清场 + 删方块 ────────────────────────────────────────────
 
-    /** 药水（喷溅 / 滞留 / 瞬时）一律不生效（2026-10-21 用户裁决）。 */
+    /** 药水（喷溅 / 滞留 / 瞬时）一律不生效。 */
     @Override
     public boolean isAffectedByPotions() {
         return false;
@@ -429,8 +430,7 @@ public class BarricadeEntity extends LivingEntity {
         this.released = true;
 
         // ① 解除仇恨：半径 10 内以自己为目标的怪全部清空（防止怪物对着空气继续打）
-        AABB area = this.getBoundingBox().inflate(RELEASE_RADIUS);
-        for (Mob mob : this.level().getEntitiesOfClass(Mob.class, area)) {
+        for (Mob mob : RadiusTargets.find(level(), Mob.class, position(), RELEASE_RADIUS, e -> e.getTarget() == this)) {
             if (mob.getTarget() == this) {
                 mob.setTarget(null);
             }

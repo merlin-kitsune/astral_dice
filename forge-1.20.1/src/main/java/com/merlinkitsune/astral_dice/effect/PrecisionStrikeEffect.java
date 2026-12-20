@@ -45,6 +45,23 @@ public class PrecisionStrikeEffect extends MobEffect {
         return instance != null ? instance.getAmplifier() + 1 : 0;
     }
 
+    /** 为本次命中检查下一层效果。无法叠层时返回 null。 */
+    public static MobEffectInstance prepareStack(LivingEntity entity, int currentStacks) {
+        MobEffectInstance effect = stackEffect(currentStacks + 1);
+        return entity.canBeAffected(effect) ? effect : null;
+    }
+
+    /** 命中后从实际剩余层数叠加，避免恢复被图腾清除的效果。 */
+    public static void applyPreparedStack(LivingEntity entity, MobEffectInstance prepared) {
+        int currentStacks = getStacks(entity);
+        if (prepared.getAmplifier() == currentStacks) {
+            PrecisionStrikeApplication.applyApproved(entity, prepared);
+        } else {
+            // The hit changed the stack count. Its replacement has a different amplifier and its own eligibility.
+            entity.addEffect(stackEffect(currentStacks + 1));
+        }
+    }
+
     /**
      * 给目标叠加 {@code amount} 层「精准打击」。层数只增不减，直接施加更高 amplifier 即可。
      *
@@ -64,7 +81,10 @@ public class PrecisionStrikeEffect extends MobEffect {
     public static void addStacks(LivingEntity entity, int amount) {
         if (entity == null || entity.level().isClientSide() || amount <= 0) return;
         int target = getStacks(entity) + amount;
-        entity.addEffect(new MobEffectInstance(ModEffects.PRECISION_STRIKE.get(),
-                DURATION_TICKS, target - 1, false, true, true));
+        entity.addEffect(stackEffect(target));
+    }
+
+    private static MobEffectInstance stackEffect(int stacks) {
+        return new MobEffectInstance(ModEffects.PRECISION_STRIKE.get(), DURATION_TICKS, stacks - 1, false, true, true);
     }
 }

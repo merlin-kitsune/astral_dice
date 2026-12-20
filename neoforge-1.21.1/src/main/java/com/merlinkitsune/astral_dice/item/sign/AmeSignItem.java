@@ -1,5 +1,11 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
+import com.merlinkitsune.astral_dice.damage.DamageRuleRegistry;
+
+import com.merlinkitsune.astral_dice.advancement.SocialGoals;
+import com.merlinkitsune.astral_dice.advancement.Adv;
+import com.merlinkitsune.astral_dice.advancement.Attempt;
+
 import com.google.common.collect.MapMaker;
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.astral_dice.combat.DiceCombatModifiers;
@@ -12,7 +18,6 @@ import com.merlinkitsune.starengine.event.EffectTimerGuard;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.starengine.event.ModEffectRemoval;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -30,7 +35,6 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.MobEffectEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
-import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.SlotContext;
 
 import java.util.ArrayList;
@@ -43,21 +47,17 @@ import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
  *
  * <h3>主动「感情过量摄入」</h3>
  * 立即恢复 {@code 爱层数 × 2} 生命值(不超过最大生命),并经 {@link EffectTimerGuard} 施加
- * {@link AmeOverdoseEffect}({@value AmeOverdoseEffect#DURATION_TICKS} tick = 1:00,移速 +20%,
+ * {@link AmeOverdoseEffect}({@value AmeOverdoseEffect#DURATION_TICKS} tick = 1:00,移速 +10%,
  * 图标可见计时)。**三态化锁定**(照 fanny/fen/jasmine):锁定跟随 {@code ame_overdose} 存续,
  * 到期后进入冷却(无空档)。**仅自然到期**({@link MobEffectEvent.Expired})触发结算:
- * 爱 −{@value #EXPIRE_COST}(下限 0)、爱上限 +1(最高 {@value #AME_LOVE_CAP_MAX});
+ * 爱 −{@value #EXPIRE_COST}(下限 0)、爱上限按施放快照增长（见 {@link #nextLoveCap}）;
  * 奶/命令清除不派发 Expired 事件 ⇒ **不触发结算**(卸下立牌走 {@code clearSignData} 显式移除,同样不结算)。
  * 结算**延到同一 tick 的服务端 tick 末尾**执行且按实例幂等(一次自然到期恰好一次),
  * 原因见 {@link #onOverdoseExpired}。
  *
  * <h3>被动「无法承受的爱」</h3>
- * 佩戴期间基础防御 {@value #BASE_DEFENSE} 点(经 {@code setDefenseArmorBonus} ×2.0 折真实护甲);
- * 每层爱:骰战**攻击力 +1**({@code DiceCombatModifiers} 注册点)、**防御力 −1(最低 0)**、
- * 且**爱 &gt; 4 时**最大生命 {@code + (爱 − 4)}({@code Attributes.MAX_HEALTH} 瞬态修饰器 ADD_VALUE)。
- * 受到敌对攻击 ⇒ +1 层,**每 {@value #LOVE_GAIN_INTERVAL_TICKS} tick(= 30 秒)最多 1 层**
- * (附件 {@code AME_LOVE_GAIN_CD_END};该闸门同时约束一心同体供给方送入的层数),受自身上限约束。
- * {@code onEquip} 时若当前 0 层 ⇒ 置 {@value #EQUIP_INITIAL_LOVE} 层。
+ * 佩戴期间获得 {@value #BASE_DEFENSE} 点防御力。损失生命值时增加 1 层爱，每 30 秒最多一层。
+ * 初次装备获得 {@value #EQUIP_INITIAL_LOVE} 层爱，初始上限为 {@value #AME_LOVE_CAP_DEFAULT} 层。
  *
  * <p><b>寿命</b>:层数与上限**跨死亡保留**({@code copyOnDeath});**卸下清零**
  * (层数 0、上限回 {@value #AME_LOVE_CAP_DEFAULT}、移除 {@code ame_love}/{@code ame_overdose}
@@ -72,30 +72,30 @@ import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
  * ③ 超天酱玩家受到敌对伤害 ⇒ 队内**所有**地雷女佩戴者各 +1 爱(各自过自身 30 秒闸门与上限)。
  *
  * <p><b>动态修饰器重挂(防死亡/重登丢失)</b>:附件跨死亡保留、瞬态属性修饰器不跨 ⇒
- * {@code onCurioTick} **节流 20t** 按附件真值幂等重挂防御 + 最大生命(自带重生/登录/队伍变动自愈)。
+ * {@code onCurioTick} **节流 20t** 按佩戴状态重挂固定防御(自带重生/登录/队伍变动自愈)。
  */
 @EventBusSubscriber(modid = AstralDiceMod.MODID)
 public class AmeSignItem extends BaseSignItem {
 
-    /** 立牌注册 id */
     public static final String SIGN_ID = AstralDiceMod.MODID + ":ame_sign";
 
     /** 「爱」层数上限默认值(初始上限;主动自然到期后 +1) */
     public static final int AME_LOVE_CAP_DEFAULT = 4;
     /** 「爱」层数上限的**硬上限**(最多 32 层) */
     public static final int AME_LOVE_CAP_MAX = 32;
+    public static final int FAST_GROWTH_MIN_LOVE = 4;
+    public static final int FAST_GROWTH_CAP = 12;
+    public static final int FAST_GROWTH_AMOUNT = 2;
     /** 装备时的初始「爱」层数(当前 0 层时置此值) */
     public static final int EQUIP_INITIAL_LOVE = 2;
     /** 主动自然到期时扣除的「爱」层数 */
     public static final int EXPIRE_COST = 4;
-    /** 「超出部分转为最大生命」的基准层数(爱 > 此值 ⇒ 每层 +1 最大生命;追加需求 2026-10-16) */
-    public static final int LOVE_SURPLUS_BASE = 4;
     /** 主动恢复生命的倍率(爱层数 × 此值) */
     public static final int HEAL_PER_LOVE = 2;
     /** 「爱」获得间隔闸门 = 30 秒(每 30 秒最多获得 1 层;含一心同体供给) */
     public static final int LOVE_GAIN_INTERVAL_TICKS = 600;
     /** 佩戴期间的基础防御力(未受「爱」层数影响前的值) */
-    public static final int BASE_DEFENSE = 6;
+    public static final int BASE_DEFENSE = 4;
     /** 防御力修饰器的 key({@code setDefenseArmorBonus},爱层数修正) */
     public static final String DEFENSE_KEY = "ame_love";
     /** 最大生命修饰器的 key(爱 &gt; 4 时 = 爱 − 4,瞬态) */
@@ -107,9 +107,7 @@ public class AmeSignItem extends BaseSignItem {
         super(properties);
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  「爱」层数 / 上限(真值 = 附件;效果只是镜像)
-    // ══════════════════════════════════════════════════════════════════════════
 
     /** 当前「爱」层数(0..上限) */
     public static int getLove(Player holder) {
@@ -157,35 +155,18 @@ public class AmeSignItem extends BaseSignItem {
         return SignEquipCheck.isEquipped(player, ModItems.AME_SIGN.get());
     }
 
-    /** 该玩家是否装着地雷女立牌(**纯**槽位判定,不带骰子闸门;照 sherry/hanna 的 wearsSign 口径,供跨玩家判定) */
+    /** 供联动使用的地雷女立牌生效判定。 */
     public static boolean wearsSign(Player player) {
-        if (player == null) return false;
-        var curios = CuriosApi.getCuriosInventory(player);
-        if (curios.isEmpty()) return false;
-        return curios.get().findFirstCurio(s -> {
-            var key = BuiltInRegistries.ITEM.getKey(s.getItem());
-            return key != null && SIGN_ID.equals(key.toString());
-        }).isPresent();
+        return isEquipped(player);
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  属性修饰器(防御 + 最大生命;瞬态、幂等重挂)
-    // ══════════════════════════════════════════════════════════════════════════
 
-    /**
-     * 按当前「爱」层数幂等重挂两条瞬态修饰器:
-     * <ul>
-     *   <li>防御力 = {@code max(0, }{@value #BASE_DEFENSE}{@code  − 爱)}(经
-     *       {@link DiceCombatModifiers#setDefenseArmorBonus} ×2.0 折真实护甲;≤ 0 自动移除);</li>
-     *   <li>爱 &gt; {@value #AME_LOVE_CAP_DEFAULT} 时,最大生命 {@code + (爱 − 上限基准)} =
-     *       {@code 爱 − }{@value #LOVE_SURPLUS_BASE}({@code ADD_VALUE} 瞬态修饰器);
-     *       否则移除。</li>
-     * </ul>
-     */
+    /** 应用固定防御加成并移除早期版本残留的生命上限修饰器。 */
     public static void applyLoveModifiers(Player player, int love) {
         if (player == null || player.level().isClientSide()) return;
-        DiceCombatModifiers.setDefenseArmorBonus(player, DEFENSE_KEY, Math.max(0, BASE_DEFENSE - love));
-        setMaxHealthBonus(player, Math.max(0, love - LOVE_SURPLUS_BASE));
+        DiceCombatModifiers.setDefenseArmorBonus(player, DEFENSE_KEY, SignSkillUpgrade.AME_BASE_DEFENSE.value(player, BASE_DEFENSE));
+        setMaxHealthBonus(player, 0);
     }
 
     /** 施加/覆盖最大生命加成(≤ 0 ⇒ 移除);与 {@code setDefenseArmorBonus} 同一口径(仅数值变化时写) */
@@ -201,9 +182,7 @@ public class AmeSignItem extends BaseSignItem {
         setMaxHealthBonus(player, 0);
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  主动「感情过量摄入」
-    // ══════════════════════════════════════════════════════════════════════════
 
     @Override
     protected InteractionResultHolder<ItemStack> handleUse(Level level, Player player, ItemStack stack) {
@@ -212,14 +191,17 @@ public class AmeSignItem extends BaseSignItem {
         }
         int love = getLove(player);
         // ① 立即恢复 爱层数 × 2 生命值(不超过最大生命)
+        float before = player.getHealth();
         float heal = love * HEAL_PER_LOVE;
         if (heal > 0.0F) {
             player.heal(heal);
         }
-        // ② 施加「感情过量摄入」(1:00,移速 +20%,图标可见计时)
+        // ② 施加「感情过量摄入」(1:00,移速 +10%,图标可见计时)
         //    有限时长效果经 EffectTimerGuard 记账 ⇒ HUD 计时器严格 20 t/s(照 hanna 同款)
-        PlayerEffectProtection.apply(player, new MobEffectInstance(ModEffects.AME_OVERDOSE,
+        boolean applied = PlayerEffectProtection.apply(player, new MobEffectInstance(ModEffects.AME_OVERDOSE,
                 AmeOverdoseEffect.DURATION_TICKS, 0, false, true, true));
+        if (applied) ModAttachments.setAmeLoveAtCast(player, love);
+        if (applied) SocialGoals.overdose(player, love, player.getHealth() - before);
         sendSignActionBar(player, "msg.astral_dice.ame_overdose", love * HEAL_PER_LOVE);
         return InteractionResultHolder.success(stack);
     }
@@ -243,18 +225,37 @@ public class AmeSignItem extends BaseSignItem {
      * 已结算过的「感情过量摄入」实例:弱引用 + **身份比较**({@code MapMaker().weakKeys()})。
      * 用途 = 一次自然到期只结算一次,见 {@link #onOverdoseExpired}。
      */
+    private static final java.util.Set<Player> PENDING_EQUIP =
+            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
     private static final Map<MobEffectInstance, Boolean> SETTLED_OVERDOSE =
             new MapMaker().weakKeys().makeMap();
 
-    /** 待结算的自然到期(只存玩家):延到同一 tick 的服务端 tick 末尾执行,见 {@link #onOverdoseExpired} */
-    private record PendingOverdoseExpiry(Player player) {
+    public static int nextLoveCap(int cap, int loveAtCast) {
+        if (loveAtCast >= FAST_GROWTH_MIN_LOVE && cap < FAST_GROWTH_CAP) {
+            return Math.min(FAST_GROWTH_CAP, cap + FAST_GROWTH_AMOUNT);
+        }
+        return Math.min(AME_LOVE_CAP_MAX, cap + 1);
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onOverdoseRemoved(MobEffectEvent.Remove event) {
+        if (event.isCanceled() || EffectTimerGuard.isForcedRemoval()) return;
+        if (!(event.getEntity() instanceof Player player) || player.level().isClientSide()) return;
+        var effect = event.getEffectInstance();
+        if (effect != null && effect.getEffect().equals(ModEffects.AME_OVERDOSE)) {
+            ModAttachments.setAmeLoveAtCast(player, 0);
+        }
+    }
+
+    /** 待结算的自然到期(保留施放快照):延到同一 tick 的服务端 tick 末尾执行,见 {@link #onOverdoseExpired} */
+    private record PendingOverdoseExpiry(Player player, int loveAtCast) {
     }
 
     private static final List<PendingOverdoseExpiry> PENDING_OVERDOSE_EXPIRY = new ArrayList<>();
 
     /**
      * 「感情过量摄入」**自然到期**结算(规格 §3.4):爱 −{@value #EXPIRE_COST}(下限 0)、
-     * 爱上限 +1(最高 {@value #AME_LOVE_CAP_MAX})。
+     * 爱上限按施放快照增长（见 {@link #nextLoveCap}）。
      *
      * <p>只在本事件派发时**登记** —— 该事件由 {@code LivingEntity#tickEffects} 在效果剩余时长归零时派发
      * (见 {@code EffectTimerGuard} 的强制到期路径);奶 / {@code /effect clear} / 卸下立牌都走
@@ -291,7 +292,8 @@ public class AmeSignItem extends BaseSignItem {
         if (!wearsSign(player)) return;
         // 幂等:同一到期实例只登记一次(重复派发 / 取消后重放都不再结算)
         if (SETTLED_OVERDOSE.put(instance, Boolean.TRUE) != null) return;
-        PENDING_OVERDOSE_EXPIRY.add(new PendingOverdoseExpiry(player));
+        PENDING_OVERDOSE_EXPIRY.add(new PendingOverdoseExpiry(player, ModAttachments.getAmeLoveAtCast(player)));
+        ModAttachments.setAmeLoveAtCast(player, 0);
     }
 
     /** 服务端 tick 末尾统一结算排队中的「感情过量摄入」自然到期(见 {@link #onOverdoseExpired})。 */
@@ -306,23 +308,23 @@ public class AmeSignItem extends BaseSignItem {
             if (player.level().isClientSide()) continue;
             // 同一 tick 内卸下立牌 / 清场 ⇒ 不结算(维持「卸下清零不结算」口径)
             if (!wearsSign(player)) continue;
+            var trial = Attempt.take(player, "love");
+            if (trial != null && trial.ready && getLove(player) >= EXPIRE_COST) Adv.award(player, "h23");
             setLove(player, getLove(player) - EXPIRE_COST);
-            ModAttachments.setAmeLoveCap(player, Math.min(AME_LOVE_CAP_MAX, getLoveCap(player) + 1));
+            ModAttachments.setAmeLoveCap(player, nextLoveCap(getLoveCap(player), expiry.loveAtCast()));
             AmeLoveEffect.mirror(player, getLove(player));
             sendSignActionBar(player, "msg.astral_dice.ame_overdose_expire", getLove(player));
         }
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  被动「无法承受的爱」/ 备注「一心同体」
-    // ══════════════════════════════════════════════════════════════════════════
 
     /**
      * 佩戴者**受到敌对攻击** ⇒ +1 层「爱」(过 {@link #addLoveWithGate} 的 30 秒闸门与上限);
      * 若「一心同体」成立(队内存在超天酱佩戴者)⇒ 攻击者**同时**被施加「粉丝」
      * (规格 §3.3 施加入口②;粉丝归队内每个超天酱佩戴者)。
      *
-     * <p>由 {@link BaseSignItem#invokeHurtHooks} 分发(该处已统一过 {@code isHostileAttack} 闸门:
+     * <p>由 {@link SignHookDispatcher#fireHurtHooks} 分发(该处已统一过 {@code isHostileAttack} 闸门:
      * 环境伤害与自伤不算 ⇒ 此处不重复判)。「一心同体」的**供给侧**(超天酱玩家受击 ⇒
      * 队内所有地雷女各 +1 爱)由 {@code KangelSignItem#onHurt} 直接驱动
      * {@link #collectAmeWearers} + {@link #addLoveWithGate},不在此处重复实现。
@@ -330,8 +332,7 @@ public class AmeSignItem extends BaseSignItem {
     @Override
     protected void onHurt(Player player, DamageSource source, float amount) {
         if (player.level().isClientSide()) return;
-        addLoveWithGate(player);
-        // 一心同体:被敌对攻击 ⇒ 攻击者也上「粉丝」(isHostileAttack 闸门已由 invokeHurtHooks 统一过)
+        // 一心同体:被敌对攻击 ⇒ 攻击者也上「粉丝」(isHostileAttack 闸门已由 fireHurtHooks 统一过)
         if (KangelSignItem.hasTeamKangelWearer(player)
                 && source.getEntity() instanceof LivingEntity attacker && attacker != player) {
             KangelSignItem.applyFanTo(player, attacker, true);
@@ -357,7 +358,7 @@ public class AmeSignItem extends BaseSignItem {
         if (!wearsSign(attacker)) return;
         if (!KangelSignItem.hasTeamKangelWearer(attacker)) return;
         if (!PartyRelations.isHostileTo(attacker, victim)) return;
-        KangelSignItem.applyFanTo(attacker, victim, true);
+        KangelSignItem.applyFanTo(attacker, victim, true, DamageRuleRegistry.currentHit(event.getSource(), victim));
     }
 
     /** 队内全部地雷女佩戴者(无队伍时只有触发者自己那一份;照 {@code collectTeamPlayers} 口径) */
@@ -372,9 +373,7 @@ public class AmeSignItem extends BaseSignItem {
         return wearers;
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  装备 / 卸下 / 每 tick 维护
-    // ══════════════════════════════════════════════════════════════════════════
 
     /**
      * 装备时:当前 0 层「爱」⇒ 置 {@value #EQUIP_INITIAL_LOVE} 层(用户原文「玩家装备地雷女立牌时的
@@ -383,8 +382,13 @@ public class AmeSignItem extends BaseSignItem {
      */
     @Override
     public void onEquip(SlotContext slotContext, ItemStack prevStack, ItemStack stack) {
+        super.onEquip(slotContext, prevStack, stack);
         if (!(slotContext.entity() instanceof Player player)) return;
         if (player.level().isClientSide()) return;
+        if (!CurioSlotUtil.hasDiceEquipped(player)) {
+            PENDING_EQUIP.add(player);
+            return;
+        }
         if (getLove(player) <= 0) {
             setLove(player, EQUIP_INITIAL_LOVE);
         }
@@ -392,7 +396,7 @@ public class AmeSignItem extends BaseSignItem {
 
     /**
      * 每 tick 维护(节流 {@value #MODIFIER_REFRESH_INTERVAL_TICKS}t):
-     * ① 按附件真值幂等重挂防御 + 最大生命(防死亡/重登丢失瞬态修饰器);
+     * ① 按佩戴状态重挂固定防御(防死亡/重登丢失瞬态修饰器);
      * ② 层数镜像校正(死亡重生后效果实例被清空,而层数附件(带 copyOnDeath)仍在)。
      * 「一心同体」给超天酱玩家的 {@code ame_link} 防御**改由 kangel 侧自维护**
      * (见 {@code KangelSignItem#onCurioTick}),本立牌不再代挂。
@@ -401,6 +405,9 @@ public class AmeSignItem extends BaseSignItem {
     protected void onCurioTick(SlotContext slotContext, ItemStack stack) {
         if (!(slotContext.entity() instanceof Player player)) return;
         if (player.level().isClientSide()) return;
+        if (PENDING_EQUIP.remove(player) && getLove(player) <= 0) {
+            setLove(player, EQUIP_INITIAL_LOVE);
+        }
         long now = player.level().getGameTime();
         if (now % MODIFIER_REFRESH_INTERVAL_TICKS != 0) return;
         int love = getLove(player);
@@ -413,7 +420,12 @@ public class AmeSignItem extends BaseSignItem {
     /** 卸下立牌:层数清零、上限回默认、移除镜像效果与全部修饰器(含「感情过量摄入」) */
     @Override
     protected void clearSignData(Player player, ItemStack stack) {
+        PENDING_EQUIP.remove(player);
+        PENDING_OVERDOSE_EXPIRY.removeIf(pending -> pending.player() == player);
+        ModAttachments.setAmeLoveAtCast(player, 0);
         super.clearSignData(player, stack);
+        Attempt.take(player, "fan");
+        Attempt.take(player, "love");
         ModAttachments.setAmeLoveLayers(player, 0);
         ModAttachments.setAmeLoveCap(player, AME_LOVE_CAP_DEFAULT);
         ModAttachments.setAmeLoveGainCdEnd(player, 0L);
@@ -422,7 +434,6 @@ public class AmeSignItem extends BaseSignItem {
         clearModifiers(player);
     
 }
-    // 2026-11-09（A）：类玩家宿主的主动入口 —— 当前语义依赖玩家侧通道，显式拒绝并留锚点。
     @Override
     protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
         return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.deny("ame", owner, "needs_player_target");

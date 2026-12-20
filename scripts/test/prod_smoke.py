@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""生产实例冒烟启动器（**通用**：NeoForge / Forge / Fabric 的 PCL 式版本目录都能起）。
+"""生产实例冒烟启动器，支持 NeoForge 和 Forge 的 PCL 式版本目录。
 
 ## 为什么需要它
 
-`scripts/test/fabric` 下的旧生产冒烟脚本只按「纯 classpath」启动（Fabric 的 main class 就是普通
-`KnotClient`）—— 对 **Forge 1.20.1** 不够：它的 main class 是
+Forge 1.20.1 的 main class 是
 `cpw.mods.bootstraplauncher.BootstrapLauncher`，**必须**带上版本 JSON 里 `arguments.jvm` 的
 `-p <模块路径>` / `--add-modules ALL-MODULE-PATH` / `-DignoreList` / `-DmergeModules` /
 `-DlibraryDirectory`，否则启动即失败。
@@ -16,7 +15,7 @@ classpath = rules 过滤后的 `libraries` + 实例 jar；JVM/游戏参数 = `ar
 
 ## 判据（都是**机器行**，不靠肉眼）
 
-  * `--expect <regex>`（可重复）：日志中必须命中的行（如本模组的 `AP_PARTY: ... back_ftb=on`）。
+  * `--expect <regex>`（可重复）：日志中必须命中的行（如本模组的 `AP_PARTY: resolver=true authority=internal`）。
   * `--expect-count <regex>=<n>`：命中次数必须 ≥ n（如 `AP_PARTY: `=1，防「一次都没打」）。
   * 新增崩溃报告 / `--forbid <regex>` 命中 ⇒ FAIL。
   * 就绪基线：`Sound engine started`（原版到主菜单的标志行，与旧生产脚本同口径）。
@@ -27,8 +26,8 @@ classpath = rules 过滤后的 `libraries` + 实例 jar；JVM/游戏参数 = `ar
 
     python scripts/test/prod_smoke.py \
         --instance "D:\\.minecraft\\versions\\1.20.1-Forge 模组测试" \
-        --java "C:\\Program Files\\Zulu\\zulu-21\\bin\\java.exe" \
-        --expect "AP_PARTY: sw_mc=.* back_ftb=on back_opac=on" \
+        --java "C:\\Program Files\\Microsoft\\jdk-21.0.13.102-hotspot\\bin\\java.exe" \
+        --expect "AP_PARTY: resolver=true authority=internal" \
         --timeout 300
 
     python scripts/test/prod_smoke.py --instance <dir> --java <exe> --dry-run   # 只构造 classpath
@@ -243,8 +242,7 @@ def main() -> int:
 
     test_runs = Path(__file__).resolve().parents[2] / "run"
     if Path(inst).resolve().is_relative_to(test_runs):
-        fabric = j["mainClass"].startswith("net.fabricmc.")
-        if not set_test_window(os.path.join(inst, "options.txt"), fabric=fabric):
+        if not set_test_window(os.path.join(inst, "options.txt")):
             return 2
 
     # ── ③ 启动前基线 ────────────────────────────────────────────────────────
@@ -336,7 +334,7 @@ def main() -> int:
         ok = ok and not hit
 
     print("\n---- 相关日志行 ----")
-    interesting = re.compile(r"AP_PARTY|AP_FAB_PARTY|starengine|FTB|ftb|opac|OPAC|Loading \d+ mods|Done \(|"
+    interesting = re.compile(r"AP_PARTY|starengine|FTB|ftb|opac|OPAC|Loading \d+ mods|Done \(|"
                              r"Sound engine|crash|Exception|FAIL|ERROR", re.I)
     shown = 0
     for line in txt.splitlines():

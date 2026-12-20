@@ -1,6 +1,6 @@
 {
   "case_id": "REG-COUNT-1.21.1",
-  "title": "内容注册计数（neoforge-1.21.1）：从运行中 JVM 的 BuiltInRegistries 数 astral_dice 命名空间的 item/block 数，并单独数 _sign 与 _chip 后缀；下限取自数据包 tag 文件条目数（signs.json 37 条、chips.json 71 条）。判「注册面没有静默丢内容」，不判任何一个物品的具体行为。",
+  "title": "核对物品、方块和立牌、筹码的注册数量（含空白材料）",
   "version": "1.21.1",
   "side": "server",
   "channel": "autojs",
@@ -11,7 +11,7 @@
   "steps": [
     {
       "op": "note",
-      "text": "下限为什么可信：data/astral_dice/tags/item/signs.json 含 37 个 astral_dice:*_sign 条目、chips.json 含 71 个 astral_dice:*_chip 条目（grep 计数实测）。tag 只可能引用已注册的物品，因此运行中同后缀条目数 < tag 条目数必然意味着丢注册。\n\n为什么不用 item 模型文件数：assets/astral_dice/models/item 只有 8 个 json（实测），绝大多数物品走 blockstate/父模型，用它当分母会误判。\n\n为什么必须运行时取值：本仓 item 注册走数据包/生成链，静态 grep .register( 数不出真实条目（item/ 目录实测仅 4 处 .register(）。"
+      "text": "含空白材料。signs 与 chips 标签分别收录 43 和 82 项，注册数不得低于此值。"
     },
     {
       "op": "eval_js",
@@ -42,7 +42,7 @@
       "from": "reg",
       "expect": {
         "signs": {
-          "gte": 37
+          "gte": 43
         }
       }
     },
@@ -52,7 +52,7 @@
       "from": "reg",
       "expect": {
         "chips": {
-          "gte": 71
+          "gte": 82
         }
       }
     },

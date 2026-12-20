@@ -32,7 +32,7 @@ import com.merlinkitsune.starengine.item.CuriosCompat;
  *       —— 按需求「骰神赐福期间击杀第一个**怪物**」逐字落地:{@link PartyRelations#isHostileTo} 那条「敌对目标」口径
  *       会把**被激怒的中立生物**也放进来,故不再使用;订阅形态仍与「手电筒-强光 / 诅咒之剑」同款
  *       ({@code LivingDeathEvent} 先取击杀者);</li>
- *   <li><b>友方口径</b>:装备者有队伍 ⇒ 仅同队;无队伍 ⇒ 范围内所有玩家(自身恒在列)。</li>
+ *   <li><b>友方口径</b>:仅自身及范围内的队友。</li>
  * </ul>
  *
  * <p><b>加权随机口径</b>(逐获得者按**其自身**当前星光 s 计算):
@@ -94,11 +94,10 @@ public class FortuneStickChipItem extends BaseChipItem {
         if (!(player.level() instanceof ServerLevel serverLevel)) return;
         StarLightManager.add(player, roll(player));
         double rangeSqr = (double) RANGE * RANGE;
-        boolean selfHasTeam = PartyRelations.hasTeam(player);
         for (ServerPlayer other : serverLevel.players()) {
             if (other == player) continue;
             if (other.distanceToSqr(player) > rangeSqr) continue;
-            if (selfHasTeam && !PartyRelations.isSameTeam(player, other)) continue;
+            if (other.isSpectator() || !PartyRelations.isSameTeam(player, other)) continue;
             StarLightManager.add(other, roll(other));
         }
     }

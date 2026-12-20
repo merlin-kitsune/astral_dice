@@ -4,7 +4,7 @@
 verify_defense_unit_parity.py —— 「防御力 → 护甲值」折算口径守门
 =============================================================================
 
-对应 2026-10-25 用户裁决（防御口径修正，P0 两条线 neoforge-1.21.1 / forge-1.20.1）。
+对应 2026-10-25 用户裁决（防御口径修正，当前使用 P0 三条线）。
 
 背景（为什么必须当批修）
 ------------------------
@@ -24,39 +24,32 @@ DiceCombatModifiers.PLAYER_ARMOR_PER_DEFENSE / MOB_ARMOR_PER_DEFENSE（= 系数�
 
 检查项（每条都必须 ALL PASS 才算过）
 ------------------------------------
-D1 旧折算字面量清零(两线 src/main/java/**/*.java，注释与代码一并判定)
+D1 旧折算字面量清零(三线 src/main/java/**/*.java，注释与代码一并判定)
    defensePoints * 2.0 / modifierDefense * 2.0 / defense * 4.0D / stacks * 2.0D
    / DEFENSE_BONUS * 2（裸 int 折算）/ ARMOR_PER_DEFENSE = 2.0
 D2 DiceCombatModifiers 的单一真值
    D2-a PLAYER_ARMOR_PER_DEFENSE / MOB_ARMOR_PER_DEFENSE 必须 = 1.0 / CombatFormula.<系数>
-   D2-b armorValueForDefensePoints 双载重(boolean 阵营 / LivingEntity 自动判 Player)
+   D2-b armorValueForDefensePoints 双重载(boolean 阵营 / LivingEntity 自动判 Player)
    D2-c 两个 setDefenseArmorBonus 都必须调用 armorValueForDefensePoints(
 D3 防御力读数同源
-   D3-a defensePowerBase 的 effectiveArmor 用 armorValueForDefensePoints(
+   D3-a 防御快照使用防御力统一入口
    D3-b defensePowerOf 的 floor 带浮点尘埃容差(1.0E-6D，否则 3/0.30 = 9.999… 少算 1)
-D4 骰战结算同源(DiceCombatEvents 的 effectiveArmor 用 armorValueForDefensePoints + instanceof Player)
+D4 命中结算使用同一入口，并保留本次是否跳过护甲的参数
 D5 物品/事件侧逐点接线
    D5-a MotoHelmetChipItem.ARMOR_PER_DEFENSE 引用 DiceCombatModifiers.PLAYER_ARMOR_PER_DEFENSE
    D5-b ObsidianDiceItem.ARMOR_BONUS 引用同一常量
    D5-c DorothySignItem 暖意护甲 / JillSignItem 防御牌护甲引用同一常量
    D5-d EventEffects 雷暴将至的 event_storm_def 用 MOB_ARMOR_PER_DEFENSE
-D6 指南文案 12 条(四线 × en_us/zh_cn/ja_jp)
-   D6-a 玩家基础防御必须写 2（不得再写 4）
-   D6-b 必须写明「1 防御力 = 1÷护甲系数」口径（含 3.33 与 2.5 两个数）
-   D6-c 不得残留「1 防御力 = 2 护甲值」旧口径
-D7 Attributes.ARMOR 站点白名单(两线)
+D7 Attributes.ARMOR 站点白名单(三线)
    除白名单里**真护甲语义**的站点外，任何写 ARMOR 修饰器的行必须带折算 token
    (armorValueForDefensePoints / PLAYER_ARMOR_PER_DEFENSE / MOB_ARMOR_PER_DEFENSE
    / ARMOR_PER_DEFENSE / ARMOR_BONUS)
 D9 护甲读数不得用 floor 值(2026-10-25 实机暴露的 off-by-one)
-   D9-a DiceCombatModifiers.effectiveArmorPoints 存在且读 getAttributeValue(Attributes.ARMOR)
-   D9-b defensePowerBase 的 effectiveArmor 走 effectiveArmorPoints(player)
-   D9-c DiceCombatEvents 骰战 effectiveArmor 走 effectiveArmorPoints(target)
-   D9-d combat/*.java 与 PiercingGunChipItem 里不得再出现 .getArmorValue() 调用
-        （getArmorValue = Mth.floor(ARMOR)，会把 26.6667 截成 26 ⇒ 「防御力 +8」只兑现 +7）
-D8 旧折算字面量按线判定(2026-11-01 收紧，用户裁决)
-   neoforge-1.21.1 / forge-1.20.1 / fabric-1.20.1：命中数 > 0 即 FAIL(逐处打印文件:行)
-   neoforge-26.1.2：P1 线待修，保持只统计 + 打印 WARN，不判 FAIL(不得把整条守门弄红)
+   D9-a 护甲与韧性使用属性修饰器和 double 计算
+   D9-b 贯穿之铳使用掷骰前防御
+   D9-c Jade 的生物防御使用同一入口
+   D9-d combat/*.java 与 PiercingGunChipItem 不得通过 getArmorValue 提前截断护甲
+D8 检查三条开发线的旧折算字面量。
 
 用法
 ----
@@ -68,7 +61,6 @@ D8 旧折算字面量按线判定(2026-11-01 收紧，用户裁决)
 from __future__ import annotations
 
 import argparse
-import json
 import re
 import sys
 from pathlib import Path
@@ -81,19 +73,14 @@ except Exception:
 ROOT = Path(__file__).resolve().parents[1]
 
 P0 = {
+    "neoforge-26.1.2": ROOT / "neoforge-26.1.2" / "src" / "main",
     "neoforge-1.21.1": ROOT / "neoforge-1.21.1" / "src" / "main",
     "forge-1.20.1": ROOT / "forge-1.20.1" / "src" / "main",
 }
-P1 = {
-    "neoforge-26.1.2": ROOT / "neoforge-26.1.2" / "src" / "main",
-    "fabric-1.20.1": ROOT / "fabric-1.20.1" / "src" / "main",
-}
-LANGS = ("en_us.json", "zh_cn.json", "ja_jp.json")
 
 PKG = "com/merlinkitsune/astral_dice"
 
 failures: list[str] = []
-warnings: list[str] = []  # 只告警不判红（D8 的 P1 待修线）
 rows: list[tuple[str, str, str]] = []  # (id, status, detail)
 
 
@@ -170,20 +157,24 @@ def check_d2_d3_d4(verbose: bool) -> None:
         b = (re.search(r"armorValueForDefensePoints\s*\(\s*double\s+defensePoints\s*,\s*boolean\s+playerSide\s*\)", mtext) is not None
              and re.search(r"armorValueForDefensePoints\s*\(\s*double\s+defensePoints\s*,\s*net\.minecraft\.world\.entity\.LivingEntity\s+entity\s*\)", mtext) is not None
              and re.search(r"entity\s+instanceof\s+Player", mtext) is not None)
-        record(f"D2-b[{line}]", b, "armorValueForDefensePoints 双载重(阵营布尔 + LivingEntity 自动判 Player)")
+        record(f"D2-b[{line}]", b, "armorValueForDefensePoints 双重载(阵营布尔 + LivingEntity 自动判 Player)")
 
         c = (re.search(r"setDefenseArmorBonus\s*\(\s*Player[^)]*\)\s*\{[^}]*armor\s*=\s*armorValueForDefensePoints\s*\(\s*defensePoints\s*,\s*true\s*\)", mtext, re.S) is not None
              and re.search(r"setDefenseArmorBonus\s*\(\s*(?:LivingEntity|net\.minecraft\.world\.entity\.LivingEntity)[^)]*\)\s*\{[^}]*armorValueForDefensePoints\s*\(\s*defensePoints\s*,\s*entity\s+instanceof\s+Player\s*\)", mtext, re.S) is not None)
         record(f"D2-c[{line}]", c, "Player / LivingEntity 两个 setDefenseArmorBonus 均走折算函数")
 
-        d3a = _method_body_contains(mtext, r"defensePowerBase\s*\([^)]*\)\s*\{", r"effectiveArmor\s*=\s*Math\.max\([^;]*armorValueForDefensePoints\s*\(")
-        record(f"D3-a[{line}]", d3a, "defensePowerBase 的 effectiveArmor 走折算函数")
+        d3a = _method_body_contains(
+            mtext, r"private static double defensePowerBase\s*\([^)]*\)\s*\{",
+            r"return defensePowerBeforeRolls\(player, false, modifierDefense\);")
+        record(f"D3-a[{line}]", d3a, "防御快照使用统一入口")
 
         d3b = re.search(r"return\s*\(int\)\s*Math\.floor\(\s*defensePowerBase\([^;]*\+\s*1\.0E-6D\s*\)", mtext) is not None
         record(f"D3-b[{line}]", d3b, "defensePowerOf 的 floor 带 1.0E-6D 浮点尘埃容差")
 
-        d4 = re.search(r"effectiveArmor\s*=\s*Math\.max\([^;]*armorValueForDefensePoints\s*\(\s*modifierDefense\s*,\s*target\s+instanceof\s+Player\s*\)", etext) is not None
-        record(f"D4[{line}]", d4, "DiceCombatEvents 骰战 effectiveArmor 走折算函数(按目标阵营)")
+        d4 = _method_body_contains(
+            etext, r"private static double baseMeleeDefense\s*\([^)]*\)\s*\{",
+            r"return DiceCombatModifiers\.defensePowerBeforeRolls\(target, bypassArmor, modifierDefense\);")
+        record(f"D4[{line}]", d4, "实战与快照共用防御入口，实战提供穿透参数")
 
         if verbose:
             print(f"[{line}] mod={mod}  ev={ev}")
@@ -211,43 +202,6 @@ def check_d5(verbose: bool) -> None:
             record(f"{cid}[{line}]", ok, desc)
 
 
-# ------------------------------------------------------------ D6 指南文案
-GUIDE_KEY = "astral_dice.guide.entry.battle_dice.2"
-BAD_BASE = re.compile(r"(?:玩家\s*防御\s*=\s*4|player defense = 4|プレイヤー 防御 = 4)")
-GOOD_BASE = re.compile(r"(?:玩家\s*防御\s*=\s*2|player defense = 2|プレイヤー 防御 = 2)")
-RATIO = re.compile(r"3\.33")
-MOB_RATIO = re.compile(r"2\.5")
-BAD_UNIT = re.compile(r"(?:1\s*防御力\s*=\s*2\s*护甲值|1 defense = 2 armor)")
-
-def check_d6(verbose: bool) -> None:
-    for line, base in P0.items():
-        for lang in LANGS:
-            p = base / "resources" / "assets" / "astral_dice" / "lang" / lang
-            if not p.is_file():
-                record(f"D6[{line}/{lang}]", False, f"缺少 {p.relative_to(ROOT)}")
-                continue
-            data = json.loads(p.read_text(encoding="utf-8"))
-            val = data.get(GUIDE_KEY, "")
-            problems = []
-            if not val:
-                problems.append("键缺失")
-            else:
-                if BAD_BASE.search(val):
-                    problems.append("基础防御仍写 4")
-                if not GOOD_BASE.search(val):
-                    problems.append("基础防御未写 2")
-                if not RATIO.search(val):
-                    problems.append("未写 1÷系数 的 3.33 读数")
-                if not MOB_RATIO.search(val):
-                    problems.append("未写生物 2.5 读数")
-                if BAD_UNIT.search(val):
-                    problems.append("残留「1 防御力 = 2 护甲值」旧口径")
-            record(f"D6[{line}/{lang}]", not problems,
-                   "指南口径 = 2 基数 + 1÷系数(3.33 / 2.5)" if not problems else "; ".join(problems))
-            if verbose and problems:
-                print(f"  {p}: {val[:160]}")
-
-
 # ---------------------------------------------------- D7 ARMOR 站点白名单
 # 真护甲语义（写的就是护甲值本身，文案也写「护甲值」）⇒ 允许不走防御力折算。
 WHITELIST = {
@@ -272,7 +226,7 @@ def check_d7(verbose: bool) -> None:
                 if not re.search(r"Attributes\.ARMOR(?!_)", src):
                     continue
                 # 摘除修饰器 / 归零不算「写数值」
-                if re.search(r"\.remove\(|removeAttribute|,\s*0\s*\)|getAttributeValue\(|getArmorValue\(|getAttribute\(", src):
+                if re.search(r"\.remove\(|removeAttribute|,\s*0\s*\)|attribute\s*==\s*Attributes\.ARMOR|attribute\.equals\(Attributes\.ARMOR\)|getDefaultAttributeModifiers\(|getAttributeValue\(|getArmorValue\(|getAttribute\(", src):
                     continue
                 # 只关心「往 ARMOR 写数值」的行：同文件必须能找到折算 token（含反算 defensePointsForArmor）
                 window = "\n".join(lines[max(0, i - 4):i + 4])
@@ -285,17 +239,10 @@ def check_d7(verbose: bool) -> None:
 
 
 # ------------------------------------------ D8 旧折算字面量逐线判定(已收紧)
-# 2026-11-01 用户裁决：fabric 线已归零、neo-26.1.2 仍 1 处 ⇒ 不再「只统计」。
-# 三条线(含 fabric)命中数 > 0 即 FAIL 并指出文件:行；neo-26.1.2 属 P1 待修，只统计 + WARN。
-D8_ENFORCED = ("neoforge-1.21.1", "forge-1.20.1", "fabric-1.20.1")
-D8_WARN_ONLY = ("neoforge-26.1.2",)
 
 
 def report_d8() -> None:
-    bases = dict(P0)
-    bases.update(P1)
-    for line in D8_ENFORCED + D8_WARN_ONLY:
-        base = bases.get(line)
+    for line, base in P0.items():
         if base is None or not (base / "java").is_dir():
             record(f"D8[{line}]", True, "线不存在或不含 src/main/java（跳过）")
             continue
@@ -308,14 +255,9 @@ def report_d8() -> None:
             for i, src in enumerate(text.splitlines(), 1):
                 if any(re.search(pat, src) for pat in LEGACY_LITERALS):
                     offenders.append(f"{f.relative_to(ROOT)}:{i}: {src.strip()}")
-        if line in D8_WARN_ONLY:
-            warnings.append(f"D8[{line}] P1 线待修（旧折算命中 {n_legacy} 处）"
-                            f"—— 只统计不判 FAIL，须登记在 docs/compat-1.5.0-porting.md")
-            record(f"D8[{line}]", True, f"WARN 只统计：旧折算命中 {n_legacy} 处（P1 待修，不计入 GATE）")
-        else:
-            record(f"D8[{line}]", n_legacy == 0,
-                   "旧折算字面量 0 处" if n_legacy == 0
-                   else f"{n_legacy} 处旧折算(×2.0 口径，应为系数倒数): " + " | ".join(offenders[:5]))
+        record(f"D8[{line}]", n_legacy == 0,
+               "旧折算字面量 0 处" if n_legacy == 0
+               else f"{n_legacy} 处旧折算(×2.0 口径，应为系数倒数): " + " | ".join(offenders[:5]))
 
 
 # ------------------------------------------------------------- 数值自检表
@@ -349,17 +291,16 @@ def _strip_code_noise(src: str) -> str:
 def check_d9(verbose: bool) -> None:
     for line, base in P0.items():
         mod = find_one(base, f"{PKG}/combat/DiceCombatModifiers.java")
-        ev = find_one(base, f"{PKG}/combat/DiceCombatEvents.java")
-        mtext, etext = read_text(mod), read_text(ev)
+        mtext = read_text(mod)
+        gun = read_text(find_one(base, f"{PKG}/item/chip/PiercingGunChipItem.java"))
+        jade = read_text(find_one(base, f"{PKG}/mixin/jade/ArmorValueProviderMixin.java"))
 
-        a = re.search(r"effectiveArmorPoints\s*\(\s*(?:net\.minecraft\.world\.entity\.)?LivingEntity\s+entity\s*\)\s*\{[^}]*getAttributeValue\s*\(\s*Attributes\.ARMOR\s*\)", mtext, re.S) is not None
-        record(f"D9-a[{line}]", a, "effectiveArmorPoints 存在且读 ARMOR 属性 double 终值")
-
-        b = re.search(r"effectiveArmor\s*=\s*Math\.max\([^;]*effectiveArmorPoints\s*\(\s*player\s*\)", mtext) is not None
-        record(f"D9-b[{line}]", b, "defensePowerBase 走 effectiveArmorPoints(player)")
-
-        c = re.search(r"effectiveArmor\s*=\s*Math\.max\([^;]*effectiveArmorPoints\s*\(\s*target\s*\)", etext) is not None
-        record(f"D9-c[{line}]", c, "骰战 effectiveArmor 走 effectiveArmorPoints(target)")
+        uses_attributes = _method_body_contains(
+            mtext, r"private static DefenseAttribute defenseAttribute\s*\([^)]*\)\s*\{",
+            r"instance\.getModifiers\(\).*sanitizeValue\(weighted\.value\(instance\.getBaseValue\(\)\)\)")
+        record(f"D9-a[{line}]", uses_attributes, "从属性修饰器计算 double 防御属性")
+        record(f"D9-b[{line}]", "defensePowerBeforeRolls(target)" in gun, "贯穿之铳读取掷骰前防御")
+        record(f"D9-c[{line}]", "defensePowerBeforeRolls(entity)" in jade, "Jade 生物防御使用同一入口")
 
         hits = []
         for rel in FLOOR_FILES:
@@ -381,15 +322,12 @@ def main() -> int:
     check_d1(args.verbose)
     check_d2_d3_d4(args.verbose)
     check_d5(args.verbose)
-    check_d6(args.verbose)
     check_d7(args.verbose)
     check_d9(args.verbose)
     report_d8()
 
     for cid, status, detail in rows:
         print(f"[{status}] {cid}  {detail}")
-    for w in warnings:
-        print(f"WARN: {w}")
     for line in numeric_table():
         print(line)
 

@@ -37,12 +37,12 @@ public final class DeathPreservedBonuses {
 
     private static final int RIN_PAGES = 0;
     private static final int KOMACHI_DAMAGE_BONUS = 1;
-    /** 第 3 槽位:蛟龙立牌(mamushi)觉醒层数(2026-09-27) */
+    /** 第 3 槽位:蛟龙立牌(mamushi)觉醒层数 */
     private static final int MAMUSHI_AWAKENING = 2;
-    /** 第 4 槽位:怪力侦探立牌(sherry)「推理时间」层数(2026-09-21) */
+    /** 第 4 槽位:怪力侦探立牌(sherry)「推理时间」层数 */
     private static final int SHERRY_REASONING_LAYERS = 3;
 
-    /** 第 5 槽位:诅咒之剑筹码({@code cursed_sword_bonus})累计攻击力加成(2026-10-01) */
+    /** 第 5 槽位:诅咒之剑筹码({@code cursed_sword_bonus})累计攻击力加成 */
     private static final int CURSED_SWORD_BONUS = 4;
 
     /**

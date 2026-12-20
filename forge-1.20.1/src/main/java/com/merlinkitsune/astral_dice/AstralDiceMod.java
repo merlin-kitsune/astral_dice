@@ -1,9 +1,11 @@
 package com.merlinkitsune.astral_dice;
 
+import com.merlinkitsune.astral_dice.loot.StarCoinDropCondition;
 import com.merlinkitsune.astral_dice.config.ModCommonConfig;
 import com.merlinkitsune.astral_dice.component.SignTimerSourceAdapter;
 import com.merlinkitsune.starengine.component.GameplayConstants;
 import com.merlinkitsune.starengine.event.EffectTimerGuard;
+import com.merlinkitsune.astral_dice.combat.ApothicAttributesCompat;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
 import com.merlinkitsune.astral_dice.effect.ModEnchantments;
 import com.merlinkitsune.astral_dice.entity.ModEntityTypes;
@@ -15,7 +17,6 @@ import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.network.ModNetwork;
 import com.merlinkitsune.astral_dice.network.VersionGate;
 import com.merlinkitsune.astral_dice.recipe.ModRecipeSerializers;
-import com.merlinkitsune.astral_dice.recipe.condition.ChipRecipesEnabledCondition;
 import com.merlinkitsune.astral_dice.screen.ModMenuTypes;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.eventbus.api.IEventBus;
@@ -39,7 +40,7 @@ public class AstralDiceMod {
     private static final Logger LOGGER = LoggerFactory.getLogger(AstralDiceMod.class);
 
     public AstralDiceMod() {
-        // ⚠️ StarEngine(前置库)**必需且不内置**(内嵌件已于 2026-10-20 移除):元数据层已声明 mandatory + 版本区间,
+        // ⚠️ StarEngine(前置库)**必需且不内置**:元数据层已声明 mandatory + 版本区间,
         //    此处再做一道**加载期**断言 —— 元数据被整合包改写 / 依赖解析被跳过时,否则会落到
         //    NoClassDefFoundError 的半加载态,报错点远离真因。starengine 存在时本段只做一次 ModList 查询,
         //    不打日志、不改注册顺序(零行为变化)。
@@ -53,8 +54,27 @@ public class AstralDiceMod {
         // 之后 common 里的 AstralDiceApi 才能取到正确的平台 id。仅 set + install,零行为变化。
         com.merlinkitsune.astral_dice.platform.AstralDicePlatforms.install(
                 new com.merlinkitsune.astral_dice.platform.ForgeAstralDicePlatform());
+        // 库侧门面 AstralDiceApi 的 SPI 实现落位(平台装好之后、任何内容注册之前)。
         com.merlinkitsune.starengine.api.astral.AstralDiceApi.install(
-                new com.merlinkitsune.astral_dice.apiimpl.AstralDiceServiceImpl());
+                new com.merlinkitsune.astral_dice.apiimpl.AstralDiceServiceImpl(),
+                com.merlinkitsune.astral_dice.platform.ForgeAstralDicePlatform::signProgress);
+        com.merlinkitsune.astral_dice.party.PartyManager.install();
+        com.merlinkitsune.astral_dice.party.PartyManager.installInvestigationHooks(
+                new com.merlinkitsune.astral_dice.party.PartyManager.InvestigationHooks() {
+                    @Override public boolean holdsDetectiveSign(net.minecraft.server.level.ServerPlayer player) {
+                        return com.merlinkitsune.astral_dice.item.sign.SignEquipCheck.isEquipped(player, ModItems.BONNIE_SIGN.get());
+                    }
+                    @Override public int getPersonalStage(net.minecraft.server.level.ServerPlayer player) {
+                        return com.merlinkitsune.astral_dice.component.ModAttachments.getInvestigationStage(player);
+                    }
+                    @Override public void resetPersonalStage(net.minecraft.server.level.ServerPlayer player) {
+                        com.merlinkitsune.astral_dice.component.ModAttachments.setInvestigationStage(player, 1);
+                        com.merlinkitsune.starengine.event.ModEffectRemoval.remove(player, ModEffects.INVESTIGATION_BONUS.get());
+                    }
+                    @Override public void clearTeamBonus(net.minecraft.server.level.ServerPlayer player) {
+                        com.merlinkitsune.starengine.event.ModEffectRemoval.remove(player, ModEffects.INVESTIGATION_BONUS.get());
+                    }
+                });
         IEventBus modEventBus = FMLJavaModLoadingContext.get().getModEventBus();
         // ⚠️ 不兼容模组黑名单(Magic Coins / SG-Economy)的检查**不能放在这里**:它是否拒绝取决于
         //    「星币钱包」开关(config/ModCommonConfig 的 enable_star_coin_wallet),而配置要到**本阶段之后**
@@ -62,11 +82,11 @@ public class AstralDiceMod {
         //    ⇒ 检查已移到 onCommonSetup 的 ModCompatibilityCheck.verifyOrThrow()(详见该类类头)。
         ModItems.ITEMS.register(modEventBus);
         ModEffects.EFFECTS.register(modEventBus);
+        StarCoinDropCondition.TYPES.register(modEventBus);
+        ApothicAttributesCompat.register(modEventBus);
         com.merlinkitsune.astral_dice.audio.ModSounds.SOUNDS.register(modEventBus);
         ModEnchantments.ENCHANTMENTS.register(modEventBus);
         ModRecipeSerializers.RECIPE_SERIALIZERS.register(modEventBus);
-        // 条件序列化器(ChipRecipesEnabledCondition)不是注册表项,必须在此同步注册(详见该类 javadoc)。
-        ChipRecipesEnabledCondition.register();
         ModCreativeTabs.CREATIVE_TABS.register(modEventBus);
         // 方块注册(1.20.1 Forge 线首个方块:卡牌商店;见 block/ModBlocks)
         com.merlinkitsune.astral_dice.block.ModBlocks.BLOCKS.register(modEventBus);
@@ -76,10 +96,6 @@ public class AstralDiceMod {
         // 必须在**任何效果施加之前**注入(构造器 = CONSTRUCT,早于 CONFIG_LOAD / COMMON_SETUP),
         // 否则守卫会用库内的退化实现(恒空表 ⇒ 不校正时长),且不报错、极难发现。
         EffectTimerGuard.setTimerSource(new SignTimerSourceAdapter());
-        // 卡牌商店 = 村民工作站点(兴趣点) + 新职业「卡牌交易员」;其交易表见 trade/CardTraderTrades,
-        // 村民认领还需要 data/minecraft/tags/point_of_interest_type/acquirable_job_site.json 把本站点并入原版标签
-        com.merlinkitsune.astral_dice.world.ModPoiTypes.POI_TYPES.register(modEventBus);
-        com.merlinkitsune.astral_dice.world.ModVillagerProfessions.PROFESSIONS.register(modEventBus);
         // 自有实体(2026-10-17「路障」,2026-10-17 移植到本线):实体类型由 ModEntityTypes 注册,属性由
         // event/ModEntityEvents 在 EntityAttributeCreationEvent 里补(1.20.1 Forge 的唯一入口,漏注册会在
         // 实体创建时直接抛异常 ⇒ 生成即崩)
@@ -125,8 +141,6 @@ public class AstralDiceMod {
                 return;
             java.nio.file.Path backup = configPath.resolveSibling(fileName + ".bak");
             java.nio.file.Files.copy(configPath, backup, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            // ⚠️ 2026-10-03 修复:备份之后必须把版本号**写回**文件 —— 否则该键永不更新,
-            //    且每次启动都会重复备份一份内容相同的 .bak(详见 rewriteConfigVersion 的说明)。
             rewriteConfigVersion(configPath, currentVersion);
             LOGGER.info("[Astral Dice] 配置 {} 版本过旧(v{} < v{}),已备份至 {}", fileName, fileVersion, currentVersion, backup);
         } catch (Exception e) {
@@ -145,20 +159,7 @@ public class AstralDiceMod {
         }
     }
 
-    /**
-     * 把配置文件里的 {@code config_version} 就地改写为当前版本号。
-     *
-     * <p>⚠️ 2026-10-03 修复(用户实报「配置文件变动的版本号不会更新」):此前只做备份、**不更新
-     * 文件里的版本号** —— 该键由 {@code ModCommonConfig} 用
-     * {@code define("config_version", CONFIG_VERSION)} 定义,而框架对「已存在且校验通过」的键
-     * **原样保留文件中的值**(NeoForge {@code ModConfigSpec.correct} / Forge
-     * {@code ForgeConfigSpec.correct} 都只在**键缺失**或**值未通过校验**时才写入默认值)
-     * ⇒ 版本号永远停在旧值,并且**每次启动都会重复备份**一份内容相同的 {@code .bak}。
-     * 这里在备份之后把版本号显式写回,使「一个版本号 = 一次迁移」成立。
-     *
-     * <p>只做**一处文本替换**(保留其余字节、缩进与换行原样);匹配不到该键时**不动文件**
-     * (下次启动按老逻辑再备份一次,不引入比改动前更坏的行为)。
-     */
+    /** 框架保留校验通过的旧值。备份后只写回版本号，避免下次启动重复备份。 */
     private static void rewriteConfigVersion(java.nio.file.Path configPath, int version) {
         try {
             String content = java.nio.file.Files.readString(configPath, java.nio.charset.StandardCharsets.UTF_8);
@@ -181,7 +182,7 @@ public class AstralDiceMod {
     @SubscribeEvent
     public void onCommonSetup(FMLCommonSetupEvent event) {
         // 不兼容模组黑名单(Magic Coins / SG-Economy):**永久不兼容,与「星币钱包」开关无关**
-        // (2026-11-09 用户裁决):命中即拒绝启动,不因关闭钱包而放行。
+        // 命中即拒绝启动,不因关闭钱包而放行。
         // 命中即抛 ModLoadingException ⇒ 游戏停在加载错误界面并显示提示原文(链路见 ModCompatibilityCheck 类头)。
         // 放在 enqueueWork **之前**:同步执行,不与其它 mod 的延迟任务交错,失败得越干净越好。
         ModCompatibilityCheck.verifyOrThrow();
@@ -193,12 +194,8 @@ public class AstralDiceMod {
         event.enqueueWork(() -> {
             // 配置已加载:把配置值打成快照推给库的 GameplayConstants(库不读配置文件,见 config/ModCommonConfig)
             GameplayConstants.applyConfig(ModCommonConfig.snapshot());
-            // 队伍后端接入状态诊断(machine line: AP_PARTY)。
-            // ⚠️ 挂在 applyConfig **之后**:三个队伍系统的启用开关由公共配置驱动
-            //    (GameplayConstants.applyConfig),此前的读数只是默认值,不是真实生效值。
-            //    三个后端全是反射,契约不符时会静默退回原版计分板 —— 这条机器行让
-            //    「装了 FTB Teams / OPAC 却没生效」在日志里一眼可断言(2026-10-01 新增)。
-            com.merlinkitsune.starengine.combat.PartyRelations.reportBackends();
+            LOGGER.info("AP_PARTY: resolver={} authority=internal",
+                    com.merlinkitsune.starengine.combat.PartyRelations.hasResolver());
             // 网络通道注册(1.20.1 SimpleChannel)
             ModNetwork.register();
             // Curios 槽位类型注册(1.20.1 经 IMC;对应 1.21 的 curios JSON 槽位注册)
@@ -216,10 +213,6 @@ public class AstralDiceMod {
             com.merlinkitsune.astral_dice.combat.CardRegistry.init();
             // 把内置立牌 / 筹码接进 StarEngine 内容注册表(冻结在服务器启动后)。
             com.merlinkitsune.astral_dice.content.BuiltinContent.register();
-            // 对外公开的伤害分类与骰战属性钩子:仅本线安装,其余加载器线编译通过但不接线。
-            com.merlinkitsune.starengine.api.astral.AstralDiceApi.installDamageCategoryResolver(
-                    com.merlinkitsune.astral_dice.combat.SpellDamageRegistry::damageCategory);
-            com.merlinkitsune.starengine.api.astral.AstralDiceApi.installCombatStatSupport();
             LOGGER.info("Astral Dice mod loaded.");
             LOGGER.info("May the god of the dice be with you!");
         });

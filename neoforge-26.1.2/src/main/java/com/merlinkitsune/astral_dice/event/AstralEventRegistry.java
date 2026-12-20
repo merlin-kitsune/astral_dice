@@ -2,6 +2,7 @@ package com.merlinkitsune.astral_dice.event;
 
 import com.merlinkitsune.astral_dice.effect.ProblemDeliveryEffect;
 import com.merlinkitsune.astral_dice.effect.ShopBonanzaEffect;
+import com.merlinkitsune.astral_dice.item.InvestigationEventUtil;
 import com.merlinkitsune.starengine.api.astral.event.AstralEvent;
 import com.merlinkitsune.starengine.api.astral.event.AstralEventEffect;
 import com.merlinkitsune.starengine.api.astral.event.AstralEventPolarity;
@@ -14,6 +15,7 @@ import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,8 +25,8 @@ import java.util.Set;
 /**
  * 事件注册表(2026-10-10 事件体系重写)。
  *
- * <p>本轮注册 <b>13 条空壳事件</b>(12 个新事件 + 秘密侦探「调查阶段」),效果一律
- * {@link AstralEventEffect#NOOP}、默认计时器 0(用户裁决:暂时都不加计时器)。
+ * <p>内置 14 项全体事件及秘密侦探的隐匿调查。全体事件由内置注册入口标记。
+ * 附属通过公开入口注册的事件使用其配置的半径和队伍规则。
  *
  * <p><b>启动自检</b>({@link #ensureInit()}):① id 唯一(注册时即校验);② 每条必须有非空 nameKey 与 icon;
  * ③ 图标材质文件存在 —— 默认只 <b>warn</b>(机器行),加 {@code -Dastral_dice.strictEventRegistry=true} 升级为致命错误;
@@ -36,6 +38,7 @@ public final class AstralEventRegistry {
 
     private static final Map<Identifier, AstralEvent> BY_ID = new LinkedHashMap<>();
     private static final List<AstralEvent> ORDER = new ArrayList<>();
+    private static final Set<Identifier> GLOBAL_EVENT_IDS = new HashSet<>();
     private static boolean initialized;
 
     private AstralEventRegistry() {
@@ -54,6 +57,11 @@ public final class AstralEventRegistry {
         ORDER.add(event);
     }
 
+    /** The built-in Global Events entries opt in to server-wide dispatch. */
+    static boolean isGlobalEvent(Identifier id) {
+        return GLOBAL_EVENT_IDS.contains(id);
+    }
+
     /** 按 id 取事件(未注册返回 empty)。 */
     public static Optional<AstralEvent> get(Identifier id) {
         ensureInit();
@@ -66,18 +74,13 @@ public final class AstralEventRegistry {
         return List.copyOf(ORDER);
     }
 
-    /**
-     * 公共事件池的**静态口径**:只按 {@code inPublicPool} 过滤(含「只在队内有秘密侦探时才可抽到」的专属事件)。
-     *
-     * <p>⚠️ **真实抽取一律走 {@link #publicPool(Player)}** —— 它在此基础上再套「秘密侦探专属事件要求队内有秘密侦探」
-     * 的玩家条件。本无参重载只用于**启动机器行**:{@code AP_EVENT_REG: count=…:pool=…}(pool = 静态在池条目数)。
-     */
+    /** 按注册项的公共池标志取事件，供启动自检使用。 */
     public static List<AstralEvent> publicPool() {
         ensureInit();
         return ORDER.stream().filter(AstralEvent::inPublicPool).toList();
     }
 
-    /** 玩家条件版公共池:秘密侦探专属事件要求该玩家团队内存在秘密侦探(用户裁决 Q4/Q6)。 */
+    /** 公共抽取池。附属注册项可以额外限制队内装备。 */
     public static List<AstralEvent> publicPool(Player triggerer) {
         ensureInit();
         return ORDER.stream()
@@ -88,7 +91,7 @@ public final class AstralEventRegistry {
     }
 
     /**
-     * <b>事件选择界面</b>的候选池(2026-10-29 P1 修复):公共池 + 「该来源此刻<b>必然</b>可派发」。
+     * 公共池中允许该来源触发、当前玩家满足条件的事件。
      *
      * <p>不变量:<b>候选集 ⊆ 该玩家、该来源的可派发集</b> —— 候选里不允许出现本次派发必然失败的事件。
      * 派发器 {@code AstralEventDispatcher#trigger} 的每条早退分支都有对应的候选侧判据:
@@ -106,6 +109,16 @@ public final class AstralEventRegistry {
                 .toList();
     }
 
+    /** 大侦探从公共事件和有资格抽取的队伍专属隐匿调查中选择。 */
+    static List<AstralEvent> choicePool(Player triggerer) {
+        var source = AstralEventTrigger.ACTIVE_SKILL;
+        var candidates = new ArrayList<>(publicPool(triggerer, source));
+        get(AstralEventIds.INVESTIGATION_STAGE)
+                .filter(event -> dispatchableFor(triggerer, event, source))
+                .ifPresent(candidates::add);
+        return candidates;
+    }
+
     /**
      * 该事件对该玩家、该来源此刻是否<b>必然可派发</b>(= 派发器不会走
      * {@code AP_EVENT_UNKNOWN} / {@code AP_EVENT_SRC_DENIED} / {@code AP_EVENT_NO_DETECTIVE})。
@@ -115,17 +128,31 @@ public final class AstralEventRegistry {
      * 「候选侧与派发侧同源」,而不是靠注释约定。
      */
     public static boolean dispatchableFor(Player triggerer, AstralEvent event, AstralEventTrigger source) {
-        return event.allows(source)
-                && (!event.secretOnly() || InvestigationArbitration.canDispatchSecretOnly(triggerer));
+        if (!event.allows(source)) return false;
+        if (AstralEventIds.INVESTIGATION_STAGE.equals(event.id())) {
+            var team = InvestigationArbitration.investigationTeam(triggerer);
+            return team.contains(triggerer) && team.stream().anyMatch(InvestigationArbitration::holdsDetectiveSign);
+        }
+        return !event.secretOnly() || InvestigationArbitration.canDispatchSecretOnly(triggerer);
+    }
+
+    /** 奇怪的问号抽取池：公共池，队内有秘密侦探（含本人）时同时纳入隐匿调查。 */
+    public static List<AstralEvent> drawPool(Player triggerer) {
+        var source = AstralEventTrigger.ITEM_USE;
+        var candidates = new ArrayList<>(publicPool(triggerer, source));
+        get(AstralEventIds.INVESTIGATION_STAGE)
+                .filter(event -> dispatchableFor(triggerer, event, source))
+                .ifPresent(candidates::add);
+        return candidates;
     }
 
     /**
-     * 从公共事件池随机抽一条(玩家条件版)。
+     * 从抽取池随机抽一条(玩家条件版：队内有秘密侦探时含隐匿调查)。
      *
      * <p>Review Focus 1:池为空时必须<b>安全失败</b>(返回 empty,不抛异常),调用方记 warn 机器行。
      */
     public static Optional<AstralEvent> drawRandom(RandomSource random, Player triggerer) {
-        List<AstralEvent> pool = publicPool(triggerer);
+        List<AstralEvent> pool = drawPool(triggerer);
         if (pool.isEmpty()) {
             return Optional.empty();
         }
@@ -168,10 +195,10 @@ public final class AstralEventRegistry {
         }
     }
 
-    // ────────────────────────── 13 条空壳注册(本轮) ──────────────────────────
+    // ────────────────────────── 内置事件注册 ──────────────────────────
     private static void registerAll() {
         double r = AstralEventSystem.EVENT_TARGET_RADIUS;
-        // 12 个公开事件:本轮只注册元数据 + 触发器,效果一律 NOOP、无计时器。
+        // 14 项全体事件。取长补短的效果由整组玩家结算。
         publicEvent(AstralEventIds.RED_HEAT_WARNING, AstralEventPolarity.POSITIVE, r, 3600, EventEffects::redHeatWarning);
         publicEvent(AstralEventIds.SWIFT_STRIDE, AstralEventPolarity.POSITIVE, r, 2400, EventEffects::swiftStride);
         publicEvent(AstralEventIds.STORM_APPROACHING, AstralEventPolarity.NEGATIVE, r, 2400, EventEffects::stormApproaching);
@@ -182,30 +209,29 @@ public final class AstralEventRegistry {
         publicEvent(AstralEventIds.GIFT_FROM_SKY, AstralEventPolarity.POSITIVE, r, 0, EventEffects::giftFromSky);
         publicEvent(AstralEventIds.ANGEL_DESCENT, AstralEventPolarity.POSITIVE, r, 0, EventEffects::angelDescent);
         publicEvent(AstralEventIds.PROBLEM_DELIVERY, AstralEventPolarity.NEGATIVE, r, ProblemDeliveryEffect.DURATION_TICKS, EventEffects::problemDelivery);
-        publicEvent(AstralEventIds.CROWDED_PASSAGE, AstralEventPolarity.NEUTRAL, r, 0, EventEffects::crowdedPassage);
+        publicEvent(AstralEventIds.CROWDED_PASSAGE, AstralEventPolarity.NEUTRAL, r, 0, AstralEventEffect.NOOP);
         publicEvent(AstralEventIds.BATTLE_FRENZY, AstralEventPolarity.POSITIVE, r, 0, EventEffects::battleFrenzy);
+        publicEvent(AstralEventIds.MONEY_BOMB, AstralEventPolarity.NEGATIVE, r, 0, EventEffects::moneyBomb);
+        publicEvent(AstralEventIds.CHIP_CLEARANCE, AstralEventPolarity.POSITIVE, r, 0, EventEffects::chipClearance);
 
-        // 秘密侦探专属:阶级事件。2026-10-10 用户裁决 —— 只有击杀「隐匿调查」能提升阶级;
-        // 其它来源只触发当前阶级。本轮 inPublicPool=true;额外条件由 publicPool(Player) 承担 —— 队内没有秘密侦探时抽不到它。
+        // 隐匿调查由队伍专属入口或击杀调查目标触发。
         register(new AstralEvent(
                 AstralEventIds.INVESTIGATION_STAGE,
                 "event.astral_dice.investigation_stage.name",
                 AstralEventIds.id("investigation_stage"),
                 AstralEventPolarity.POSITIVE,   // 该事件针对敌对目标 ⇒ 正面(用户 2026-10-10 裁定)
                 true,
-                // 2026-10-10 用户裁决 Q4:调查阶段<b>可以</b>进公共事件池,但附带条件 —— 触发者团队内必须存在秘密侦探
-                // (静态标志置 true,玩家条件由 publicPool(Player) 承担;Q6:队内无秘密侦探时该事件永不可能出现)
-                true,
+                false,
                 Set.of(AstralEventTrigger.INVESTIGATION_KILL, AstralEventTrigger.ITEM_USE,
                         AstralEventTrigger.BLOCK_USE, AstralEventTrigger.CUSTOM,
-                        // 2026-10-10 用户需求:大侦探立牌主动技能(事件选择界面)也能触发「调查阶段」
+                        // 大侦探立牌主动技能(事件选择界面)也能触发「隐匿调查」
                         AstralEventTrigger.ACTIVE_SKILL),
-                r,
-                AstralEventEffect.NOOP,
-                1200));   // 用户裁决 2026-10-10：调查阶段**所有阶级**持续 1:00 ⇒ 卡面显示 1:00 计时器
+                0.0D,
+                InvestigationEventUtil::applyStage,
+                InvestigationEventUtil.CONCEALMENT_TICKS));
     }
 
-    /** 公开事件池条目的统一构造(效果空壳、无计时器)。 */
+    /** Registers a built-in Global Events event in the public pool. */
     private static void publicEvent(Identifier id, AstralEventPolarity polarity, double radius,
                                     int durationTicks, AstralEventEffect effect) {
         register(new AstralEvent(
@@ -216,10 +242,11 @@ public final class AstralEventRegistry {
                 false,
                 true,
                 Set.of(AstralEventTrigger.ITEM_USE, AstralEventTrigger.BLOCK_USE, AstralEventTrigger.CUSTOM,
-                        // 2026-10-10 用户需求:大侦探立牌主动技能(事件选择界面)从事件池抽选项并触发
+                        // 大侦探立牌主动技能(事件选择界面)从事件池抽选项并触发
                         AstralEventTrigger.ACTIVE_SKILL),
                 radius,
                 effect,
                 durationTicks));
+        GLOBAL_EVENT_IDS.add(id);
     }
 }

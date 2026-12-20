@@ -1,5 +1,11 @@
 package com.merlinkitsune.astral_dice.entity;
 
+import com.merlinkitsune.astral_dice.advancement.Attempt;
+import com.merlinkitsune.astral_dice.advancement.Adv;
+
+import com.merlinkitsune.astral_dice.effect.ClaudeBanEffect;
+import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
+import com.merlinkitsune.astral_dice.combat.RadiusTargets;
 import com.merlinkitsune.astral_dice.damage.ModDamageTypes;
 import com.merlinkitsune.astral_dice.item.chip.WarpEngineChipItem;
 import com.merlinkitsune.astral_dice.item.sign.InkShadowSignItem;
@@ -226,6 +232,11 @@ public class InkShadowPortalEntity extends Entity implements GeoEntity {
                     SoundEvents.PORTAL_AMBIENT, SoundSource.BLOCKS, 0.35F, 1.0F);
         }
         if (!isActive()) return;
+        var owner = this.ownerUuid == null ? null : serverLevel.getServer().getPlayerList().getPlayer(this.ownerUuid);
+        if (owner != null && !CurioSlotUtil.hasDiceEquipped(owner)) {
+            this.standingTicks.clear();
+            return;
+        }
         // 3) 每 2t 扫玩家：站定 1.5s ⇒ 传送 + 门主人首次 +1 层 + 跃迁核心过门奖励
         if (this.tickCount % 2 == 0) {
             scanPlayers(serverLevel, now);
@@ -275,8 +286,8 @@ public class InkShadowPortalEntity extends Entity implements GeoEntity {
         for (Player player : serverLevel.getEntitiesOfClass(Player.class,
                 this.getBoundingBox().inflate(1.0D))) {
             if (!(player instanceof ServerPlayer serverPlayer)) continue;
-            if (!serverPlayer.isAlive() || serverPlayer.isSpectator()) continue;
-            // 2026-11-10 用户裁决:必须踩在门正上方(水平半径内),贴着门边走过不算
+            if (!serverPlayer.isAlive() || serverPlayer.isSpectator() || ClaudeBanEffect.banned(serverPlayer)) continue;
+            // 必须踩在门正上方(水平半径内),贴着门边走过不算
             if (!isStandingOn(serverPlayer)) continue;
             UUID id = serverPlayer.getUUID();
             inside.add(id);
@@ -331,6 +342,16 @@ public class InkShadowPortalEntity extends Entity implements GeoEntity {
         player.teleportTo(target, this.pairX, this.pairY + 0.05D, this.pairZ,
                 player.getYRot(), player.getXRot());
         // 落点特效在传送之后播（跨维度时玩家此时才在目标维度里，包才送得到）
+        if (crossDimension && player.level() == target && player.getUUID().equals(ownerUuid)) {
+            var previous = Attempt.take(player, "portal");
+            if (previous != null && getUUID().equals(previous.target) && pairUuid.equals(previous.source)) {
+                Adv.award(player, "h53");
+            } else {
+                var trip = Attempt.begin(player, "portal");
+                trip.source = getUUID();
+                trip.target = pairUuid;
+            }
+        }
         playTeleportParticles(target, to);
         playPortalSound(target, to, SoundEvents.PORTAL_TRAVEL, 0.56F);
         return true;
@@ -394,8 +415,7 @@ public class InkShadowPortalEntity extends Entity implements GeoEntity {
     }
 
     private void damageHostiles(ServerLevel serverLevel) {
-        for (Monster monster : serverLevel.getEntitiesOfClass(Monster.class,
-                this.getBoundingBox().inflate(InkShadowSignItem.PORTAL_HAZARD_RADIUS))) {
+        for (Monster monster : RadiusTargets.find(serverLevel, Monster.class, this.position(), InkShadowSignItem.PORTAL_HAZARD_RADIUS, e -> true)) {
             if (!monster.isAlive() || monster.isInvulnerable()) continue;
             monster.hurt(ModDamageTypes.skillDamage(serverLevel, this), InkShadowSignItem.PORTAL_HAZARD_DAMAGE);
         }

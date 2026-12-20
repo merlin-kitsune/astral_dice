@@ -7,7 +7,7 @@
   "steps": [
     {
       "op": "note",
-      "text": "本用例故意保留 channel=kubejs（旧路由会走键鼠注入），验证新默认路由自动走 AutoJS。"
+      "text": "以客户端身份通过 AutoJS 发送命令，核对 @s 的生效对象。"
     },
     {
       "op": "eval_js",

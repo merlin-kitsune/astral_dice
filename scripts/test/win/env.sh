@@ -6,7 +6,7 @@
 #       探测文件用完即删）。
 #
 # 用法：
-#   bash scripts/test/win/env.sh                     # 检查全部四条线
+#   bash scripts/test/win/env.sh                     # 检查全部三线
 #   bash scripts/test/win/env.sh --version 1.21.1    # 只检查一条线
 #   bash scripts/test/win/env.sh --quiet             # 不打 INFO 行
 #
@@ -40,7 +40,7 @@ usage() {
 用法：
   bash scripts/test/win/env.sh [--version <ver>] [--quiet]
 
-  --version <ver>  1.21.1 | 1.20.1 | 26.1.2 | fabric-1.20.1 | fabric-1.21.1（默认全部五条线）
+  --version <ver>  1.21.1 | 1.20.1 | 26.1.2（默认全部三线）
   --quiet, -q      不打印 INFO 行（只留 CHECK 与 ENV_RESULT）
   -h, --help       本用法
 
@@ -157,15 +157,8 @@ for v in $VERSIONS; do
     proj="$(mt_subproject "$v")" || { mt_fail "version_$v" "未知版本"; continue; }
     toolchain_ver="$(mt_toolchain "$v")"
     run_dir="$MT_REPO_ROOT/run/$proj"
-    # fabric 线是双 run 目录（<fabric-子项目>/run/<client|server>）；其它三线是单目录 run/<子项目名>。
     # check_dirs 是「本条线要检查的 run 目录」列表，下面所有检查都按它循环。
     check_dirs="$run_dir"
-    if mt_is_fabric "$v"; then
-        mt_fab_set_version "$v" || true
-        check_dirs="$MT_REPO_ROOT/$MT_FAB_SUBPROJECT/run/client $MT_REPO_ROOT/$MT_FAB_SUBPROJECT/run/server"
-        run_dir="$(mt_fab_side_dir client)"
-        mt_info "run_layout_$v" "fabric 双 run 目录：$(mt_fab_run_label "$v" client) | $(mt_fab_run_label "$v" server)（--side 切换；RCON 127.0.0.1:$(mt_fab_rcon_port)）"
-    fi
 
     # 先按 toolchain 精确匹配（JAVA_HOME 可能指向别的版本，不能直接采信）；
     # 不精确时退回"任意候选"并降级为 WARN：Gradle 会尝试 auto-provision，失败则报 toolchain 不匹配。
@@ -176,7 +169,7 @@ for v in $VERSIONS; do
         jdk_home="$(mt_find_jdk "$toolchain_ver" 2>/dev/null || true)"
     fi
     if [ -z "$jdk_home" ]; then
-        mt_fail "jdk_$v" "本线 toolchain=$toolchain_ver（:$proj），本机未发现该版本 JDK（找过 C:/Program Files/Zulu/zulu-$toolchain_ver、C:/Program Files/Java/jdk-$toolchain_ver、Program Files/Eclipse Adoptium、Amazon Corretto、~/.gradle/jdks/*$toolchain_ver*、~/.jdks/*$toolchain_ver*、JAVA_HOME）"
+        mt_fail "jdk_$v" "本线 toolchain=$toolchain_ver（:$proj），本机未发现该版本 JDK（找过 C:/Program Files/Microsoft/jdk-$toolchain_ver*、C:/Program Files/Zulu/zulu-$toolchain_ver、C:/Program Files/Java/jdk-$toolchain_ver、Program Files/Eclipse Adoptium、Amazon Corretto、~/.gradle/jdks/*$toolchain_ver*、~/.jdks/*$toolchain_ver*、JAVA_HOME）"
     else
         jline="$(mt_java_line "$jdk_home/bin/java.exe" 2>/dev/null || mt_java_line "$jdk_home/bin/java" 2>/dev/null || true)"
         major="$(mt_java_major "$jdk_home/bin/java.exe" 2>/dev/null || mt_java_major "$jdk_home/bin/java" 2>/dev/null || true)"
@@ -188,7 +181,7 @@ for v in $VERSIONS; do
     fi
 
     any_run=0
-    for rd in $check_dirs; do
+    for rd in "$check_dirs"; do
         if [ ! -d "$rd" ]; then
             mt_warn "run_dir_$v" "${rd#$MT_REPO_ROOT/} 不存在（首次 :$proj:$([ "$rd" = "$run_dir" ] && printf runClient || printf runServer) 后由 Gradle 创建）"
             continue
@@ -213,15 +206,12 @@ for v in $VERSIONS; do
                 mt_ok "mod_shadow_$v" "mods 内无 astral_dice*.jar（不与 dev classes 争用 modId）"
             fi
             # 2026-11-01 用户裁决：AutoJS 就绪判据放宽至所有版本 —— 不再按版本白名单，
-            # 只看本线 run/<版本>/mods 里 AutoJS jar 是否在位（四线实测都在位）。
-            # fabric 例外：它是**条件依赖**（-PautojsTestMod=1 才装），没有 jar 属正常，
-            # 因此这里额外说明「注入走 RCON」，不把它当成缺口。
             if [ "${aj:-0}" -gt 0 ]; then
                 mt_ok "autojs_jar_$v" "AutoJS jar 在位（$aj 个）${names}——该线纳入 AutoJS 就绪判据（launch.sh 主判据 health=200 + status；marker 仅兜底）"
-            elif mt_is_fabric "$v"; then
-                mt_info "autojs_jar_$v" "${rd#$MT_REPO_ROOT/}/mods 无 AutoJS*.jar（fabric 条件依赖：-PautojsTestMod 未开启）→ 注入/断言回退 RCON 127.0.0.1:$(mt_fab_rcon_port)"
+            elif [ "$v" = "1.20.1" ]; then
+                mt_info "autojs_jar_$v" "Forge 的 AutoJS 由 Gradle 注入"
             else
-                mt_warn "autojs_jar_$v" "${rd#$MT_REPO_ROOT/}/mods 无 AutoJS*.jar（该线不做 AutoJS 就绪判定，走日志 marker 兜底；单线缺 jar 不阻塞整体 env）"
+                mt_info "autojs_jar_$v" "启动前将同步 NeoForge 的 AutoJS 运行时"
             fi
         else
             mt_warn "mods_$v" "${rd#$MT_REPO_ROOT/}/mods 不存在（env 装配尚未执行）"
@@ -231,8 +221,6 @@ for v in $VERSIONS; do
 
     if [ -f "$MT_REPO_ROOT/run/start-$v.bat" ]; then
         mt_info "start_bat_$v" "run/start-$v.bat 在位（launch.sh 只参考其命令行，不直接调用：它结尾有 pause）"
-    elif mt_is_fabric "$v"; then
-        mt_info "start_bat_$v" "fabric 线没有 run/start-$v.bat（统一走 win/launch.sh --side）"
     else
         mt_info "start_bat_$v" "run/start-$v.bat 不存在（launch.sh 直接走 mt_cmdwin gradlew.bat）"
     fi
@@ -283,11 +271,7 @@ for v in $VERSIONS; do
     aj_exists=0
     aj_where=""
     scan_dirs="$MT_REPO_ROOT/run/$(mt_subproject "$v")"
-    if mt_is_fabric "$v"; then
-        mt_fab_set_version "$v" || true
-        scan_dirs="$MT_REPO_ROOT/$MT_FAB_SUBPROJECT/run/client $MT_REPO_ROOT/$MT_FAB_SUBPROJECT/run/server"
-    fi
-    for sd in $scan_dirs; do
+    for sd in "$scan_dirs"; do
         n="$(mt_autojs_jar_count "$sd" 2>/dev/null || true)"
         [ -n "$n" ] || n=0
         if [ "$n" -gt 0 ]; then
@@ -296,54 +280,14 @@ for v in $VERSIONS; do
         fi
     done
     if [ "$aj_exists" -gt 0 ]; then
-        mt_info "autojs_line_$v" "该线纳入 AutoJS 就绪判据（launch.sh 主判据 health=200 + status(client available=true)，marker 仅兜底）；${aj_where# }/mods 里 AutoJS jar=$aj_exists"
-    elif mt_is_fabric "$v"; then
-        mt_info "autojs_line_$v" "fabric 双侧 mods 里都无 AutoJS jar（=0，-PautojsTestMod 未开启属正常），注入与断言改走 RCON 127.0.0.1:$(mt_fab_rcon_port)"
+        mt_info "autojs_line_$v" "${aj_where# }/mods 已发现 $aj_exists 个 AutoJS jar"
+    elif [ "$v" = "1.20.1" ]; then
+        mt_info "autojs_line_$v" "Forge 的 AutoJS 由 Gradle 注入"
     else
-        mt_info "autojs_line_$v" "run/$(mt_subproject "$v")/mods 里无 AutoJS jar（=0），该线改走日志 marker 兜底"
+        mt_info "autojs_line_$v" "启动前将同步 NeoForge 的 AutoJS 运行时"
     fi
 done
 
-# ── 7b. fabric 线的 RCON 通道（AutoJS 是条件依赖；未开启时注入/断言全靠它）────
-# 前缀判定：「1.21.1」是「fabric-1.21.1」的子串，故先判 fabric-*；
-# 多条 fabric 线并存时取 $VERSIONS 里的第一条（全流程只探这一条，逐条双探走 mt.sh 单线调用）。
-case " $VERSIONS " in
-    *" fabric-"*)
-        for _mtv in $VERSIONS; do
-            case "$_mtv" in fabric-*) mt_fab_set_version "$_mtv" && break ;; esac
-        done
-        fab_srv_dir="$(mt_fab_side_dir server)"
-        fab_props="$fab_srv_dir/server.properties"
-        if [ ! -d "$fab_srv_dir" ]; then
-            mt_warn fab_run_server "${fab_srv_dir#$MT_REPO_ROOT/} 不存在（首次 :${MT_FAB_SUBPROJECT}:runServer 后由 Gradle 创建；RCON 配置也落在这个目录）"
-        elif [ ! -f "$fab_props" ]; then
-            mt_warn fab_server_properties "${fab_props#$MT_REPO_ROOT/} 不存在（先完整启动一次服务端才会生成）"
-        else
-            rcon_enable="$(mt_fab_server_property enable-rcon 2>/dev/null || true)"
-            rcon_port="$(mt_fab_rcon_port)"
-            rcon_pw="$(mt_fab_rcon_password)"
-            rcon_mode="$(mt_fab_autojs_mode "${MT_SIDE:-}")"
-            case "$rcon_enable" in
-                true)
-                    mt_ok fab_rcon "enable-rcon=true rcon.port=$rcon_port rcon.password=已设置（${#rcon_pw} 字符，不打印明文）；注入通道 127.0.0.1:$rcon_port" ;;
-                '')
-                    mt_warn fab_rcon "server.properties 缺 enable-rcon（等价默认 false）→ RCON 不可用；需要时补 enable-rcon=true rcon.port=$rcon_port rcon.password=astralft" ;;
-                *)
-                    mt_warn fab_rcon "enable-rcon=$rcon_enable（需要 true 才有 RCON 通道）" ;;
-            esac
-            mt_info fab_channel "注入通道判定：autojs=$rcon_mode（fabric 的 AutoJS 是条件依赖，见 $MT_FAB_SUBPROJECT/build.gradle 的 autojsTestMod 开关，不开 -PautojsTestMod 就只有 RCON）"
-            if mt_have netstat; then
-                if mt_rcon_probe "$rcon_port"; then
-                    mt_ok fab_rcon_port "TCP 127.0.0.1:$rcon_port 可达（服务端在跑且 RCON 已监听）"
-                else
-                    mt_info fab_rcon_port "TCP 127.0.0.1:$rcon_port 不可达（服务端未启动属预期；launch --side server 后由 cases 阶段复检）"
-                fi
-            else
-                mt_info fab_rcon_port "netstat 不可用，跳过 RCON 端口探测"
-            fi
-        fi
-        ;;
-esac
 # ── 8. java 进程残留（jps 判线，绝不按进程名批量处理）────────────────────
 if ! rows="$(mt_jps_java_rows 2>/dev/null)"; then
     mt_fail residue "jps -lvm 不可用（未找到 \$JAVA_HOME/bin/jps 或 PATH 的 jps）—— 无法做进程判线"
@@ -364,7 +308,7 @@ else
     done <<< "$rows"
     if [ "$found" = 0 ]; then
         n=$(printf '%s\n' "$rows" | grep -c .)
-        mt_ok residue "有 $n 个 java 进程但都不属于本仓库四线（Gradle daemon / IDE / 其它项目）"
+        mt_ok residue "有 $n 个 java 进程但都不属于本仓库三线（Gradle daemon / IDE / 其它项目）"
     fi
 fi
 
@@ -384,10 +328,9 @@ fi
 
 wt_bad=""
 wt_ok=""
-for d in "$LOG_DIR" $(for v in $VERSIONS; do case "$v" in
-        fabric-*) printf '%s\n' "$MT_REPO_ROOT/$(mt_subproject "$v")" ;;
-        *)        printf '%s\n' "$MT_REPO_ROOT/run/$(mt_subproject "$v")" ;;
-    esac; done); do
+wt_dirs=("$LOG_DIR")
+for v in $VERSIONS; do wt_dirs+=("$MT_REPO_ROOT/run/$(mt_subproject "$v")"); done
+for d in "${wt_dirs[@]}"; do
     if mt_dir_writable "$d"; then
         wt_ok="$wt_ok $(printf '%s' "$d" | sed "s|$MT_REPO_ROOT/||")"
     else

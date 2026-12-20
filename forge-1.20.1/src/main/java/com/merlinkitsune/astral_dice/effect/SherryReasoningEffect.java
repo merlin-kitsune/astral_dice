@@ -13,7 +13,7 @@ import net.minecraft.world.entity.player.Player;
  * 上限 {@code SherrySignItem.MAX_REASONING} = 4);本效果**不提供任何属性修饰符、不产生周期反噬**,
  * 只把附件真值镜像成 HUD 图标 + 层数,层数归 0 时由镜像方移除(与「狐光」{@link HuguangEffect} 同款写法)。
  *
- * <p><b>为什么层数不放效果里(与「弱点识破」{@link WeaknessRevealEffect} 的关键差异)</b>:
+ * <p><b>为什么层数不放效果里(与「精密技巧」{@link WeaknessRevealEffect} 的关键差异)</b>:
  * 用户要求「玩家**死亡不清**推理时间」,而 mob effect 实例在死亡重生时会被清空 ⇒ 真值只能放附件
  * (1.20.1 由 {@code AstralData#onPlayerClone} 的死亡保留白名单实现,对应 1.21.1 的
  * {@code AttachmentType.Builder#copyOnDeath()})。本效果纯粹是可丢弃、可重建的**显示载体**。
@@ -27,7 +27,7 @@ import net.minecraft.world.entity.player.Player;
  */
 public class SherryReasoningEffect extends MobEffect {
     /**
-     * 效果时长(2026-09-30 用户裁决):由「无限」改为 **1 分钟** —— 与「弱点识破」同款的独立计时器,
+     * 效果时长:由「无限」改为 **1 分钟** —— 与「精密技巧」同款的独立计时器,
      * 效果自然到期即把附件真值减 1 并重置本时长(见 {@code combat/DiceCombatEvents#onPassiveStackExpired})。
      * 层数归 0 时仍由镜像方移除。
      */
@@ -44,18 +44,22 @@ public class SherryReasoningEffect extends MobEffect {
         return instance != null ? instance.getAmplifier() + 1 : 0;
     }
 
-    /**
-     * 把「推理时间」层数镜像为 {@code count}(0 = 移除效果)。
-     * 层数已等于目标值时不做任何写入(避免每 tick 的重复同步包)。
-     */
+    /** 把已积累的层数镜像为带计时的效果，0 层时移除。 */
     public static void mirror(Player player, int count) {
+        mirror(player, count, false);
+    }
+
+    /** 仅显示队友联动下限时，效果不参与层数衰减。 */
+    public static void mirror(Player player, int count, boolean minimumOnly) {
         if (player == null || player.level().isClientSide()) return;
-        int current = getStacks(player);
-        if (current == count) return;
-        ModEffectRemoval.remove(player, ModEffects.SHERRY_REASONING.get());
+        MobEffectInstance current = player.getEffect(ModEffects.SHERRY_REASONING.get());
+        if (current != null) {
+            if (current.getAmplifier() + 1 == count && current.isInfiniteDuration() == minimumOnly) return;
+            ModEffectRemoval.remove(player, ModEffects.SHERRY_REASONING.get());
+        }
         if (count > 0) {
-            player.addEffect(new MobEffectInstance(ModEffects.SHERRY_REASONING.get(),
-                    DURATION_TICKS, count - 1, false, false, true));
+            int duration = minimumOnly ? MobEffectInstance.INFINITE_DURATION : DURATION_TICKS;
+            player.addEffect(new MobEffectInstance(ModEffects.SHERRY_REASONING.get(), duration, count - 1, false, false, true));
         }
     }
 

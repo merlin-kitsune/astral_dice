@@ -12,7 +12,7 @@ import net.minecraft.world.entity.player.Player;
  * 适配到本线的内部上下文类型（{@link DiceCombatContext}、{@link SpellDamageContext}）。
  *
  * <p>这两个内部类型每个加载器线各有一份（挂着各自的加载器事件），{@code common} 无法引用，
- * 所以适配器必须每线一份。五份内容一致、只依赖五线同名同签名的内部接口——改动请同时改五份。
+ * 所以适配器必须每线一份。三份内容一致、只依赖三线同名同签名的内部接口——改动请同时改五份。
  *
  * <p>注册时机：与内部注册相同，只在初始化阶段（内容冻结前）注册。
  */
@@ -39,10 +39,6 @@ public final class CombatApiAdapters {
 
     public static void registerDiceCombatFactor(com.merlinkitsune.starengine.api.astral.combat.DiceCombatFactor factor) {
         DiceCombatEvents.registerDiceCombatFactor((attacker, target, damage) -> factor.modify(attacker, target, damage));
-    }
-
-    public static void registerSpellDamageMatcher(com.merlinkitsune.starengine.api.astral.combat.SpellDamageMatcher matcher) {
-        SpellDamageRegistry.registerMatcher((source, direct) -> matcher.matches(source, direct));
     }
 
     public static void registerSpellDamageModifier(com.merlinkitsune.starengine.api.astral.combat.SpellDamageModifier modifier) {

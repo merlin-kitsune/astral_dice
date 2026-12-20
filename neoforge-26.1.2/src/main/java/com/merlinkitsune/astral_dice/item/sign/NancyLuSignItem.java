@@ -1,21 +1,22 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
+import com.merlinkitsune.astral_dice.advancement.Adv;
+import com.merlinkitsune.astral_dice.advancement.Attempt;
+
+import com.merlinkitsune.astral_dice.combat.RadiusTargets;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
-import com.merlinkitsune.starengine.api.combat.HostileTargets;
 import com.merlinkitsune.starengine.event.ModEffectRemoval;
 
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.card.RandomCardHandler;
-import net.minecraft.world.InteractionResult;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.Level;
 import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.SlotContext;
 
@@ -31,28 +32,18 @@ import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEnder
 import net.neoforged.bus.api.SubscribeEvent;
 import com.merlinkitsune.starengine.combat.PartyRelations;
 import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
+import com.merlinkitsune.astral_dice.event.SkillTeleport;
+import net.minecraft.world.phys.Vec3;
 
-/**
- * 骇客立牌(命名:nancy_lu)。
- *
- * <p>被动"网络防火墙":
- * - 免疫末影珍珠传送时的伤害;
- * - 骰神赐福结束后,若周围 3 格内没有敌对生物:攻击力 +3 并获得一张随机战斗牌;
- *   否则防御力 +3。被动类型每次刷新覆盖旧类型,不能叠加。
- *
- * <p>主动"远程侵入":
- * - 立即进入完全隐身状态(最多持续 30 秒);
- * - 隐身期间攻击敌对目标并破除隐身时,固定获得 +6 攻击力,持续 2:00;
- * - 按下主动本身不给攻击力加成,隐身自然到期而未攻击同样不给;不消耗任何卡牌。
- */
+/** 远程侵入与网络防火墙的目标选择、隐身及攻击加成。 */
 @EventBusSubscriber(modid = com.merlinkitsune.astral_dice.AstralDiceMod.MODID)
 public class NancyLuSignItem extends BaseSignItem implements SignHooks.BlessingEnded {
     public static final int PASSIVE_NONE = 0;
-    public static final int PASSIVE_ATTACK = 1;
-    public static final int PASSIVE_DEFENSE = 2;
+    public static final int PASSIVE_BOTH = 1;
     public static final int PASSIVE_BONUS = 3;
-    public static final double PASSIVE_RANGE = 3.0;
+    public static final double PASSIVE_RANGE = 6.0;
     private static final String SIGN_ID = "astral_dice:nancy_lu_sign";
+    private static final String PASSIVE_DEFENSE_KEY = "nancy_lu_def_armor";
 
     public static final int ACTIVE_ATTACK_BONUS = 6;
     public static final int ACTIVE_DURATION_TICKS = 2400;
@@ -75,50 +66,86 @@ public class NancyLuSignItem extends BaseSignItem implements SignHooks.BlessingE
             ModAttachments.setNancyLuActiveBonusUntil(player, 0);
             ModEffectRemoval.remove(player, ModEffects.NANCY_LU_HACK);
         }
-        // 防御力折算为真实护甲(1 防御力 = 1÷护甲系数 护甲值;被动类型为防御时护甲 +6)
+        // 防御力折算为真实护甲(1 防御力 = 1÷护甲系数 护甲值;按当前被动加成更新)
         com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.setDefenseArmorBonus(
-                player, "nancy_lu_def_armor", getDefenseBonus(player));
+                player, PASSIVE_DEFENSE_KEY, getDefenseBonus(player));
     }
 
     @Override
     protected void clearSignData(Player player, ItemStack stack) {
+        Attempt.take(player, "firewall");
         super.clearSignData(player, stack);
         clearActiveInvisibility(player);
-        ModAttachments.setNancyLuPassiveType(player, PASSIVE_NONE);
+        setPassiveBonus(player, false);
         ModAttachments.setNancyLuActiveBonus(player, 0);
         ModAttachments.setNancyLuActiveBonusUntil(player, 0);
         ModAttachments.setNancyLuEnderPearlImmuneUntil(player, 0);
         ModEffectRemoval.remove(player, ModEffects.NANCY_LU_HACK);
-        com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.setDefenseArmorBonus(player, "nancy_lu_def_armor", 0);
+    }
+
+    public static final String ACTION_ID = "nancy_lu_infiltrate";
+
+    public static boolean isTeleportTarget(Player caster, LivingEntity target) {
+        return target != caster && PartyRelations.isHostileTo(caster, target);
+    }
+
+    static {
+        com.merlinkitsune.starengine.target.TargetSelectionRegistry.register(
+                new com.merlinkitsune.starengine.target.TargetSelectionAction() {
+                    @Override
+                    public String id() {
+                        return ACTION_ID;
+                    }
+
+                    @Override
+                    public com.merlinkitsune.starengine.api.target.TargetType targetType() {
+                        return com.merlinkitsune.starengine.api.target.TargetType.ENEMY_OR_RIVAL;
+                    }
+
+                    @Override
+                    public void apply(net.minecraft.server.level.ServerPlayer player, LivingEntity target) {
+                        var safe = DorothySignItem.findSafeSpot(target);
+                        if (safe == null) {
+                            com.merlinkitsune.starengine.target.SignSelectionGate.take(player, ACTION_ID);
+                            sendSignActionBarColored(player, net.minecraft.ChatFormatting.RED,
+                                    "msg.astral_dice.dorothy_no_spot");
+                            return;
+                        }
+                        if (!SkillTeleport.move(player, (net.minecraft.server.level.ServerLevel) target.level(),
+                                Vec3.atBottomCenterOf(safe), false)) {
+                            com.merlinkitsune.starengine.target.SignSelectionGate.take(player, ACTION_ID);
+                            return;
+                        }
+                        boolean applied = PlayerEffectProtection.apply(player,
+                                new MobEffectInstance(ModEffects.HIRO_STEALTH,
+                                        SignSkillUpgrade.NANCY_HIDDEN_TICKS.value(player, HIDDEN_DURATION_TICKS), 0, false, false, true));
+                        MobEffectInstance stealth = player.getEffect(ModEffects.HIRO_STEALTH);
+                        if (applied && stealth != null) {
+                            Attempt.take(player, "firewall");
+                            ModAttachments.setNancyLuHiddenUntil(player, player.level().getGameTime() + stealth.getDuration());
+                            beginActiveLock(player, SIGN_ID, 0L);
+                            recordActiveCooldown(player, SIGN_ID, true);
+                            clearNearbyMobTargets(player);
+                            com.merlinkitsune.astral_dice.item.chip.CurrentCoreChipItem.onActiveSkillUsed(player);
+                        } else {
+                            com.merlinkitsune.starengine.target.SignSelectionGate.take(player, ACTION_ID);
+                        }
+                    }
+                });
     }
 
     @Override
-    protected InteractionResult handleUse(Level level, Player player, ItemStack stack) {
-        if (level.isClientSide()) {
-            return InteractionResult.SUCCESS;
-        }
-        PlayerEffectProtection.apply(player, new MobEffectInstance(ModEffects.NANCY_LU_STEALTH,
-                HIDDEN_DURATION_TICKS, 0, false, false, true));
-        // 清除附近已经锁定该玩家的生物目标,确保“绝对无法被生物索敌”
-        clearNearbyMobTargets(player);
-
-        return InteractionResult.SUCCESS;
+    protected String selectorActionId() {
+        return ACTION_ID;
     }
 
-    // 技能效果和玩家级截止刻共同限定本次隐身。
-    @Override
-    protected boolean startActiveLockOnUse(Player player, long now) {
-        if (!hasCloakEffect(player)) return false;
-        beginActiveLock(player, SIGN_ID, now + HIDDEN_DURATION_TICKS);
-        return true;
-    }
-
+    // 只读取主动施加的隐身效果，原版药水无法延长锁定。
     @Override
     protected boolean isGateEffectActive(Player player) {
-        return isEquipped(player) && hasCloakEffect(player);
+        return ModAttachments.getNancyLuHiddenUntil(player) > 0 && player.hasEffect(ModEffects.HIRO_STEALTH);
     }
 
-    // 隐身状态下攻击敌对目标时调用:先解除隐身,再固定给 +6 攻击力(不消耗战斗牌)
+    // 隐身状态下攻击任意目标时调用:先解除隐身,再固定给 +6 攻击力(不消耗战斗牌)
     public static void onAttackWhileHidden(Player player) {
         if (player == null || player.level().isClientSide()) return;
         long now = player.level().getGameTime();
@@ -126,9 +153,10 @@ public class NancyLuSignItem extends BaseSignItem implements SignHooks.BlessingE
 
         clearActiveInvisibility(player);
 
-        // 破隐奖励固定 +6 / 2:00:只有"攻击敌对目标并破除隐身"这一条路径给加成,
+        // 破隐奖励固定 +6 / 2:00:只有"攻击并破除隐身"这一条路径给加成,
         // 按下主动本身与隐身自然到期都不给,也不消耗任何卡牌。
         ModAttachments.setNancyLuActiveBonus(player, ACTIVE_ATTACK_BONUS);
+        if (Attempt.take(player, "firewall") != null) Adv.award(player, "h42");
         ModAttachments.setNancyLuActiveBonusUntil(player, now + ACTIVE_DURATION_TICKS);
         PlayerEffectProtection.apply(player, new MobEffectInstance(ModEffects.NANCY_LU_HACK,
                 ACTIVE_DURATION_TICKS, 0, false, true, true));
@@ -138,7 +166,7 @@ public class NancyLuSignItem extends BaseSignItem implements SignHooks.BlessingE
     @SubscribeEvent
     public static void onSignActiveTriggered(com.merlinkitsune.starengine.event.SignActiveTriggeredEvent event) {
         if (event.getSignStack().is(ModItems.NANCY_LU_SIGN.get())) {
-            sendSignActionBar(event.getPlayer(), "msg.astral_dice.nancy_lu_active", HIDDEN_DURATION_TICKS / 20);
+            sendSignActionBar(event.getPlayer(), "msg.astral_dice.nancy_lu_active", SignSkillUpgrade.NANCY_HIDDEN_TICKS.value(event.getPlayer(), HIDDEN_DURATION_TICKS) / 20);
             event.setHandled();
         }
     }
@@ -153,65 +181,66 @@ public class NancyLuSignItem extends BaseSignItem implements SignHooks.BlessingE
         return curios.isPresent() && curios.get().findFirstCurio(s -> s.is(ModItems.NANCY_LU_SIGN.get())).isPresent();
     }
 
-    // 服务端索敌使用玩家级锁定的截止刻。
+    // 是否处于完全隐身(绝对无法被生物索敌)状态
     public static boolean isHidden(Player player) {
-        return player != null && !player.level().isClientSide() && isHiddenLockActive(player);
+        if (player == null || player.level().isClientSide()) return false;
+        if (HiroSignItem.isStealthed(player)) return true;
+        if (!isEquipped(player)) return false;
+        return isHiddenLockActive(player);
     }
 
-    private static boolean isHiddenLockActive(Player player) {
-        return SIGN_ID.equals(getSignActiveLockSignId(player)) && isSignActiveLocked(player);
-    }
-
-    /** 旧档仍有效的骇客锁定用剩余在线时长恢复，原版隐身继续独立计时。 */
+    /** 恢复旧存档里仍有效的骇客锁。原版隐身可能来自药水或其他模组，保持其原有计时。 */
     public static void restoreSavedInvisibility(Player player) {
-        if (!SIGN_ID.equals(getSignActiveLockSignId(player)) || !isEquipped(player)) {
-            clearActiveInvisibility(player);
+        long markedUntil = ModAttachments.getNancyLuHiddenUntil(player);
+        if (markedUntil <= 0) return;
+        if (!SIGN_ID.equals(getSignActiveLockSignId(player))) {
+            ModAttachments.setNancyLuHiddenUntil(player, 0);
             return;
         }
-        if (ModAttachments.getNancyLuHiddenUntil(player) <= 0) return;
-        // 专用效果会自行保存。消费旧标记，避免今后重登时重建已解除的技能。
-        ModAttachments.setNancyLuHiddenUntil(player, 0);
-        if (hasCloakEffect(player)) return;
+        if (player.hasEffect(ModEffects.HIRO_STEALTH)) return;
         MobEffectInstance legacy = player.getEffect(MobEffects.INVISIBILITY);
         if (legacy == null) return;
 
         long lastSeen = ModAttachments.getSignActiveLockLastSeen(player);
-        long savedAt = lastSeen > 0 ? lastSeen : player.level().getGameTime();
-        long lockRemaining = Math.max(0L, ModAttachments.getSignActiveLockEnd(player) - savedAt);
-        int legacyRemaining = legacy.isInfiniteDuration() ? HIDDEN_DURATION_TICKS : legacy.getDuration();
-        int duration = (int) Math.min(Math.min(legacyRemaining, HIDDEN_DURATION_TICKS), lockRemaining);
-        if (duration > 0) {
-            PlayerEffectProtection.apply(player, new MobEffectInstance(ModEffects.NANCY_LU_STEALTH, duration,
+        long restoredAt = lastSeen > 0 ? lastSeen : player.level().getGameTime();
+        long remaining = ModAttachments.getSignActiveLockEnd(player) - restoredAt;
+        int maximum = SignSkillUpgrade.NANCY_HIDDEN_TICKS.value(player, HIDDEN_DURATION_TICKS);
+        long limit = legacy.isInfiniteDuration() ? maximum : Math.min(maximum, legacy.getDuration());
+        int restoredDuration = (int) Math.min(limit, Math.max(0, remaining));
+        if (restoredDuration > 0) {
+            // 旧存档没有记录原版隐身的来源，保留原版效果并单独恢复立牌状态。
+            player.addEffect(new MobEffectInstance(ModEffects.HIRO_STEALTH, restoredDuration,
                     0, false, false, true));
         }
     }
 
-    public static void clearActiveInvisibility(Player player) {
-        if (ModAttachments.getNancyLuHiddenUntil(player) > 0) {
-            ModAttachments.setNancyLuHiddenUntil(player, 0);
-        }
-        if (player.hasEffect(ModEffects.NANCY_LU_STEALTH)) {
-            PlayerEffectProtection.removeNow(player, ModEffects.NANCY_LU_STEALTH);
-        }
+    /** 结束骇客自己的隐身与同步标记，原版隐身效果仍由原版处理。 */
+    static void clearActiveInvisibility(Player player) {
+        if (ModAttachments.getNancyLuHiddenUntil(player) <= 0) return;
+        ModAttachments.setNancyLuHiddenUntil(player, 0);
+        PlayerEffectProtection.removeNow(player, ModEffects.HIRO_STEALTH);
     }
 
-    // 客户端使用原版同步的专用效果。
+    private static boolean isHiddenLockActive(Player player) {
+        return ModAttachments.getNancyLuHiddenUntil(player) > 0
+                && SIGN_ID.equals(getSignActiveLockSignId(player))
+                && isSignActiveLocked(player);
+    }
+
+    // 客户端使用已同步的标记和隐身效果。锁定的实际截止时间由服务端维护。
     public static boolean isHiddenClient(Player player) {
-        return player != null && hasCloakEffect(player);
-    }
-
-    /** 原版隐身旗标只依赖实际生效的效果，由技能锁负责清除。 */
-    public static boolean hasCloakEffect(Player player) {
-        return player.hasEffect(ModEffects.NANCY_LU_STEALTH);
+        if (HiroSignItem.isStealthed(player)) return true;
+        return CurioSlotUtil.hasDiceEquipped(player) && ModAttachments.getNancyLuHiddenUntil(player) > 0
+                && player.hasEffect(ModEffects.HIRO_STEALTH);
     }
 
     public static int getAttackBonus(Player player) {
-        return isEquipped(player) && ModAttachments.getNancyLuPassiveType(player) == PASSIVE_ATTACK
+        return isEquipped(player) && ModAttachments.getNancyLuPassiveType(player) == PASSIVE_BOTH
                 ? PASSIVE_BONUS : 0;
     }
 
     public static int getDefenseBonus(Player player) {
-        return isEquipped(player) && ModAttachments.getNancyLuPassiveType(player) == PASSIVE_DEFENSE
+        return isEquipped(player) && ModAttachments.getNancyLuPassiveType(player) == PASSIVE_BOTH
                 ? PASSIVE_BONUS : 0;
     }
 
@@ -223,57 +252,57 @@ public class NancyLuSignItem extends BaseSignItem implements SignHooks.BlessingE
         return 0;
     }
 
-    // 骰神赐福结束时调用:刷新被动类型(覆盖旧类型,不能叠加)
+    // 每次赐福结束先收回旧加成，再按此刻的隐身状态和周围生物判定。
     public static void onDiceBlessingEnded(Player player) {
-        if (player == null || player.level().isClientSide()) return;
-        if (!isEquipped(player)) return;
-        boolean hostileNearby = !player.level().getEntitiesOfClass(LivingEntity.class,
-                player.getBoundingBox().inflate(PASSIVE_RANGE),
-                e -> PartyRelations.isHostileTo(player, e) && e.isAlive()).isEmpty();
-        if (hostileNearby) {
-            ModAttachments.setNancyLuPassiveType(player, PASSIVE_DEFENSE);
-        } else {
-            ModAttachments.setNancyLuPassiveType(player, PASSIVE_ATTACK);
-            RandomCardHandler.giveCardTo(player, RandomCardHandler.CardCategory.BATTLE);
-        }
+        if (player == null || player.level().isClientSide() || !isEquipped(player)) return;
+        setPassiveBonus(player, false);
+        if (!isHidden(player) && !nearbyEnemies(player, SignSkillUpgrade.NANCY_PASSIVE_RANGE.value(player, (int) PASSIVE_RANGE)).isEmpty()) return;
+
+        setPassiveBonus(player, true);
+        RandomCardHandler.giveCardTo(player, RandomCardHandler.CardCategory.BATTLE);
+        if (isHidden(player) && !nearbyEnemies(player, SignSkillUpgrade.NANCY_PASSIVE_RANGE.value(player, (int) PASSIVE_RANGE)).isEmpty())
+            Attempt.begin(player, "firewall");
+    }
+
+    private static java.util.List<Mob> nearbyEnemies(Player player, double range) {
+        return RadiusTargets.find(player.level(), Mob.class, player.position(), range,
+                mob -> mob.isAlive()
+                        && PartyRelations.isHostileTo(player, mob));
+    }
+
+    private static void setPassiveBonus(Player player, boolean enabled) {
+        ModAttachments.setNancyLuPassiveType(player, enabled ? PASSIVE_BOTH : PASSIVE_NONE);
+        com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.setDefenseArmorBonus(
+                player, PASSIVE_DEFENSE_KEY, enabled ? PASSIVE_BONUS : 0);
     }
 
     // === 主动辅助 ===
 
     // 清除附近已把该玩家设为目标生物的仇恨
-    private static void clearNearbyMobTargets(Player player) {
-        for (Mob mob : player.level().getEntitiesOfClass(Mob.class,
-                player.getBoundingBox().inflate(64.0), mob -> mob.getTarget() == player)) {
+    static void clearNearbyMobTargets(Player player) {
+        for (Mob mob : RadiusTargets.find(player.level(), Mob.class, player.position(), 64.0, mob -> mob.getTarget() == player)) {
             mob.setTarget(null);
         }
     }
 
-    // 骇客立牌:完全隐身状态下攻击敌对目标 → 解除隐身并获得固定攻击力加成
+    // 骇客立牌:完全隐身状态下攻击任意目标 → 解除隐身并获得固定攻击力加成
     @SubscribeEvent
     public static void onNancyLuAttackWhileHidden(
             net.neoforged.neoforge.event.entity.player.AttackEntityEvent event) {
         Player player = event.getEntity();
         if (player.level().isClientSide()) return;
         if (!NancyLuSignItem.isEquipped(player)) return;
-        net.minecraft.world.entity.Entity target = event.getTarget();
-        // 敌对判定统一走带上下文的两参重载(全局规则):只有"非同队且曾主动攻击过本玩家的玩家"才算敌对,
-        // 不再"任意玩家都算"(旧写法 `|| target instanceof Player` 会把队友与无关玩家也当作可攻击目标)
-        if (!PartyRelations.isHostileTo(player, target)) return;
         NancyLuSignItem.onAttackWhileHidden(player);
     }
 
 
-    // 骇客立牌:任何攻击行为(含远程/投掷物/魔法)命中敌对目标时,同样解除隐身并获得固定攻击力加成
+    // 骇客立牌:任何攻击行为(含远程/投掷物/魔法)命中目标时,同样解除隐身并获得固定攻击力加成
     @SubscribeEvent(priority = EventPriority.NORMAL)
     public static void onNancyLuAnyAttackWhileHidden(LivingDamageEvent.Pre event) {
         if (event.getEntity().level().isClientSide()) return;
         if (!(event.getSource().getEntity() instanceof Player player)) return;
         if (player == event.getEntity()) return;
-        LivingEntity victim = event.getEntity();
-        // 同上:两参判定取代旧的 `|| victim instanceof Player`(队友/无关玩家不再算敌对)
-        if (!PartyRelations.isHostileTo(player, victim)) return;
-        if (!isEquipped(player)) return;
-        onAttackWhileHidden(player);
+        NancyLuSignItem.onAttackWhileHidden(player);
     }
 
     // 骇客立牌:末影珍珠落地时记录短时免疫窗口,免疫随后的传送摔落伤害
@@ -312,7 +341,6 @@ public class NancyLuSignItem extends BaseSignItem implements SignHooks.BlessingE
         onDiceBlessingEnded(player);
     }
 
-    // 2026-11-11 P1 补齐：与 P0 同口径的机器可读拒绝。
     @Override
     protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
         return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.deny("nancylu", owner, "needs_player_card_channel");

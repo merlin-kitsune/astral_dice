@@ -6,8 +6,6 @@ import net.minecraft.resources.ResourceLocation;
 import com.merlinkitsune.starengine.geckolib.model.GeoModel;
 
 /**
- * Syke 触手的 GeckoLib 模型（2026-10-29）：只负责把「实体 → 三个资源路径」映射出来。
- *
  * <p>三个路径与 {@code models/sykestentacle/} 下的源文件一一对应，命名空间统一取
  * {@link AstralDiceMod#MODID}：
  * <ul>

@@ -1,13 +1,15 @@
 package com.merlinkitsune.astral_dice.shop;
 
+import com.merlinkitsune.astral_dice.network.ActionBars;
+import com.merlinkitsune.astral_dice.advancement.ShopGoals;
+
 import com.merlinkitsune.astral_dice.economy.StarCoinBalanceSync;
+import com.merlinkitsune.astral_dice.item.chip.RecurrenceChipItem;
+import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.network.ModNetwork;
 import com.merlinkitsune.astral_dice.network.ChipShopDenyPayload;
 import com.merlinkitsune.astral_dice.screen.ModMenuTypes;
-import com.merlinkitsune.starengine.component.GameplayConstants;
 import com.merlinkitsune.starengine.economy.StarEngineEconomy;
-import net.minecraft.ChatFormatting;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
@@ -20,6 +22,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * 筹码商店菜单（**逻辑批已完整实现** = 服务端结算正本，界面骨架见 {@code docs/chip-shop-ui-spec.md}，
@@ -78,16 +81,19 @@ public class ChipShopMenu extends AbstractContainerMenu {
 
     /** DataSlot[0] = 单价花费（三格同价） */
     public static final int DATA_PRICE = 0;
-    /** DataSlot[1] = 剩余刷新次数 */
+    /** DataSlot[1] = 剩余刷新次数的低 16 位 */
     public static final int DATA_REFRESH_LEFT = 1;
-    /** DataSlot[2] = 刷新次数上限（= {@value ChipShopCatalog#REFRESH_MAX}） */
+    /** DataSlot[2] = 普通刷新发放上限（= {@value ChipShopCatalog#REFRESH_MAX}） */
     public static final int DATA_REFRESH_TOTAL = 2;
     /** DataSlot[3] = 最近一次拒绝原因（{@link #DENY_NONE} = 无） */
     public static final int DATA_DENY = 3;
     /** DataSlot[4..6] = 三格品质码（1/2/3；空槽 0） */
     public static final int DATA_TIER_FIRST = 4;
-    /** DataSlot 总数（3 格品质码 ⇒ 4 + 3） */
-    public static final int DATA_SLOT_COUNT = DATA_TIER_FIRST + OFFER_SLOTS;
+    /** DataSlot[7] = 剩余刷新次数的高 16 位（容器同步值使用 short） */
+    public static final int DATA_REFRESH_LEFT_HIGH = DATA_TIER_FIRST + OFFER_SLOTS;
+    /** DataSlot[8] = 已装备流派，对应 ChipSchoolRules.SPECIALIZED_SCHOOLS。 */
+    public static final int DATA_EQUIPPED_SCHOOLS = DATA_REFRESH_LEFT_HIGH + 1;
+    public static final int DATA_SLOT_COUNT = DATA_EQUIPPED_SCHOOLS + 1;
 
     /** {@code ChipShopDenyPayload#reason}：无（初始态 / 未被拒） */
     public static final int DENY_NONE = -1;
@@ -116,9 +122,12 @@ public class ChipShopMenu extends AbstractContainerMenu {
 
     // ── 客户端镜像（服务端在 DataSlot#get 现算；客户端只读 set 同步下来的值）──
     private int clientPrice = ChipShopCatalog.PRICE_INITIAL;
-    private int clientRefreshesLeft = ChipShopCatalog.REFRESH_INITIAL;
+    private int clientRefreshesLeftLow = ChipShopCatalog.REFRESH_INITIAL;
+    private int clientRefreshesLeftHigh;
+    private int clientEquippedSchoolMask;
     private int clientTotalRefreshes = ChipShopCatalog.REFRESH_MAX;
     private int clientDenyReason = DENY_NONE;
+    // Updated from visible offers on the server and synchronized through DataSlot.
     private final int[] clientTiers = new int[OFFER_SLOTS];
 
     /** 2 参构造 = {@link ModMenuTypes#CHIP_SHOP} 的工厂入口；服务端在此**只读**载入附件（不掷骰） */
@@ -197,7 +206,7 @@ public class ChipShopMenu extends AbstractContainerMenu {
         addSlot(new Slot(playerInventory, 8, GRID_X + 8 * GRID_PITCH + ITEM_INSET,
                 HOTBAR_GRID_Y + ITEM_INSET));
 
-        // ── 同步：DataSlot[0..6]（价格 / 剩余刷新 / 刷新上限 / 拒绝原因 / 三格品质码）──
+        // ── 同步：DataSlot[0..8]，末位用于显示已装备流派 ──
         addDataSlot(new DataSlot() {
             @Override
             public int get() {
@@ -213,13 +222,13 @@ public class ChipShopMenu extends AbstractContainerMenu {
         addDataSlot(new DataSlot() {
             @Override
             public int get() {
-                return player.level().isClientSide() ? clientRefreshesLeft
-                        : ChipShopState.get(player).refreshesLeft();
+                return player.level().isClientSide() ? clientRefreshesLeftLow
+                        : (short) ChipShopState.get(player).refreshesLeft();
             }
 
             @Override
             public void set(int value) {
-                clientRefreshesLeft = value;
+                clientRefreshesLeftLow = value;
             }
         });
         addDataSlot(new DataSlot() {
@@ -249,8 +258,7 @@ public class ChipShopMenu extends AbstractContainerMenu {
             addDataSlot(new DataSlot() {
                 @Override
                 public int get() {
-                    return player.level().isClientSide() ? clientTiers[index]
-                            : ChipShopState.get(player).offerTier(index);
+                    return clientTiers[index];
                 }
 
                 @Override
@@ -259,6 +267,30 @@ public class ChipShopMenu extends AbstractContainerMenu {
                 }
             });
         }
+
+        addDataSlot(new DataSlot() {
+            @Override
+            public int get() {
+                return player.level().isClientSide() ? clientRefreshesLeftHigh
+                        : ChipShopState.get(player).refreshesLeft() >>> 16;
+            }
+
+            @Override
+            public void set(int value) {
+                clientRefreshesLeftHigh = value;
+            }
+        });
+        addDataSlot(new DataSlot() {
+            @Override
+            public int get() {
+                return equippedSchoolMask();
+            }
+
+            @Override
+            public void set(int value) {
+                clientEquippedSchoolMask = value;
+            }
+        });
 
         if (!player.level().isClientSide()) {
             // 只读载入附件（**不掷骰**：重抽入口只有三处，见类头 / 计划表 §3）
@@ -273,10 +305,18 @@ public class ChipShopMenu extends AbstractContainerMenu {
      * 把附件状态投影到本菜单视图（**只读**：不掷骰、不改存档）：候选写入隐藏容器，
      * 价格 / 刷新次数 / 品质码由 DataSlot 现算（服务端）或同步值（客户端）读出。
      */
+    public void refreshResearch() {
+        // Do not substitute another item under a pending buy click. Repair empty slots on next open.
+        applyState(ChipShopState.get(player));
+        broadcastChanges();
+    }
+
     private void applyState(ChipShopState state) {
-        List<ChipShopCatalog.Entry> entries = state.entries();
+        List<Optional<ChipShopCatalog.Entry>> entries = state.visibleOffers(player);
         for (int i = 0; i < OFFER_SLOTS; i++) {
-            offerContainer.setItem(i, i < entries.size() ? entries.get(i).stack() : ItemStack.EMPTY);
+            Optional<ChipShopCatalog.Entry> entry = i < entries.size() ? entries.get(i) : Optional.empty();
+            offerContainer.setItem(i, entry.map(ChipShopCatalog.Entry::stack).orElse(ItemStack.EMPTY));
+            clientTiers[i] = entry.map(ChipShopCatalog.Entry::tier).orElse(0);
         }
     }
 
@@ -290,10 +330,17 @@ public class ChipShopMenu extends AbstractContainerMenu {
 
     /** 剩余刷新次数 */
     public int remainingRefreshes() {
-        return player.level().isClientSide() ? clientRefreshesLeft : ChipShopState.get(player).refreshesLeft();
+        return player.level().isClientSide()
+                ? (clientRefreshesLeftHigh << 16) | (clientRefreshesLeftLow & 0xFFFF)
+                : ChipShopState.get(player).refreshesLeft();
     }
 
-    /** 刷新次数上限（界面不再显示；仅表示「当前允许持有的刷新次数上限」{@value ChipShopCatalog#REFRESH_MAX}，不暗示任何自动恢复） */
+    public int equippedSchoolMask() {
+        return player.level().isClientSide() ? clientEquippedSchoolMask
+                : ChipSchoolRules.schoolMask(CurioSlotUtil.equippedChipSchools(player));
+    }
+
+    /** 普通刷新发放上限（仅供调试读取，界面显示实际剩余次数） */
     public int totalRefreshes() {
         return ChipShopCatalog.REFRESH_MAX;
     }
@@ -308,7 +355,8 @@ public class ChipShopMenu extends AbstractContainerMenu {
         if (index < 0 || index >= OFFER_SLOTS) {
             return ItemStack.EMPTY;
         }
-        return offerContainer.getItem(index);
+        ItemStack stack = offerContainer.getItem(index);
+        return ChipResearch.locked(player, stack) ? ItemStack.EMPTY : stack;
     }
 
     /** 第 index 格品质码（服务端由候选现算、客户端读 DataSlot[4..6]；空槽 ⇒ 0） */
@@ -316,7 +364,7 @@ public class ChipShopMenu extends AbstractContainerMenu {
         if (index < 0 || index >= OFFER_SLOTS) {
             return 0;
         }
-        return player.level().isClientSide() ? clientTiers[index] : ChipShopState.get(player).offerTier(index);
+        return offerStack(index).isEmpty() ? 0 : clientTiers[index];
     }
 
     /** 机器行 / 取证用：当前候选摘要（同一批任意次读到相同值） */
@@ -333,11 +381,11 @@ public class ChipShopMenu extends AbstractContainerMenu {
      * 菜单归属 → 索引范围 → 该格有候选 → 余额 → 扣款 → 发货（**先灌物品栏、装不下的剩余部分掉落在玩家身边**）→
      * **落在盘上的新状态（+1 次购买 / 记录类别 / 重抽候选）** → 关店。
      *
-     * <p><b>需求 2（2026-10-14）</b>：物品栏装不下时**不再拒绝**（{@link #DENY_INVENTORY_FULL} 不再是购买路径的结果）——
+     * <p><b>需求 2</b>：物品栏装不下时**不再拒绝**（{@link #DENY_INVENTORY_FULL} 不再是购买路径的结果）——
      * 扣款、价格 +5（下次单价由购买次数现算）、购买次数 +1、重抽候选与关店一律照常，装不下的筹码用
      * {@code player.drop(...)} 弹到玩家身边。
      *
-     * <p><b>满包判定的口径（2026-10-14 裁决）</b>：**生存 / 冒险模式**先逐格自判主物品栏（{@code items}，36 格）
+     * <p><b>满包判定的口径</b>：**生存 / 冒险模式**先逐格自判主物品栏（{@code items}，36 格）
      * **有无空格**，有空位才调 {@code Inventory#add} 并信任其落位，无空位则整枚 {@code player.drop(...)} 到玩家身边；
      * **创造模式遵循原版默认规则**（{@code buyer.getAbilities().instabuild} 为真 ⇒ 直接调 {@code Inventory#add}）：
      * 原版 {@code add} 在找不到空位时会走 {@code stack.setCount(0); return true;} 分支把整栈**吞掉**
@@ -357,66 +405,50 @@ public class ChipShopMenu extends AbstractContainerMenu {
         }
         ChipShopState state = ChipShopState.get(buyer);
         if (state.inCooldown(buyer.level().getGameTime())) {
-            actionBar(buyer, ChatFormatting.RED, "msg.astral_dice.chip_shop_cooldown");
+            ActionBars.deny(buyer, "msg.astral_dice.chip_shop_cooldown");
             return;
         }
         ItemStack chip = offerContainer.getItem(offerIndex);
-        if (chip.isEmpty() || offerIndex >= state.offers().size()) {
-            return; // 该格无候选（越界包 / 重复包 / 已重抽）⇒ 静默拒绝
+        ChipShopCatalog.Entry entry = state.visibleOffer(buyer, offerIndex).orElse(null);
+        if (chip.isEmpty() || entry == null || !chip.is(entry.item())) {
+            applyState(state);
+            return;
         }
+        ChipShopService.Purchase purchase = ChipShopService.preparePurchase(buyer, state, entry);
+        if (purchase == null) return;
         int price = ChipShopDiscounts.effectivePrice(buyer, state.price());
-        if (!StarEngineEconomy.isAvailable() || !StarEngineEconomy.hasBalance(buyer, price)) {
+        if (price > 0 && (!StarEngineEconomy.isAvailable() || !StarEngineEconomy.hasBalance(buyer, price))) {
             deny(buyer, DENY_NO_COIN, "msg.astral_dice.chip_shop_no_coin", price);
             return;
         }
-        if (!StarEngineEconomy.withdraw(buyer, price)) {
+        if (price > 0 && !StarEngineEconomy.withdraw(buyer, price)) {
             deny(buyer, DENY_NO_COIN, "msg.astral_dice.chip_shop_no_coin", price);
             return;
         }
-        ItemStack bought = chip.copy();
-        // 需求 2（2026-10-14）：物品栏放不下**不再拒绝**。**创造模式遵循原版默认规则**（用户裁决）：
-        //   直接走原版 `add` —— `instabuild` 下找不到空位时它走 `stack.setCount(0); return true;` 把整栈**吞掉**
-        //   （不掉落、无提示），这正是创造模式应有的语义 ⇒ 创造模式**不**做自判、**不**掉落。
-        //   **生存 / 冒险模式**：先自判主物品栏有无空格（原版 `add` 会先把同 id 的未满栈补满、再找空格），
-        //   有空位走 `add`，无空位则整枚 `drop` 到玩家身边。
-        // ⚠️ 生存模式**不能**用 `add` 的返回值判空位（创造模式的吞栈分支恒返回 `true`）；筹码一律 `stacksTo(1)`
-        //   ⇒「存在空格」等价于「装得下」。
-        boolean dropped;
-        if (buyer.getAbilities().instabuild) {
-            // 创造模式：原版默认语义（满包时被吞 ⇒ 不掉落、不发提示）
-            playerInventory.add(bought);
-            dropped = false;
-        } else {
-            boolean hasRoom = false;
-            for (ItemStack slotStack : playerInventory.items) {
-                if (slotStack.isEmpty()) {
-                    hasRoom = true;
-                    break;
-                }
+        ItemStack bought = purchase.stack();
+        boolean requireDelivery = price == 0 || bought.getItem() instanceof RecurrenceChipItem;
+        ChipShopService.Delivery delivery = ChipShopService.deliverPlayer(buyer, bought, requireDelivery);
+        if (requireDelivery && !delivery.success()) {
+            if (price > 0 && !StarEngineEconomy.deposit(buyer, price)) {
+                LOGGER.warn("Failed to refund {} star coins to {}", price, buyer.getUUID());
             }
-            if (hasRoom) {
-                playerInventory.add(bought);
-                dropped = false;
-            } else {
-                buyer.drop(bought, false);
-                dropped = true;
-            }
+            deny(buyer, DENY_INVENTORY_FULL, "msg.astral_dice.chip_shop_inventory_full");
+            return;
         }
+        ShopGoals.purchase(buyer, state, price);
+        boolean dropped = delivery.drop() != null;
 
-        // 落盘：购买次数 +1、记录本次类别（下次抽取的类别偏置来源），并**重抽候选**
-        // ⚠️ 类别取 `chip`（未被 add 消耗）而非 `bought`：`add` 成功时 `bought` 已 setCount(0) ⇒ isEmpty，
-        //   而 ChipShopCatalog.byStack 对空栈返 empty ⇒ 用 bought 会**丢掉**这次购买的类别记录。
-        ChipShopState next = state.withPurchased(ChipShopCatalog.categoryOf(chip).orElse(null));
+        // 先记录已成交的购买和冷却，重抽时才能排除已绑定的新筹码。
+        ChipShopState next = purchase.stateAfterDelivery(delivery).withCooldown(buyer.level().getGameTime() + BUY_COOLDOWN_TICKS);
+        ChipShopState.store(buyer, next);
         next = next.withOffers(ChipShopRoller.roll(buyer, next.lastCategory().orElse(null)), ChipShopRoller.diceKey(buyer));
-        // 需求 4：购买成功后进入 5:00 冷却（世界 gameTime 现算），冷却期内禁止再开店
-        next = next.withCooldown(buyer.level().getGameTime() + BUY_COOLDOWN_TICKS);
         ChipShopState.store(buyer, next);
         applyState(next);
         StarCoinBalanceSync.notifyChanged(buyer);
-        actionBar(buyer, ChatFormatting.GOLD, "msg.astral_dice.chip_shop_bought", chip.getHoverName());
+        ActionBars.notice(buyer, "msg.astral_dice.chip_shop_bought", chip.getHoverName());
         if (dropped) {
             // 需求 2：满包成交时补一条提示（同一时刻**后发** ⇒ 覆盖「已购买」成为玩家可见的 actionbar）
-            actionBar(buyer, ChatFormatting.YELLOW, "msg.astral_dice.chip_shop_chip_dropped");
+            ActionBars.notice(buyer, "msg.astral_dice.chip_shop_chip_dropped");
         }
         LOGGER.info("[astral_dice] CHIP_SHOP_BUY player={} offer={} chip={} price={} purchased={} refreshes={}"
                         + " offers={} dropped={} cooldownUntil={}",
@@ -431,7 +463,7 @@ public class ChipShopMenu extends AbstractContainerMenu {
      *
      * <p><b>锚点</b>（用户裁决 2）：**第一次成功刷新**时若锚点还是 0 ⇒ 记 {@code now + 36000}。
      * 2026-10-24 起**不再有自动恢复**（时间驱动的 ticker 已删）——该锚点只作存档 / 冻结测试兼容字段保留，
-     * 没有任何读取方据此 +1；次数只靠「铁砧取走升星成品」与「投入空白筹码」获得。
+     * 没有任何读取方据此 +1；玩家可使用普通发放或立牌升级奖励获得的次数。
      * 次数为 0 时**静默拒绝 + 红闪**（客户端同样不发包，这里是服务端兜底）。
      */
     public void handleRefresh(ServerPlayer buyer) {
@@ -440,17 +472,23 @@ public class ChipShopMenu extends AbstractContainerMenu {
         }
         ChipShopState state = ChipShopState.get(buyer);
         if (state.inCooldown(buyer.level().getGameTime())) {
-            actionBar(buyer, ChatFormatting.RED, "msg.astral_dice.chip_shop_cooldown");
+            ActionBars.deny(buyer, "msg.astral_dice.chip_shop_cooldown");
             return;
         }
         if (state.refreshesLeft() <= 0) {
             deny(buyer, DENY_NO_REFRESH, "msg.astral_dice.chip_shop_no_refresh");
             return;
         }
+        List<ChipShopCatalog.Entry> picks = ChipShopRoller.roll(buyer, state.lastCategory().orElse(null));
+        if (picks.isEmpty()) {
+            applyState(state);
+            ActionBars.deny(buyer, "msg.astral_dice.chip_shop_no_eligible_chips");
+            return;
+        }
         long now = buyer.level().getGameTime();
         long anchor = state.regenAnchor() == 0L ? now + ChipShopCatalog.REFRESH_REGEN_TICKS : state.regenAnchor();
         ChipShopState next = state.withRefreshes(state.refreshesLeft() - 1, anchor);
-        next = next.withOffers(ChipShopRoller.roll(buyer, next.lastCategory().orElse(null)), ChipShopRoller.diceKey(buyer));
+        next = next.withOffers(picks, ChipShopRoller.diceKey(buyer));
         ChipShopState.store(buyer, next);
         applyState(next);
         LOGGER.info("[astral_dice] CHIP_SHOP_REFRESH player={} refreshes={}/{} anchor={} offers={}",
@@ -462,18 +500,9 @@ public class ChipShopMenu extends AbstractContainerMenu {
     private void deny(ServerPlayer target, int reason, String key, Object... args) {
         this.clientDenyReason = reason;
         if (key != null) {
-            actionBar(target, ChatFormatting.RED, key, args);
+            ActionBars.deny(target, key, args);
         }
         ModNetwork.sendToPlayer(target, new ChipShopDenyPayload(reason));
-    }
-
-    private void actionBar(Player target, ChatFormatting color, String key, Object... args) {
-        if (!(target instanceof ServerPlayer serverPlayer)) {
-            return;
-        }
-        ModNetwork.sendToPlayer(serverPlayer, new ModNetwork.ActionBarMessage(
-                Component.translatable(key, args).withStyle(color),
-                GameplayConstants.ACTIONBAR_DURATION_TICKS));
     }
 
     // ────────────────────────────── 菜单基类实现 ──────────────────────────────

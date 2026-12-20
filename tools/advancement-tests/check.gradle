@@ -1,0 +1,39 @@
+// ./gradlew --offline --no-configuration-cache -I tools/advancement-tests/check.gradle checkAstralAdvancements
+allprojects { p ->
+    if (!(p.name in ['forge-1.20.1', 'neoforge-1.21.1', 'neoforge-26.1.2'])) return
+    p.plugins.withId('java') {
+        def legacy = p.name == 'forge-1.20.1'
+        def main = p.sourceSets.main
+        def output = p.layout.buildDirectory.dir('advancement-tests/classes')
+        def compile = p.tasks.register('compileAstralAdvancementsChecks', JavaCompile) {
+            dependsOn p.tasks.named('compileJava')
+            source p.rootProject.file('tools/advancement-tests/AdvancementTest.java')
+            source p.rootProject.file('tools/advancement-tests/' + (legacy ? 'forge' : 'neo') + '/Setup.java')
+            classpath = main.output.classesDirs + main.compileClasspath
+            destinationDirectory.set(output)
+            javaCompiler.set(p.javaToolchains.compilerFor(p.java.toolchain))
+            options.encoding = 'UTF-8'
+            options.compilerArgs.add('-proc:none')
+        }
+        // Use Forge's runtime logging API in place of the legacy API transitively present at compile time.
+        def libraries = main.compileClasspath
+        if (p.name == 'forge-1.20.1') {
+            def logging = p.configurations.detachedConfiguration(
+                    p.dependencies.create('org.slf4j:slf4j-api:2.0.1'),
+                    p.dependencies.create('org.apache.logging.log4j:log4j-core:2.19.0'))
+            logging.transitive = false
+            libraries = logging + libraries.filter { !it.name.startsWith('slf4j-api-') && !it.name.startsWith('log4j-core-') }
+        }
+        p.tasks.register('checkAstralAdvancements', JavaExec) {
+            group = 'verification'
+            dependsOn compile, 'generateAstralAdvancements'
+            args p.layout.buildDirectory.dir('generated/astralAdvancements/data/astral_dice/' +
+                    (legacy ? 'advancements' : 'advancement') + '/party').get().asFile, legacy ? 'item' : 'id'
+            javaLauncher.set(p.javaToolchains.launcherFor(p.java.toolchain))
+            workingDir p.layout.buildDirectory.dir('advancement-tests')
+            classpath = p.files(output) + main.output.classesDirs + libraries
+            mainClass.set('com.merlinkitsune.astral_dice.advancement.AdvancementTest')
+            jvmArgs '-Djava.awt.headless=true', '-Dfile.encoding=UTF-8'
+        }
+    }
+}

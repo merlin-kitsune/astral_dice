@@ -17,16 +17,14 @@ import net.minecraft.world.item.ItemStack;
  * 结算见 {@link com.merlinkitsune.astral_dice.shop.CardShopMenu}。
  */
 public class MemberRecommendationChipItem extends BaseChipItem {
-    /** 手牌数量门(2026-10-24 用户裁决):物品栏手牌 < 5 张才发牌;降价效果不受此限制。 */
+    /** 手牌数量门:物品栏手牌 < 5 张才发牌;降价效果不受此限制。 */
     private static final int HAND_CARD_LIMIT = 5;
 
     public MemberRecommendationChipItem(Properties properties) {
         super(properties);
     }
 
-    // 玩家是否佩戴本筹码
     public static boolean isEquipped(net.minecraft.world.entity.LivingEntity player) {
-        // 总闸门(骰子装备和卸除调整):未佩戴骰子 ⇒ 本件功能一律不生效(数值保留)
         if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
         if (player == null) return false;
         var curios = CuriosCompat.getCuriosInventory(player);
@@ -59,7 +57,7 @@ public class MemberRecommendationChipItem extends BaseChipItem {
     public static void onBlessingStart(Player player) {
         if (player == null || player.level().isClientSide()) return;
         if (!isEquipped(player)) return;
-        // 用户裁决(2026-10-24):物品栏手牌 < 5 张才发牌;降价效果不受此数量门限制
+        // 物品栏手牌 < 5 张才发牌;降价效果不受此数量门限制
         if (countHandCards(player) >= HAND_CARD_LIMIT) return;
         RandomCardHandler.giveCardTo(player, RandomCardHandler.CardCategory.ALL);
     }

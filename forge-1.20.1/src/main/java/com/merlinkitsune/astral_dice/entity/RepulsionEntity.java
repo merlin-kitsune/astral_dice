@@ -1,10 +1,11 @@
 package com.merlinkitsune.astral_dice.entity;
 
+import com.merlinkitsune.astral_dice.network.ActionBars;
+import com.merlinkitsune.astral_dice.effect.ClaudeBanEffect;
+import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.item.ChargeManager;
 import com.merlinkitsune.astral_dice.item.RepulsionItem;
 import com.merlinkitsune.astral_dice.item.sign.LinglingSignManager;
-import net.minecraft.ChatFormatting;
-import net.minecraft.network.chat.Component;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
@@ -45,152 +46,10 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * 强化拒止实体（效果牌「强化拒止」的可见部分，2026-10-18 新牌；属「怪力乱神」立牌；
- * 2026-10-18 移植到 forge-1.20.1；同日按用户追加规则补〈吸附资格〉与〈苦力怕〉两段，与 neo 线逐字对等）。
- *
- * <p><b>形态</b>：只有实体，**没有任何碰撞方块**（实体本身仍有 1.6×2.4 的拾取 / 攻击判定框，
- * 但 {@link #hurt} 只认**玩家来源** ⇒ 怪物 / 环境攻击无效、玩家可以主动打掉，见〈可被玩家拆除〉）；
- * {@code noPhysics = true}
- * ⇒ 不参与任何方块碰撞 / 推动。{@code extends LivingEntity}（**不**用 Mob AI）只为拿到生命值
- * 同步通道：耐久直接用 {@link #getHealth()} 承载（{@code MAX_HEALTH = 50}，由
- * {@code event/ModEntityEvents} 在 {@code EntityAttributeCreationEvent} 注册）。
- *
- * <p><b>吸附（用户需求原文）</b>：「强化拒止会自动吸附8格范围内的敌对目标，并对其持续施加
- * 缓慢和虚弱效果。强化拒止每10秒消耗吸附目标数量的耐久度（单次最大消耗5点）」
- * ＋「会以1秒为频率将半径8格范围敌对目标向强化拒止的位置逐渐缓慢拉扯（但目标无法逃离
- * 强化拒止影响范围）」＋「强化拒止不会吸引仇恨，但会持续为怪物施加 缓慢 (0:10)和虚弱 (0:10)」。
- *
- * <p><b>三层节拍</b>：
- * <ol>
- *   <li><b>每 tick</b>（{@link #tickTrackedTargets()} → {@link #controlTarget(UUID, Mob)}）：维护
- *       「被吸附目标」集合 —— 死亡 / 移除 / 距离 &gt; 32 格 / **失去吸附资格**
- *       （{@link #isAttachable(Mob)}）的目标剪掉并释放状态；对剩下的受控目标每 tick 做
- *       ① 飞行目标关重力（原值记录、脱控恢复）② 瞬移 / 闪现拦截 ③ 出 11.5 格硬钳制
- *       ④ **每 tick 向心牵引**（指数收敛，见 {@link #pullTowardAnchor(Mob)}）
- *       ⑤ 纵向钳制（遁地）；</li>
- *   <li><b>每 20 tick（1 秒）</b>（{@link #scanAndApplyEffects()}）：扫描 12 格内**有吸附资格**、
- *       存活、{@code distanceToSqr <= 144} 的目标（资格 = 敌对生物 / 中立生物 + 当前有仇恨目标
- *       或被激怒 + 非已驯服宠物，见〈吸附资格〉），加入集合并施加 缓慢 (0:10) / 虚弱 (0:10)
- *       （{@code amplifier = 0}）；**新**目标随之给放置者 +1 充能（见 {@link #awardCharge(UUID)}）；</li>
- *   <li><b>每 200 tick（10 秒）</b>（{@link #consumeDurability()}）：耐久
- *       {@code -= min(当前 12 格内被吸附目标数, 5)}；扣到 &lt;= 0 ⇒ 碎裂粒子 + 玻璃破碎音 +
- *       {@link #discard()}。</li>
- * </ol>
- *
- * <p><b>吸附资格（2026-10-18 用户追加规则）</b>：候选 = <b>敌对生物</b>（{@code instanceof Enemy}）
- * <b>或</b> <b>中立生物</b>（{@code instanceof NeutralMob}）；且<b>必须有仇恨 / 激怒状态</b>
- * （{@code mob.getTarget() != null} 或 中立生物 {@code NeutralMob#isAngry()}）；且<b>不是已驯服的宠物</b>
- * （{@code TamableAnimal#isTame()}，即狼 / 猫 / 鹦鹉）。⇒「没有仇恨目标的敌对生物」（未激怒的末影人、
- * 无目标游荡的僵尸）与玩家宠物**都不会**被新增吸附。判据落在 {@link #isAttachable(Mob)}。
- * <ul>
- *   <li>⚠️ 这是**有意的口径收窄**（用户原话「排除没有仇恨目标的敌对（如末影人）」），**不**调用模组
- *       统一入口 {@code starengine} 的 {@code HostileTargets}：统一入口对中立生物一律放行且不看
- *       anger，与本需求相反。同类收窄的既有先例 = {@code combat/ShootingStarManager#isStarTarget}
- *       （飞星只认已激怒的中立生物）。<b>不得</b>以「敌对判定必须走统一入口」为由把本判据改宽。</li>
- *   <li>资格在**扫描时**（每 20 tick，决定「是否新增吸附」）与**每 tick 剪枝**（决定「是否继续吸附」）
- *       两处都判定 ⇒ <b>平静即释放</b>：被激怒而吸附的中立生物一旦平静、以及失去仇恨目标的敌对生物，
- *       会在**下一个 tick** 被移出集合 —— 不再施加 缓慢 / 虚弱、不再被拉扯 / 钳制，也不再计入耐久消耗；
- *       已施加的 缓慢 / 虚弱 按原时长自然结束（**不主动清除**）。</li>
- * </ul>
- *
- * <p><b>苦力怕（2026-10-18 用户追加规则）</b>：被吸附的 {@code Creeper} **不允许自爆**，两条路径叠加：
- * <ol>
- *   <li><b>自然膨胀</b>（{@link #suppressTrackedCreeperFuses()}，**每 tick**）：被吸附集合内的苦力怕
- *       {@code getSwellDir() > 0} ⇒ {@code setSwellDir(-1)}。原版 {@code Creeper#tick} 是
- *       {@code swell += swellDir}（先读方向、再累加、之后才跑 AI），写入 -1 后下一次累加变成 -1，
- *       两种 tick 顺序下 swell 要么回落到 0、要么停在当前值 ⇒ 涨不到引爆阈值；</li>
- *   <li><b>打火石点燃</b>（{@code event/RepulsionCreeperGuard}，订阅 {@code ExplosionEvent.Start}）：
- *       {@code isIgnited()} 会让 {@code Creeper#tick} **每 tick 无条件** {@code setSwellDir(1)}（且在读值
- *       之前）⇒ 第 1 条压不住，引信仍会烧到底。故必须再叠「爆炸开始事件」取消：命中即
- *       {@code setCanceled(true)} + {@code setSwellDir(-1)} + {@code FIRE_EXTINGUISH}。
- *       取消点在 {@code Level#explode} 的 {@code explosion.explode()} 之前 ⇒ 不炸方块、不造成伤害、
- *       无爆炸粒子 / 音效；但 {@code explodeCreeper()} 里 {@code dead = true} 与随后的 {@code discard()}
- *       仍会执行 ⇒ 表现是苦力怕**无声消失**（既定代价，见该类 javadoc）。</li>
- * </ol>
- * 只对**被吸附**的苦力怕生效（事件层用 {@link #isTracking(UUID)} 判定）；TNT、其他爆炸、未被吸附的
- * 苦力怕一律不受影响。
- *
- * <p><b>拉力机制（2026-10-21 重做：旧「每秒一次 0.22 冲量」实测只有 0.2–0.5 格/秒，用户判「太弱」）</b>：
- * <ul>
- *   <li>改为**每 tick 直接改位置**（{@link #pullTowardAnchor(Mob)}），不再走 {@code setDeltaMovement}：
- *       后者每 tick 会被 {@code aiStep} 的移动输入与 {@code travel} 的摩擦重算，既拉不动，
- *       又存在「逐 tick 加速 ⇒ 弹射」的隐患；</li>
- *   <li>步长按剩余距离**指数收敛**并封顶：{@code min(0.85, max(0.08, (d - 1.2) × 0.35))} 格/tick
- *       ⇒ 12 格内约 15 tick（0.75 秒）贴到中心 1.2 格；越近步长越小，**不会过冲 / 抖动**；</li>
- *   <li>落点先做 {@code Level#noCollision} 检查：可用则 {@code setPos}，被占则退回原版
- *       {@code move(MoverType.SELF, …)} 由碰撞裁剪 ⇒ **不穿模**；</li>
- *   <li>每次位移后统一 {@code setDeltaMovement(ZERO)} + {@code hurtMarked = true} ⇒ 速度从不累积，
- *       客户端靠原版位置 / 速度同步跟上，**不发自定义包**。</li>
- * </ul>
- *
- * <p><b>不吸引仇恨</b>：全程**不调用任何 {@code setTarget}**，也不清除目标原有仇恨 ——
- * 与「路障」（{@code BarricadeEntity}，主动改写仇恨）是**相反**的语义，两者不得混用判据。
- *
- * <p><b>可被玩家回收（2026-10-25 用户裁决，取代 2026-10-22 的「玩家可拆除」）</b>：
- * {@link #hurt} 只认**玩家本人的近战 / 扫击**（{@code source.getDirectEntity() instanceof Player}
- * ⇒ 玩家射出的箭 / 三叉戟的 directEntity 是弹射物本身，自动排除）：命中**不再扣耐久**，只累加
- * {@link #meleeHits}；累计 {@link #MAX_MELEE_HITS} 次 ⇒ {@link #recoverIntoItem(Player)} 把装置
- * 回收成**物品形式**（{@code astral_dice:repulsion}，带走耐久 / 剩余寿命 / 已发放充能），
- * 再次放置由 {@link #restoreState(float, long, int)} 恢复。怪物 / 环境伤害**仍然无效**
- * ⇒「不吸引仇恨」与「玩家能把装置收走」两个口径同时成立。
- * <p>{@code /kill} 这类「显式判死」走 {@code Entity#kill()}，本类已覆写 {@link #kill()} 直接接到
- * {@link #shatter()}（2026-10-22 用户反馈「/kill 打不掉」）⇒
- * {@code /kill @e[type=astral_dice:repulsion,distance=..64]} 可用；管理员兜底
- * {@code /astralparty killrepulsion [radius|all]}（2026-10-22 新增，一次清一片，并额外释放
- * 被控目标的脱控状态）同样可用。
- *
- * <p><b>持久化</b>：被吸附目标集合以 {@code Set<UUID>} 存字段，NBT 落盘为
- * {@code long[]}（每目标 2 个 long = most/least significant bits，避免依赖
- * {@code NbtUtils} 的 UUID 包装类型）。已发放的充能点数
- * （{@code RepulsionChargeGiven}，{@code int}，0..{@link #MAX_CHARGE_STACKS}）同样落盘
- * ⇒ 重启后不会重复发满 5 点；「换过充能的目标」与瞬移参照点、重力原值都是纯内存态。
- * ⚠️ 落盘的只是 UUID 集合：{@link ServerLevel#getEntity(UUID)} 在**区块未加载 / 跨维度**时返回
- * {@code null} ⇒ 该目标会被剪枝（**不保证跨卸载保留**；卸载再加载后要等下一次 12 格扫描才会
- * 重新吸附，期间不施加 缓慢 / 虚弱、也不计耐久）。
- *
- * <p><b>1.20.1 平台差异</b>（相对 neoforge-1.21.1 蓝本，均按本线源码核实；**代码逐字相同**）：
- * <ul>
- *   <li>{@code MobEffects.MOVEMENT_SLOWDOWN} / {@code MobEffects.WEAKNESS} 在 1.20.1 是裸
- *       {@code MobEffect}（1.21.1 是 {@code Holder<MobEffect>}），而
- *       {@code new MobEffectInstance(MobEffect, int, int, boolean, boolean, boolean)} 两线都存在
- *       ⇒ 源码字面一致，**不需要** 1.21.1 侧的 {@code .get()}（本类原文本就只写常量名）；</li>
- *   <li>{@code addAdditionalSaveData} / {@code readAdditionalSaveData}：{@code Entity} 里是
- *       {@code protected abstract}，**{@code LivingEntity} 已放宽为 {@code public}**
- *       （1.20.1 源码 {@code LivingEntity.java:680 / :712}）⇒ 覆写体写 {@code public}，与蓝本同形；</li>
- *   <li>{@code shouldDropExperience()} / {@code shouldDropLoot()} 在 1.20.1 的
- *       {@code LivingEntity} 里同样可覆写（{@code LivingEntity.java:561} 为 {@code public boolean}）；</li>
- *   <li>2026-10-18 追加规则新增的成员两线同签名（已从本机 {@code forge-1.20.1-47.4.10-sources.jar} 逐条核对：
- *       {@code NeutralMob#isAngry()}（默认方法）{@code NeutralMob.java:91}、
- *       {@code TamableAnimal#isTame()} 公有无参 {@code TamableAnimal.java:109}、
- *       {@code Creeper#getSwellDir()} / {@code #setSwellDir(int)} {@code Creeper.java:198,205}）；</li>
- *   <li>其余用到的成员（{@code ServerLevel#getEntity(UUID)} / {@code #sendParticles} /
- *       {@code Level#playSound} / {@code Entity#teleportTo(double,double,double)} /
- *       {@code Level#noCollision(Entity, AABB)} / {@code setDeltaMovement} / {@code push} /
- *       {@code isPushable} / {@code discard} / {@code CompoundTag#putLongArray} /
- *       {@code getEntitiesOfClass}）两线同签名。</li>
- * </ul>
- *
- * <p><b>⚠️ 实机未验证项</b>（本轮按纪律不启动游戏）：
- * <ul>
- *   <li><b>拉怪手感</b>：新步长公式（0.08–0.85 格/tick、指数收敛、停止圈 1.2 格）是按数学推演定的，
- *       未实机读数；过快 / 过慢只调 {@link #PULL_RATE} 与 {@link #PULL_MAX_STEP} 两个量；</li>
- *   <li><b>末影人是否还闪</b>：本线靠「单 tick 位移 &gt; 2 格 ⇒ 拉回」兜底（1.20.1 另有
- *       {@code EntityTeleportEvent.EnderEntity} 事件取消），若实体在力场 tick **之后**才闪现，
- *       最多可见 1 tick 的闪动 —— 需实机确认观感；</li>
- *   <li><b>飞行 / 遁地</b>：飞行目标 {@code setNoGravity(true)}、脚底硬钳在锚点 −0.5 格以内，
- *       是否「压得住」且脱控后能正常恢复，需实机确认（尤其幻翼／恼鬼的脱控恢复）；</li>
- *   <li>模型朝向 / 贴图面序（见 {@code client/RepulsionModel} 的说明）。</li>
- *   <li>苦力怕「禁止自爆」：逻辑按两线源码推演（{@code Creeper#tick} 的 {@code swell += swellDir}
- *       与 {@code Level#explode} 里 {@code explosion.explode()} 的先后），未实机；尤其「打火石点燃
- *       路径」取消爆炸后苦力怕会**无声消失**（{@code dead = true} 先于 explode 设置）的观感需实机确认；</li>
- *   <li>吸附资格：未激怒的末影人 / 无目标僵尸应当**不被**吸附，驯服狼 / 猫应当**不被**吸附 ——
- *       判据按源码写死（{@code NeutralMob#isAngry()} / {@code TamableAnimal#isTame()}），未实机核对。</li>
- * </ul>
- *
- * <p><b>已登记风险</b>：{@code hurt} 只认玩家 ⇒ 若被**第三方 goal** 选为目标，该 goal 会永远
- * 打不死本实体（原版敌对 goal 只选 {@code Player} / {@code Villager} / {@code Monster}，通常
- * 不命中本实体；第三方若点名 {@code LivingEntity} 才会出现，每 tick 的视线 / 距离判定开销极小，
- * 但如实登记在此）。
+ * 强化拒止以实体呈现。生命值同步承载耐久，目标吸附不接管其仇恨。
+ * 每刻维护已吸附目标的位移与重力，定期扫描新目标并施加缓慢和虚弱。耐久按仍在范围内的目标数扣除。
+ * 只有玩家直接近战可累计回收次数。回收时将耐久、剩余寿命和已授予充能保存到物品，供再次放置恢复。
+ * 被吸附目标以 UUID 持久化。目标不可解析时会清理其记录，等实体重新进入扫描范围后再吸附。
  */
 public class RepulsionEntity extends LivingEntity {
 
@@ -417,6 +276,9 @@ public class RepulsionEntity extends LivingEntity {
      * <p>服务端权威：集合只在服务端被读写（{@link #tick()} 首行即分流客户端），客户端调用只会读到
      * 空集合 / NBT 同步来的旧值；爆炸开始事件本身也只在服务端发出，故实际只会在服务端被调用。
      */
+    public boolean chargedThreeFor(UUID player, UUID target) {
+        return player.equals(ownerUUID) && chargedTargets.size() >= 3 && chargedTargets.contains(target);
+    }
     public boolean isTracking(UUID targetId) {
         return targetId != null && this.trackedTargets.contains(targetId);
     }
@@ -448,7 +310,7 @@ public class RepulsionEntity extends LivingEntity {
     }
 
     /**
-     * 吸附到一个**新**目标时立刻给放置者 +1 真实充能（2026-10-21 用户裁决）。
+     * 吸附到一个**新**目标时立刻给放置者 +1 真实充能。
      *
      * <p>口径：
      * <ul>
@@ -464,11 +326,12 @@ public class RepulsionEntity extends LivingEntity {
      */
     private void awardCharge(UUID targetId) {
         if (targetId == null || this.ownerUUID == null) return;
-        if (this.chargeGiven >= MAX_CHARGE_STACKS) return;
         if (this.chargedTargets.contains(targetId)) return;
         if (!(this.level() instanceof ServerLevel serverLevel)) return;
         Player owner = serverLevel.getServer().getPlayerList().getPlayer(this.ownerUUID);
         if (owner == null) return; // 离线 ⇒ 跳过（无离线记账）
+        int limit = MAX_CHARGE_STACKS;
+        if (this.chargeGiven >= limit) return;
         int before = ChargeManager.getStacks(owner);
         ChargeManager.addStacks(owner, 1);
         if (ChargeManager.getStacks(owner) <= before) return; // 已满层 ⇒ 不占配额
@@ -525,6 +388,16 @@ public class RepulsionEntity extends LivingEntity {
         }
 
         // 剪枝 + 钳制 + 牵引 + 状态接管：每 tick 做（「目标无法逃离影响范围」需要即时生效）
+        if (this.ownerUUID != null && this.level() instanceof ServerLevel ownerLevel) {
+            Player owner = ownerLevel.getServer().getPlayerList().getPlayer(this.ownerUUID);
+            if (owner == null || !CurioSlotUtil.hasDiceEquipped(owner)) {
+                if (!this.trackedTargets.isEmpty()) {
+                    this.releaseAllControls();
+                    this.trackedTargets.clear();
+                }
+                return;
+            }
+        }
         this.tickTrackedTargets();
         // 苦力怕引信压制：每 tick 做（自然膨胀路径；打火石点燃路径由 ExplosionEvent.Start 兜底）
         this.suppressTrackedCreeperFuses();
@@ -713,8 +586,10 @@ public class RepulsionEntity extends LivingEntity {
             if (!isAttachable(mob)) continue;
             if (!mob.isAlive() || mob.isRemoved()) continue;
             if (mob.distanceToSqr(this) > AFFECT_RADIUS * AFFECT_RADIUS) continue;
-            this.trackedTargets.add(mob.getUUID());
-            // 2026-10-21 用户裁决：吸附到一个**新**目标 ⇒ 立刻给放置者 +1 真实充能
+            if (this.trackedTargets.add(mob.getUUID())) {
+                com.merlinkitsune.astral_dice.research.ResearchCombat.absorbed(this.ownerUUID, mob);
+            }
+            // 吸附到一个**新**目标 ⇒ 立刻给放置者 +1 真实充能
             //（永久到账、单座封顶 5、同一目标不重复计数、放置者离线则跳过；见 #awardCharge）
             this.awardCharge(mob.getUUID());
             // 0:10 = 200 tick、I 级（amplifier 0）；ambient=false、visible=true、showIcon=true
@@ -800,6 +675,7 @@ public class RepulsionEntity extends LivingEntity {
      * {@code travel} 重算，既拉不动又可能累积成弹射；直接改位置才是「稳定牵到中心」的实现。
      */
     private void hardPlace(Mob mob, Vec3 dest) {
+        if (ClaudeBanEffect.banned(mob)) return;
         Vec3 delta = dest.subtract(mob.position());
         if (delta.lengthSqr() > 1.0E-10D) {
             if (this.level().noCollision(mob, mob.getBoundingBox().move(delta))) {
@@ -966,10 +842,9 @@ public class RepulsionEntity extends LivingEntity {
         if (this.isRemoved() || this.isDeadOrDying()) return false;
         // 只认玩家本人（近战 / 扫击）；弹射物的 directEntity 是箭 / 三叉戟 / 子弹 ⇒ 不计
         if (!(source.getDirectEntity() instanceof Player player)) return false;
-        // 只允许放置者本人回收（2026-10-25 用户裁决）：别人的强化拒止打不动、不计命中
+        // 只允许放置者本人回收：别人的强化拒止打不动、不计命中
         if (this.ownerUUID != null && !this.ownerUUID.equals(player.getUUID())) {
-            player.displayClientMessage(Component.translatable(RepulsionItem.MSG_NOT_OWNER)
-                    .withStyle(ChatFormatting.RED), true);
+            ActionBars.deny(player, RepulsionItem.MSG_NOT_OWNER);
             return false;
         }
 
@@ -982,13 +857,12 @@ public class RepulsionEntity extends LivingEntity {
             this.recoverIntoItem(player);
             return true;
         }
-        player.displayClientMessage(Component.translatable(RepulsionItem.MSG_HIT, remaining)
-                .withStyle(ChatFormatting.YELLOW), true);
+        ActionBars.notice(player, RepulsionItem.MSG_HIT, remaining);
         return true;
     }
 
     /**
-     * 回收为物品形式（2026-10-25 用户裁决）：把「耐久 / 已存活 tick / 已发放充能」三份状态写进
+     * 回收为物品形式：把「耐久 / 已存活 tick / 已发放充能」三份状态写进
      * {@code astral_dice:repulsion} 物品并掉在原地（带默认拾取延迟），本实体走 {@code discard}。
      *
      * <p>为什么不复用 {@link #shatter()}：碎裂是「耐久耗尽」的语义（CRIT 碎裂粒子 + 玻璃破碎音 +
@@ -1016,9 +890,7 @@ public class RepulsionEntity extends LivingEntity {
         }
         this.level().playSound(null, cx, cy, cz, SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.9F, 1.3F);
 
-        player.displayClientMessage(Component.translatable(RepulsionItem.MSG_RECOVERED,
-                RepulsionItem.getDurability(recovered), RepulsionItem.MAX_DURABILITY)
-                .withStyle(ChatFormatting.GREEN), true);
+        ActionBars.notice(player, RepulsionItem.MSG_RECOVERED, RepulsionItem.getDurability(recovered), RepulsionItem.MAX_DURABILITY);
 
         this.releaseAllControls();
         this.trackedTargets.clear();
@@ -1099,7 +971,7 @@ public class RepulsionEntity extends LivingEntity {
         this.shatter();
     }
 
-    /** 药水（喷溅 / 滞留 / 瞬时）一律不生效（2026-10-21 用户裁决）。 */
+    /** 药水（喷溅 / 滞留 / 瞬时）一律不生效。 */
     @Override
     public boolean isAffectedByPotions() {
         return false;

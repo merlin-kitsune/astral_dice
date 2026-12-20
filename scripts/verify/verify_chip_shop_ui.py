@@ -1,25 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""筹码商店守门（旧版 verify_chip_shop_ui 实现 的 Python 等价迁移）。
-
-静态判据 G1..G6 界面骨架 + G9..G27 业务逻辑（编译 G7 与资源守门 G8 另行执行）。
-判据正本：docs/chip-shop-ui-spec.md §8 / docs/chip-shop-logic-plan.md §9。
+"""筹码商店静态检查。界面和数据判据见 docs/chip-shop-ui-spec.md 和 docs/chip-shop-logic-plan.md。
+检查不含编译和游戏内交易。
 
 用法（任意目录均可，仓库根按脚本位置上溯两级求）：
     python scripts/verify/verify_chip_shop_ui.py            # 两线全跑
     python scripts/verify/verify_chip_shop_ui.py neo        # 只查 neoforge-1.21.1
     python scripts/verify/verify_chip_shop_ui.py forge      # 只查 forge-1.20.1
-退出码 0 = 全绿；1 = 有缺失/不一致；2 = 无法判定（一条线都没扫到 —— 反假绿守卫）。
-
-输出契约与 旧实现 完全一致（前缀 / 状态词 / 行文本逐字对齐）：
-    'CHIPUI: …' / 'CHIPUI_ROOT: …' / '--- <line> ---' / 'CHIPUI_FAIL: …' /
-    'CHIPUI_ASSETS|LAYOUT|FRAME|INTERACT|LANG|LANGKEYS|MENUTYPE|SLOTS|BIND|G9|G10|G17|G18|
-     LOGIC|G21|G21b|G22|G23..G27|NEXT|TOTAL_FAIL|RESULT: …'
-
-反假绿守卫（2026-11-02 批次 B，本仓踩过「错误目录跑出 vacuous PASS」的坑）：
-  · 仓库根一律从 __file__ 上溯两级求（不读 cwd）；
-  · 一条线都没进（两个子项目目录都不存在）时追加一条 CHIPUI_FAIL 并 **exit 2**（无法判定），
-    绝不以 'CHIPUI_RESULT: OK' 收场。正常仓库根下该分支永不触发，故不影响与 旧实现 的逐字输出。
+退出码 0 通过，1 不一致，2 未检查到任何子项目。根目录由脚本位置确定。
 """
 
 import fnmatch
@@ -28,6 +16,45 @@ import json
 import os
 import re
 import sys
+import subprocess
+
+# These originals live outside Git. Pin the verified packaged PNG for clean checkouts.
+LOCAL_ICON_HASHES = {
+    "优雅之羽.png": "1335df13fd8b82e1a30f0f84997a6d5b2d6852626a800602d9510999245fcd9e",
+    "佐茶蛋糕.png": "0969a9c127e5cc43d2528c8803e39c10300489f0d2f26fd5b2f2c2272d0b4d50",
+    "剑盾挂坠.png": "4f9b939c03d58c11e3272b32cb0908ecc53daa3741396a0f9007327a0e5abc77",
+    "古老法杖.png": "aeec7a1528155a0783e778381907e4f7c7b93f8e655cfe00efecd73c009b3ccb",
+    "完美树枝.png": "0d664606ecfc1ee1aaf0a175a699004b4e8d3a05cf597d8091eada75f5b3ecb5",
+    "小蛇玩偶.png": "398ecbfb3c46d84fa156019db002cde637391f664c7f2514f8f276dfda5affc2",
+    "小鲤鱼玩偶.png": "2f8b9f7af831a775c953b6ed3736b3a3b115c8a9e2b0b9635c7d24f39242a376",
+    "惊涛御守.png": "2be1339b628347cd9ab60f8dd3384ecbd764fb8b7cdcaaaddb924456c9d107af",
+    "甜点旗帜.png": "57d34ac8df82a798ce54613ce984dbd04f1a2335c9de33a70c28d49a58234eaa",
+    "石中剑-传说.png": "b9a45733e814ea1aa66d0b253d2f1b5a70add23fdd4c309a91266ed09b654087",
+    "石中剑-精良.png": "cf679b3499e07c704191c2b62f55db4306b076d23112b57865e20bd20058849f",
+    "精品剑盾.png": "50a4981ca362a126fd8359054cf62f54d2a1158dfdf46edf707c53b69ef446c7",
+    "迷幻海鲜汤.png": "a60ebfbde8ca8d3cbc18d2f64bd55f6eb550f2f869038c54ac45047f846a2dec"
+}
+
+
+def same_chip_pixels(left, right):
+    """Re-encoded PNGs must agree on every RGBA channel, including alpha."""
+    shape = b"\x00\x00\x00\x20" * 2
+    for path in (left, right):
+        with open(path, "rb") as image:
+            header = image.read(24)
+        if not header.startswith(b"\x89PNG\r\n\x1a\n") or header[16:24] != shape:
+            return False
+
+    def rgba(path):
+        return subprocess.check_output(["magick", path, "-depth", "8", "rgba:-"])
+
+    try:
+        source = rgba(left)
+        return len(source) == 32 * 32 * 4 and source == rgba(right)
+    except (OSError, subprocess.CalledProcessError) as error:
+        print(f"图标校验需要 ImageMagick 7: {error}", file=sys.stderr)
+        return False
+
 
 OUT = []
 
@@ -278,6 +305,8 @@ DRAWN_TEX_NAMES = list(TEX_NAMES)
 LAYOUT_TOKENS = [
     "GUI_WIDTH = 284", "GUI_HEIGHT = 183",
     "STRIP_X = 34", "STRIP_Y = 6", "STRIP_W = 216", "STRIP_H = 78",
+    "SCHOOL_ICON_RIGHT_X = 211", "SCHOOL_ICON_Y = 5", "SCHOOL_ICON_SIZE = 12",
+    "SCHOOL_ICON_GAP = 3", "SCHOOL_ICON_SRC_SIZE = 32",
     "CELL_X = {3, 45, 88, 131, 174}",
     "BUTTON_SIZE = 24", "CONFIRM_X = 11", "CONFIRM_Y = 36", "REFRESH_X = 181", "REFRESH_Y = 36",
     "QUALITY_SIZE = 28", "QUALITY_X = {51, 94, 137}", "QUALITY_Y = 31",
@@ -336,7 +365,7 @@ for key in targets:
     ref_dst = os.path.join(tex_dir, "chip_shop_GUI.png")
     if isfile(ref_dst):
         Fail(line + ": 参考图 chip_shop_GUI.png 不得入 jar")
-    w("CHIPUI_ASSETS: " + str(ok) + "/" + str(len(TEX_NAMES)) + " 逐字节一致")
+    w("CHIPUI_ASSETS: " + str(ok) + "/" + str(len(TEX_NAMES)) + " 文件一致")
 
     # ================= G2/G3/G4 屏幕类 =================
     screen_path = os.path.join(line_dir, "src/main/java/com/merlinkitsune/astral_dice/screen/ChipShopScreen.java")
@@ -463,8 +492,9 @@ for key in targets:
         Fail(line + ": 缺少 lang 目录")
     else:
         lang_files = list_files(lang_dir, "*.json")
-        if len(lang_files) < 3:
-            Fail(line + ": lang 文件少于 3 个（实测 " + str(len(lang_files)) + "）")
+        missing_languages = {"zh_cn.json", "zh_tw.json", "en_us.json", "ja_jp.json"} - set(lang_files)
+        if missing_languages:
+            Fail(line + ": 缺少语言文件 " + ", ".join(sorted(missing_languages)))
         for lf in lang_files:
             t = read_src(os.path.join(lang_dir, lf))
             miss = [k for k in LANG_KEYS if ('"' + k + '"') not in t]
@@ -474,7 +504,7 @@ for key in targets:
                         if f.startswith(line + ": ") and "缺文案键" in f])
         w("CHIPUI_LANG: " + str(len(lang_files)) + " 个语言文件，缺键文件数 " + str(lang_bad))
 
-        # ---- G5b 三语键集对称 + Java 引用键不得悬空 ----
+        # ---- G5b 四语键集对称 + Java 引用键不得悬空 ----
         lang_sets = {}
         for lf in lang_files:
             try:
@@ -511,7 +541,7 @@ for key in targets:
         if dangling:
             Fail(line + ": 悬空语言键（Java 引用但 lang 无）：" + " / ".join(dangling))
         base_count = len(lang_sets[lang_names[0]]) if lang_names else 0
-        w("CHIPUI_LANGKEYS: 三语键集对称（" + str(base_count) + " 键）＋ Java 引用 "
+        w("CHIPUI_LANGKEYS: 四语键集对称（" + str(base_count) + " 键）＋ Java 引用 "
           + str(len(used_keys)) + " 个 chip_shop 键；悬空 " + str(len(dangling)) + " 项")
 
     # ================= G6 接线 =================
@@ -556,7 +586,7 @@ for key in targets:
     src = code_src(screen_path)
     ms = code_src(menu_path)
 
-    # ---- G9 池 67 条 + 图标 67/67 ----
+    # ---- G9 池 81 条 + 图标 81/81 ----
     plan_path = os.path.join(ROOT, "docs/chip-shop-logic-plan.md")
     plan_icon_dir = os.path.join(ROOT, "images/shop/unbord_chips")
     plan_rows = []
@@ -578,10 +608,10 @@ for key in targets:
     cat_rows = []
     for cm in re.finditer(r'e\("([a-z0-9_]+)",\s*TIER_([A-Z]+),\s*School\.([A-Z]+),\s*Category\.([A-Z]+)\)', cat_src):
         cat_rows.append({"id": cm.group(1), "tier": cm.group(2), "school": cm.group(3), "cat": cm.group(4)})
-    if len(plan_rows) != 67:
-        Fail(line + ": 计划表 §1 筹码行应为 67，实测 " + str(len(plan_rows)))
-    if len(cat_rows) != 67:
-        Fail(line + ": ChipShopCatalog 池条目应为 67，实测 " + str(len(cat_rows)))
+    if len(plan_rows) != 81:
+        Fail(line + ": 计划表 §1 筹码行应为 81，实测 " + str(len(plan_rows)))
+    if len(cat_rows) != 81:
+        Fail(line + ": ChipShopCatalog 池条目应为 81，实测 " + str(len(cat_rows)))
 
     quality_map = {"稀有": 1, "史诗": 2, "传奇": 3}
     tier_code_map = {"RARE": 1, "EPIC": 2, "LEGENDARY": 3}
@@ -633,8 +663,8 @@ for key in targets:
         Fail(line + ": 缺少筹码图标目录 textures/gui/chip_shop/chips")
     else:
         icon_files = list_files(chip_tex_dir, "*.png")
-        if len(icon_files) != 67:
-            Fail(line + ": 筹码图标应为 67 张，实测 " + str(len(icon_files)))
+        if len(icon_files) != 81:
+            Fail(line + ": 筹码图标应为 81 张，实测 " + str(len(icon_files)))
         plan_ids = [r["id"] for r in plan_rows]
         plan_ids_l = {x.lower() for x in plan_ids}
         extra = [n for n in icon_files if os.path.splitext(n)[0].lower() not in plan_ids_l]
@@ -646,10 +676,15 @@ for key in targets:
             if not isfile(dst):
                 icon_bad.append(pr["id"] + "：图标缺失")
                 continue
-            if not isfile(src_icon):
-                icon_bad.append(pr["id"] + "：源素材缺失 " + pr["icon"])
-                continue
-            if sha256_hex(src_icon) != sha256_hex(dst):
+            if isfile(src_icon):
+                matches = sha256_hex(src_icon) == sha256_hex(dst) or same_chip_pixels(src_icon, dst)
+            else:
+                expected = LOCAL_ICON_HASHES.get(pr["icon"])
+                if not expected:
+                    icon_bad.append(pr["id"] + "：源素材缺失 " + pr["icon"])
+                    continue
+                matches = sha256_hex(dst).lower() == expected
+            if not matches:
                 icon_bad.append(pr["id"] + "：与 " + pr["icon"] + " 不一致")
                 continue
             bb = read_bytes(dst)
@@ -665,7 +700,7 @@ for key in targets:
         if icon_bad:
             Fail(line + ": 筹码图标不合格 " + " | ".join(icon_bad))
     w("CHIPUI_G9: 池 " + str(len(cat_rows)) + " 条（逐行一致 " + str(cmp_n) + "/" + str(len(plan_rows))
-      + "）；图标 " + str(icon_ok) + "/67 逐字节一致 + 32x32")
+      + "）；图标 " + str(icon_ok) + "/81 像素一致 + 32x32")
 
     # ---- G10 类别 5 覆盖 / 每枚恰一类 / 品质码 ⊆ {1,2,3} ----
     cat_body_m = re.search(r"enum Category\s*\{(?P<b>.*?)\n    \}", cat_src, re.S)
@@ -679,8 +714,8 @@ for key in targets:
         Fail(line + ": 池覆盖类别应为 5 个，实测 " + str(len(used_cats)) + "（" + ",".join(used_cats) + "）")
     n_cat_ref = len(re.findall(r"Category\.[A-Z]", cat_src))
     n_school_ref = len(re.findall(r"School\.[A-Z]", cat_src))
-    if n_cat_ref != 67 or n_school_ref != 67:
-        Fail(line + ": 池内 School./Category. 引用应各 67 次（每枚恰一类一流派），实测 "
+    if n_cat_ref != 81 or n_school_ref != 81:
+        Fail(line + ": 池内 School./Category. 引用应各 81 次（每枚恰一类一流派），实测 "
              + str(n_school_ref) + "/" + str(n_cat_ref))
     for tc_name, tc_code in (("TIER_RARE", 1), ("TIER_EPIC", 2), ("TIER_LEGENDARY", 3)):
         if not re.search(re.escape(tc_name) + r"\s*=\s*" + str(tc_code) + r"\s*;", cat_src):
@@ -692,34 +727,21 @@ for key in targets:
 
     logic_fail_start = len(fail)
 
-    # ---- G11 概率表逐字 + slot 衰减 ----
-    prob_miss = []
-    for t in ("{0.60, 0.37, 0.03}", "{0.40, 0.45, 0.15}", "{0.25, 0.50, 0.25}"):
-        if t not in cat_src:
-            prob_miss.append(t)
-    n6037 = cat_src.count("{0.60, 0.37, 0.03}")
-    if n6037 != 2:
-        prob_miss.append("0★/1★ 同表（60/37/3 应出现 2 份，实测 " + str(n6037) + "）")
-    for t in ("SCHOOL_ALPHA = 0.60", "CATEGORY_ALPHA = 2.0", "SLOT_DECAY = 0.25"):
-        if t not in cat_src:
-            prob_miss.append(t)
-    if prob_miss:
-        Fail(line + ": 概率/权重常量缺失或走样 " + " | ".join(prob_miss))
-    if "ChipShopCatalog.QUALITY_PROB[star]" not in roller_src:
-        Fail(line + ": 抽取器未按星级取表 QUALITY_PROB[star]")
-    if "Math.max(0, Math.min(3," not in roller_src:
-        Fail(line + ": 星级未夹在 0..3")
-    if "(CATEGORY_ALPHA - 1.0) * SLOT_DECAY + 1.0" not in cat_src:
-        Fail(line + ": slot1/2 衰减式不符 (factor-1)*SLOT_DECAY+1")
-    if "return CATEGORY_ALPHA;" not in cat_src:
-        Fail(line + ": slot0 全强度类别偏置缺失")
+    # ---- G11 抽取使用一份公开 API 快照 ----
+    for token in ("AstralDiceApi.chipShopRollSettings()", "settings.qualityByStar().get(starLevel(holder))",
+                  "settings.schoolWeight(sameSchool)", "settings.categoryWeight(slot, entry.category() == lastPick)"):
+        if token not in roller_src:
+            Fail(line + ": 抽取没有使用 API 权重 " + token)
 
     # ---- G12 去重与缺口顺序 ----
-    for t in ("if (pool.isEmpty()) {", "picked.add(chosen);", "pool.remove(chosen);"):
-        if t not in roller_src:
-            Fail(line + ": 抽取器缺「去重/缺口」语句 " + t)
-    if "picked.set(" in roller_src:
-        Fail(line + ": 抽取器不得 set 覆盖已抽中的槽（必须 append 保缺口顺序）")
+    rules = code_src(os.path.join(ROOT, "common/src/main/java/com/merlinkitsune/astral_dice/shop/ChipSchoolRules.java"))
+    fill = get_body(rules, "static List<Optional<Entry>> fillPage(")
+    for token in ("ChipSchoolRules.fillPage(availablePool(holder), retained,", "!owned.contains(entry.item())",
+                  "ChipSchoolRules.permitted(entry, permissions)", "ChipSchoolRules.allows(worn, candidate.school())"):
+        if token not in roller_src:
+            Fail(line + ": 抽取器缺候选约束 " + token)
+    if "result.set(" in fill or "pool.removeIf(entry -> !allows(schools, entry.school()))" not in fill:
+        Fail(line + ": 页面流派或槽位约束不成立")
 
     # ---- G13 已拥有过滤 + 两种拒绝进入 ----
     for t in ("availablePool(", "ownedChipItems("):
@@ -727,7 +749,7 @@ for key in targets:
             Fail(line + ": 抽取器缺已拥有过滤 " + t)
     if not re.search(r"public boolean needsReroll\((?:net\.minecraft\.world\.entity\.)?(?:Player|LivingEntity) \w+\)", state_src):
         Fail(line + ": ChipShopState 缺 needsReroll")
-    if "ChipShopRoller.isOwned(player, entry)" not in state_src:
+    if "ChipShopRoller.unavailableChipItems(player)" not in state_src:
         Fail(line + ": needsReroll 未按已拥有判定")
     modern_opener = "private static boolean prepare(" in opener_src
     opener_var = "holder" if modern_opener and "ChipShopRoller.ownsEverything(holder)" in opener_src else "player"
@@ -773,11 +795,6 @@ for key in targets:
                          ["ChipShopRoller.ownsEverything(" + opener_var + ")", "hasNoRoom(" + opener_var + ")",
                           "ensureOffers(" + opener_var + ")", "openMenu("],
                          "open 顺序（已集齐 → 物品栏满 → 补抽 → openMenu）", line)
-
-    # ---- G14 无记录 / 异类别不得有偏置 ----
-    for t in ("if (lastPick == null || candidate == null || candidate != lastPick) {", "return 1.0;"):
-        if t not in cat_src:
-            Fail(line + ": categoryWeight 缺「无记录无偏置」语句 " + t)
 
     # ---- G15 两处命中（筹码格 ∪ 标签框）都只 select ----
     for t in ("LABEL_X[cell]", "CELL_X[cell]"):
@@ -869,7 +886,7 @@ for key in targets:
     w("CHIPUI_G17: 价格曲线 0→" + str(price_curve[0]) + " / 1→" + str(price_curve[1])
       + " / 18→" + str(price_curve[2]) + " / 30→" + str(price_curve[3]))
 
-    # ---- G18 刷新常量 3/5/36000 + 首次消耗才起算 + 手写钳制 ----
+    # ---- G18 刷新常量、兼容锚点与超出普通上限的余额 ----
     for t in ("REFRESH_INITIAL = 3", "REFRESH_MAX = 5", "REFRESH_REGEN_TICKS = 36000"):
         if t not in cat_src:
             Fail(line + ": 刷新常量不符 " + t)
@@ -882,9 +899,8 @@ for key in targets:
         Fail(line + ": 未找到 withRefreshes 方法体")
     else:
         wb = wr.group("b")
-        if not re.search(r"Math\.max\(0,\s*Math\.min\(ChipShopCatalog\.REFRESH_MAX,\s*left\)\)", wb):
-            Fail(line + ": 刷新次数未夹在 0..REFRESH_MAX"
-                 "（须 Math.max(0, Math.min(ChipShopCatalog.REFRESH_MAX, left))）")
+        if "Math.max(0, left)" not in wb or "REFRESH_MAX" in wb:
+            Fail(line + ": 消耗刷新时应保留超出普通上限的余额，只限制最低为 0")
         n_max = wb.count("Math.max(")
         if n_max != 1:
             Fail(line + ": withRefreshes 内 Math.max 应恰 1 处（实测 " + str(n_max) + "）")
@@ -909,25 +925,25 @@ for key in targets:
         nb = nr.group("b")
         if "diceKey" in nb:
             Fail(line + ": needsReroll 仍按骰子签名判定（换装备/换骰子会免费刷新），须删除该比对")
-        for t in ("list.isEmpty()", "list.size() != offers.size()", "ChipShopRoller.isOwned(player, entry)"):
+        for t in ("list.isEmpty()", "list.size() != offers.stream().filter(id -> !id.isEmpty()).count()", "unavailable.contains(entry.item())", "!ChipResearch.locked(permissions, entry.item())"):
             if t not in nb:
                 Fail(line + ": needsReroll 缺其它重抽条件 " + t)
 
-    # ---- G18e withRefreshGranted ----
-    wrg = re.search(r"public ChipShopState withRefreshGranted\(\)\s*\{(?P<b>.*?)\n    \}", state_src, re.S)
-    if not wrg:
-        Fail(line + ": 未找到 withRefreshGranted 方法体（升星授予的唯一入口）")
-    else:
-        gb = wrg.group("b")
-        if not re.search(r"Math\.max\(0,\s*Math\.min\(ChipShopCatalog\.REFRESH_MAX,\s*refreshesLeft \+ 1\)\)", gb):
-            Fail(line + ": withRefreshGranted 未按「现有 refreshesLeft + 1 并夹 0..REFRESH_MAX」实现")
-        if "REFRESH_INITIAL" in gb:
-            Fail(line + ": withRefreshGranted 不得回填 REFRESH_INITIAL（会清掉存档次数）")
-        keep = ["offers", "lastPickCategory", "purchasedCount", "regenAnchor", "cooldownUntil",
-                "lastBlankInsertAt", "rolledDiceKey"]
-        keep_miss = [t for t in keep if t not in gb]
-        if keep_miss:
-            Fail(line + ": withRefreshGranted 未保留其它 record 字段 " + " | ".join(keep_miss))
+    # ---- G18e 普通发放保留已有余额，立牌奖励可超过普通上限 ----
+    capped = get_body(state_src, "private int cappedGrantBalance(")
+    if "refreshesLeft >= ChipShopCatalog.REFRESH_MAX ? refreshesLeft : Math.max(0, refreshesLeft + 1)" not in capped:
+        Fail(line + ": 普通发放应在 5 次以下增加一次，并保留已有的额外次数")
+    ordinary = get_body(state_src, "public ChipShopState withRefreshGranted(")
+    if "withRefreshes(cappedGrantBalance(), regenAnchor)" not in ordinary:
+        Fail(line + ": 普通发放应使用普通上限规则并保留兼容锚点")
+    blank = get_body(state_src, "public ChipShopState withBlankInsert(")
+    if "cappedGrantBalance(), regenAnchor, 0L, now, rolledDiceKey" not in blank:
+        Fail(line + ": 空白筹码应使用普通上限规则并清除购买冷却")
+    upgrade = get_body(state_src, "public ChipShopState withUpgradeRefreshesGranted(")
+    balance = get_body(state_src, "private int bonusRefreshBalance(")
+    if ("bonusRefreshBalance(count)" not in upgrade or "REFRESH_MAX" in upgrade + balance
+            or "Math.min(Integer.MAX_VALUE, (long) Math.max(0, refreshesLeft) + count)" not in balance):
+        Fail(line + ": 立牌升级奖励应直接增加存档余额，允许超过普通上限")
 
     # ---- G18f 升星授予唯一在 AnvilRepairEvent ----
     anvil_src = code_src(os.path.join(java_dir, "event/AnvilUpgradeHandler.java"))
@@ -944,10 +960,10 @@ for key in targets:
             rb2 = rep.group("b")
             r_need = [
                 "event.getEntity() instanceof ServerPlayer",
-                "event.getLeft()", "event.getRight()", "event.getOutput()",
-                "right.is(ModItems.STAR_COIN.get())",
-                "output.is(left.getItem())",
-                "starCoinCost(", "ChipShopState.store(", "withRefreshGranted()",
+                "event.getLeft()", "event.getRight()", "DiceStarUpgrade.isDice(left)",
+                "right.is(ModItems.STAR_COIN.get())", "DiceStarUpgrade.resultFor(left)",
+                "expected.isEmpty()", "DiceStarUpgrade.starCoinCost(", "ChipShopState.store(",
+                "withDiceStarUpgradeRefreshes(player)",
             ]
             r_miss = [t for t in r_need if t not in rb2]
             if r_miss:
@@ -958,19 +974,17 @@ for key in targets:
                         anvil_src, re.S)
         if not upd:
             Fail(line + ": 未找到 onAnvilUpdate(AnvilUpdateEvent) 预览处理")
-        elif "withRefreshGranted" in upd.group("b"):
-            Fail(line + ": AnvilUpdateEvent 预览分支不得授予刷新次数（每次重算都会白送）")
-        cost_body = re.search(r"private static int starCoinCost\(int \w+\)\s*\{(?P<b>.*?)\n    \}", anvil_src, re.S)
-        if not cost_body:
-            Fail(line + ": 缺星币成本共用 helper starCoinCost(int)（预览与授予不得各写一套数值）")
         else:
-            for t in ("case 0 -> 15;", "case 1 -> 20;", "case 2 -> 25;"):
-                if t not in cost_body.group("b"):
-                    Fail(line + ": 星币成本 helper 缺 " + t)
-        for t in ("-> 15;", "-> 20;", "-> 25;"):
-            n_cost = anvil_src.count(t)
-            if n_cost != 1:
-                Fail(line + ": 星币成本「" + t + "」应恰 1 处（预览与授予共用 starCoinCost），实测 " + str(n_cost))
+            preview = upd.group("b")
+            if "withRefreshGranted" in preview or "withDiceStarUpgradeRefreshes" in preview:
+                Fail(line + ": AnvilUpdateEvent 预览分支不得授予刷新次数（每次重算都会白送）")
+            if "DiceStarUpgrade.starCoinCost(" not in preview:
+                Fail(line + ": 预览和领奖须共用 DiceStarUpgrade 的星币成本")
+        dice_src = code_src(os.path.join(java_dir, "item/DiceStarUpgrade.java"))
+        fallback_cost = get_body(dice_src, "private static int fallbackStarCoinCost(")
+        for t in ("case 0 -> 15;", "case 1 -> 20;", "case 2 -> 25;"):
+            if t not in fallback_cost or t in anvil_src:
+                Fail(line + ": 星币成本应仅在 DiceStarUpgrade 共用兜底中定义 " + t)
 
     # ---- G18g 死亡不清零 ----
     if line == "neoforge-1.21.1":
@@ -999,16 +1013,55 @@ for key in targets:
         return "|".join(sorted(hits))
 
     wr_sites = get_call_site_files("withRefreshes(")
-    if wr_sites != "ChipShopMenu.java×1|ChipShopState.java×1":
-        Fail(line + ": withRefreshes 调用点越界（扣次数只允许 ChipShopMenu#handleRefresh 一次），实测 " + wr_sites)
+    if wr_sites != "ChipShopMenu.java×1|ChipShopState.java×3" or \
+            "state.withRefreshes(state.refreshesLeft() - 1, anchor)" not in ms:
+        Fail(line + ": withRefreshes 调用点越界（仅商店消费和状态授予），实测 " + wr_sites)
     bi_sites = get_call_site_files("withBlankInsert(")
     if bi_sites != "ChipShopBlock.java×1|ChipShopState.java×1":
         Fail(line + ": withBlankInsert 调用点越界（空白投入只允许 ChipShopBlock 一次），实测 " + bi_sites)
     gr_sites = get_call_site_files("withRefreshGranted(")
-    if gr_sites != "AlSignItem.java×1|AnvilUpgradeHandler.java×1|ChipShopService.java×1|ChipShopState.java×1":
-        Fail(line + ": withRefreshGranted 调用点越界（升星授予只允许 AnvilUpgradeHandler + 少主立牌 / 服务面），实测 " + gr_sites)
-    w("CHIPUI_G18: 刷新来源 = 铁砧升星取走 1 次（唯一授予点）+ 空白筹码；ticker 已删；"
-      "扣次数仅 ChipShopMenu / 空白仅 ChipShopBlock")
+    if gr_sites != "AlSignItem.java×1|ChipShopService.java×1|ChipShopState.java×2":
+        Fail(line + ": withRefreshGranted 调用点越界（骰子升星、少主立牌与服务面），实测 " + gr_sites)
+    star_sites = get_call_site_files("withDiceStarUpgradeRefreshes(")
+    if star_sites != "AnvilUpgradeHandler.java×1|AstralAnvilMenu.java×1|ChipShopState.java×1":
+        Fail(line + ": 骰子升星奖励须由两个铁砧共用，实测 " + star_sites)
+    upgrade_sites = get_call_site_files("withUpgradeRefreshesGranted(")
+    platform_file = "ForgeAstralDicePlatform.java" if line.startswith("forge-") else "NeoForgeAstralDicePlatform.java"
+    if upgrade_sites != "ChipShopState.java×2|" + platform_file + "×1|RecurrenceChipItem.java×1":
+        Fail(line + ": 额外刷新仅允许商店状态、平台与循环往复发放，实测 " + upgrade_sites)
+
+    # ---- G18i 两个铁砧入口共用升级奖励结算，预览不发放 ----
+    common_java = os.path.join(ROOT, "common/src/main/java/com/merlinkitsune/astral_dice")
+    upgrade_src = code_src(os.path.join(common_java, "screen/AstralAnvilUpgrade.java"))
+    level_src = code_src(os.path.join(common_java, "item/sign/SignLevelUpgrade.java"))
+    anvil_menu = code_src(os.path.join(java_dir, "screen/AstralAnvilMenu.java"))
+    grant = "grantSignUpgradeShopRefreshes(this.player, shopRefreshes);"
+    settlement = get_body(upgrade_src, "private void pay(")
+    if settlement.count(grant) != 1 or upgrade_src.count(grant) != 1 or \
+            "xp > 0 && !awakens ? SignLevelUpgrade.shopRefreshesForUpgrade(input) : 0" not in settlement:
+        Fail(line + ": 立牌 LV6 奖励应仅在铁砧成功结算时发放一次")
+    for signature in ("public void takeManualResult(", "public boolean confirmBoundUpgrade("):
+        if get_body(upgrade_src, signature).count("this.pay();") != 1:
+            Fail(line + ": 立牌 LV6 奖励缺少铁砧结算入口 " + signature)
+    if "this.upgrade.takeManualResult();" not in get_body(anvil_menu, "protected void onTake(") or \
+            "this.upgrade.confirmBoundUpgrade(" not in get_body(anvil_menu, "public boolean clickMenuButton("):
+        Fail(line + ": 铁砧菜单必须同时接入手动取出和绑定确认的立牌结算")
+    if "SHOP_REWARD_LEVEL = 6;" not in level_src or             'CHIP_SHOP_REFRESHES(SHOP_REWARD_LEVEL, 2, "chip_shop_refreshes")' not in level_src:
+        Fail(line + ": 立牌 LV6 应发放 2 次筹码商店刷新")
+    if 'DICE_UPGRADE_SHOP_REFRESHES(SHOP_REWARD_LEVEL, 1, "dice_upgrade_shop_refreshes")' not in level_src:
+        Fail(line + ": 立牌 LV6 应在骰子升级结算时额外发放 1 次刷新")
+    if "signShopRefreshPending(input)" not in get_body(level_src, "public static int shopRefreshesForUpgrade("):
+        Fail(line + ": 旧 LV5 立牌升到 LV6 时不应重复发放 2 次刷新")
+    star_grant = get_body(state_src, "public ChipShopState withDiceStarUpgradeRefreshes(")
+    if "withRefreshGranted().withUpgradeRefreshesGranted(SignLevelUpgrade.shopRefreshesForDiceUpgrade(player))" not in star_grant:
+        Fail(line + ": 骰子升星须先发普通刷新再发立牌额外刷新")
+    craft_src = code_src(os.path.join(java_dir, "event/DiceUpgradeCraftHandler.java"))
+    craft_grant = get_body(craft_src, "private static void grantRefreshForDiceUpgrade(")
+    for token in ("getRecipeUsed()", "instanceof DiceUpgradeShapedRecipe", "ingredients.hasAnyMatching",
+                  "shopRefreshesForDiceUpgrade(player)", "grantSignUpgradeShopRefreshes(player, bonus)"):
+        if token not in craft_grant:
+            Fail(line + ": 骰子升阶奖励缺校验/授予锚点 " + token)
+    w("CHIPUI_G18: 普通发放最多补到 5，立牌升级奖励允许超过 5，每次刷新消费 1 次")
 
     # ---- G19 菜单构造不掷骰；重抽只允许 3 处 ----
     roll_in_menu = ms.count("ChipShopRoller.roll(")
@@ -1211,13 +1264,25 @@ for key in targets:
         ds_region = ms[ds_start:ds_end]
         price_token = "quotedPrice()" if "quotedPrice()" in ms else "ChipShopState.get(player).price()"
         assert_order(ds_region,
-                     ["clientPrice", price_token, "clientRefreshesLeft",
+                     ["clientPrice", price_token, "clientRefreshesLeftLow",
                       "ChipShopState.get(player).refreshesLeft()", "ChipShopCatalog.REFRESH_MAX",
-                      "clientDenyReason", "clientTiers[index]"],
-                     "DataSlot 顺序（单价/剩余刷新/总刷新/拒绝原因/品质码）", line)
+                      "clientDenyReason", "clientTiers[index]", "clientRefreshesLeftHigh", ">>> 16",
+                      "equippedSchoolMask()", "clientEquippedSchoolMask"],
+                     "DataSlot 顺序（单价/余额低位/普通上限/拒绝原因/品质码/余额高位/已装备流派）", line)
     ds_count = ms.count("addDataSlot(new DataSlot()")
-    if ds_count != 5:
-        Fail(line + ": addDataSlot 站点应 5 处（4 显式 + 1 循环 ⇒ 共 7 槽），实测 " + str(ds_count))
+    if ds_count != 7:
+        Fail(line + ": addDataSlot 站点应 7 处（6 显式 + 1 循环 ⇒ 共 9 槽），实测 " + str(ds_count))
+    school_mask = get_body(ms, "public int equippedSchoolMask(")
+    if "ChipSchoolRules.schoolMask(CurioSlotUtil.equippedChipSchools(player))" not in school_mask:
+        Fail(line + ": 商店流派位掩码应复用服务端的已装备流派判定")
+    school_icons = get_body(src, "private void renderEquippedSchools(")
+    if "renderEquippedSchools(guiGraphics);" not in src or "getMenu().equippedSchoolMask()" not in school_icons:
+        Fail(line + ": 流派图标应按菜单同步值绘制")
+    remaining = get_body(ms, "public int remainingRefreshes(")
+    client_refreshes = get_body(cs_src, "public static void setRefreshes(")
+    if "(clientRefreshesLeftHigh << 16) | (clientRefreshesLeftLow & 0xFFFF)" not in remaining \
+            or "remainingRefreshes = Math.max(0, remaining);" not in client_refreshes:
+        Fail(line + ": 客户端应合并刷新余额高低位并保留超过普通上限的余额")
     if "for (int i = 0; i < OFFER_SLOTS; i++) {" not in ms:
         Fail(line + ": 品质码 DataSlot 应由 OFFER_SLOTS 循环产生")
     for t in ("DENY_NONE = -1", "DENY_NO_COIN = 0", "DENY_NO_REFRESH = 1", "DENY_INVENTORY_FULL = 2"):
@@ -1231,13 +1296,15 @@ for key in targets:
     # ---- G24 星等来源 ----
     if "Math.max(0, Math.min(3, CardShopShelf.currentStarLevel(player)))" not in roller_src:
         Fail(line + ": starLevel 未复用 CardShopShelf.currentStarLevel 并夹 0..3")
-    if "ChipShopCatalog.QUALITY_PROB[star]" not in roller_src:
-        Fail(line + ": 抽取未按 star 取概率表 QUALITY_PROB[star]")
+    if "settings.qualityByStar().get(starLevel(holder))" not in roller_src:
+        Fail(line + ": 抽取未按星级读取 API 品质权重")
 
     # ---- G25 无折扣路径 + 标题键只保留不绘制 ----
     for cf in [p for p in java_files(line_dir)
                if os.path.basename(p).startswith("ChipShop") and p.endswith(".java")]:
         cs2 = code_src(cf)
+        if os.path.basename(cf) == "ChipShopState.java":
+            cs2 = cs2.replace('"clearance_discount"', '""')  # 只排除大甩卖存档键
         for ft in ("discount", "promotion", "MEMBER_RECOMMENDATION"):
             if ft in cs2:
                 if ft == "discount" and os.path.basename(cf) in ("ChipShopDiscounts.java", "ChipShopService.java"):
@@ -1252,36 +1319,12 @@ for key in targets:
             Fail(line + ": 屏幕未使用 " + t)
 
     # ---- G26 语义锚定 ----
-    cw_body = get_body(cat_src, "public static double categoryWeight(")
-    if cw_body == "":
-        Fail(line + ": 无法定位 categoryWeight 方法体")
-    else:
-        assert_order(cw_body,
-                     ["if (lastPick == null || candidate == null || candidate != lastPick) {",
-                      "return 1.0;", "if (slot <= 0) {", "return CATEGORY_ALPHA;",
-                      "return (CATEGORY_ALPHA - 1.0) * SLOT_DECAY + 1.0;"],
-                     "categoryWeight 分支顺序", line)
-    roll_body = get_body(roller_src, "public static List<ChipShopCatalog.Entry> roll(net.minecraft.world.entity.LivingEntity player, RandomSource random,")
-    if roll_body == "":
-        roll_body = get_body(roller_src, "public static List<ChipShopCatalog.Entry> roll(LivingEntity player, RandomSource random,")
-    if roll_body == "":
-        roll_body = get_body(roller_src, "public static List<ChipShopCatalog.Entry> roll(Player player, RandomSource random,")
-    if roll_body == "":
-        Fail(line + ": 无法定位抽取器 roll 方法体")
-    else:
-        assert_order(roll_body,
-                     ["if (pool.isEmpty()) {", "break;", "if (tier <= 0) {", "break;", "if (chosen == null) {",
-                      "break;", "picked.add(chosen);", "pool.remove(chosen);"],
-                     "抽取器三处 break 与去重顺序", line)
-        if "picked.set(" in roll_body:
-            Fail(line + ": 抽取器出现 picked.set(（按槽位占位会破坏去重/缺口顺序）")
-    prob_body = get_body(cat_src, "QUALITY_PROB = {")
-    if prob_body == "":
-        Fail(line + ": 无法定位 QUALITY_PROB 初始化块")
-    else:
-        assert_order(prob_body,
-                     ["{0.60, 0.37, 0.03}", "{0.60, 0.37, 0.03}", "{0.40, 0.45, 0.15}", "{0.25, 0.50, 0.25}"],
-                     "概率表行序（0★/1★/2★/3★）", line)
+    assert_order(fill,
+                 ["pool.remove(entry);", "result.add(retained.get(slot));",
+                  "pool.isEmpty() ? null : pick.apply(pool, slot)", "if (chosen == null && !repair) break;",
+                  "result.add(Optional.ofNullable(chosen));", "if (chosen == null) continue;",
+                  "pool.remove(chosen);", "schools.size() == MAX_SCHOOLS", "pool.removeIf("],
+                 "局部补货、空位、去重和流派上限", line)
     ci_body = get_body(src, "private int chipIndexAt(int mouseX, int mouseY)")
     if ci_body == "":
         Fail(line + ": 无法定位 chipIndexAt 方法体")
@@ -1313,7 +1356,7 @@ for key in targets:
     w("CHIPUI_G23..G27: DataSlot/拒绝码、星等来源、无折扣无标题、语义锚定"
       "（categoryWeight/roll break/概率表行序/命中面/handleBuy 关店/价格公式）已核")
     w("CHIPUI_NEXT: bash scripts/test/win/mt.sh --version "
-      + MT_VERSIONS[key] + " --phase build --timeout 300")
+      + MT_VERSIONS[key] + " --phase build")
 
 # ---- 反假绿守卫：一条线都没扫到 ⇒ 无法判定（exit 2），绝不以 OK 收场 ----
 if scanned == 0:

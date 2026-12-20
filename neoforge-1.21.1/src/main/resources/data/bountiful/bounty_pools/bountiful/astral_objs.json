@@ -30,46 +30,6 @@
 			},
 			"unitWorth": 3000
 		},
-		"diamond_dice": {
-			"type": "item",
-			"rarity": "EPIC",
-			"content": "astral_dice:diamond_dice",
-			"amount": {
-				"min": 1,
-				"max": 1
-			},
-			"unitWorth": 8000
-		},
-		"netherite_dice": {
-			"type": "item",
-			"rarity": "LEGENDARY",
-			"content": "astral_dice:netherite_dice",
-			"amount": {
-				"min": 1,
-				"max": 1
-			},
-			"unitWorth": 24000
-		},
-		"emerald_dice": {
-			"type": "item",
-			"rarity": "EPIC",
-			"content": "astral_dice:emerald_dice",
-			"amount": {
-				"min": 1,
-				"max": 1
-			},
-			"unitWorth": 8000
-		},
-		"obsidian_dice": {
-			"type": "item",
-			"rarity": "EPIC",
-			"content": "astral_dice:obsidian_dice",
-			"amount": {
-				"min": 1,
-				"max": 1
-			},
-			"unitWorth": 8000
-		},
 		"netherrack_dice": {
 			"type": "item",
 			"rarity": "RARE",
@@ -79,46 +39,6 @@
 				"max": 1
 			},
 			"unitWorth": 3000
-		},
-		"weird_dice": {
-			"type": "item",
-			"rarity": "EPIC",
-			"content": "astral_dice:weird_dice",
-			"amount": {
-				"min": 1,
-				"max": 1
-			},
-			"unitWorth": 8000
-		},
-		"crimson_dice": {
-			"type": "item",
-			"rarity": "LEGENDARY",
-			"content": "astral_dice:crimson_dice",
-			"amount": {
-				"min": 1,
-				"max": 1
-			},
-			"unitWorth": 24000
-		},
-		"amethyst_dice": {
-			"type": "item",
-			"rarity": "EPIC",
-			"content": "astral_dice:amethyst_dice",
-			"amount": {
-				"min": 1,
-				"max": 1
-			},
-			"unitWorth": 8000
-		},
-		"ender_dice": {
-			"type": "item",
-			"rarity": "LEGENDARY",
-			"content": "astral_dice:ender_dice",
-			"amount": {
-				"min": 1,
-				"max": 1
-			},
-			"unitWorth": 24000
 		},
 		"star_coin": {
 			"type": "item",
@@ -158,7 +78,58 @@
 				"min": 1,
 				"max": 1
 			},
-			"unitWorth": 16000
+			"unitWorth": 18000
+		},
+		"regeneration_reagent": {
+			"type": "item",
+			"rarity": "COMMON",
+			"content": "astral_dice:regeneration_reagent",
+			"amount": {
+				"min": 1,
+				"max": 4
+			},
+			"unitWorth": 300
+		},
+		"conductive_wire": {
+			"type": "item",
+			"rarity": "COMMON",
+			"content": "astral_dice:conductive_wire",
+			"amount": {
+				"min": 1,
+				"max": 4
+			},
+			"unitWorth": 300
+		},
+		"star_coin_dust": {
+			"type": "item",
+			"rarity": "COMMON",
+			"content": "astral_dice:star_coin_dust",
+			"amount": {
+				"min": 1,
+				"max": 4
+			},
+			"unitWorth": 300
+		},
+		"mark_paint": {
+			"type": "item",
+			"rarity": "COMMON",
+			"content": "astral_dice:mark_paint",
+			"amount": {
+				"min": 1,
+				"max": 4
+			},
+			"unitWorth": 300
+		},
+		"blank_sign": {
+			"type": "item",
+			"rarity": "COMMON",
+			"content": "astral_dice:blank_sign",
+			"amount": {
+				"min": 1,
+				"max": 1
+			},
+			"unitWorth": 400,
+			"weightMult": 2.0
 		}
 	}
 }

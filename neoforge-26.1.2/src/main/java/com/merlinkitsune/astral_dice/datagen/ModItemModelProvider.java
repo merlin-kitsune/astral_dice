@@ -62,6 +62,7 @@ public class ModItemModelProvider extends ModelProvider {
         itemModels.generateFlatItem(ModItems.DEFENSE_CARD_MEDIUM.get(), ModelTemplates.FLAT_ITEM);
         itemModels.generateFlatItem(ModItems.DEFENSE_CARD_LARGE.get(), ModelTemplates.FLAT_ITEM);
         itemModels.generateFlatItem(ModItems.DEFENSE_CARD_EPIC.get(), ModelTemplates.FLAT_ITEM);
+        itemModels.generateFlatItem(ModItems.DEFENSE_CARD_DODGE_COUNTER.get(), ModelTemplates.FLAT_ITEM);
         itemModels.generateFlatItem(ModItems.EFFECT_CARD_KING_POWER.get(), ModelTemplates.FLAT_ITEM);
         itemModels.generateFlatItem(ModItems.EFFECT_CARD_BERSERK.get(), ModelTemplates.FLAT_ITEM);
         itemModels.generateFlatItem(ModItems.EFFECT_CARD_UNWAVERING.get(), ModelTemplates.FLAT_ITEM);
@@ -100,6 +101,7 @@ public class ModItemModelProvider extends ModelProvider {
         itemModels.generateFlatItem(ModItems.HAND_FAN_BIG_CHIP.get(), ModelTemplates.FLAT_ITEM);
         itemModels.generateFlatItem(ModItems.STAR_PLATE.get(), ModelTemplates.FLAT_ITEM);
         itemModels.generateFlatItem(ModItems.GOLDEN_STAR_PLATE.get(), ModelTemplates.FLAT_ITEM);
+        itemModels.generateFlatItem(ModItems.MAGIC_CORE.get(), ModelTemplates.FLAT_ITEM);
         itemModels.generateFlatItem(ModItems.REGENERATION_REAGENT.get(), ModelTemplates.FLAT_ITEM);
         itemModels.generateFlatItem(ModItems.CONDUCTIVE_WIRE.get(), ModelTemplates.FLAT_ITEM);
         itemModels.generateFlatItem(ModItems.STAR_COIN_DUST.get(), ModelTemplates.FLAT_ITEM);
@@ -127,6 +129,12 @@ public class ModItemModelProvider extends ModelProvider {
         itemModels.generateFlatItem(ModItems.AL_SIGN.get(), ModelTemplates.FLAT_ITEM);
         itemModels.generateFlatItem(ModItems.SHERRY_SIGN.get(), ModelTemplates.FLAT_ITEM);
         itemModels.generateFlatItem(ModItems.HANNA_SIGN.get(), ModelTemplates.FLAT_ITEM);
+        itemModels.generateFlatItem(ModItems.EMA_SIGN.get(), ModelTemplates.FLAT_ITEM);
+        itemModels.generateFlatItem(ModItems.HIRO_SIGN.get(), ModelTemplates.FLAT_ITEM);
+        itemModels.generateFlatItem(ModItems.CLAUDE_SIGN.get(), ModelTemplates.FLAT_ITEM);
+        itemModels.generateFlatItem(ModItems.GPT_SIGN.get(), ModelTemplates.FLAT_ITEM);
+        itemModels.generateFlatItem(ModItems.GEMINI_SIGN.get(), ModelTemplates.FLAT_ITEM);
+        itemModels.generateFlatItem(ModItems.LUKA_SIGN.get(), ModelTemplates.FLAT_ITEM);
         itemModels.generateFlatItem(ModItems.KANGEL_SIGN.get(), ModelTemplates.FLAT_ITEM);
         itemModels.generateFlatItem(ModItems.AME_SIGN.get(), ModelTemplates.FLAT_ITEM);
         itemModels.generateFlatItem(ModItems.MEGAS_SIGN.get(), ModelTemplates.FLAT_ITEM);
@@ -137,11 +145,14 @@ public class ModItemModelProvider extends ModelProvider {
         itemModels.generateFlatItem(ModItems.DEEPSEEK_SIGN.get(), ModelTemplates.FLAT_ITEM);
         itemModels.generateFlatItem(ModItems.FU_CARD.get(), ModelTemplates.FLAT_ITEM);
         itemModels.generateFlatItem(ModItems.HUO_CARD.get(), ModelTemplates.FLAT_ITEM);
-        // 蛟龙立牌(mamushi)专属战斗牌(2026-09-27)
+        // 蛟龙立牌(mamushi)专属战斗牌
         itemModels.generateFlatItem(ModItems.ATTACK_CARD_BITE.get(), ModelTemplates.FLAT_ITEM);
         itemModels.generateFlatItem(ModItems.ATTACK_CARD_DRAGON_ROAR.get(), ModelTemplates.FLAT_ITEM);
         itemModels.generateFlatItem(ModItems.CHOCOLATE_CAKE.get(), ModelTemplates.FLAT_ITEM);
         itemModels.generateFlatItem(ModItems.HAMBURGER.get(), ModelTemplates.FLAT_ITEM);
+        itemModels.generateFlatItem(ModItems.EFFECT_CARD_DONUT.get(), ModelTemplates.FLAT_ITEM);
+        itemModels.generateFlatItem(ModItems.EFFECT_CARD_RALLY.get(), ModelTemplates.FLAT_ITEM);
+        itemModels.generateFlatItem(ModItems.EFFECT_CARD_ASSAULT_CHALLENGE.get(), ModelTemplates.FLAT_ITEM);
         itemModels.generateFlatItem(ModItems.LUXURY_FEAST.get(), ModelTemplates.FLAT_ITEM);
         itemModels.generateFlatItem(ModItems.YOU_HAVE_I_HAVE.get(), ModelTemplates.FLAT_ITEM);
         itemModels.generateFlatItem(ModItems.EXPRESS_DELIVERY.get(), ModelTemplates.FLAT_ITEM);
@@ -182,6 +193,7 @@ public class ModItemModelProvider extends ModelProvider {
         itemModels.generateFlatItem(ModItems.MEMBER_RECOMMENDATION_CHIP.get(), ModelTemplates.FLAT_ITEM);
         itemModels.generateFlatItem(ModItems.BOOKMARK_CHIP.get(), ModelTemplates.FLAT_ITEM);
         itemModels.generateFlatItem(ModItems.PIGGY_BANK_CHIP.get(), ModelTemplates.FLAT_ITEM);
+        itemModels.generateFlatItem(ModItems.RECURRENCE_CHIP.get(), ModelTemplates.FLAT_ITEM);
         itemModels.generateFlatItem(ModItems.SMART_WATCH_CHIP.get(), ModelTemplates.FLAT_ITEM);
         itemModels.generateFlatItem(ModItems.ELECTRIC_GLOVE_CHIP.get(), ModelTemplates.FLAT_ITEM);
         itemModels.generateFlatItem(ModItems.AIRBAG_CHIP.get(), ModelTemplates.FLAT_ITEM);
@@ -196,6 +208,16 @@ public class ModItemModelProvider extends ModelProvider {
         itemModels.generateFlatItem(ModItems.ABYSS_REAGENT_CHIP.get(), ModelTemplates.FLAT_ITEM);
         itemModels.generateFlatItem(ModItems.INFINITE_GRID_CHIP.get(), ModelTemplates.FLAT_ITEM);
         itemModels.generateFlatItem(ModItems.SENSOR_CHIP.get(), ModelTemplates.FLAT_ITEM);
+        itemModels.generateFlatItem(ModItems.ELEGANT_FEATHER_CHIP.get(), ModelTemplates.FLAT_ITEM);
+        itemModels.generateFlatItem(ModItems.TEA_CAKE_CHIP.get(), ModelTemplates.FLAT_ITEM);
+        itemModels.generateFlatItem(ModItems.LITTLE_SNAKE_PLUSH_CHIP.get(), ModelTemplates.FLAT_ITEM);
+        itemModels.generateFlatItem(ModItems.LITTLE_CARP_PLUSH_CHIP.get(), ModelTemplates.FLAT_ITEM);
+        itemModels.generateFlatItem(ModItems.SURGING_TIDE_CHARM_CHIP.get(), ModelTemplates.FLAT_ITEM);
+        itemModels.generateFlatItem(ModItems.PSYCHEDELIC_SEAFOOD_SOUP_CHIP.get(), ModelTemplates.FLAT_ITEM);
+        itemModels.generateFlatItem(ModItems.ANCIENT_STAFF_CHIP.get(), ModelTemplates.FLAT_ITEM);
+        itemModels.generateFlatItem(ModItems.SWORD_SHIELD_PENDANT_CHIP.get(), ModelTemplates.FLAT_ITEM);
+        itemModels.generateFlatItem(ModItems.FINE_SWORD_SHIELD_CHIP.get(), ModelTemplates.FLAT_ITEM);
+        itemModels.generateFlatItem(ModItems.DESSERT_FLAG_CHIP.get(), ModelTemplates.FLAT_ITEM);
         itemModels.generateFlatItem(ModItems.SWORD_IN_STONE_EPIC_CHIP.get(), ModelTemplates.FLAT_ITEM);
         itemModels.generateFlatItem(ModItems.SWORD_IN_STONE_LEGENDARY_CHIP.get(), ModelTemplates.FLAT_ITEM);
         itemModels.generateFlatItem(ModItems.PERFECT_BRANCH_CHIP.get(), ModelTemplates.FLAT_ITEM);

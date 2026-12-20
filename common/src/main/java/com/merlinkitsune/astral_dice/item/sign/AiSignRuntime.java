@@ -1,0 +1,96 @@
+package com.merlinkitsune.astral_dice.item.sign;
+
+import com.merlinkitsune.astral_dice.combat.DiceCombatModifiers;
+import com.merlinkitsune.astral_dice.combat.TeamTargets;
+import com.merlinkitsune.astral_dice.component.ModAttachments;
+import com.merlinkitsune.astral_dice.effect.AiEffect;
+import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
+import com.merlinkitsune.astral_dice.item.ModItems;
+import com.merlinkitsune.astral_dice.party.PartyManager;
+import com.merlinkitsune.astral_dice.party.TokenWallet;
+import com.merlinkitsune.astral_dice.resource.ResourceConversion;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import java.util.*;
+
+/** One instance per server save. Casts and hit contexts never leak to another world. */
+public final class AiSignRuntime {
+    public static final int SUPPORT_RANGE = 32;
+    final Outsourcing orders = new Outsourcing();
+    final Permissions permits = new Permissions();
+    final DragonSkill dragons = new DragonSkill();
+    final GeminiSkill twins = new GeminiSkill();
+
+    public static AiSignRuntime get(ServerPlayer p) { return PartyManager.ai(server(p)); }
+    static MinecraftServer server(ServerPlayer p) { return ((ServerLevel) p.level()).getServer(); }
+    static boolean live(ServerPlayer p) {
+        return p != null && p.isAlive() && !p.isSpectator() && server(p).getPlayerList().getPlayer(p.getUUID()) == p;
+    }
+    static boolean active(ServerPlayer p, Item sign) {
+        return live(p) && BaseSignItem.equippedSignStack(p).is(sign) && CurioSlotUtil.hasDiceEquipped(p);
+    }
+    static boolean together(ServerPlayer p, ServerPlayer other) {
+        return p == other || TeamTargets.isFriendly(p, other);
+    }
+    static boolean supports(ServerPlayer p, ServerPlayer other) {
+        return live(other) && (together(p, other) || p.level() == other.level()
+                && p.distanceToSqr(other) <= SUPPORT_RANGE * SUPPORT_RANGE && !TeamTargets.isHostileTo(p, other));
+    }
+    static List<ServerPlayer> online(ServerPlayer p) { return server(p).getPlayerList().getPlayers(); }
+    static void coins(ServerPlayer player, int amount) {
+        if (amount > 0) ResourceConversion.giveItem(player, new ItemStack(ModItems.STAR_COIN.get(), amount));
+    }
+
+    public static void meleeHit(ServerPlayer p, net.minecraft.world.entity.LivingEntity victim, boolean battle) {
+        Permissions.usedAttack(p);
+        if (battle && Outsourcing.busy(p)
+                && com.merlinkitsune.astral_dice.combat.DiceCombatEvents.isBlessingTarget(victim, p))
+            Outsourcing.combatHit(p);
+    }
+
+    public static void login(ServerPlayer p) {
+        // Clear obsolete bonuses before the first attack of an upgraded save.
+        if (ModAttachments.getDeepseekBuffEnd(p) > 0) {
+            ModAttachments.setDeepseekBuffEnd(p, 0);
+            DiceCombatModifiers.setAttackPowerBonus(p, "deepseek_buff_attack", 0);
+            DiceCombatModifiers.setDefenseArmorBonus(p, "deepseek_buff_armor", 0);
+            SignAttributeUtil.remove(p, Attributes.MOVEMENT_SPEED, "deepseek_buff_speed");
+        }
+        AiEffect.OLD_FISHING.clear(p);
+        AiEffect.ORDER.clear(p);
+        AiEffect.PERMIT.clear(p);
+        AiEffect.TWINS.clear(p);
+        DiceCombatModifiers.setAttackPowerBonus(p, "claude_permit", 0);
+        Outsourcing.restoreBonus(p);
+        DragonSkill.restore(p);
+    }
+
+    public static void unequip(Player player) {
+        if (!(player instanceof ServerPlayer p)) return;
+        AiSignRuntime runtime = get(p);
+        runtime.orders.cancelIssued(p);
+        runtime.permits.unequip(p);
+        runtime.dragons.unequip(p);
+        runtime.twins.clear(p);
+    }
+
+    public void disconnected(ServerPlayer player) {
+        orders.cancelPlayer(player);
+        permits.cancelPlayer(player);
+        dragons.disconnected(player);
+        twins.clear(player);
+    }
+
+    public void tick(MinecraftServer server) {
+        long now = server.overworld().getGameTime();
+        orders.tick(now);
+        permits.tick(now);
+        dragons.tick(now);
+        twins.tick(now);
+    }
+}

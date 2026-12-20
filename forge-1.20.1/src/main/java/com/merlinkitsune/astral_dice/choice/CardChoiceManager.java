@@ -1,4 +1,7 @@
 package com.merlinkitsune.astral_dice.choice;
+
+import com.merlinkitsune.astral_dice.item.sign.SignEquipCheck;
+import net.minecraft.world.item.Item;
 import com.merlinkitsune.starengine.api.astral.choice.CardChoiceType;
 
 import com.merlinkitsune.astral_dice.AstralDiceMod;
@@ -47,7 +50,7 @@ public final class CardChoiceManager {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(CardChoiceManager.class);
 
-    /** 单卡 / 三卡两种布局；本组件只支持 1 或 3（用户裁决）。 */
+    /** 单卡 / 三卡两种布局；本组件只支持 1 或 3。 */
     public static final int SLOTS_SINGLE = 1;
     public static final int SLOTS_TRIPLE = 3;
     public static final int MIN_SLOTS = 1;
@@ -65,15 +68,18 @@ public final class CardChoiceManager {
         /** 最少实放张数（1~slotCount；= slotCount 即「必须放满」的旧行为）。 */
         final int minSlots;
         final CardChoiceType type;
+        final Item requiredSign;
         Consumer<List<ItemStack>> handler;
         /** 已确认/已作废：此后不再接受确认与重复回调。 */
         boolean resolved;
 
-        Session(int token, int slotCount, int minSlots, CardChoiceType type, Consumer<List<ItemStack>> handler) {
+        Session(int token, int slotCount, int minSlots, CardChoiceType type, Item requiredSign,
+                Consumer<List<ItemStack>> handler) {
             this.token = token;
             this.slotCount = slotCount;
             this.minSlots = minSlots;
             this.type = type;
+            this.requiredSign = requiredSign;
             this.handler = handler;
         }
     }
@@ -108,6 +114,19 @@ public final class CardChoiceManager {
 
     public static boolean start(ServerPlayer player, int slotCount, int minSlots, CardChoiceType type, int token,
                                 Consumer<List<ItemStack>> handler) {
+        return open(player, slotCount, minSlots, type, token, null, handler);
+    }
+
+    /** Open a stand's selection. Recheck the stand and die before taking any cards. */
+    public static int startSign(ServerPlayer player, int slotCount, int minSlots, CardChoiceType type, Item sign,
+                                Consumer<List<ItemStack>> handler) {
+        if (sign == null || !SignEquipCheck.isEquipped(player, sign)) return -1;
+        int token = ThreadLocalRandom.current().nextInt(1, Integer.MAX_VALUE);
+        return open(player, slotCount, minSlots, type, token, sign, handler) ? token : -1;
+    }
+
+    private static boolean open(ServerPlayer player, int slotCount, int minSlots, CardChoiceType type, int token,
+                                Item requiredSign, Consumer<List<ItemStack>> handler) {
         if (player == null || type == null || handler == null || token <= 0) {
             return false;
         }
@@ -123,7 +142,7 @@ public final class CardChoiceManager {
                     player.getGameProfile().getName(), existing.token);
             return false;
         }
-        Session session = new Session(token, slotCount, effectiveMinSlots, type, handler);
+        Session session = new Session(token, slotCount, effectiveMinSlots, type, requiredSign, handler);
         SESSIONS.put(player.getUUID(), session);
 
         try {
@@ -193,6 +212,11 @@ public final class CardChoiceManager {
         if (!(player.containerMenu instanceof CardChoiceMenu menu) || menu.token() != token) {
             LOGGER.warn("AP_CARD_CHOICE: confirm_ignored:reason=menu_mismatch:player={}:token={}",
                     player.getGameProfile().getName(), token);
+            return;
+        }
+        if (session.requiredSign != null && !SignEquipCheck.isEquipped(player, session.requiredSign)) {
+            abandon(player, token);
+            player.closeContainer();
             return;
         }
         List<ItemStack> picked = menu.consumeSelection(player);

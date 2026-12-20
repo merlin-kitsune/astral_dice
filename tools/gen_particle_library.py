@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""生成「铁-艾尔登法环像素粒子库」的四线贴图 / 粒子清单 / 变体常量。
+"""生成「铁-艾尔登法环像素粒子库」的三线贴图 / 粒子清单 / 变体常量。
 
 素材：https://github.com/shuimo0413/Iron-Elden-Ring-Particle-library
       MIT License, Copyright (c) 2026 shuimo0413（全文见 docs/third-party/）。
 
-产物（四条线各一套、内容一致 —— 本仓没有共享 resources 机制，故每线各拷一份）：
+产物（三条线各一套、内容一致 —— 本仓没有共享 resources 机制，故每线各拷一份）：
   <线>/src/main/resources/assets/astral_dice/textures/particle/ier/*.png
   <线>/src/main/resources/assets/astral_dice/particles/particle_library.json
   <线>/src/main/java/com/merlinkitsune/astral_dice/particle/LibraryVariants.java
@@ -20,7 +20,7 @@ import re
 import shutil
 from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
-LINES = ("neoforge-1.21.1", "forge-1.20.1", "fabric-1.20.1", "neoforge-26.1.2")
+LINES = ("neoforge-1.21.1", "forge-1.20.1", "neoforge-26.1.2")
 ASSETS = "src/main/resources/assets/astral_dice"
 PACKAGE = "src/main/java/com/merlinkitsune/astral_dice/particle"
 SUBDIR = "ier"

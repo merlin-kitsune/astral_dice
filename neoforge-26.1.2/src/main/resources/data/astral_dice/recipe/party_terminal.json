@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "IGI",
+    "RSR",
+    "CRC"
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "G": "minecraft:glass_pane",
+    "R": "minecraft:redstone",
+    "S": "astral_dice:star_plate",
+    "C": "minecraft:copper_ingot"
+  },
+  "result": {
+    "id": "astral_dice:party_terminal",
+    "count": 1
+  }
+}

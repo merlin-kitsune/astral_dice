@@ -14,8 +14,7 @@ import java.util.concurrent.ThreadLocalRandom;
  * 功能:
  * - 战斗骰(d1-6)高点数(4-6)出现概率提升 50%(权重法:4/5/6 权重 3.0,1/2/3 权重 1,
  *   即 P(高点数) 由 50% 升至 75%,相对提升 50%,与 tooltip 文案一致);
- * - 佩戴者掷出的战斗骰若为 1,立即受到 6 点伤害(骰子伤害类型,
- *   见 {@link ModDamageTypes#diceDamage})。
+ * - 佩戴者掷出的战斗骰若为 1,立即受到 6 点自伤（{@link ModDamageTypes#selfDamage}）。
  */
 public final class CrimsonDiceHandler {
 
@@ -54,7 +53,7 @@ public final class CrimsonDiceHandler {
     /**
      * 纯权重掷骰（不含佩戴判据）：4-6 面权重 ×{@link #HIGH_FACE_WEIGHT}，1-3 面权重 1。
      *
-     * <p>2026-10-28：玩家路径与非玩家骰战能力（{@code combat.DiceCombatAbilities}）共用本方法。
+     * <p>玩家路径与非玩家骰战能力（{@code combat.DiceCombatAbilities}）共用本方法。
      */
     public static int rollWeightedHighFaceD6() {
         // 总权重 = 3×1 + 3×3.0 = 12(P(高点数) = 9/12 = 75%)
@@ -73,13 +72,13 @@ public final class CrimsonDiceHandler {
     }
 
     /**
-     * 骰出 1 时对持有者造成 {@link #SELF_DAMAGE_ON_ONE} 点骰子伤害（服务端且存活才结算）。
+     * 骰出 1 时对持有者造成 {@link #SELF_DAMAGE_ON_ONE} 点自伤（服务端且存活才结算）。
      *
-     * <p>2026-10-28：玩家路径与非玩家骰战能力共用本方法。
+     * <p>玩家路径与非玩家骰战能力共用本方法。
      */
     public static void applySelfDamageIfOne(LivingEntity roller, int result) {
         if (result == 1 && roller != null && !roller.level().isClientSide() && roller.isAlive()) {
-            roller.hurt(ModDamageTypes.diceDamage(roller.level(), roller), SELF_DAMAGE_ON_ONE);
+            roller.hurt(ModDamageTypes.selfDamage(roller.level(), roller), SELF_DAMAGE_ON_ONE);
         }
     }
 }

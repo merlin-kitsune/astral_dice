@@ -1,5 +1,7 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
+import com.merlinkitsune.astral_dice.advancement.Attempt;
+
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
@@ -7,6 +9,7 @@ import com.merlinkitsune.astral_dice.item.ModItems;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -14,17 +17,18 @@ import top.theillusivec4.curios.api.CuriosApi;
 import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
 
 /**
- * 修女立牌（alana，稀有）。
+ * 修女立牌（alana，史诗）。
  *
- * <p><b>被动「鼓起勇气」</b>：每次触发骰神赐福 +5 攻击（叠加）；期间单次受击 &gt;10 点立即移除全部加成；
+ * <p><b>被动「鼓起勇气」</b>：每次触发骰神赐福 +5 攻击（叠加）；累计受到至少 10 点生命伤害时移除全部加成；
  * 骰神赐福结束时始终移除。
  *
- * <p><b>主动「铁处女」</b>：{@code alana_iron_maiden} 30 秒，免疫一切伤害与负面效果；若处于赐福期间
+ * <p><b>主动「铁处女」</b>：{@code alana_iron_maiden} 基础 20 秒，LV5 起 30 秒，免疫一切伤害与负面效果；若处于赐福期间
  * 且被动已失效，则立即恢复被动加成。生效期间玩家半透明显示（客户端 mixin）。
  */
 public class AlanaSignItem extends BaseSignItem implements SignHooks.BlessingTriggered {
-    private static final int IRON_MAIDEN_TICKS = 600;
+    public static final int IRON_MAIDEN_TICKS = 20 * 20;
     public static final int BONUS_PER_TRIGGER = 5;
+    public static final int PASSIVE_DAMAGE_THRESHOLD = 10;
 
     public AlanaSignItem(Properties properties) {
         super(properties);
@@ -39,6 +43,7 @@ public class AlanaSignItem extends BaseSignItem implements SignHooks.BlessingTri
     public static void onBlessingTriggered(Player player) {
         if (player == null || player.level().isClientSide()) return;
         if (!isEquipped(player)) return;
+        Attempt.take(player, "courage");
         int bonus = ModAttachments.getAlanaPassiveBonus(player) + BONUS_PER_TRIGGER;
         ModAttachments.setAlanaPassiveBonus(player, bonus);
         refreshBonus(player);
@@ -52,22 +57,40 @@ public class AlanaSignItem extends BaseSignItem implements SignHooks.BlessingTri
     }
 
     public static void refreshBonus(Player player) {
-        int bonus = ModAttachments.getAlanaPassiveBonus(player);
+        int bonus = isEquipped(player) ? ModAttachments.getAlanaPassiveBonus(player) : 0;
         SignAttributeUtil.apply(player, Attributes.ATTACK_DAMAGE, "alana_courage", bonus,
                 AttributeModifier.Operation.ADDITION);
     }
 
-    /** 移除全部被动加成（受击 &gt;10 / 赐福结束 / 卸下）。 */
-    public static void onMeleeHealthDamage(Player player, float healthLost) {
-        if (healthLost > 10.0F && ModAttachments.getAlanaPassiveBonus(player) > 0) {
+    /** 在本轮被动生效期间累计实际扣除的生命伤害。 */
+    static void onHealthDamage(LivingEntity victim, float damage) {
+        if (!(victim instanceof Player player) || ModAttachments.getAlanaPassiveBonus(player) <= 0
+                || !isEquipped(player)) return;
+        float damageTaken = ModAttachments.getAlanaPassiveDamageTaken(player) + damage;
+        if (damageTaken >= PASSIVE_DAMAGE_THRESHOLD) {
+            if (ModEffects.hasDiceBlessing(player)) Attempt.begin(player, "courage");
             clearBonus(player);
+        } else {
+            ModAttachments.setAlanaPassiveDamageTaken(player, damageTaken);
         }
     }
 
+    /** 移除被动加成并重置累计伤害。 */
     public static void clearBonus(Player player) {
         if (player == null) return;
         ModAttachments.setAlanaPassiveBonus(player, 0);
+        ModAttachments.setAlanaPassiveDamageTaken(player, 0.0F);
         SignAttributeUtil.remove(player, Attributes.ATTACK_DAMAGE, "alana_courage");
+    }
+
+    @Override
+    protected boolean startActiveLockOnUse(Player player, long now) {
+        return lockForEffect(player, now, player.getEffect(ModEffects.ALANA_IRON_MAIDEN.get()));
+    }
+
+    @Override
+    protected boolean isGateEffectActive(Player player) {
+        return player.hasEffect(ModEffects.ALANA_IRON_MAIDEN.get());
     }
 
     @Override
@@ -75,15 +98,17 @@ public class AlanaSignItem extends BaseSignItem implements SignHooks.BlessingTri
                                                                               ItemStack stack) {
         if (!level.isClientSide) {
             boolean blessingActive = player.hasEffect(ModEffects.DICE_BLESSING.get());
-            PlayerEffectProtection.apply(player, new MobEffectInstance(ModEffects.ALANA_IRON_MAIDEN.get(), IRON_MAIDEN_TICKS, 0,
+            PlayerEffectProtection.apply(player, new MobEffectInstance(ModEffects.ALANA_IRON_MAIDEN.get(), SignSkillUpgrade.ALANA_ACTIVE_TICKS.value(stack, IRON_MAIDEN_TICKS), 0,
                     false, true, true));
             if (blessingActive && ModAttachments.getAlanaPassiveBonus(player) <= 0) {
                 ModAttachments.setAlanaPassiveBonus(player, BONUS_PER_TRIGGER);
+                var recovery = Attempt.find(player, "courage");
+                if (recovery != null) recovery.ready = true;
                 refreshBonus(player);
             }
             sendSignActionBar(player, "msg.astral_dice.alana_done");
         }
-        return net.minecraft.world.InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
+        return net.minecraft.world.InteractionResultHolder.success(stack);
     }
 
     /**
@@ -94,11 +119,14 @@ public class AlanaSignItem extends BaseSignItem implements SignHooks.BlessingTri
     @Override
     protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
         if (owner == null || owner.level().isClientSide) return false;
-        owner.addEffect(new MobEffectInstance(ModEffects.ALANA_IRON_MAIDEN.get(), IRON_MAIDEN_TICKS, 0,
+        ItemStack sign = SignEquipCheck.findActiveSign(owner, this);
+        if (sign.isEmpty()) return false;
+        int duration = SignSkillUpgrade.ALANA_ACTIVE_TICKS.value(sign, IRON_MAIDEN_TICKS);
+        owner.addEffect(new MobEffectInstance(ModEffects.ALANA_IRON_MAIDEN.get(), duration, 0,
                 false, true, true));
         org.slf4j.LoggerFactory.getLogger(AlanaSignItem.class).info(
                 "AP_SIGN_ACTIVE_ENTITY: sign=alana:owner={}:duration={}",
-                owner.getName().getString(), IRON_MAIDEN_TICKS);
+                owner.getName().getString(), duration);
         return true;
     }
 

@@ -14,13 +14,16 @@
     "M": {
       "item": "minecraft:ender_eye"
     },
+    "O": {
+      "item": "minecraft:obsidian"
+    },
     "Y": {
       "item": "minecraft:sculk_catalyst"
     }
   },
   "pattern": [
     "MYM",
-    "YCY",
+    "OCO",
     "GDG"
   ],
   "result": {

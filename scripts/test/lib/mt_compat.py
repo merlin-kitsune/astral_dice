@@ -46,32 +46,23 @@ RUNS_FILE = os.path.join(TEST_DIR, "cases", ".mt_active_run")
 WORLD_NAME = "testworld"
 SHOTS_MANIFEST = ".mt_shots.json"
 
-VERSIONS = ("1.21.1", "1.20.1", "26.1.2", "fabric-1.20.1", "fabric-1.21.1")
-
-# fabric 车道（2026-11-05 起两条）：判定一律走前缀，不要用等值。
-def is_fabric(version):
-    return str(version or "").strip().startswith("fabric-")
+VERSIONS = ("1.21.1", "1.20.1", "26.1.2")
 
 
 LOADER = {
     "1.21.1": "neoforge",
     "1.20.1": "forge",
     "26.1.2": "neoforge",
-    "fabric-1.20.1": "fabric",
-    "fabric-1.21.1": "fabric",
 }
 
 SUBPROJECT = {
     "1.21.1": "neoforge-1.21.1",
     "1.20.1": "forge-1.20.1",
     "26.1.2": "neoforge-26.1.2",
-    "fabric-1.20.1": "fabric-1.20.1",
-    "fabric-1.21.1": "fabric-1.21.1",
 }
 
 # 仓库根 run/ 下的目录名（2026-11-12 用户改名：run/1.21.1 -> run/neoforge-1.21.1、
 # run/1.20.1 -> run/forge-1.20.1、run/26.1.2 -> run/neoforge-26.1.2，与子项目名一致）。
-# fabric 两线不用这一层：它们跑在 <子项目>/run/{client,server}（Loom runDir）。
 # ⚠️ 不要再拼 "run/" + 裸版本号 —— 那些目录已不存在，拼出来会让判线/停进程/日志读取全部指空。
 RUN_DIR_NAME = dict(SUBPROJECT)
 
@@ -79,16 +70,11 @@ DEFAULT_PACK_MODS = {
     "1.21.1": "D:" + BSL + ".minecraft" + BSL + "versions" + BSL + "狐の航空学 Voxy Edition" + BSL + "mods",
     "1.20.1": "D:" + BSL + ".minecraft" + BSL + "versions" + BSL + "1.20.1-Forge 模组测试" + BSL + "mods",
     "26.1.2": "D:" + BSL + ".minecraft" + BSL + "versions" + BSL + "26.1.2-NeoForge 模组测试" + BSL + "mods",
-    "fabric-1.20.1": "D:" + BSL + ".minecraft" + BSL + "versions" + BSL + "1.20.1-Fabric 模组测试" + BSL + "mods",
-    # 占位：整合包侧尚未建 1.21.1-Fabric 版本目录（阶段 A 不投放）。真投放前先建目录或写 mt.conf 的 MT_PACK_MODS_FABRIC_1_21_1。
-    "fabric-1.21.1": "D:" + BSL + ".minecraft" + BSL + "versions" + BSL + "1.21.1-Fabric 模组测试" + BSL + "mods",
 }
 
 CONF_KEYS = {
     "1.21.1": "MT_PACK_MODS_NEOFORGE",
     "26.1.2": "MT_PACK_MODS_NEOFORGE_26_1_2",
-    "fabric-1.20.1": "MT_PACK_MODS_FABRIC",
-    "fabric-1.21.1": "MT_PACK_MODS_FABRIC_1_21_1",
 }
 CONF_KEY_DEFAULT = "MT_PACK_MODS_FORGE"
 
@@ -187,29 +173,13 @@ def assert_version(version):
     return False
 
 
-def resolve_side(version, side=""):
-    if not is_fabric(version):
-        return ""
-    value = side if side else os.environ.get("MT_SIDE", "")
-    if not value:
-        value = "client"
-    value = value.strip().lower()
-    if value not in ("client", "server"):
-        raise ValueError("未知 side " + value + "（" + version + " 只支持：client / server）")
-    return value
-
-
 def run_root(version, side=""):
     if version not in VERSIONS:
         raise ValueError("未知版本 " + str(version))
-    if is_fabric(version):
-        return os.path.join(os.path.join(ROOT, SUBPROJECT[version]), "run", resolve_side(version, side))
     return os.path.join(os.path.join(ROOT, "run"), RUN_DIR_NAME[version])
 
 
 def run_label(version, side=""):
-    if is_fabric(version):
-        return SUBPROJECT[version] + "/run/" + resolve_side(version, side)
     return "run/" + RUN_DIR_NAME[version]
 
 
@@ -217,7 +187,7 @@ def get_paths(version, side=""):
     if version not in VERSIONS:
         raise ValueError("未知版本 " + str(version))
     root = ROOT
-    side_name = resolve_side(version, side)
+    side_name = ""
     run_dir = run_root(version, side)
     logs_dir = os.path.join(run_dir, "logs")
     conf_key = CONF_KEYS.get(version, CONF_KEY_DEFAULT)
@@ -239,9 +209,6 @@ def get_paths(version, side=""):
         logs_dir=logs_dir,
         latest_log=os.path.join(logs_dir, "latest.log"),
         debug_log=os.path.join(logs_dir, "debug.log"),
-        kubejs_log=os.path.join(logs_dir, "kubejs", "server.log"),
-        kubejs_client_log=os.path.join(logs_dir, "kubejs", "client.log"),
-        probe_log=os.path.join(run_dir, "astral_probe.log"),
         crash_dir=os.path.join(run_dir, "crash-reports"),
         shot_dir=os.path.join(run_dir, "screenshots"),
         client_world=os.path.join(run_dir, "saves", WORLD_NAME),
@@ -255,17 +222,6 @@ def get_paths(version, side=""):
 
 
 def process_markers(paths):
-    if is_fabric(paths.version):
-        # fabric 的 dev 进程命令行里既没有 ":<子项目>:" 也常常没有 run/<side> 路径
-        # （Loom 用 .gradle/loom-cache/projects/<sub>/launch.cfg）；
-        # side=server 的 java 只有 "fabric.dli.env=server"，故按 side 追加 dli 标记，
-        # 否则 stop 命不中、runServer 会一直活着锁住 testworld/session.lock（2026-11-03 实测）。
-        return [
-            ":" + paths.subproject + ":",
-            SUBPROJECT[paths.version] + BSL + "run" + BSL + paths.side,
-            paths.run_dir,
-            "fabric.dli.env=" + paths.side,
-        ]
     return [":" + paths.subproject + ":", "run" + BSL + RUN_DIR_NAME[paths.version], paths.run_dir]
 
 
@@ -742,15 +698,6 @@ def test_client_process(paths, pid, command_line):
     title = _window_titles().get(int(pid), "")
     if title and paths.version in title:
         return True
-    if (
-        "-Dfabric.dli.env=client" in command_line
-        and paths.subproject in command_line
-        and (
-            "net.fabricmc.devlaunchinjector.Main" in command_line
-            or "net.fabricmc.loader.impl.launch.knot.KnotClient" in command_line
-        )
-    ):
-        return True
     is_client_entry = (
         "net.minecraft.client.main.Main" in command_line
         or "bootstraplauncher" in command_line
@@ -778,12 +725,6 @@ def test_pipeline_process(paths, pid, command_line):
     if "gradle-wrapper.jar" in command_line and (":" + paths.subproject + ":run") in command_line:
         return True
     if "net.neoforged.devlaunch.Main" in command_line:
-        return True
-    # fabric 的 dev runServer 走 devlaunchinjector（既没有 gradle-wrapper.jar 的 run 任务标记，
-    # 也不是 neoforge devlaunch）⇒ 上面两条都落空，stop_version_processes 对 fabric 服务端
-    # 静默变成 no-op（2026-11-03 实测：世界生成完成后 runServer 仍活着，占端口 + 锁存档）。
-    # 这里的 evidence 判定已经按 side 收窄（fabric.dli.env=<side>），不会跨侧误杀。
-    if "net.fabricmc.devlaunchinjector.Main" in command_line:
         return True
     return False
 

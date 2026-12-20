@@ -1,7 +1,7 @@
 package com.merlinkitsune.astral_dice.item.card;
 
 import com.merlinkitsune.starengine.combat.CreatureTargets;
-import com.merlinkitsune.astral_dice.component.ModAttachments;
+import com.merlinkitsune.astral_dice.target.SelectorRangeModifiers;
 import com.merlinkitsune.astral_dice.event.LivingPageFlightScheduler;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.starengine.api.target.TargetType;
@@ -15,7 +15,11 @@ import net.minecraft.world.level.Level;
 public class LivingPageItem extends BaseEffectCardItem {
     private static final String ACTION_ID = "living_page";
 
-    public static final double LOCK_RANGE = 32.0D;
+    public static final double LOCK_RANGE = 16.0D;
+
+    public static int currentRange(Player player) {
+        return (int) SelectorRangeModifiers.apply(player, ACTION_ID, LOCK_RANGE);
+    }
 
     static {
         registerSelectorAction(ACTION_ID, TargetType.CREATURE, false, LOCK_RANGE);
@@ -54,7 +58,7 @@ public class LivingPageItem extends BaseEffectCardItem {
 
         if (level instanceof ServerLevel serverLevel && user instanceof ServerPlayer caster
                 && applyTo != null && applyTo != user && CreatureTargets.isCreatureTarget(applyTo)) {
-            LivingPageFlightScheduler.launch(serverLevel, caster, applyTo);
+            LivingPageFlightScheduler.launch(serverLevel, caster, applyTo, stack);
         }
     }
 

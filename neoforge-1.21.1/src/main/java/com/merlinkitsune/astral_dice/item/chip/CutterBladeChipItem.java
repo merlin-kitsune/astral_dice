@@ -5,7 +5,7 @@ package com.merlinkitsune.astral_dice.item.chip;
  * (计入攻击力),并按当前治愈层数提供**伤害加成**。
  *
  * <p>与 {@link CutterChipItem} 为**不同物品,可同时装备**,加成叠加:攻击力 +2+4;
- * 治愈层数的伤害加成**每枚各计 1 份**(2026-09-26 用户裁决)⇒ 两枚同装时治愈部分 ×2。
+ * 治愈层数的伤害加成**每枚各计 1 份**⇒ 两枚同装时治愈部分 ×2。
  * 门槛判定与常量统一放在 {@link CutterChipItem},本类不复制。
  */
 public class CutterBladeChipItem extends BaseChipItem {

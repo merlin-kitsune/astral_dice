@@ -5,13 +5,14 @@
     "C": "minecraft:cactus",
     "D": "astral_dice:golden_dice",
     "E": "astral_dice:blank_sign",
+    "P": "astral_dice:star_plate",
     "T": "minecraft:terracotta",
     "Y": "minecraft:yellow_dye"
   },
   "pattern": [
     "CYC",
     "TET",
-    "TDT"
+    "PDP"
   ],
   "result": {
     "id": "astral_dice:nardis_sign"

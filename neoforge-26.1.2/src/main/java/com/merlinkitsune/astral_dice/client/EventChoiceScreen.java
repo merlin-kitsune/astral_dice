@@ -1,8 +1,11 @@
 package com.merlinkitsune.astral_dice.client;
 
+import com.merlinkitsune.astral_dice.network.ActionBars;
+import com.merlinkitsune.astral_dice.event.EventChoicePage;
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.astral_dice.network.EventChoiceCancelPayload;
 import com.merlinkitsune.astral_dice.network.EventChoiceConfirmPayload;
+import com.merlinkitsune.starengine.client.ActionBarManager;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -25,9 +28,10 @@ import org.lwjgl.glfw.GLFW;
  *       客户端不自行递减）；</li>
  *   <li>fanny_skill_event / fanny_skill_event_select（44x67）分别置于 (15,32) 与 (72,32)；</li>
  *   <li>fanny_skill_confirm（51x22）置于 (41,101)。</li>
+ *   <li>激发潜能后，fanny_skill_refresh（27x22）在第二项右侧居中。刷新一次后隐藏，沿用原倒计时。</li>
  * </ul>
  *
- * <p><b>事件卡</b>沿用现有事件卡那套「框架图 + 事件图标 + MC 字体文本」的渲染口径
+ * <p><b>事件卡</b>沿用现有事件卡那套「框架图 + 事件图标 + 标题与时间」的渲染口径
  * （直接复用 EventCardOverlay.drawCardAt，与弹卡覆盖层的 drawCard 逐字同源）。
  *
  * <p>交互：鼠标指向的事件卡显示高亮（fanny_skill_event_select），单击后底图替换为它；
@@ -59,6 +63,9 @@ public class EventChoiceScreen extends Screen {
 
     private static final int CONFIRM_X = 41;
     private static final int CONFIRM_Y = 101;
+    private static final int REFRESH_W = 27;
+    private static final int REFRESH_H = 22;
+    private static final int REFRESH_GAP = 6;
     private static final int CONFIRM_W = 51;
     private static final int CONFIRM_H = 22;
 
@@ -72,9 +79,17 @@ public class EventChoiceScreen extends Screen {
     /** 仅作 Screen 的 title（无障碍/其它模组读它）；**不再**画在标题条上（标题条改为倒计时）。 */
     private static final Component TITLE = Component.translatable("gui.astral_dice.event_choice.title");
 
+    private static final Identifier REFRESH_TEX = tex("fanny_skill_refresh.png");
+    private static final Identifier REFRESH_HIGHLIGHT_TEX = tex("fanny_skill_refresh_highlight.png");
+    private static final Identifier REFRESH_PUSH_TEX = tex("fanny_skill_refresh_push.png");
+
     private final int token;
-    private final Identifier[] options;
-    private final int[] durations;
+    private EventChoicePage page;
+    private boolean refreshPressed;
+    private boolean refreshPending;
+    private final EventCardOverlay.Card[] options = new EventCardOverlay.Card[2];
+    private long titleWindowMs;
+
     /**
      * 服务端**权威**剩余 tick（标题条倒计时显示的唯一来源）。
      *
@@ -101,11 +116,11 @@ public class EventChoiceScreen extends Screen {
     private boolean closedByServer;
 
     public EventChoiceScreen(int token, Identifier firstEvent, Identifier secondEvent,
-                             int firstDurationTicks, int secondDurationTicks, int timeoutTicks) {
+                             int firstDurationTicks, int secondDurationTicks, int timeoutTicks, EventChoicePage page) {
         super(TITLE);
         this.token = token;
-        this.options = new Identifier[] { firstEvent, secondEvent };
-        this.durations = new int[] { firstDurationTicks, secondDurationTicks };
+        this.page = page;
+        setCards(firstEvent, secondEvent, firstDurationTicks, secondDurationTicks, timeoutTicks);
         this.serverRemainingTicks = Math.max(0, timeoutTicks);
     }
 
@@ -126,12 +141,53 @@ public class EventChoiceScreen extends Screen {
         return (this.height - PANEL_H) / 2;
     }
 
+    /** 小窗口中只移动提示，防止血条变化时按钮在按下与松开之间移位。 */
+    private int actionBarOffset() {
+        var gui = this.minecraft.gui;
+        int barY = this.height - Math.max(68, Math.max(gui.leftHeight, gui.rightHeight) + 9);
+        if (barY >= confirmY() + CONFIRM_H + 4) return 0;
+        return Math.max(0, originY() + TITLE_Y - 14) - barY;
+    }
+
     private int cardX(int index) {
         return originX() + (index == 0 ? CARD_FIRST_X : CARD_SECOND_X);
     }
 
     private int cardY() {
         return originY() + CARD_Y;
+    }
+
+    void replaceChoices(Identifier first, Identifier second, int firstDuration, int secondDuration, int remaining) {
+        if (page != EventChoicePage.REFRESHABLE || !refreshPending || exitSent || closedByServer) return;
+        setCards(first, second, firstDuration, secondDuration, remaining);
+        page = EventChoicePage.REFRESHED;
+        refreshPending = false;
+        setServerRemainingTicks(remaining);
+    }
+
+    private void setCards(Identifier first, Identifier second, int firstDuration, int secondDuration, int remaining) {
+        // 仅在发牌时记录滚动时长，服务器的倒计时同步不改变正在滚动的相位。
+        titleWindowMs = Math.max(1, remaining) * 50L;
+        long start = System.currentTimeMillis();
+        options[0] = new EventCardOverlay.Card(first, firstDuration, 0, start);
+        options[1] = new EventCardOverlay.Card(second, secondDuration, 0, start);
+    }
+
+    private int refreshX() {
+        return cardX(1) + EventCardOverlay.FRAME_W + REFRESH_GAP;
+    }
+
+    private int refreshY() {
+        return cardY() + (EventCardOverlay.FRAME_H - REFRESH_H) / 2;
+    }
+
+    private boolean showRefresh() {
+        return page == EventChoicePage.REFRESHABLE && !refreshPending && !confirmed;
+    }
+
+    private boolean overRefresh(double mx, double my) {
+        return showRefresh() && mx >= refreshX() && mx < refreshX() + REFRESH_W
+                && my >= refreshY() && my < refreshY() + REFRESH_H;
     }
 
     private int confirmX() {
@@ -181,11 +237,11 @@ public class EventChoiceScreen extends Screen {
         guiGraphics.text(this.font, countdown,
                 ox + TITLE_X + (TITLE_W + 1 - advance) / 2,
                 oy + TITLE_Y + (TITLE_H + 1 - GLYPH_QUAD_H) / 2, 0xFFFFFFFF, false);
-        // 2) 两张事件卡（与现有事件卡同口径：框架图 + 事件图标 + MC 字体名称/计时器）
+        // 2) 两张事件卡（与现有事件卡同口径：框架图 + 事件图标 + 标题与时间）
         for (int i = 0; i < 2; i++) {
             boolean lit = this.selectedIndex == i || this.overCard(i, mouseX, mouseY);
             EventCardOverlay.drawCardAt(guiGraphics, this.minecraft, lit ? CARD_SELECT_TEX : CARD_TEX,
-                    this.options[i], this.durations[i], 0, cardX(i), cardY());
+                    this.options[i], cardX(i), cardY(), titleWindowMs);
         }
         // 3) 确认按钮三态
         Identifier buttonTex = CONFIRM_TEX;
@@ -196,6 +252,26 @@ public class EventChoiceScreen extends Screen {
         }
         guiGraphics.blit(RenderPipelines.GUI_TEXTURED, buttonTex, confirmX(), confirmY(), 0.0F, 0.0F,
                 CONFIRM_W, CONFIRM_H, CONFIRM_W, CONFIRM_H, 0xFFFFFFFF);
+        if (showRefresh()) {
+            Identifier texture = refreshPressed ? REFRESH_PUSH_TEX
+                    : overRefresh(mouseX, mouseY) ? REFRESH_HIGHLIGHT_TEX : REFRESH_TEX;
+            guiGraphics.blit(RenderPipelines.GUI_TEXTURED, texture, refreshX(), refreshY(), 0.0F, 0.0F,
+                    REFRESH_W, REFRESH_H, REFRESH_W, REFRESH_H, 0xFFFFFFFF);
+        }
+        if (this.minecraft.screen == this) {
+            var pose = guiGraphics.pose();
+            pose.pushMatrix();
+            try {
+                pose.translate(0, actionBarOffset());
+                ActionBarManager.render(guiGraphics, this.minecraft.getDeltaTracker());
+            } finally {
+                pose.popMatrix();
+            }
+        }
+    }
+
+    private void sendChoice(int action) {
+        net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new EventChoiceConfirmPayload(this.token, action, page));
     }
 
     /** 服务端权威倒计时同步（{@code EventChoiceTickPayload}，剩余秒数变化时下发一次）。 */
@@ -203,7 +279,7 @@ public class EventChoiceScreen extends Screen {
         this.serverRemainingTicks = Math.max(0, remainingTicks);
     }
 
-    /** 剩余 tick → {@code m:ss}（向上取整：开局先显示 0:15；不足 1 秒显示 0:00，不会出现负数）。 */
+    /** 剩余 tick → {@code m:ss}（向上取整：开局先显示 0:15；归零后显示 0:00，不会出现负数）。 */
     private static String formatCountdown(int remainingTicks) {
         int sec = Math.max(0, remainingTicks + 19) / 20;
         return String.format("%d:%02d", sec / 60, sec % 60);
@@ -215,7 +291,11 @@ public class EventChoiceScreen extends Screen {
         double mouseX = event.x();
         double mouseY = event.y();
         int button = event.button();
-        if (button == 0 && !this.confirmed) {
+        if (button == 0 && !this.confirmed && !refreshPending) {
+            if (overRefresh(mouseX, mouseY)) {
+                refreshPressed = true;
+                return true;
+            }
             // 单击事件卡 = 选中；底图随即替换为 fanny_skill_event_select（见 render）
             for (int i = 0; i < 2; i++) {
                 if (overCard(i, mouseX, mouseY)) {
@@ -236,12 +316,22 @@ public class EventChoiceScreen extends Screen {
         double mouseX = event.x();
         double mouseY = event.y();
         int button = event.button();
+        if (button == 0 && refreshPressed) {
+            refreshPressed = false;
+            if (overRefresh(mouseX, mouseY)) {
+                refreshPending = true;
+                selectedIndex = -1;
+                confirmPressed = false;
+                sendChoice(EventChoicePage.REQUEST_REFRESH);
+            }
+            return true;
+        }
         if (button == 0 && this.confirmPressed) {
             this.confirmPressed = false;
-            // 必须**先选一个**再点确认；确认后界面保持打开，等服务端「等待 1 秒 -> 关闭包」收尾
-            if (!this.confirmed && this.selectedIndex >= 0 && overConfirm(mouseX, mouseY)) {
+            // 必须**先选一个**再点确认；确认后界面保持打开，等服务端关闭包收尾
+            if (!this.confirmed && !refreshPending && this.selectedIndex >= 0 && overConfirm(mouseX, mouseY)) {
                 this.confirmed = true;
-                net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new EventChoiceConfirmPayload(this.token, this.selectedIndex));
+                sendChoice(this.selectedIndex);
             }
             return true;
         }
@@ -255,7 +345,7 @@ public class EventChoiceScreen extends Screen {
     }
 
     /**
-     * ESC 两段式（2026-10-29 用户裁决 R2）：第一次只弹 actionbar 警告，第二次才真正退出。
+     * ESC 两段式：第一次只弹 actionbar 警告，第二次才真正退出。
      *
      * <p>本类的关闭开关恒为 {@code false}，原版因此不会替我们关界面，
      * ESC 的全部行为都在这里（{@code Screen#keyPressed} 在关闭开关为 false 时
@@ -279,9 +369,7 @@ public class EventChoiceScreen extends Screen {
             if (!this.escalationWarned) {
                 this.escalationWarned = true;
                 if (this.minecraft != null && this.minecraft.player != null) {
-                    // 26.1.2：sendOverlayMessage 只剩单参重载（旧的「是否在 actionbar」参数已删）。
-                    this.minecraft.player.sendOverlayMessage(
-                            Component.translatable("message.astral_dice.event_choice.esc_warning"));
+                    ActionBars.localNotice("message.astral_dice.event_choice.esc_warning");
                 }
                 return true;
             }
@@ -320,7 +408,7 @@ public class EventChoiceScreen extends Screen {
         }
     }
 
-    /** ESC 不再由原版直接关窗（2026-10-29 用户裁决 R2）：全部交给 {@link #keyPressed} 的两段式处理。 */
+    /** ESC 不再由原版直接关窗：全部交给 {@link #keyPressed} 的两段式处理。 */
     @Override
     public boolean shouldCloseOnEsc() {
         return false;
@@ -329,7 +417,7 @@ public class EventChoiceScreen extends Screen {
     /**
      * 界面关闭回调（ESC 第二次按下 / 原版关屏路径走这里，是本界面唯一的**玩家主动**退出入口）。
      *
-     * <p>2026-10-29 用户裁决 R1：<b>未确认</b>就退出 = 强制触发第一个事件 ⇒ 给服务端发退出意图
+     * <p><b>未确认</b>就退出 = 强制触发第一个事件 ⇒ 给服务端发退出意图
      * （复用取消包，服务端语义见 {@code EventChoiceManager}）。已确认（{@code confirmed}）时不发 ——
      * 服务端已进入结算流程；重复发送对服务端是幂等忽略的。
      */

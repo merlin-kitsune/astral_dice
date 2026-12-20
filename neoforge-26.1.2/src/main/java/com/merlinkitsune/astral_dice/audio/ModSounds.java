@@ -8,7 +8,7 @@ import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
 /**
- * 本模组自定义音效的**注册表**（15 条）。
+ * 本模组自定义音效的注册表。
  *
  * <p>每条音效由两部分组成，缺一不可：
  * <ol>
@@ -39,6 +39,7 @@ import net.neoforged.neoforge.registries.DeferredRegister;
  *   skill_use.wav                 -> skill_use
  *   glass_dice_broken.wav         -> glass_dice_broken
  *   megas_blast.wav               -> megas_blast
+ *   misaki_blade.wav              -> misaki_blade
  * effect_card_use1.wav          -> damage_effect_card_cast
  * laser.wav                     -> monster_laser_hit
  * brick_hit.wav                 -> monster_brick_hit
@@ -60,7 +61,7 @@ public final class ModSounds {
     /** 取钱：取出**星币袋**（单个或全部）。源素材 {@code coin1.wav}。 */
     public static final DeferredHolder<SoundEvent, SoundEvent> COIN_BAG_WITHDRAW = register("coin_bag_withdraw");
 
-    /** 活体书页命中目标，本次伤害 **&lt; 8**（符卡-祸命中亦用本音）。源素材 {@code damage_effect_card_hit.wav}（2026-10-04 重写）。 */
+    /** 活体书页命中目标，本次伤害 **&lt; 8**（符卡-祸命中亦用本音）。源素材 {@code damage_effect_card_hit.wav}。 */
     public static final DeferredHolder<SoundEvent, SoundEvent> DAMAGE_EFFECT_CARD_HIT = register("damage_effect_card_hit");
 
     /** 活体书页命中目标，本次伤害 **&gt;= 8**。源素材 {@code damage_effect_card_bighit.wav}。 */
@@ -81,6 +82,9 @@ public final class ModSounds {
 
     /** 「轨道轰炸」命中目标（在命中位置播放）。源素材 {@code megas_blast.wav}。 */
     public static final DeferredHolder<SoundEvent, SoundEvent> MEGAS_BLAST = register("megas_blast");
+
+    /** 护法的樱花裂空斩成功命中时，在目标位置播放。 */
+    public static final DeferredHolder<SoundEvent, SoundEvent> MISAKI_BLADE = register("misaki_blade");
 
     /** 伤害效果牌**释放**时（对怪激光 / 对怪板砖 / 轨道炮 / 定向爆破 共用）。源素材 {@code effect_card_use1.wav}。 */
     public static final DeferredHolder<SoundEvent, SoundEvent> DAMAGE_EFFECT_CARD_CAST = register("damage_effect_card_cast");

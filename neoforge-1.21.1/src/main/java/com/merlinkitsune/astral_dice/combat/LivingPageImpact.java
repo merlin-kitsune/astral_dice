@@ -1,7 +1,9 @@
 package com.merlinkitsune.astral_dice.combat;
 
+import com.merlinkitsune.astral_dice.advancement.Adv;
+import com.merlinkitsune.astral_dice.advancement.Attempt;
+
 import com.merlinkitsune.astral_dice.component.ModAttachments;
-import com.merlinkitsune.astral_dice.damage.ModDamageTypes;
 import com.merlinkitsune.astral_dice.item.MarkManager;
 import com.merlinkitsune.astral_dice.item.card.EffectCardPeriod;
 import net.minecraft.server.level.ServerLevel;
@@ -12,55 +14,46 @@ import net.minecraft.world.entity.LivingEntity;
 public final class LivingPageImpact {
     public static final int BASE_DAMAGE = 2;
 
+    private static final ThreadLocal<DamageSource> PAGE_SOURCE = new ThreadLocal<>();
+
     private LivingPageImpact() {
     }
 
-    /**
-     * 结算「活体书页」命中。
-     *
-     * @param gloveSplash 本次命中是否为「这张牌本次投出、且已为电击手套付过充能的那一次伤害」。
-     *                    true ⇒ 用 {@link DiceCombatEvents#runAsGloveSplashInstance} 包住 hurt,
-     *                    法伤链里的电击手套修饰器只在这一个伤害实例上扩散。
-     */
-    public static void resolve(ServerLevel level, ServerPlayer caster, LivingEntity target, boolean gloveSplash) {
+    public static boolean isPageSource(DamageSource source) {
+        return source != null && PAGE_SOURCE.get() == source;
+    }
+
+    public static void resolve(ServerLevel level, ServerPlayer caster, LivingEntity target, DamageSource pageSource) {
+        resolve(level, caster, target, pageSource, null);
+    }
+
+    public static void resolve(ServerLevel level, ServerPlayer caster, LivingEntity target, DamageSource pageSource, Attempt page) {
         if (level == null || caster == null || target == null || !target.isAlive()) return;
 
         int markBefore = MarkManager.getLevel(target);
-
-        int base = SpellDamageRegistry.livingPageImpactDamage(caster);
-        if (base < 1) base = 1;
-        final int dealt = base;
-
-        // ⚠️ 2026-09-26 起本处**不再自行发包** —— 跳数字统一由 combat/DamageNumberAggregator 在
-        // LivingDamageEvent.Post 上取「实际扣血量(伤害管线终值)」后一次性下发
-        // (法伤加成自 2026-10-27 起已折叠进同一伤害实例,终值天然含加成)。
-        // 旧实现是「先发 base、再指望被链内那次带加成的包覆盖」(客户端按 entityId 单槽、后到覆盖先到),
-        // 正确性挂在两处发包的先后顺序上;现在由聚合器结构性保证。
-        final DamageSource spellSource = ModDamageTypes.cardSpell(level, caster);
-        // 两层窗口都改用「保存 / 恢复」版本(原实现裸写 boolean ⇒ 与外层 AOE 嵌套时会提前关掉外层窗口)。
+        int dealt = Math.max(1, SpellDamageRegistry.livingPageImpactDamage(caster));
+        DamageSource previous = PAGE_SOURCE.get();
+        PAGE_SOURCE.set(pageSource);
         DiceCombatEvents.beginAoe();
+        boolean accepted;
         try {
-            Runnable hit = () -> {
-                // 组别:astral_dice:card_spell 即使不登记也会走**类型回落**判为法伤类(绿),
-                // 此处显式登记只为让调用点的意图可读。
-                DamageNumberAggregator.tag(target, spellSource, DamageNumberAggregator.Group.SPELL);
-                target.hurt(spellSource, (float) dealt);
-            };
-            if (gloveSplash) {
-                DiceCombatEvents.runAsGloveSplashInstance(hit);
-            } else {
-                hit.run();
-            }
+            DamageNumberAggregator.tag(target, pageSource, DamageNumberAggregator.Group.SPELL);
+            accepted = target.hurt(pageSource, (float) dealt);
         } finally {
             DiceCombatEvents.endAoe();
+            if (previous == null) {
+                PAGE_SOURCE.remove();
+            } else {
+                PAGE_SOURCE.set(previous);
+            }
         }
 
+        if (!accepted) return;
+        if (page != null && page == Attempt.find(caster, "page")) Adv.award(caster, "h37");
         MarkManager.apply(target);
-
         ModAttachments.setRinPages(caster, ModAttachments.getRinPages(caster) + 1);
-
         if (markBefore >= 3) {
-            EffectCardPeriod.grantLivingPageCycleBonus(caster);
+            if (EffectCardPeriod.grantLivingPageCycleBonus(caster)) Attempt.current(caster, "page").count++;
         }
     }
 }

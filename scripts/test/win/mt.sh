@@ -1,29 +1,18 @@
 #!/usr/bin/env bash
 # ============================================================================
-# scripts/test/win/mt.sh — Astral Dice 测试台 · bash 编排层（P1 契约层）
-#
-# 全 bash/python 实现，**不依赖任何外部脚本资产**（旧测试台已整体退役删除）。
-#   env/build/launch/stop        → bash（scripts/test/win/*.sh + lib/*.sh）
-#   cases/report/preflight       → python（scripts/test/lib/mt_case.py / mt_report.py / mt_preflight.py）
-# 机器行、退出码、开关面与旧编排器逐字对齐；差异只有「能力缺口记 BLOCKED(11)」这一条：
-#   native 注入通道（窗口定位 / user32 合成输入）随旧资产删除而失效，见 phases.sh 的 launch 阶段。
-#
-# 阶段：env | build | world | launch | cases | report | stop（另接受 preflight，P2 迁移）
+# scripts/test/win/mt.sh — Windows 测试台。运行时通道为 AutoJS。
+# 阶段：preflight | env | build | world | launch | cases | report | stop
 #
 # 用法：
 #   bash scripts/test/win/mt.sh --version 1.21.1 --phase env
 #   bash scripts/test/win/mt.sh --version 1.21.1 --phase world          # 建立超平坦 testworld（launch 前置闸门）
 #   bash scripts/test/win/mt.sh --version 1.21.1 --phase build
 #   bash scripts/test/win/mt.sh --version 1.21.1 --phase launch
-#   bash scripts/test/win/mt.sh --version 1.21.1 --phase cases --case scripts/test/cases/X-1.21.1.json
+#   bash scripts/test/win/mt.sh --version 1.21.1 --phase cases --case scripts/test/cases/AUTOJS-SMOKE-1.21.1.json
 #   bash scripts/test/win/mt.sh --version 1.21.1 --phase report
 #   bash scripts/test/win/mt.sh --version 1.21.1 --phase stop --purge-saves
 #   bash scripts/test/win/mt.sh --version 1.21.1 --phase build --dry-run   # 只看将执行什么
-#   bash scripts/test/win/mt.sh --allow-auto    # 全流程（五线顺序 + 1.21.1 门控）
-#   bash scripts/test/win/mt.sh --version fabric-1.20.1 --side server --phase launch  # fabric 双 run 目录
-#   bash scripts/test/win/mt.sh --version fabric-1.21.1 --side server --phase launch  # 同上（fabric 1.21.1 线）
-#   bash scripts/test/win/mt.sh --version fabric-1.20.1 --enable-autojs --phase launch # 显式开 -PautojsTestMod=1
-#   bash scripts/test/win/mt.sh --version fabric-1.21.1 --enable-autojs --phase launch # 同上（fabric 1.21.1 线）
+#   bash scripts/test/win/mt.sh --allow-auto    # 全流程（三线顺序 + 1.21.1 门控）
 #
 # 退出码：0=OK 1=FAIL 2=用法错误/ERROR 10=PREFLIGHT 11=BLOCKED 12=TIMEOUT 130=中断
 # 机器行：MT_ERROR: / MT_INFO: / MT_WARN: / MT_PHASE: / MT_AUTO_DISABLED: / MT_RUN: /
@@ -55,8 +44,6 @@ OPT_VERSION=""
 OPT_PHASE=""
 OPT_CASE=""
 OPT_CHANNEL=""
-OPT_SIDE=""               # 仅 fabric 线（fabric-*）：client|server（其它线传了报错）
-OPT_FAB_AUTOJS=""         # 仅 fabric 线（fabric-*）：1=显式开 -PautojsTestMod=1，0=显式关
 OPT_SEED=0                 # world 阶段：1=用种子包快恢复（1.20.1 / 26.1.2）
 OPT_WORLD_TIMEOUT=""       # world 阶段：服务端生成世界的最长等待（秒）
 OPT_ALLOW_AUTO=0
@@ -84,15 +71,11 @@ while [ $# -gt 0 ]; do
         --case=*)    OPT_CASE="${1#*=}"; shift ;;
         --channel)   need_value channel $(( $# - 1 ));  OPT_CHANNEL="${2:-}";  shift 2 ;;
         --channel=*) OPT_CHANNEL="${1#*=}"; shift ;;
-        --side)      need_value side $(( $# - 1 ));    OPT_SIDE="${2:-}";     shift 2 ;;
-        --side=*)    OPT_SIDE="${1#*=}"; shift ;;
-        --enable-autojs)  OPT_FAB_AUTOJS=1; shift ;;
-        --disable-autojs) OPT_FAB_AUTOJS=0; shift ;;
         --seed)       OPT_SEED=1; shift ;;
         --world-timeout) need_value world-timeout $(( $# - 1 )); OPT_WORLD_TIMEOUT="${2:-}"; shift 2 ;;
         --world-timeout=*) OPT_WORLD_TIMEOUT="${1#*=}"; shift ;;
         --run-timeout|--case-timeout|--new|--feature|--spec|--cleanup-on-exit|--no-cleanup-on-exit)
-            printf 'MT_ERROR: %s 尚未在 bash 编排层实现（P1 范围外；环境变量/后续批次替代，见 docs/features/bash-first-test-flow-plan.md）\n' "$1" >&2
+            printf 'MT_ERROR: %s 尚未在 bash 编排层实现（支持的参数见 scripts/test/win/README.md）\n' "$1" >&2
             exit 2 ;;
         --allow-auto)  OPT_ALLOW_AUTO=1; shift ;;
         --force)       OPT_FORCE=1; shift ;;
@@ -105,15 +88,15 @@ while [ $# -gt 0 ]; do
     esac
 done
 
-# ── 通道归一（windows-channel-decoupling-spec §2；顺序 显式 > 环境 > 默认）──
+# ── 通道归一（顺序 显式 > 环境 > 默认）──
 channel_raw="$OPT_CHANNEL"
 [ -z "$channel_raw" ] && channel_raw="${MT_CHANNEL:-}"
 if [ -z "$channel_raw" ]; then
     CHANNEL="autojs"
 else
     CHANNEL="$(printf '%s' "$channel_raw" | tr 'A-Z' 'a-z' | tr -d '[:space:]')"
-    if [ "$CHANNEL" != "autojs" ] && [ "$CHANNEL" != "native" ]; then
-        printf 'MT_ERROR: --channel 需要 autojs 或 native（收到：%s）\n' "$channel_raw" >&2
+    if [ "$CHANNEL" != "autojs" ]; then
+        printf 'MT_ERROR: --channel 仅支持 autojs（收到：%s）\n' "$channel_raw" >&2
         exit 2
     fi
 fi
@@ -143,33 +126,7 @@ if [ -n "$OPT_VERSION" ]; then
         printf 'MT_ERROR: 未知版本 %s（可选：%s）\n' "$OPT_VERSION" "$MT_ALL_VERSIONS" >&2
         exit 2
     fi
-    # fabric 线：把 --version 的 fabric 子项目写进 fabric 库全局（run 目录 / AutoJS 制品名跟着版本走）
-    mt_fab_set_version "$OPT_VERSION" || true
 fi
-
-# ── fabric 线专属开关（--side / --enable-autojs；按 fabric-* 前缀判定）──────
-# 语义：只有 fabric 线有「双 run 目录」和「条件 AutoJS」，其它三线传这两个开关一律报错，
-#   避免「以为切了侧 / 以为开了 AutoJS」而实际没生效的静默偏差。
-MT_SIDE=""
-if [ -n "$OPT_SIDE" ]; then
-    if ! mt_is_fabric "$OPT_VERSION"; then
-        printf 'MT_ERROR: --side 只对 fabric 线（fabric-<mcver>）有意义（收到 --version %s；其它三线是单 run 目录 run/<版本>）\n' "${OPT_VERSION:-<未指定>}" >&2
-        exit 2
-    fi
-    if ! mt_fab_side_valid "$OPT_SIDE"; then
-        printf 'MT_ERROR: --side 需要 client 或 server（收到：%s）\n' "$OPT_SIDE" >&2
-        exit 2
-    fi
-    MT_SIDE="$OPT_SIDE"
-fi
-if [ -n "$OPT_FAB_AUTOJS" ]; then
-    if ! mt_is_fabric "$OPT_VERSION"; then
-        printf 'MT_ERROR: --enable-autojs/--disable-autojs 只对 fabric 线（fabric-<mcver>）有意义（收到 --version %s）\n' "${OPT_VERSION:-<未指定>}" >&2
-        exit 2
-    fi
-    MT_FAB_AUTOJS="$OPT_FAB_AUTOJS"
-fi
-export MT_SIDE MT_FAB_AUTOJS
 
 # stop 阶段的开关透传（对齐迁移前编排器）
 MT_STOP_FORCE=$OPT_FORCE
@@ -190,7 +147,7 @@ if [ "$ALLOW_AUTO" != 1 ]; then
     auto_what=""
     if [ -z "$OPT_PHASE" ]; then
         auto_blocked=1
-        auto_what='全流程（无 --phase；会四线顺序自动跑完 build→env→launch→cases→report）'
+        auto_what='全流程（无 --phase；会三线顺序自动跑完 build→env→launch→cases→report）'
     elif [ "$OPT_PHASE" = "cases" ] && [ -z "$OPT_CASE" ]; then
         auto_blocked=1
         auto_what='--phase cases 未指定 --case（走 run-dir，自动跑完该线全部用例）'
@@ -199,7 +156,7 @@ if [ "$ALLOW_AUTO" != 1 ]; then
         auto_what='--phase report（收集自动跑出来的结果）'
     elif [ -z "$OPT_VERSION" ]; then
         auto_blocked=1
-        auto_what="--phase $OPT_PHASE 未指定 --version（会对四线顺序批量执行）"
+        auto_what="--phase $OPT_PHASE 未指定 --version（会对三线顺序批量执行）"
     fi
     if [ "$auto_blocked" = 1 ]; then
         {
@@ -244,7 +201,7 @@ printf '\n########## MT RUN %s ##########\n' "$run_id"
 
 if [ "$OPT_DRY_RUN" = 1 ]; then
     printf 'DRY-RUN: 全流程计划 —— %s（%s）\n' "$MT_ALL_VERSIONS" \
-        "$([ -n "$OPT_VERSION" ] && echo "单版本，无跨版本门控" || echo "四线顺序 + 1.21.1 门控")"
+        "$([ -n "$OPT_VERSION" ] && echo "单版本，无跨版本门控" || echo "三线顺序 + 1.21.1 门控")"
 fi
 
 mt_phase_begin preflight
@@ -347,7 +304,7 @@ fi
 printf '\n'
 if [ "$overall" -eq 0 ]; then
     if [ "$multi" = 1 ]; then
-        printf 'MT_RUN: PASS — 四线均通过\n'
+        printf 'MT_RUN: PASS — 三线均通过\n'
     else
         printf 'MT_RUN: PASS — %s 通过（--version 指定单版本，未执行跨版本门控）\n' "$OPT_VERSION"
     fi

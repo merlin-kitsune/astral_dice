@@ -16,3 +16,5 @@ docs/**/*.md text eol=lf
 CHANGELOG.md text eol=crlf
 CHANGELOG_ZH.md text eol=crlf
 release/**/*.md text eol=crlf
+# Match the melee guard checked in CI on all three loaders.
+**/combat/DiceCombatEvents.java text eol=lf

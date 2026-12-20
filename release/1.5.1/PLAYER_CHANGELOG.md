@@ -6,8 +6,7 @@ Released: **1.5.1 (stable)** — a maintenance update that repairs one crash, lo
 - **Compatibility**: works with 1.5.0 saves — no migration needed. The interop version is still **1.5**, so 1.5.1 and 1.5.0 players can play together.
 - **Forge compatibility floor lowered**: the 1.20.1 / Forge line now supports **Forge 47.1.47 and newer** (it previously required 47.4.10+), so modpacks still on 47.1.x no longer need a Forge upgrade.
 
-> **This release ships four builds**: `astral_dice-1.5.1+neoforge_1.21.1.jar` (Minecraft 1.21.1 / NeoForge), `astral_dice-1.5.1+forge_1.20.1.jar` (Minecraft 1.20.1 / Forge),
-> `astral_dice-1.5.1+neoforge_26.1.2.jar` (Minecraft 26.1.2 / NeoForge) and `astral_dice-1.5.1+fabric_1.20.1.jar` (Minecraft 1.20.1 / Fabric). All four belong to one Release, tagged `1.5.1`.
+> Forge and NeoForge packages for `1.5.1` include `astral_dice-1.5.1+forge_1.20.1.jar`, `astral_dice-1.5.1+neoforge_1.21.1.jar`, `astral_dice-1.5.1+neoforge_26.1.2.jar`.
 
 ## Bug fixes
 
@@ -19,7 +18,7 @@ Released: **1.5.1 (stable)** — a maintenance update that repairs one crash, lo
 
 ## Installation and requirements (read first)
 
-- **`StarEngine` is still a separate install** (same on all four lines, version **1.1.1**): the shipped jar does not bundle the library, so put the matching `starengine-<loader>-1.1.1.jar` into `mods`.
+- **`StarEngine` is still a separate install** (same on all three lines, version **1.1.1**): the shipped jar does not bundle the library, so put the matching `starengine-<loader>-1.1.1.jar` into `mods`.
 - Mixin runtime for 1.20.1: **Mixin Booster ≥0.1.3** or **Sinytra Connector** — either one, not both.
 - **No config edits and no world migration**: this version only changes one value lookup in cost settlement; config keys and the save format are untouched, so existing worlds load as they are.
 

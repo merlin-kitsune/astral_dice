@@ -2,26 +2,9 @@
 # -*- coding: utf-8 -*-
 """筹码商店守门「变异测试」（judge-mutation）—— 证明 verify_chip_shop_ui 的 G9..G27 判据不是假绿。
 
-本文件是 scripts/verify/旧版 mutate_chip_shop_ui 实现 的**等价迁移**（2026-11-02 批次 B）：
-对源码/资源逐条注入一处语义变异（去重 / 概率表 / 已拥有过滤 / 双击 / 第二购买入口 / 隐藏槽 mayPickup /
-价格步长 / 价格上限 / 刷新周期 / 刷新上限钳制 / 物品栏已满判定取反 / 筹码格命中条件 / 确认守卫被削 /
-语言键集不对称 / 悬空语言键 / 两枚图标互换字节 / 品质外框被删掉或被改档），共 39 条 =
-37 条文本变异 + 2 条图标字节互换；每条都要求守门脚本**判红**且失败信息命中预期关键字；
-随后**字节级还原**并按 SHA256 复核文件已复原（交换型还原后直接比两枚图标哈希）。
-
-用法（任意目录均可，仓库根按脚本位置上溯两级求）：
-    python scripts/verify/mutate_chip_shop_ui.py
-    python scripts/verify/mutate_chip_shop_ui.py --root D:/MCProject/astral_dice_multiloader-next
-    python scripts/verify/mutate_chip_shop_ui.py --gate scripts/verify/verify_chip_shop_ui.py
-
-退出码（与 旧实现 一致）：0 = 全部变异都被抓到（守门有效）；1 = 有变异漏判（守门有洞）；
-2 = harness 自身失败（锚点没命中 / 目标文件缺失 / 还原后字节不一致）—— 该条判据根本没被注入，
-    与「漏判」分开计数、分开报告，禁止混进判红桶里。
-
-与 旧实现 的差别（仅两处，都不改输出契约）：
-  1. 被调用的守门脚本由「同目录同名 .py」决定（旧实现 调 旧版 verify_chip_shop_ui 实现），
-     默认即本文件的兄弟脚本，可用 --gate 覆盖 —— 这样 旧实现 资产删除后本 harness 仍可用；
-  2. 写日志前显式创建 temp/t87/ 目录（旧实现 依赖该目录已存在）。
+仅在隔离副本中执行 python scripts/verify/mutate_chip_shop_ui.py。逐项更改源码或资源，要求同目录
+verify_chip_shop_ui.py 判错且命中预期消息。每项结束后还原并校验 SHA256。
+退出码 0 表示全部拦截，1 表示漏判，2 表示测试本身失败（锚点、文件或还原异常）。
 
 多行锚点：脚本内 NL 恒为 LF，而 forge 线源码/资源多为 CRLF ⇒ 锚点与替换串在比对前按
 **目标文件自己的行尾**归一化（convert_to_file_eol）；不归一化时多行锚点会静默匹配不到（实测踩中过）。
@@ -148,15 +131,15 @@ def build_mutations(java, forge, root):
         return d
 
     return [
-        m("M1 池去重被取消（pool.remove 注释掉）",
+        m("M1 页面去重失效",
+          root + "/common/src/main/java/com/merlinkitsune/astral_dice/shop/ChipSchoolRules.java",
+          "pool.remove(chosen);", "// pool.remove(chosen);", "局部补货、空位、去重和流派上限"),
+        m("M2 品质抽取绕过骰子星级",
           java + "/shop/ChipShopRoller.java",
-          "pool.remove(chosen);", "// pool.remove(chosen);", "去重/缺口"),
-        m("M2 概率表改一位（0★ 的 60% → 61%）",
-          java + "/shop/ChipShopCatalog.java",
-          "{0.60, 0.37, 0.03}", "{0.61, 0.37, 0.03}", "概率/权重常量"),
-        m("M3 已拥有过滤被去掉（needsReroll 不看已拥有）",
+          "settings.qualityByStar().get(starLevel(holder))", "settings.qualityByStar().get(0)", "抽取未按星级读取 API 品质权重"),
+        m("M3 重抽忽略已拥有的物品",
           java + "/shop/ChipShopState.java",
-          "if (ChipShopRoller.isOwned(player, entry)) {", "if (false) {", "needsReroll 未按已拥有判定"),
+          "unavailable.contains(entry.item())", "false", "needsReroll 缺其它重抽条件"),
         m("M4 确认按钮改双击（引入 DOUBLE_CLICK_MS）",
           java + "/screen/ChipShopScreen.java",
           "private static final int PRESS_TICKS",
@@ -182,10 +165,10 @@ def build_mutations(java, forge, root):
         m("M9 刷新恢复周期 36000 → 18000",
           java + "/shop/ChipShopCatalog.java",
           "REFRESH_REGEN_TICKS = 36000", "REFRESH_REGEN_TICKS = 18000", "刷新常量不符"),
-        m("M10 刷新上限钳制被改（withRefreshes 的 Math.min → Math.max）",
+        m("M10 普通发放突破刷新上限",
           java + "/shop/ChipShopState.java",
-          "Math.min(ChipShopCatalog.REFRESH_MAX, left)", "Math.max(ChipShopCatalog.REFRESH_MAX, left)",
-          "刷新次数未夹在 0..REFRESH_MAX"),
+          "refreshesLeft >= ChipShopCatalog.REFRESH_MAX ? refreshesLeft : Math.max(0, refreshesLeft + 1)",
+          "Math.max(0, refreshesLeft + 1)", "普通发放应在 5 次以下增加一次"),
         m("M11 物品栏已满判定被取反（hasNoRoom 的 isEmpty → !isEmpty）",
           java + "/shop/ChipShopOpener.java",
           "if (player.getInventory().getItem(i).isEmpty()) {",
@@ -232,11 +215,9 @@ def build_mutations(java, forge, root):
           "public static final int OFFER_COUNT = 3;",
           "public static final int OFFER_COUNT = 3;" + NL + "    public static final double discount = 1.0;",
           "出现折扣路径标识符"),
-        m("M24 概率表行序对调（2★ 与 3★ 两行互换）",
-          java + "/shop/ChipShopCatalog.java",
-          "            {0.40, 0.45, 0.15}," + NL + "            {0.25, 0.50, 0.25},",
-          "            {0.25, 0.50, 0.25}," + NL + "            {0.40, 0.45, 0.15},",
-          "概率表行序"),
+        m("M24 绕过研究权限",
+          java + "/shop/ChipShopRoller.java",
+          "ChipSchoolRules.permitted(entry, permissions)", "entry", "抽取器缺候选约束"),
         m("M38 品质外框绘制入口被挖掉（int frame = qualityCode(chip) → 0）",
           java + "/screen/ChipShopScreen.java",
           "int frame = ChipShopClientState.qualityCode(chip);", "int frame = 0;", "品质外框绘制锚点缺失"),
@@ -251,16 +232,15 @@ def build_mutations(java, forge, root):
           "    public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player,",
           "    public InteractionResult useMuted(BlockState state, Level level, BlockPos pos, Player player,",
           "ChipShopBlock 朝向/交互语义缺失", line="forge"),
-        m("M27 移植线池去重被取消（pool.remove 注释掉）",
+        m("M27 页面去重失效",
+          root + "/common/src/main/java/com/merlinkitsune/astral_dice/shop/ChipSchoolRules.java",
+          "pool.remove(entry);", "// pool.remove(entry);", "局部补货、空位、去重和流派上限", line="forge"),
+        m("M28 品质抽取绕过骰子星级",
           forge + "/shop/ChipShopRoller.java",
-          "pool.remove(chosen);", "// pool.remove(chosen);", "去重/缺口", line="forge"),
-        m("M28 移植线概率表改一位（0★ 的 60% → 61%）",
-          forge + "/shop/ChipShopCatalog.java",
-          "{0.60, 0.37, 0.03}", "{0.61, 0.37, 0.03}", "概率/权重常量", line="forge"),
-        m("M29 移植线已拥有过滤被去掉（needsReroll 不看已拥有）",
+          "settings.qualityByStar().get(starLevel(holder))", "settings.qualityByStar().get(0)", "抽取未按星级读取 API 品质权重", line="forge"),
+        m("M29 重抽忽略已拥有的物品",
           forge + "/shop/ChipShopState.java",
-          "if (ChipShopRoller.isOwned(player, entry)) {", "if (false) {",
-          "needsReroll 未按已拥有判定", line="forge"),
+          "unavailable.contains(entry.item())", "false", "needsReroll 缺其它重抽条件", line="forge"),
         m("M30 移植线隐藏槽 mayPickup 改 true（候选可被拿走）",
           forge + "/shop/ChipShopMenu.java",
           "public boolean mayPickup(Player player) {",
@@ -273,10 +253,10 @@ def build_mutations(java, forge, root):
         m("M32 移植线刷新恢复周期 36000 → 18000",
           forge + "/shop/ChipShopCatalog.java",
           "REFRESH_REGEN_TICKS = 36000", "REFRESH_REGEN_TICKS = 18000", "刷新常量不符", line="forge"),
-        m("M33 移植线刷新上限钳制被改（withRefreshes 的 Math.min → Math.max）",
+        m("M33 移植线消耗刷新时丢弃超出的余额",
           forge + "/shop/ChipShopState.java",
-          "Math.min(ChipShopCatalog.REFRESH_MAX, left)", "Math.max(ChipShopCatalog.REFRESH_MAX, left)",
-          "刷新次数未夹在 0..REFRESH_MAX", line="forge"),
+          "Math.max(0, left)", "Math.max(0, Math.min(ChipShopCatalog.REFRESH_MAX, left))",
+          "消耗刷新时应保留超出普通上限的余额", line="forge"),
         m("M34 移植线关店被挪出 handleBuy（closeContainer 调用被注释掉）",
           forge + "/shop/ChipShopMenu.java",
           "buyer.closeContainer();", "// buyer.closeContainer();",
@@ -292,6 +272,10 @@ def build_mutations(java, forge, root):
         m("M39 移植线品质外框三档映射被改（qualityTex 的 frame == 2 分支失效）",
           forge + "/screen/ChipShopScreen.java",
           "if (frame == 2) {", "if (frame == 9) {", "qualityTex 三档映射不完整", line="forge"),
+        m("M40 立牌 LV6 两条铁砧路径的共同发放调用被移除",
+          root + "/common/src/main/java/com/merlinkitsune/astral_dice/screen/AstralAnvilUpgrade.java",
+          "            AstralDicePlatforms.get().grantSignUpgradeShopRefreshes(this.player, shopRefreshes);",
+          "            // Missing grant.", "立牌 LV6 奖励应仅在铁砧成功结算时发放一次"),
     ]
 
 

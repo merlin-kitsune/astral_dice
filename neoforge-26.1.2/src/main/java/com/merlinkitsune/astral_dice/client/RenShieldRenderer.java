@@ -21,9 +21,11 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RegisterRenderPipelinesEvent;
 import net.neoforged.neoforge.client.event.SubmitCustomGeometryEvent;
+import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -220,6 +222,30 @@ public final class RenShieldRenderer {
     public static void onRegisterRenderPipelines(RegisterRenderPipelinesEvent event) {
         event.registerPipeline(DOME_PIPELINE);
         event.registerPipeline(GLOW_PIPELINE);
+        if (ModList.get().isLoaded("iris")) {
+            registerIrisPrograms();
+        }
+    }
+
+    // 自定义管线需要显式分配光影程序。仅在注册时解析可选 API，不进入逐帧渲染。
+    private static void registerIrisPrograms() {
+        try {
+            Class<?> api = Class.forName("net.irisshaders.iris.api.v0.IrisApi");
+            Object iris = api.getMethod("getInstance").invoke(null);
+            assignIrisProgram(api, iris, "assignPipeline", "IrisProgram", "ENTITIES_TRANSLUCENT");
+            assignIrisProgram(api, iris, "assignPipelineShadow", "IrisShadowProgram", "SHADOW_ENTITIES");
+        } catch (ReflectiveOperationException | LinkageError e) {
+            LoggerFactory.getLogger(RenShieldRenderer.class).warn("无法注册鼠鼠护盾的 Iris 光影程序", e);
+        }
+    }
+
+    private static void assignIrisProgram(Class<?> api, Object iris, String method, String type, String name)
+            throws ReflectiveOperationException {
+        Class<?> programType = Class.forName("net.irisshaders.iris.api.v0." + type);
+        Object program = programType.getField(name).get(null);
+        var assign = api.getMethod(method, RenderPipeline.class, programType);
+        assign.invoke(iris, DOME_PIPELINE, program);
+        assign.invoke(iris, GLOW_PIPELINE, program);
     }
 
     private static RenderType createDome(String name, RenderPipeline pipeline) {

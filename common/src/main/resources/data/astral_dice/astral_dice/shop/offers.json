@@ -177,7 +177,7 @@
     },
     {
       "id": "sensor_chip",
-      "tier": 2,
+      "tier": 1,
       "school": "mark",
       "category": "support"
     },
@@ -350,6 +350,12 @@
       "category": "economy"
     },
     {
+      "id": "recurrence_chip",
+      "tier": 1,
+      "school": "generic",
+      "category": "economy"
+    },
+    {
       "id": "revenge_halberd_chip",
       "tier": 2,
       "school": "generic",
@@ -414,6 +420,66 @@
       "tier": 3,
       "school": "generic",
       "category": "attack"
+    },
+    {
+      "id": "elegant_feather_chip",
+      "tier": 1,
+      "school": "generic",
+      "category": "attack"
+    },
+    {
+      "id": "tea_cake_chip",
+      "tier": 1,
+      "school": "generic",
+      "category": "attack"
+    },
+    {
+      "id": "little_snake_plush_chip",
+      "tier": 2,
+      "school": "generic",
+      "category": "reinforce"
+    },
+    {
+      "id": "little_carp_plush_chip",
+      "tier": 2,
+      "school": "generic",
+      "category": "attack"
+    },
+    {
+      "id": "surging_tide_charm_chip",
+      "tier": 1,
+      "school": "generic",
+      "category": "support"
+    },
+    {
+      "id": "psychedelic_seafood_soup_chip",
+      "tier": 1,
+      "school": "generic",
+      "category": "reinforce"
+    },
+    {
+      "id": "ancient_staff_chip",
+      "tier": 2,
+      "school": "generic",
+      "category": "support"
+    },
+    {
+      "id": "sword_shield_pendant_chip",
+      "tier": 2,
+      "school": "generic",
+      "category": "reinforce"
+    },
+    {
+      "id": "fine_sword_shield_chip",
+      "tier": 3,
+      "school": "generic",
+      "category": "attack"
+    },
+    {
+      "id": "dessert_flag_chip",
+      "tier": 3,
+      "school": "generic",
+      "category": "support"
     },
     {
       "id": "whetstone_chip",

@@ -1,5 +1,7 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
+import com.merlinkitsune.astral_dice.advancement.Attempt;
+
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.astral_dice.combat.CardRegistry;
@@ -24,7 +26,7 @@ import top.theillusivec4.curios.api.SlotContext;
 import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
 
 /**
- * 绿洲女王立牌(nardis,稀有 RARE)。
+ * 绿洲女王立牌(nardis,史诗 EPIC)。
  *
  * <h2>被动「威压」</h2>
  * <b>每装备一张攻击牌 ⇒ 攻击力 +2;每装备一张防御牌 ⇒ 防御力 +2</b>
@@ -126,9 +128,7 @@ public class NardisSignItem extends BaseSignItem {
         super(properties);
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  主动「女王特权」
-    // ══════════════════════════════════════════════════════════════════════════
 
     @Override
     protected InteractionResultHolder<ItemStack> handleUse(Level level, Player player, ItemStack stack) {
@@ -143,22 +143,13 @@ public class NardisSignItem extends BaseSignItem {
         //    也不清空任何既有临时牌(玩家用掉几张后立刻可以再释放)。
         //    判据顺序:冷却拒绝在 {@code BaseSignItem#performSkill} 第 1 步(先于本方法)⇒
         //    「冷却 → 临时牌上限 → 物品栏空位」。
-        int currentTemporary = TemporaryCardUtil.countTemporaryTotal(player);
-        if (currentTemporary >= TemporaryCardUtil.MAX_TEMPORARY_CARDS) {
+        NardisCardGrant cards = NardisCardGrant.check(player, stack);
+        if (cards.atLimit()) {
             sendSignActionBarColored(player, net.minecraft.ChatFormatting.RED, "msg.astral_dice.nardis_card_limit");
             return InteractionResultHolder.fail(stack);
         }
-        // 1. 安全门(2026-09-27 用户裁决;阈值 = {@link TemporaryCardUtil#MIN_FREE_SLOTS_TO_CAST} = 3):
-        //    本次固定发 2 战斗 + 1 效果共 3 张 ⇒ 主物品栏空槽 < 3 时**拒绝释放**,同样**零消耗**
-        //    (不冷却、不施效果、不发牌、不清既有临时牌)。这里返回 fail ⇒ performSkill 第 3 步
-        //    直接 return(不发风扇筹码、不抛立牌主动事件、不进冷却/不充能)。
-        //    判据说明:`countFreeSlots` = 主物品栏(0..35)**空**槽数,与 {@code giveCard} 的入包路径同段。
-        //    ⚠️ 为什么门槛是 **3**(2026-09-27 用户二次裁决,由当日更早的 2 回调):本次固定发
-        //    2 战斗 + 1 效果 = 3 张,而卡牌自 2026-09-27 起**不可堆叠**({@code stacksTo(1)},每张各占
-        //    一格)⇒ 只有 ≥ 3 格才发得满一整套。门槛低于 3 时 {@code grantRandom} 只能"放不下就少发",
-        //    玩家会为一次释放拿到不完整的一套却照价进入冷却 ⇒ 宁可**拒绝释放**、零消耗。
-        if (TemporaryCardUtil.countFreeSlots(player) < TemporaryCardUtil.MIN_FREE_SLOTS_TO_CAST) {
-            sendSignActionBarColored(player, net.minecraft.ChatFormatting.RED, "msg.astral_dice.nardis_inventory_full");
+        if (!cards.hasSpace()) {
+            sendSignActionBarColored(player, net.minecraft.ChatFormatting.RED, "msg.astral_dice.nardis_inventory_full", cards.freeSlotsRequired());
             return InteractionResultHolder.fail(stack);
         }
         // 2. 叠加发放(2026-09-27 用户裁决:取消「先清空再发」)。
@@ -166,11 +157,13 @@ public class NardisSignItem extends BaseSignItem {
         //    (budget = MAX_TEMPORARY_CARDS − 当前张数 ⇒ 总数永不超过上限);
         //    走 VitaminPillChipItem.giveCard 发牌漏斗。
         //    ⚠️ 本方法**不**调用 {@code TemporaryCardUtil#purgeAll} —— 旧临时牌原样保留。
-        int granted = TemporaryCardUtil.grantNardisPrivilege(player);
+        int granted = TemporaryCardUtil.grantNardisPrivilege(player,
+                cards.cardCount() - TemporaryCardUtil.MIN_FREE_SLOTS_TO_CAST);
         // 3. 有效期**重置**为 3:00:六参且 showIcon=true(照 JasmineSignItem:64)——
         //    HUD 计时器与立牌图标全靠这条原生效果实例,它也是「临时牌仍在有效期」的唯一真值。
         //    ⚠️ 顺序:发牌(第 2 步)**先于**重置(本步)—— 与既有「效果一定在牌进包之后才出现」同序。
         applyPrivilegeDuration(player);
+        if (granted > 0) Attempt.begin(player, "nardis").forTicks(NardisPrivilegeEffect.DURATION_TICKS);
         // 到期刻对齐:需求「再次释放把有效期重置为 3:00」对**已存在的**临时牌同样成立 ——
         // 不重写戳就会让旧牌先于效果到期(见 TemporaryCardUtil#realignExpiry)。
         TemporaryCardUtil.realignExpiry(player);
@@ -251,9 +244,7 @@ public class NardisSignItem extends BaseSignItem {
         }
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  被动「威压」:防御力折算(攻击力在 DiceCombatModifiers 的攻击修饰器里)
-    // ══════════════════════════════════════════════════════════════════════════
 
     @Override
     protected void onCurioTick(SlotContext slotContext, ItemStack stack) {
@@ -297,9 +288,7 @@ public class NardisSignItem extends BaseSignItem {
         TemporaryCardUtil.purgeAll(player);
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  被动「威压」的计数(读时现算)
-    // ══════════════════════════════════════════════════════════════════════════
 
     /** 玩家是否佩戴绿洲女王立牌(被动「威压」的佩戴判定) */
     public static boolean isEquipped(Player player) {
@@ -336,13 +325,12 @@ public class NardisSignItem extends BaseSignItem {
         if (stones == null || stones.isEmpty()) return 0;
         int count = 0;
         for (AppliedStone stone : stones) {
-            if (stone == null || stone.type() == null) continue;
+            if (stone == null || stone.type() == null || stone.deferred()) continue;
             if (CardRegistry.isDefense(stone.type()) == defense) count++;
         }
         return count;
     
 }
-    // 2026-11-09（A）：类玩家宿主的主动入口 —— 当前语义依赖玩家侧通道，显式拒绝并留锚点。
     @Override
     protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
         return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.deny("nardis", owner, "needs_player_card_channel");

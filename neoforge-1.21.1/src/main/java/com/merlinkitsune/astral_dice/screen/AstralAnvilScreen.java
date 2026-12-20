@@ -2,6 +2,9 @@ package com.merlinkitsune.astral_dice.screen;
 
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.astral_dice.compat.jei.AstralAnvilJeiBridge;
+import com.merlinkitsune.astral_dice.item.DiceStarUpgrade;
+import com.merlinkitsune.astral_dice.item.sign.SignLevelUpgrade;
+import com.merlinkitsune.astral_dice.item.sign.SignPotentialUpgrade;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
@@ -9,140 +12,198 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 
-/**
- * 星愿铁砧界面（2026-11-15）：176×166，背景取自 textures/gui/shop/astral_anvil.png。
- *
- * <p>标题金色居中（y=6），经验行贴在右下（COST_Y=69 / 右缘 166），左上第三个输入槽的箭头位置
- * 在「有输入但无结果」时叠一张原版 28×21 红叉。
- */
+import static com.merlinkitsune.astral_dice.screen.AstralAnvilControls.*;
+
 public class AstralAnvilScreen extends AbstractContainerScreen<AstralAnvilMenu> {
+    private static final ResourceLocation BACKGROUND = texture("astral_anvil");
+    private static final ResourceLocation SWITCH_IDLE = texture("astral_anvil_switch_1");
+    private static final ResourceLocation SWITCH_SIGN = texture("astral_anvil_switch_2");
+    private static final ResourceLocation SWITCH_DICE = texture("astral_anvil_switch_3");
+    private static final ResourceLocation ERROR_TEXTURE = ResourceLocation.withDefaultNamespace("textures/gui/container/anvil.png");
 
-    private static final ResourceLocation TEXTURE = ResourceLocation.fromNamespaceAndPath(AstralDiceMod.MODID,
-            "textures/gui/shop/astral_anvil.png");
-    /** 红叉直接取原版铁砧图集（1.20.1 / 1.21.1 同款 u=176,v=0）。 */
-    private static final ResourceLocation VANILLA_ANVIL_TEXTURE = ResourceLocation.withDefaultNamespace(
-            "textures/gui/container/anvil.png");
-    private static final Component TOO_EXPENSIVE_TEXT = Component.translatable("container.repair.expensive");
-    private static final Component TITLE = Component.translatableWithFallback(
-            "container.astral_dice.astral_anvil", "星愿铁砧");
+    private static final Component TITLE = Component.translatable("container.astral_dice.astral_anvil");
+    private static final Component RECIPE_TOOLTIP = Component.translatable("gui.astral_dice.astral_anvil.show_recipes");
+    private static final Component SIGN_TOOLTIP = Component.translatable("gui.astral_dice.astral_anvil.bind_sign");
+    private static final Component DICE_TOOLTIP = Component.translatable("gui.astral_dice.astral_anvil.bind_dice");
 
-    private static final int TITLE_COLOR = 0xFFD700;
-    private static final int COST_Y = 69;
-    private static final int COST_RIGHT = 166;
-    private static final int COST_OK_COLOR = 0x80FF20;
-    private static final int COST_BAD_COLOR = 0xFF6060;
-    private static final int COST_BG_COLOR = 0x4F000000;
-    private static final int ERROR_X = 103;
-    private static final int ERROR_Y = 36;
-    private static final int ERROR_WIDTH = 28;
-    private static final int ERROR_HEIGHT = 21;
+    private final AstralAnvilControls controls = new AstralAnvilControls();
+    private boolean handledPress;
 
-    /** 箭头可点击区（避开材料槽 2 的 89..107）。 */
-    private static final int RECIPE_X = 108;
-    private static final int RECIPE_Y = 36;
-    private static final int RECIPE_WIDTH = 23;
-    private static final int RECIPE_HEIGHT = 21;
-    private static final Component RECIPE_TOOLTIP =
-            Component.translatable("gui.astral_dice.astral_anvil.show_recipes");
-
-    public AstralAnvilScreen(AstralAnvilMenu menu, Inventory playerInventory, Component title) {
-        super(menu, playerInventory, title);
+    public AstralAnvilScreen(AstralAnvilMenu menu, Inventory inventory, Component title) {
+        super(menu, inventory, title);
         this.imageWidth = 176;
         this.imageHeight = 166;
+    }
 
+    private static ResourceLocation texture(String file) {
+        return ResourceLocation.fromNamespaceAndPath(AstralDiceMod.MODID, "textures/gui/shop/" + file + ".png");
+    }
+
+    private ResourceLocation switchTexture() {
+        return switch (this.menu.bindingSelection()) {
+            case AstralAnvilUpgrade.SIGN -> SWITCH_SIGN;
+            case AstralAnvilUpgrade.DICE -> SWITCH_DICE;
+            default -> SWITCH_IDLE;
+        };
     }
 
     @Override
-    public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-        super.render(guiGraphics, mouseX, mouseY, partialTick);
-        this.renderTooltip(guiGraphics, mouseX, mouseY);
-        this.renderRecipeTooltip(guiGraphics, mouseX, mouseY);
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        super.render(graphics, mouseX, mouseY, partialTick);
+        this.renderTooltip(graphics, mouseX, mouseY);
     }
 
     @Override
-    protected void renderBg(GuiGraphics guiGraphics, float partialTick, int mouseX, int mouseY) {
-        guiGraphics.blit(TEXTURE, this.leftPos, this.topPos, 0.0F, 0.0F, this.imageWidth, this.imageHeight,
-                this.imageWidth, this.imageHeight);
-        if (hasInvalidInput()) {
-            guiGraphics.blit(VANILLA_ANVIL_TEXTURE, this.leftPos + ERROR_X, this.topPos + ERROR_Y, 176, 0,
-                    ERROR_WIDTH, ERROR_HEIGHT);
+    protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
+        graphics.blit(BACKGROUND, this.leftPos, this.topPos, 0.0F, 0.0F,
+                this.imageWidth, this.imageHeight, this.imageWidth, this.imageHeight);
+        graphics.blit(this.switchTexture(), this.leftPos + SWITCH_X, this.topPos + SWITCH_Y, 0.0F, 0.0F,
+                SWITCH_WIDTH, SWITCH_HEIGHT, SWITCH_WIDTH, SWITCH_HEIGHT);
+        if (this.hasInvalidInput()) {
+            graphics.blit(ERROR_TEXTURE, this.leftPos + 103, this.topPos + 36, 176, 0, 28, 21);
         }
     }
 
-    // ── JEI 配方箭头 ────────────────────────────────────────────────────────
-    private boolean isOverRecipeArrow(double mouseX, double mouseY) {
-        int localX = (int) mouseX - this.leftPos;
-        int localY = (int) mouseY - this.topPos;
-        return localX >= RECIPE_X && localX < RECIPE_X + RECIPE_WIDTH
-                && localY >= RECIPE_Y && localY < RECIPE_Y + RECIPE_HEIGHT;
-    }
-
-    private boolean hasRecipeTarget() {
-        return !this.menu.getSlot(AstralAnvilMenu.RESULT_SLOT).getItem().isEmpty()
-                || !this.menu.getSlot(AstralAnvilMenu.INPUT_SLOT).getItem().isEmpty();
-    }
-
-    private boolean showRecipe() {
-        ItemStack input = this.menu.getSlot(AstralAnvilMenu.INPUT_SLOT).getItem();
-        if (!input.isEmpty()) {
-            return AstralAnvilJeiBridge.showRecipes(input);
+    @Override
+    protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
+        graphics.drawCenteredString(this.font, TITLE, this.imageWidth / 2, TITLE_Y, 0xFFFFD700);
+        Component line = this.hintLine();
+        if (line == null) {
+            return;
         }
-        return this.menu.getSlot(AstralAnvilMenu.RESULT_SLOT).getItem().isEmpty() ? AstralAnvilJeiBridge.showRecipes(ItemStack.EMPTY) : AstralAnvilJeiBridge.showRecipes(this.menu.getSlot(AstralAnvilMenu.RESULT_SLOT).getItem());
+        int width = this.font.width(line);
+        float scale = Math.min(1.0F, (HINT_RIGHT - HINT_LEFT) / (float) width);
+        int x = HINT_RIGHT - Math.round(width * scale);
+        graphics.fill(x - 2, HINT_Y - 2, HINT_RIGHT + 1, HINT_Y + 10, 0x4F000000);
+        graphics.pose().pushPose();
+        graphics.pose().translate(HINT_RIGHT, HINT_Y, 0);
+        graphics.pose().scale(scale, scale, 1.0F);
+        graphics.drawString(this.font, line, -width, 0, this.hintColor(), false);
+        graphics.pose().popPose();
+    }
+
+    private Component hintLine() {
+        Component hint = this.menu.getHint();
+        if (hint != null) {
+            return hint;
+        }
+        int cost = this.menu.getCost();
+        if (cost <= 0) {
+            return null;
+        }
+        return this.isTooExpensive()
+                ? Component.translatable("container.repair.expensive")
+                : Component.translatable("gui.astral_dice.astral_anvil.xp_levels", cost);
+    }
+
+    private int hintColor() {
+        return this.menu.getHint() != null || this.isTooExpensive() || !this.menu.canAffordUpgrade()
+                ? 0xFFFF6060 : 0xFF80FF20;
+    }
+
+    private boolean isTooExpensive() {
+        return !this.menu.isBound() && this.menu.getCost() >= 40 && this.minecraft.player != null && !this.minecraft.player.getAbilities().instabuild;
     }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button == 0 && this.isOverRecipeArrow(mouseX, mouseY) && this.showRecipe()) {
-            return true;
+        double x = mouseX - this.leftPos;
+        double y = mouseY - this.topPos;
+        if (button == 0) {
+            int selected = buttonAt(x, y);
+            if (selected != 0) {
+                this.controls.reset();
+                return this.sendButton(selected);
+            }
+            if (isOverResult(x, y) && !hasShiftDown()) {
+                boolean bound = this.menu.isBound();
+                int action = bound ? this.menu.bindingConfirmationButton() : AstralAnvilUpgrade.STORE_MANUAL_RESULT;
+                if (this.controls.takeDoubleClick(action)) {
+                    return this.sendButton(action);
+                }
+                if (this.menu.getSlot(AstralAnvilMenu.RESULT_SLOT).hasItem() && this.menu.canAffordUpgrade()
+                        && (bound || this.menu.getCarried().isEmpty())) {
+                    this.controls.armResult(action);
+                }
+                if (bound) {
+                    this.handledPress = true;
+                    return true;
+                }
+                return super.mouseClicked(mouseX, mouseY, button);
+            }
+            if (isOverRecipeArrow(x, y) && this.showRecipe()) {
+                this.controls.reset();
+                return true;
+            }
         }
+        this.controls.reset();
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
-    private void renderRecipeTooltip(GuiGraphics guiGraphics, int mouseX, int mouseY) {
-        if (AstralAnvilJeiBridge.isAvailable()
-                && this.isOverRecipeArrow(mouseX, mouseY)) {
-            guiGraphics.renderTooltip(this.font, RECIPE_TOOLTIP, mouseX, mouseY);
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (button == 0 && this.handledPress) {
+            this.handledPress = false;
+            return true;
         }
+        return super.mouseReleased(mouseX, mouseY, button);
     }
 
-    private boolean hasInvalidInput() {
-        boolean hasInput = this.menu.getSlot(AstralAnvilMenu.INPUT_SLOT).hasItem()
-                || this.menu.getSlot(AstralAnvilMenu.MATERIAL_SLOT_1).hasItem()
-                || this.menu.getSlot(AstralAnvilMenu.MATERIAL_SLOT_2).hasItem();
-        return hasInput && !this.menu.getSlot(AstralAnvilMenu.RESULT_SLOT).hasItem();
+    private boolean sendButton(int id) {
+        if (this.minecraft.gameMode != null) {
+            this.minecraft.gameMode.handleInventoryButtonClick(this.menu.containerId, id);
+        }
+        this.handledPress = true;
+        return true;
     }
 
     @Override
-    protected void renderLabels(GuiGraphics guiGraphics, int mouseX, int mouseY) {
-        guiGraphics.drawString(this.font, TITLE, (this.imageWidth - this.font.width(TITLE)) / 2, 6,
-                TITLE_COLOR, false);
-        this.renderCost(guiGraphics);
+    protected void renderTooltip(GuiGraphics graphics, int mouseX, int mouseY) {
+        super.renderTooltip(graphics, mouseX, mouseY);
+        Component tooltip = this.tooltipAt(mouseX - this.leftPos, mouseY - this.topPos);
+        if (tooltip != null) {
+            graphics.renderTooltip(this.font, tooltip, mouseX, mouseY);
+        }
     }
 
-    /** 经验行：可做 0x80FF20 / 太贵或不可取 0xFF6060；≥40 级且非创造改显「过于昂贵」。 */
-    private void renderCost(GuiGraphics guiGraphics) {
-        int cost = this.menu.getCost();
-        if (cost <= 0) {
-            return;
+    private Component tooltipAt(double x, double y) {
+        int selected = buttonAt(x, y);
+        if (selected != 0) {
+            return selected == AstralAnvilUpgrade.SIGN ? SIGN_TOOLTIP : DICE_TOOLTIP;
         }
-        int color = COST_OK_COLOR;
-        Component line;
-        if (cost >= 40 && !this.minecraft.player.hasInfiniteMaterials()) {
-            line = TOO_EXPENSIVE_TEXT;
-            color = COST_BAD_COLOR;
-        } else if (!this.menu.getSlot(AstralAnvilMenu.RESULT_SLOT).hasItem()) {
-            line = null;
-        } else {
-            line = Component.translatable("container.repair.cost", cost);
-            if (!this.menu.getSlot(AstralAnvilMenu.RESULT_SLOT).mayPickup(this.minecraft.player)) {
-                color = COST_BAD_COLOR;
+        if (isOverHint(x, y)) {
+            return this.hintLine();
+        }
+        if (!isOverRecipeArrow(x, y)) {
+            return null;
+        }
+        ItemStack input = this.menu.getSlot(AstralAnvilUpgrade.INPUT).getItem();
+        if (SignPotentialUpgrade.canAwaken(input)) {
+            return SignPotentialUpgrade.COST.description();
+        }
+        if (SignLevelUpgrade.isSign(input)) {
+            SignLevelUpgrade.Cost cost = SignLevelUpgrade.nextCost(SignLevelUpgrade.level(input));
+            if (cost != null) {
+                return cost.description();
             }
         }
-        if (line == null) {
-            return;
-        }
-        int costX = COST_RIGHT - this.font.width(line);
-        guiGraphics.fill(costX - 2, 67, COST_RIGHT, 79, COST_BG_COLOR);
-        guiGraphics.drawString(this.font, line, costX, COST_Y, color, false);
+        return AstralAnvilJeiBridge.isAvailable() ? RECIPE_TOOLTIP : null;
+    }
+
+    private static boolean isOverRecipeArrow(double x, double y) {
+        return x >= 108 && x < 131 && y >= 36 && y < 57;
+    }
+
+    private boolean showRecipe() {
+        ItemStack input = this.menu.getSlot(AstralAnvilMenu.INPUT_SLOT).getItem();
+        return AstralAnvilJeiBridge.showRecipes(
+                DiceStarUpgrade.isDice(input) || SignLevelUpgrade.isSign(input) ? input : ItemStack.EMPTY);
+    }
+
+    private boolean hasInvalidInput() {
+        return !this.menu.getSlot(AstralAnvilMenu.RESULT_SLOT).hasItem()
+                && (this.menu.getSlot(AstralAnvilMenu.INPUT_SLOT).hasItem()
+                || this.menu.getSlot(AstralAnvilMenu.MATERIAL_SLOT_1).hasItem()
+                || this.menu.getSlot(AstralAnvilMenu.MATERIAL_SLOT_2).hasItem());
     }
 }

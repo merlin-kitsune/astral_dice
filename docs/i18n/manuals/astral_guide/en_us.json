@@ -1,0 +1,581 @@
+{
+  "_meta": {
+    "book": "astral_guide",
+    "locale": "en_us",
+    "status": "complete",
+    "source": "恋的规则书_逐页文案.json + 恋的规则书_离线交互版.html",
+    "notes": "Complete English translation aligned to neoforge-1.21.1/lang/en_us.json terminology. Staged under docs/i18n/manuals/ until localized RenPixel/Ark Pixel PNG pages and patchouli_books/astral_guide/en_us/ are built."
+  },
+  "title": "Ren's Rulebook",
+  "chapters": [
+    "Start with a Single Die",
+    "Put Signs & Cards to Work",
+    "Slot Chips & Start Research",
+    "Bring the Party to Everyone"
+  ],
+  "topics": [
+    "Ren's Welcome Gift",
+    "Where Does My First Die Go?",
+    "Grab a Sword & Try a Dice Battle",
+    "Where Did My Star Coin Go?",
+    "Mimi's Restock Shift",
+    "Press Your First Active Skill",
+    "Open a Card Shop",
+    "My First Chip",
+    "I Found a Mysterious Flash Drive!",
+    "Turning Garbled Text Back into Chips",
+    "Should I Really Press This Question Mark?",
+    "Now It's Your Turn to Choose"
+  ],
+  "ui": {
+    "toc_left": "Starter Contents",
+    "toc_right": "Shops, Research & Events",
+    "toc_running_right": "Click an entry to turn",
+    "return_reading": "Back to Reading",
+    "prev_page": "Previous Page",
+    "next_page": "Next Page",
+    "directory": "Index",
+    "more_line1": "Looking up Signs, Cards & Chips?",
+    "more_line2": "Flip through Mimi's Design Notes!",
+    "open_mimi_tooltip": "Open Mimi's Design Notes"
+  },
+  "labels": {
+    "mouse": "Mouse",
+    "team": "Party",
+    "sword": "Iron Sword",
+    "dust": "Redstone Dust",
+    "dyeB": "Blue Dye",
+    "dyeW": "White Dye",
+    "clay": "Clay Ball",
+    "gold": "Gold Ingot",
+    "iron": "Iron Ingot",
+    "copper": "Copper Ingot",
+    "glass": "Glass Pane",
+    "crop": "Crops",
+    "quartz": "Block of Quartz",
+    "log": "Log",
+    "brick": "Polished Blackstone Bricks",
+    "slab": "Smooth Stone Slab",
+    "hostile": "Zombie",
+    "astral_guide": "",
+    "ren_sign": "Ren Sign",
+    "mimi_sign": "Mimi Sign",
+    "al_sign": "A.L. Sign",
+    "bonnie_sign": "Bonnie Sign",
+    "jasmine_sign": "Jasmine Sign",
+    "lulu_sign": "Lulu Sign",
+    "lingling_sign": "LingLing Sign",
+    "dice": "Dice",
+    "glass_dice": "Glass Dice",
+    "diamond_dice": "Diamond Dice",
+    "blank_sign": "Blank Sign",
+    "star_coin": "Star Coin",
+    "star_coin_bag": "Bag of Star Coins",
+    "star_plate": "Golden Star Plate",
+    "blank_chip": "Blank Chip",
+    "event_ticket": "Strange Question Mark",
+    "party_terminal": "Party Community Terminal",
+    "party_terminal_healing": "",
+    "medkit_complete_chip": "Medical Kit - Comprehensive Treatment",
+    "big_backpack_chip": "Large Backpack",
+    "attack_card_medium": "ATK UP (M)",
+    "defense_card_medium": "DEF UP (M)",
+    "effect_card_donut": "Donut",
+    "effect_card_hamburger": "Hamburger",
+    "mystery_flash_starlight": "Mystery Flash Drive - Gilded",
+    "mystery_flash_healing": "Mystery Flash Drive - Bouncy",
+    "mystery_flash_mark": "Mystery Flash Drive - Flashy",
+    "mystery_flash_charge": "Mystery Flash Drive - Sparking",
+    "mystery_flash_advanced": "Mystery Flash Drive - Neon",
+    "book_pink": "",
+    "star_coin_wallet_button": "",
+    "star_coin_button": "",
+    "faces": "",
+    "drives": "",
+    "card_inventory_1": "",
+    "chipshop_confirm": "",
+    "chipshop_refresh": "",
+    "shop_card": "",
+    "gift_from_sky": "",
+    "hand_erasure": "",
+    "dice_blessing": "",
+    "healing": "",
+    "empty_dice_slot": "",
+    "empty_stand_slot": "",
+    "empty_chip_slot": "",
+    "art_attack_card_medium": "ATK UP (M)",
+    "art_defense_card_medium": "DEF UP (M)",
+    "art_effect_card_donut": "Donut",
+    "art_effect_card_hamburger": "Hamburger",
+    "texture_astral_anvil": "Astral Anvil",
+    "astral_anvil": "Astral Anvil",
+    "texture_card_shop": "Card Shop",
+    "card_shop": "Card Shop",
+    "texture_chip_shop": "Chip Shop",
+    "chip_shop": "Chip Shop",
+    "texture_event_drawer": "Lottery Box",
+    "event_drawer": "Lottery Box"
+  },
+  "pages": [
+    {
+      "page": 1,
+      "spread": 1,
+      "topic": "Ren's Welcome Gift",
+      "title": "Mouse, stop blocking the title!",
+      "body": [
+        "Welcome to the party! I'm Game Master Ren!",
+        "Huh? Who said the creator can't jump in and play?",
+        "\"pamagames\" even named me the strongest player in Union City!",
+        "...Don't buy it? Then learn the rules and challenge me!",
+        "Mouse, bring over the scoreboard!"
+      ],
+      "caption": [
+        "Equip a Die to join Dice Battles.",
+        "Swap in a Sign to try a character's signature trick.",
+        "Battle Cards go in your Die; Effect Cards are used from hand.",
+        "Slot Chips into Curios for extra perks."
+      ]
+    },
+    {
+      "page": 2,
+      "spread": 1,
+      "topic": "Ren's Welcome Gift",
+      "title": "Check your pockets first",
+      "body": [
+        "Open your inventory, enter Curios, and look for the Dice & Sign slots.",
+        "Don't see a Chip slot yet? No worries, we'll get there.",
+        "Found a Mystery Flash Drive? Jump ahead to page 17.",
+        "Found a Strange Question Mark... hands off! Flip to page 21."
+      ],
+      "caption": [
+        "Your inventory also has the Star Coin Wallet and Party tab.",
+        "You usually get a Party Community Terminal on your first login.",
+        "Didn't get one? Flip to page 17 and craft it.",
+        "To replace this book, craft 1 Book + 1 Star Coin,",
+        "anywhere on the grid."
+      ]
+    },
+    {
+      "page": 3,
+      "spread": 2,
+      "topic": "Where Does My First Die Go?",
+      "title": "Make two and save a trip",
+      "body": [
+        "Put 1 Block of Quartz in the center and surround it with Redstone Dust.",
+        "Boom—one basic Die, ready to roll!",
+        "If you've got spare materials, craft a second one now.",
+        "Equip one, and save the other for crafting a Sign."
+      ],
+      "caption": [
+        "Basic Dice: 1 Block of Quartz, 8 Redstone Dust.",
+        "Loot chests can also hold a Glass Dice.",
+        "If you die wearing it, both the Glass Dice and its Battle Cards are lost."
+      ]
+    },
+    {
+      "page": 4,
+      "spread": 2,
+      "topic": "Where Does My First Die Go?",
+      "title": "Where do I put the Die?",
+      "body": [
+        "Wait—why are you squeezing it? Gonna chuck it at a zombie?",
+        "Open Curios and place the Die into the Dice slot.",
+        "Now press H. If the Card Inventory opens, you nailed it!",
+        "Empty is fine—I'll take you card shopping next."
+      ],
+      "caption": [
+        "H  Open Card Inventory",
+        "J  Activate Sign Skill",
+        "Rebound your keys? Use your own setup.",
+        "Look under \"Astral Dice Play\" in Key Binds."
+      ]
+    },
+    {
+      "page": 5,
+      "spread": 3,
+      "topic": "Grab a Sword & Try a Dice Battle",
+      "title": "That zombie right there!",
+      "body": [
+        "Pick a lone zombie, draw a sword, let attack charge fill, and swing!",
+        "See the dice rolls on both sides? You're in a Dice Battle!",
+        "Check your status effects too. Spot Dice God's Blessing?",
+        "Hey, don't just stare—the zombie didn't hit pause!"
+      ],
+      "caption": [
+        "Equip a Die first, then melee with a Dice-Battle-eligible weapon.",
+        "An Iron Sword is perfect for your first practice run.",
+        "Bare hands or pickaxes won't start a Dice Battle."
+      ]
+    },
+    {
+      "page": 6,
+      "spread": 3,
+      "topic": "Grab a Sword & Try a Dice Battle",
+      "title": "Only 2 damage?",
+      "body": [
+        "You rolled 4, the zombie rolled 2—so you guessed 2 damage?",
+        "Nope! Add your roll to your ATK,",
+        "and its roll to its DEF, then subtract.",
+        "There we go! Write that down, Mouse!"
+      ],
+      "caption": [
+        "Assuming only ATK, DEF, and dice rolls apply:",
+        "Your Attack:  5 + 4 = 9",
+        "Its Defense:  3 + 2 = 5",
+        "Damage Dealt: 9 − 5 = 4"
+      ]
+    },
+    {
+      "page": 7,
+      "spread": 4,
+      "topic": "Where Did My Star Coin Go?",
+      "title": "Hey, where's that Star Coin?",
+      "body": [
+        "I literally saw you pick it up. Open wide, Mouse...",
+        "Oh, it's in the wallet. Okay, my bad!",
+        "With auto-deposit on, looted Star Coins go straight into your balance.",
+        "Open your inventory and check how many are inside!"
+      ],
+      "caption": [
+        "Looting chests and defeating mobs like zombies",
+        "can both drop Star Coins.",
+        "Keep Blank Chips, Golden Star Plates, and Flash Drives too—",
+        "you'll need them later."
+      ]
+    },
+    {
+      "page": 8,
+      "spread": 4,
+      "topic": "Where Did My Star Coin Go?",
+      "title": "Crafting tables only take cash",
+      "body": [
+        "The crafting table won't pull coins out of your wallet for you.",
+        "Left-click the Star Coin button to withdraw 1 coin at a time.",
+        "Hold Shift and click to withdraw as many as you can hold.",
+        "Surround 1 Clay Ball with 8 Star Coins to craft a Blank Sign.",
+        "Don't pack up the table yet—you'll need it next page!"
+      ],
+      "caption": [
+        "Blank Sign, Mimi Sign, and Card Shop",
+        "need 13 Star Coins total (before buying cards).",
+        "Click the wallet button to deposit extras. 1 Bag = 9 Coins.",
+        "If the wallet is off, coins stay in your inventory."
+      ]
+    },
+    {
+      "page": 9,
+      "spread": 5,
+      "topic": "Mimi's Restock Shift",
+      "title": "Mimi, you're on restock duty!",
+      "body": [
+        "\"Roger!... Wait, overtime again today?\"",
+        "Meet our mascot, Mimi!",
+        "I first ran into her working at a convenience store.",
+        "While she stocks up, let's craft a Mimi Sign.",
+        "Blank Sign in the center, spare basic Die right underneath.",
+        "Yep—the extra one you made earlier!"
+      ],
+      "caption": [
+        "Top:    White Dye   White Dye   White Dye",
+        "Middle: Star Coin   Blank Sign  Star Coin",
+        "Bottom: Blue Dye    Basic Dice  Blue Dye",
+        "Different characters require different Dice types."
+      ]
+    },
+    {
+      "page": 10,
+      "spread": 5,
+      "topic": "Mimi's Restock Shift",
+      "title": "Whoa, an extra slot!",
+      "body": [
+        "Place the Mimi Sign in your Sign slot and check Curios again.",
+        "See the extra Chip slot? Mimi's passive is active!",
+        "Just don't unequip your Die—without it,",
+        "neither your Sign's active nor passive skill works.",
+        "...Mimi, don't take your name tag off either!"
+      ],
+      "caption": [
+        "Hover over a Sign to see its skills and cooldown.",
+        "Hold Shift to view upgrade tiers.",
+        "Want Jasmine Sign? Grab 4 Sugar Cane, 3 Iron Ingots,",
+        "plus 1 Blank Sign and 1 Basic Dice."
+      ]
+    },
+    {
+      "page": 11,
+      "spread": 6,
+      "topic": "Press Your First Active Skill",
+      "title": "Restock with empty hands?",
+      "body": [
+        "Finish this delivery and clock out, Mimi!",
+        "Stash any cards you want to keep in a chest first so they aren't swapped.",
+        "Got both your Die and Mimi Sign equipped?",
+        "Wait for \"Active Skill Ready\" and press J!",
+        "\"All stocked! Clocking out now~\"",
+        "Look—even with 0 cards handed over, you still got 1 back!"
+      ],
+      "caption": [
+        "Restock collects all cards in your inventory,",
+        "and replaces them with the same count + 1 random card.",
+        "Hand in 0 → get 1.",
+        "Hand in 2 → get 3."
+      ]
+    },
+    {
+      "page": 12,
+      "spread": 6,
+      "topic": "Press Your First Active Skill",
+      "title": "I pressed J—why is it waiting?",
+      "body": [
+        "Mimi's Restock fires the moment you press J.",
+        "Swap to my Ren Sign, though, and you'll have to pick",
+        "who Mouse should protect first!",
+        "Aim at a target and left-click to confirm. Want yourself?",
+        "Right-click if the skill allows self-targeting.",
+        "Changed your mind mid-cast? Sneak + right-click to cancel."
+      ],
+      "caption": [
+        "With A.L. Sign, choose 1 player first,",
+        "then pick 1–3 cards from your inventory to send.",
+        "Some skills only start cooling down after their effect ends.",
+        "Check the Sign's tooltip to see when it's ready again."
+      ]
+    },
+    {
+      "page": 13,
+      "spread": 7,
+      "topic": "Open a Card Shop",
+      "title": "Shop's open—who's buying?",
+      "body": [
+        "I am! Mimi's off the clock, so it's your turn to run the register.",
+        "Craft a Card Shop, place it down, and right-click to open.",
+        "Single-click to select, double-click to buy—or drag to an empty slot.",
+        "Check your balance. How many Star Coins did that run you?",
+        "Oh, if there's a Hamburger, save me one!"
+      ],
+      "caption": [
+        "Top:    Smooth Stone Slab × 3",
+        "Middle: Star Coin × 3",
+        "Bottom: Log × 3",
+        "Blank Sign (8) + Mimi Sign (2) + Shop (3)",
+        "= 13 Star Coins on the dot!"
+      ]
+    },
+    {
+      "page": 14,
+      "spread": 7,
+      "topic": "Open a Card Shop",
+      "title": "This Donut won't fit!",
+      "body": [
+        "Attack and Defense Cards are both Battle Cards.",
+        "Press H to slot them—their two cost budgets are tracked separately.",
+        "Having enough Star Coins doesn't guarantee enough card points!",
+        "Effect Cards stay in your hand; follow the prompt to play them.",
+        "After playing, check how many plays remain and the next cooldown."
+      ],
+      "caption": [
+        "Donut: right-click when injured to heal yourself,",
+        "or left-click an ally within 16 blocks.",
+        "Watch whose health jumps up!",
+        "New Attack Cards added during Dice God's Blessing",
+        "wait until the next Blessing. Defense Cards apply right away."
+      ]
+    },
+    {
+      "page": 15,
+      "spread": 8,
+      "topic": "My First Chip",
+      "title": "The captain needs a navigator",
+      "body": [
+        "Ever since Grandpa told me pirate stories, I wanted to be a captain.",
+        "Hehe—I'll steer today, and you navigate!",
+        "Follow treasure maps to Buried Treasure for Blank Chips.",
+        "Keep an eye on other loot chests for Golden Star Plates.",
+        "Save 1 Blank Chip and craft the Chip Shop shown here.",
+        "Right-click the shop while holding a Blank Chip to feed it in!"
+      ],
+      "caption": [
+        "Top:    Gold Ingot   Golden Star Plate   Gold Ingot",
+        "Middle: Polished Blackstone Bricks  Blank Chip  Polished Blackstone Bricks",
+        "Bottom: Polished Blackstone Bricks × 3",
+        "Inserting a Blank Chip clears the purchase cooldown.",
+        "Empty your hand before right-clicking to browse."
+      ]
+    },
+    {
+      "page": 16,
+      "spread": 8,
+      "topic": "My First Chip",
+      "title": "Hit Confirm this time",
+      "body": [
+        "Open the shop empty-handed, pick 1 universal Chip, and click Confirm.",
+        "Who was furiously double-clicking just now? I saw that!",
+        "Once bought, place it into a Chip slot in Curios.",
+        "Want a new shelf? Press Refresh to spend 1 refresh charge."
+      ],
+      "caption": [
+        "First purchase is 10 Star Coins. Buying with coins raises the price.",
+        "Vouchers are spent first—free, with no price hike.",
+        "A 0-star Basic Dice has no built-in Chip slots.",
+        "Equip Mimi Sign for +1 slot, or star-up / upgrade your Die."
+      ]
+    },
+    {
+      "page": 17,
+      "spread": 9,
+      "topic": "I Found a Mysterious Flash Drive!",
+      "title": "Hey, I know that port!",
+      "body": [
+        "Whoa, still that connector! With all the old gear I've hoarded,",
+        "this is the exact piece I was missing. Let me open it up—",
+        "Okay, okay, business first. Flash Drives hide in loot chests.",
+        "Hold a Party Community Terminal and right-click to open it.",
+        "Didn't receive one? Craft it using the recipe here."
+      ],
+      "caption": [
+        "Top:    Iron Ingot     Glass Pane          Iron Ingot",
+        "Middle: Redstone Dust  Golden Star Plate   Redstone Dust",
+        "Bottom: Copper Ingot   Redstone Dust       Copper Ingot",
+        "Need a Neon Drive? Search Nether Fortresses,",
+        "Bastion Remnants, Strongholds, or End Cities."
+      ]
+    },
+    {
+      "page": 18,
+      "spread": 9,
+      "topic": "I Found a Mysterious Flash Drive!",
+      "title": "Connected—who's calling?",
+      "body": [
+        "Click a Flash Drive in your inventory below,",
+        "or drag it into the top-right slot. Portrait's lit!",
+        "Hear what they need help with, then click Accept.",
+        "Missed a line? Click Replay. Want to swap drives?",
+        "Leave a free inventory slot and click Eject."
+      ],
+      "caption": [
+        "Gilded  Starlight  Parunan  Trade, chests & ores",
+        "Bouncy   Healing    Lulu      Farm & raise animals",
+        "Flashy   Mark       Bonnie    Hunt mobs across dimensions",
+        "Sparking  Charge     LingLing  Practice LingLing's skills",
+        "Neon     Advanced   A.L.      Dual drills & raid strongholds"
+      ]
+    },
+    {
+      "page": 19,
+      "spread": 10,
+      "topic": "Turning Garbled Text Back into Chips",
+      "title": "Lulu's test plots",
+      "body": [
+        "Got a Bouncy Drive? Accept Lulu's commission.",
+        "Gather everything listed under \"Cultures\",",
+        "then click Hand in. No take-backs once submitted!",
+        "Plant and harvest \"Field Trials\" yourself.",
+        "For \"New Life\", don't send the babies away too fast—",
+        "raise them up and breed the next generation too."
+      ],
+      "caption": [
+        "Tasks can be progressed bit by bit, but items go in all at once.",
+        "When all 3 tasks are done, click Confirm Completion.",
+        "Uses 1 Bouncy Drive to unlock the Healing Permit."
+      ]
+    },
+    {
+      "page": 20,
+      "spread": 10,
+      "topic": "Turning Garbled Text Back into Chips",
+      "title": "Finally—readable text!",
+      "body": [
+        "All that garbled text was just Chip names!",
+        "Without a permit, the shop won't stock that school's Chips,",
+        "and you can't obtain, equip, or activate them.",
+        "Open Archives. Is Healing lit up now?",
+        "Now the shop can roll Healing Chips for you!",
+        "Permits belong to you—borrowing your terminal still means farming myself."
+      ],
+      "caption": [
+        "All 4 schools can be unlocked, up to 2 equipped at once.",
+        "Once 2 are equipped, shops stop rolling other schools.",
+        "To switch, unequip every Chip from one school first.",
+        "Advanced needs its own permit: earn any 2 school permits",
+        "before finishing A.L.'s commission."
+      ]
+    },
+    {
+      "page": 21,
+      "spread": 11,
+      "topic": "Should I Really Press This Question Mark?",
+      "title": "Hey, don't press that yet!",
+      "body": [
+        "Right-clicking a Strange Question Mark triggers a Global Event.",
+        "Every online player (except spectators) gets pulled in.",
+        "Hiding in the Nether won't save you either!",
+        "Ask everyone first. Once they agree, right-click away.",
+        "Quick—let's see which event popped out!"
+      ],
+      "caption": [
+        "Gift from the Sky: everyone gets 1 random card and 3 Star Coins.",
+        "Hand Erasure: clears every card slotted in players' Dice,",
+        "and removes 1 random card from their inventory.",
+        "Nothing happened? Wait for the last event and animation to finish."
+      ]
+    },
+    {
+      "page": 22,
+      "spread": 11,
+      "topic": "Should I Really Press This Question Mark?",
+      "title": "Buy one, open it at home",
+      "body": [
+        "Diamond Dice in the center, Golden Star Plates in the corners,",
+        "1 Star Coin on each edge—Lottery Box complete!",
+        "Place it down and right-click with an empty hand",
+        "to buy 1 Strange Question Mark for 5 Star Coins.",
+        "Relax—buying it doesn't roll the event yet."
+      ],
+      "caption": [
+        "Wait 5 minutes before buying again.",
+        "With Bonnie in party, Question Marks and Fanny",
+        "can draw Undercover Investigation (no progress).",
+        "Kills advance 1–4; stage 4 covers both teams."
+      ]
+    },
+    {
+      "page": 23,
+      "spread": 12,
+      "topic": "Now It's Your Turn to Choose",
+      "title": "Next round, you carry me",
+      "body": [
+        "Die equipped, Sign slotted.",
+        "Load a Battle Card into your Card Inventory and pick an opponent.",
+        "Wait until your Active Skill is ready and time it right.",
+        "Then dive into a real Dice Battle!",
+        "Your turn to teach me—how did that hit hurt so much?"
+      ],
+      "caption": [
+        "To star-up Dice or upgrade Signs, use the Astral Anvil.",
+        "To try new schools, open the Party Community Terminal.",
+        "To invite friends, open the Party tab in your inventory."
+      ]
+    },
+    {
+      "page": 24,
+      "spread": 12,
+      "topic": "Now It's Your Turn to Choose",
+      "title": "Mouse's bookmarks",
+      "body": [
+        "Forgot a step? Flip to the corners Mouse folded down.",
+        "Oh—where's my Hamburger? ...I have to beat you first?",
+        "Deal! Mimi, keep score! Mimi?",
+        "...Right, I let her clock out. Guess you're up, Mouse!",
+        "I promised to teach you, not go easy on you!"
+      ],
+      "caption": [
+        "Missing Star Coins     → pp. 7–8",
+        "J does nothing         → pp. 10–12",
+        "Card won't slot in     → p. 14",
+        "Chip slot disappeared  → p. 16",
+        "Chips are garbled      → pp. 19–20",
+        "Question Mark silent   → p. 21"
+      ]
+    }
+  ]
+}

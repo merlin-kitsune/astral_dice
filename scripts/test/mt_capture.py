@@ -88,7 +88,7 @@ def usage():
         "  prune    删除不属于当前世代的历史截图并重写清单（--keep 只解析不使用，同 ps1）",
         "",
         "选项（参数名连字符不敏感：--list-latest == -ListLatest == --list_latest）:",
-        "  --version <v>       必填：1.21.1 | 1.20.1 | 26.1.2 | fabric-1.20.1 | fabric-1.21.1",
+        "  --version <v>       必填：1.21.1 | 1.20.1 | 26.1.2",
         "                      （合法值以 mt_paths.VERSIONS 为准，本行只是用法提示）",
         "  --tag <名>          capture 必填：截图标签（决定文件名 <tag>_<run>.png / 断言按 tag 取图）",
         "  --mode <f2|window>  默认 f2",
@@ -246,15 +246,9 @@ def find_window(version):
     if len(matched) == 1:
         return matched[0][0]
     if not matched and len(candidates) == 1:
-        # 窗口标题里只有**游戏版本**，没有整条线的名字：
-        # fabric 线的窗口标题是 "Minecraft* 1.20.1"，而 version 是 "fabric-1.20.1"，
-        # 直接比全串永远命中不了（2026-11-03 实测：mt_capture 每次都回落整屏抓图）。
-        # 故回落判据用「版本尾段」（fabric-1.20.1 → 1.20.1），仍只在唯一候选时使用。
+        # 仅在唯一候选的窗口标题包含游戏版本时回落。
         title = candidates[0][2].lower()
-        tokens = [version.lower()]
-        if "-" in version:
-            tokens.append(version.rsplit("-", 1)[-1].lower())
-        if any(t and t in title for t in tokens):
+        if version and version.lower() in title:
             return candidates[0][0]
     return 0
 

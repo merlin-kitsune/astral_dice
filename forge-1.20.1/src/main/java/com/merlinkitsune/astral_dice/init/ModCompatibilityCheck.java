@@ -18,7 +18,7 @@ import net.minecraftforge.forgespi.language.IModInfo;
  * 维护一份货币数据 —— 同时安装会让同一枚星币被两套系统各自记账（双份余额、双份拾取判定、
  * 两套按钮叠在同一个物品栏界面上），不存在安全共存的方式。
  *
- * <p><b>⚠️ 永久不兼容（2026-11-09 用户裁决）</b>：这两项与本模组的「星币钱包」开关<strong>无关</strong> ——
+ * <p><b>⚠️ 永久不兼容</b>：这两项与本模组的「星币钱包」开关<strong>无关</strong> ——
  * 即使把 {@code config/astral_dice-common.toml} 的 {@code [star_coin_wallet] enable_star_coin_wallet}
  * 改为 {@code false}，命中仍然拒绝启动。唯一出路是从 mods 目录移除上述模组。
  * 理由：二者与本模组内置的钱包在货币记账、拾取判定与物品栏按钮上结构重叠，
@@ -65,7 +65,7 @@ public final class ModCompatibilityCheck {
     /**
      * 黑名单：命中任意一项、且该项的前提条件成立，即拒绝启动。
      *
-     * <p>2026-11-09 用户裁决：两项均为**永久不兼容**，与「星币钱包」开关无关。
+     * <p>两项均为**永久不兼容**，与「星币钱包」开关无关。
      * SG-Economy 是 Magic Coins 的前置（二者通常一起安装），因此同时列出、同时拒绝。
      */
     private static final List<Entry> BLACKLIST = List.of(

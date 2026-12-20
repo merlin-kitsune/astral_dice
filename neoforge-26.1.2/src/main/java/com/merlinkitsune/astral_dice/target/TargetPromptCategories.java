@@ -9,7 +9,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 目标选择器 ActionBar 的「目标类别」词表（2026-11-14 用户裁决）。
+ * 目标选择器 ActionBar 的「目标类别」词表。
  *
  * <p>选择中的提示只显示「选择的目标准类」，**不再拼接技能 / 效果牌名字**。
  * 允许的词只有六种：{@link #HOSTILE}（敌对）、{@link #FRIENDLY}（友方）、
@@ -41,7 +41,7 @@ public final class TargetPromptCategories {
     /**
      * TargetType → 默认类别。
      *
-     * <p>口径（2026-11-14）：ENEMY / ENEMY_OR_RIVAL → 敌对；CREATURE / CREATURE_OR_RIVAL → 中立；
+     * <p>口径：ENEMY / ENEMY_OR_RIVAL → 敌对；CREATURE / CREATURE_OR_RIVAL → 中立；
      * NON_HOSTILE → 友方；LIVING → 任意；PLAYER → 玩家。CREATURE 实际含敌对生物，词表里没有更贴近的
      * 单词，暂按「中立」显示；语义仍以 {@link TargetType} 过滤为准。
      */

@@ -31,8 +31,7 @@ public final class ClientAlpha {
     /** 当前实体是否是"带半透明效果、且应被渲染成半透明"的玩家。 */
     public static boolean isTranslucentPlayer(Entity entity) {
         return entity instanceof Player player
-                && (player.hasEffect(ModEffects.ALANA_IRON_MAIDEN.get())
-                 || player.hasEffect(ModEffects.DEEPSEEK_FISHING.get()));
+                && player.hasEffect(ModEffects.ALANA_IRON_MAIDEN.get());
     }
 
     public static void push(float alpha) {

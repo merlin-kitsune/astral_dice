@@ -1,5 +1,9 @@
 package com.merlinkitsune.astral_dice.event;
 
+import com.merlinkitsune.astral_dice.shop.ChipResearch;
+import top.theillusivec4.curios.api.event.CurioCanEquipEvent;
+import com.merlinkitsune.astral_dice.item.sign.SignDiceState;
+import com.merlinkitsune.astral_dice.item.sign.SignActiveTargetLocks;
 import com.merlinkitsune.astral_dice.combat.CombatPowerSnapshot;
 
 import com.merlinkitsune.astral_dice.item.card.TemporaryCardUtil;
@@ -12,12 +16,12 @@ import com.merlinkitsune.astral_dice.component.ModDataComponents;
 import com.merlinkitsune.astral_dice.component.WeaponEnhancement;
 import com.merlinkitsune.astral_dice.network.DamageNumberPayload;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
+import com.merlinkitsune.astral_dice.item.chip.RecurrenceChipItem;
 import com.merlinkitsune.astral_dice.item.ChargeManager;
 import com.merlinkitsune.astral_dice.item.chip.AdrenalineChipItem;
 import com.merlinkitsune.astral_dice.item.chip.ElectricSwordChipItem;
 import com.merlinkitsune.astral_dice.item.chip.AirbagChipItem;
 import com.merlinkitsune.astral_dice.item.chip.WhetstoneChipItem;
-import com.merlinkitsune.astral_dice.item.sign.ParunanSignItem;
 import com.merlinkitsune.astral_dice.item.sign.BaseSignItem;
 import com.merlinkitsune.astral_dice.item.sign.BonnieSignItem;
 import com.merlinkitsune.starengine.item.BossEntityUtil;
@@ -115,23 +119,27 @@ import com.merlinkitsune.starengine.event.ModEffectRemoval;
 
 @EventBusSubscriber(modid = com.merlinkitsune.astral_dice.AstralDiceMod.MODID)
 public class PlayerTickEvents {
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void checkChipResearch(CurioCanEquipEvent event) {
+        if (ChipResearch.locked(event.getSlotContext().entity(), event.getStack())) {
+            event.setEquipResult(false);
+        }
+    }
+
     @SubscribeEvent
     public static void onPlayerTickPre(PlayerTickEvent.Pre event) {
         Player player = event.getEntity();
         if (player.level().isClientSide()) return;
+        CurioSlotUtil.rejectLockedChips(player);
         // 玩家侧效果保护:外部清除后下一 tick 补回(未声明可清除者一律不受外部影响,2026-10-23 裁决)
         PlayerEffectProtection.tick(player);
         EffectTimerGuard.tick(player);
-        // 立牌"待命"等待器已随目标选择器并入而移除(2026-09-17:主线 → dev-next 合并裁决),原先在此的
-        // BaseSignItem.tickSignReadyTimeout(player) 不再存在;立牌主动的冷却门槛改由
-        // BaseSignItem#performSkill 第 6 步按"是否已进入目标选择会话"判定。
+        SignActiveTargetLocks.finishEffectCorrections(player);
         // 立牌主动技能"三态化"(第二批):锁定(生效中)态的玩家级判定——
         // ① 忍者宽限 1:00 内未出任何效果牌 ⇒ 强制重置出牌状态并起冷却;
         // ② 其余立牌门控计时器跑完 ⇒ 必起冷却(无空档);与立牌是否仍在饰品槽无关。
+        SignDiceState.reconcile(player, CurioSlotUtil.hasDiceEquipped(player));
         BaseSignItem.tickSignActiveLock(player);
-        // 大肥鱼立牌(deepseek)主动「大口干饭」:攻/防加成到期清理。放在 Pre 阶段每 tick 判定,
-        // tickBuff 以「结束刻归零后早退」保证重复调用安全(本线每 tick 只派发一次 Pre)。
-        com.merlinkitsune.astral_dice.item.sign.DeepseekSignItem.tickBuff(player);
     }
 
     // 计时器守卫:本模组自定义效果被成功施加时记录结束时刻(有限时长效果;无限时长效果不记录)
@@ -145,6 +153,8 @@ public class PlayerTickEvents {
         // (美工刀指示器、复仇之戟/原初核心的护甲折算、各立牌的状态机、治愈与赋能)。
         // 注意:与筹码/立牌无关的系统(临时牌自检、出牌周期、星币同步、效果牌手持选择)不受影响。
         final boolean diceGated = !CurioSlotUtil.hasDiceEquipped(player);
+        RecurrenceChipItem.tick(player, !diceGated);
+        BaseSignItem.refreshUpgradeAttributes(player, !diceGated);
         // 治愈:每 tick 驱动(内部按 60 秒结算 + 每 tick 刷新效果倒计时)
         if (!diceGated) HealingManager.tick(player);
         // 状态图标的维护**不受 diceGated 短路**,必须每 tick 都跑 ——
@@ -160,7 +170,7 @@ public class PlayerTickEvents {
         if (!diceGated) RevengeHalberdChipItem.updateArmorBonus(player);
         // 原初核心:赋能层数折算为真实护甲(1 防御力 = 1÷护甲系数 护甲值)
         if (!diceGated) com.merlinkitsune.astral_dice.item.chip.PrimordialCoreChipItem.updateArmorBonus(player);
-        // 效果牌「手持即选择」(2026-09-25 用户裁决):主手持有选择器类效果牌 ⇒ 自动开启目标选择会话
+        // 效果牌「手持即选择」:主手持有选择器类效果牌 ⇒ 自动开启目标选择会话
         // (门槛与按键兜底同源;移出手持的收官在 TargetSelectionManager.tick 侧,reason=released)
         // 26.1.2 平台差异:`ServerPlayer` 在本文件已由 `net.minecraft.server.level` 导入,直接用短名即可。
         if (player instanceof ServerPlayer serverPlayer) {
@@ -177,21 +187,21 @@ public class PlayerTickEvents {
         // 风水师立牌「白泽赐福」状态机:**每 tick** 做骰神赐福的下降沿检测 + 自检 + 效果续期
         // (不用 MobEffectEvent.Expired:该事件在外力移除/死亡/重连清场时不触发,会漏掉"赐福结束";
         //  下降沿把两条结束路径统一,且不会重复消费跳过计数 —— 见 ZhaoSignItem#tickBlessing)
-        if (!diceGated) com.merlinkitsune.astral_dice.item.sign.ZhaoSignItem.tickBlessing(player);
+        com.merlinkitsune.astral_dice.item.sign.ZhaoSignItem.tickBlessing(player);
         // 教主立牌「降神 / 狐光」:**每 tick** 驱动 —— 施法者侧派生加成缓存与护甲折算、目标侧骰神赐福下降沿
         // 状态机、狐光层数镜像为 HUD 效果(见 TeruSignItem#tick)。必须放在 tickCount % 20 早退之前:
         // 下降沿检测一旦漏 tick 就会错过"赐福结束"这一拍。
-        if (!diceGated) com.merlinkitsune.astral_dice.item.sign.TeruSignItem.tick(player);
+        com.merlinkitsune.astral_dice.item.sign.TeruSignItem.tick(player);
         // 绿洲女王立牌(nardis)「女王特权」:临时牌自检(**幂等**)——真值 = 原生效果实例;
         // 「身上/骰子里还有临时牌,但玩家已没有 nardis_privilege 效果」⇒ 清空全部临时牌
         // (效果自然到期 / 被 /effect clear / 离线到期后重登 / 异常残留,四条路径都走这一条);
         // 另含自毁巡查(每 20 tick 一次:非白名单槽位 + 附近地面掉落物)。
         // 必须放在 tickCount % 20 早退**之前**:漏 tick 就会让"效果已结束而临时牌还在"多挂一拍。
         TemporaryCardUtil.tick(player);
-        // 充能状态图标的可见性(2026-10-03 用户裁决):未装备任何**充能类筹码**时隐藏 HUD 图标,
+        // 充能状态图标的可见性:未装备任何**充能类筹码**时隐藏 HUD 图标,
         // 装备回筹码后恢复。前置 hasCharge 早退 ⇒ 没有充能的玩家零开销;showIcon 未变时
         // setIconVisibility 内部直接 return,不会每 tick 重建效果实例。
-        // 2026-10-21 用户裁决：删除「未装备充能类筹码时隐藏图标」的闸门 —— 只要有充能就显示。
+        // 删除「未装备充能类筹码时隐藏图标」的闸门 —— 只要有充能就显示。
         if (ChargeManager.hasCharge(player)) {
             com.merlinkitsune.astral_dice.effect.ChargeEffect.setIconVisibility(player, true);
         }
@@ -202,11 +212,11 @@ public class PlayerTickEvents {
         // 怪力乱神立牌(lingling)「拦截者」(§4.4 手持转换 / §5 数值刷新):
         // 佩戴时每 10t 一次 LinglingSignManager.tickPassive;失去佩戴时只做「有残留在身上」的清理
         // (零开销:buff 不在 ⇒ 只读判断即退)。
-        // ⚠️ 2026-10-21 用户裁决:强化拒止给的充能是**真实充能且永久到账**,不再有
+        // ⚠️ 强化拒止给的充能是**真实充能且永久到账**,不再有
         // 「额外充能层」的回收路径 ⇒ 这里只按 buff 判定,不得再回扣任何层数。
         // **不放在 diceGated 里**:骰子被摘掉不会派发任何事件,而清场必须仍然发生。
         if (player.tickCount % 10 == 0) {
-            // 2026-10-27 用户裁决：强化拒止必须依附「怪力乱神」立牌 ⇒ 每 10t 对账一次持有集合
+            // 强化拒止必须依附「怪力乱神」立牌 ⇒ 每 10t 对账一次持有集合
             //（未佩戴立牌 ⇒ 手里的强化拒止**卡牌**换回等张数路障；物品形态不动，靠使用时的立牌闸门拦）
             com.merlinkitsune.astral_dice.item.sign.LinglingSignManager.reconcileInventory(player);
             if (com.merlinkitsune.astral_dice.item.sign.LinglingSignManager.isEquipped(player)) {
@@ -219,7 +229,7 @@ public class PlayerTickEvents {
             CombatPowerSnapshot.tick(serverPlayer);
         }
         if (player.tickCount % 20 != 0) return;
-        // 「历史常驻写法」残留归一(2026-10-04):把旧版本写入存档、仍是 Integer.MAX_VALUE
+        // 「历史常驻写法」残留归一:把旧版本写入存档、仍是 Integer.MAX_VALUE
         // 递减产物的本模组常驻效果改写为原版无限时长(-1),使其在界面显示 ∞。
         // 判据与理由见 normalizeLegacyInfiniteDurations 的 javadoc。放在 % 20 早退之后 = 每秒一次。
         normalizeLegacyInfiniteDurations(player);
@@ -239,7 +249,7 @@ public class PlayerTickEvents {
 
     // 美工刀-初级/锋利状态效果:佩戴对应筹码且生命值 ≥60% 或处于"汲取"状态时显示效果图标,否则移除
     // 美工刀-初级/锋利状态效果:佩戴对应筹码且生命值 ≥60%(或处于「汲取」)时**常驻显示**。
-    // 2026-09-30 用户裁决:显示与骰神赐福**完全解绑**、时长改为无限 —— 只要自身触发条件成立就一直显示。
+    // 显示与骰神赐福**完全解绑**、时长改为无限 —— 只要自身触发条件成立就一直显示。
     // (其额外加伤仍只在骰战结算内生效:DiceCombatEvents 的赐福门控决定是否真的加伤。)
     private static void updateCutterEffect(Player player) {
         var curios = CuriosApi.getCuriosInventory(player);
@@ -253,23 +263,23 @@ public class PlayerTickEvents {
             hasCutter = onDice && curios.get().findFirstCurio(s -> s.is(ModItems.CUTTER_CHIP.get())).isPresent();
             hasBlade = onDice && curios.get().findFirstCurio(s -> s.is(ModItems.CUTTER_BLADE_CHIP.get())).isPresent();
         }
-        boolean fullHp = player.getHealth() >= player.getMaxHealth() * 0.6f || player.hasEffect(ModEffects.PAPARA_BITE);
+        boolean fullHp = player.getHealth() >= player.getMaxHealth() * 0.6f;
         boolean blessed = player.hasEffect(ModEffects.DICE_BLESSING);
         // 效果存在且剩余时长充足时不重复施加,避免每 tick 触发效果更新/同步包
-        // 2026-09-30 用户裁决:美工刀的**显示**与骰神赐福完全解绑,计时器改为无限 ——
+        // 美工刀的**显示**与骰神赐福完全解绑,计时器改为无限 ——
         // 只要自身触发条件(生命值 ≥60% 或处于「汲取」)成立就常驻显示;
         // 其额外加伤仍只在骰战结算内生效(DiceCombatEvents 的赐福门控内)。
         refreshIndicatorInfinite(player, ModEffects.CUTTER_READY, hasCutter && fullHp);
         refreshIndicatorInfinite(player, ModEffects.CUTTER_BLADE_READY, hasBlade && fullHp);
         // 手电筒-强光:佩戴筹码、处于骰神赐福状态且**确有加伤**(星光/4 ≥ 1)时显示效果图标
-        // 2026-10-01 用户裁决:伤害增加型筹码的「生效中」指示器**一律无限时长**
+        // 伤害增加型筹码的「生效中」指示器**一律无限时长**
         // (可生效即常驻显示),手电筒随之从 5 秒倒计时改为无限。
         refreshIndicatorInfinite(player, ModEffects.FLASHLIGHT_READY,
                 FlashlightChipItem.isEquipped(player) && blessed && StarLightManager.get(player) / 4 >= 1);
     }
 
     /**
-     * 伤害增加型筹码的「就位 / 生效中」指示器（2026-10-01 用户裁决）。
+     * 伤害增加型筹码的「就位 / 生效中」指示器。
      *
      * <p>口径：**只要加成可生效就常驻显示，时长一律无限**（不走倒计时）；条件消失即移除。
      * 与 {@link #updateCutterEffect} 同一范式，同属 {@code !diceGated} 分支 ——
@@ -279,7 +289,7 @@ public class PlayerTickEvents {
      * 磨刀石/肾上腺素 = 低血阈值；诅咒之剑 = 累计加成 > 0；
      * 电流剑 = 充能 ≥ 4（每 4 点 +1）。
      *
-     * <p>2026-10-22 用户裁决：**电磁炮的「就位」指示器已删除**（充能 ≥ 6 时不再挂图标），
+     * <p>**电磁炮的「就位」指示器已删除**（充能 ≥ 6 时不再挂图标），
      * 故本方法由 6 枚降为 5 枚。
      */
     private static void updateChipBonusIndicators(Player player) {
@@ -327,8 +337,6 @@ public class PlayerTickEvents {
      * 根据装备和附件上的保命冷却刷新图标，覆盖解除装备、重生和重登。
      */
     private static void updateProtectionCooldownIndicators(Player player) {
-        refreshIndicatorRemaining(player, ModEffects.WHETSTONE_GUARD_CD,
-                WhetstoneChipItem.isEquipped(player), ModAttachments.getWhetstoneGuardCooldownEnd(player));
         refreshIndicatorRemaining(player, ModEffects.AIRBAG_GUARD_CD,
                 AirbagChipItem.isEquipped(player), ModAttachments.getAirbagCooldownEnd(player));
         refreshIndicatorRemaining(player, ModEffects.ENDER_DICE_GUARD_CD,

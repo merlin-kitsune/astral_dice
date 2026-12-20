@@ -1,0 +1,62 @@
+// Run with ./gradlew -I tools/party-tests/check.gradle :forge-1.20.1:checkParties
+// Headless. Uses only compiled classes, Minecraft's codecs and the loader's own Java toolchain.
+allprojects { p ->
+    if (!(p.name in ['forge-1.20.1', 'neoforge-1.21.1', 'neoforge-26.1.2'])) return
+    p.plugins.withId('java') {
+        def main = p.sourceSets.main
+        def classes = p.layout.buildDirectory.dir('party-tests/classes')
+        def compile = p.tasks.register('compilePartyChecks', JavaCompile) {
+            dependsOn p.tasks.named('compileJava')
+            source p.fileTree(p.rootProject.file('tools/party-tests')) { include '*.java' }
+            classpath = main.output.classesDirs + main.compileClasspath
+            destinationDirectory.set(classes)
+            javaCompiler.set(p.javaToolchains.compilerFor(p.java.toolchain))
+            options.encoding = 'UTF-8'
+            options.compilerArgs.add('-proc:none')
+        }
+        def libraries = main.compileClasspath
+        if (p.name == 'forge-1.20.1') {
+            // Legacy compile artifacts can pull in a pre-release logger, unlike the game runtime.
+            def logging = p.configurations.detachedConfiguration(
+                    p.dependencies.create('org.slf4j:slf4j-api:2.0.1'),
+                    p.dependencies.create('org.apache.logging.log4j:log4j-core:2.19.0'))
+            logging.transitive = false
+            libraries = logging + libraries.filter { !it.name.startsWith('slf4j-api-') && !it.name.startsWith('log4j-core-') }
+        }
+        def tests = ['PartyBookTest', 'PartyCodecTest', 'PartyCommandTest', 'PartyProtocolTest', 'TokenLedgerTest', 'AiSignRulesTest', 'WalletLayoutTest', 'InvestigationProgressTest'].collect { testName ->
+            p.tasks.register('run' + testName, JavaExec) {
+                dependsOn compile
+                javaLauncher.set(p.javaToolchains.launcherFor(p.java.toolchain))
+                workingDir p.layout.buildDirectory.dir('party-tests')
+                classpath = p.files(classes) + main.output.classesDirs + libraries
+                def pkg = testName == 'WalletLayoutTest' ? 'client.party.' : 'party.'
+                mainClass.set('com.merlinkitsune.astral_dice.' + pkg + testName)
+                jvmArgs '-Djava.awt.headless=true', '-Dfile.encoding=UTF-8'
+            }
+        }
+        // Compile the small entity doubles in their own output. Never shadow Minecraft
+        // for the codec/protocol tests, production source sets or a running game.
+        def fixtures = p.layout.buildDirectory.dir('party-tests/companion-classes')
+        def compileCompanions = p.tasks.register('compileCompanionChecks', JavaCompile) {
+            dependsOn p.tasks.named('compileJava')
+            source p.fileTree(p.rootProject.file('tools/party-tests/companions')) { include '**/*.java' }
+            classpath = main.output.classesDirs + main.compileClasspath
+            destinationDirectory.set(fixtures)
+            javaCompiler.set(p.javaToolchains.compilerFor(p.java.toolchain))
+            options.encoding = 'UTF-8'
+            options.compilerArgs.add('-proc:none')
+        }
+        tests.add(p.tasks.register('runCompanionTest', JavaExec) {
+            dependsOn compileCompanions
+            javaLauncher.set(p.javaToolchains.launcherFor(p.java.toolchain))
+            workingDir p.layout.buildDirectory.dir('party-tests')
+            classpath = p.files(fixtures) + main.output.classesDirs + libraries
+            mainClass.set('com.merlinkitsune.astral_dice.party.CompanionTest')
+            jvmArgs '-Djava.awt.headless=true', '-Dfile.encoding=UTF-8'
+        })
+        p.tasks.register('checkParties') {
+            group = 'verification'
+            dependsOn tests
+        }
+    }
+}

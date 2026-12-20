@@ -6,8 +6,7 @@
 - **兼容性**：与 1.5.0 存档兼容，不需要迁移；联机互通号仍是 **1.5**，1.5.1 与 1.5.0 玩家可以互相联机。
 - **Forge 兼容下限放宽**：1.20.1 / Forge 线现在支持 **Forge 47.1.47 及以上**（此前要求 47.4.10 以上），仍停在 47.1.x 的整合包不必再升级 Forge。
 
-> **本版同时发布四个构建**：`astral_dice-1.5.1+neoforge_1.21.1.jar`（Minecraft 1.21.1 / NeoForge）、`astral_dice-1.5.1+forge_1.20.1.jar`（Minecraft 1.20.1 / Forge）、
-> `astral_dice-1.5.1+neoforge_26.1.2.jar`（Minecraft 26.1.2 / NeoForge）与 `astral_dice-1.5.1+fabric_1.20.1.jar`（Minecraft 1.20.1 / Fabric）。四条线同属一个 Release，tag 为 `1.5.1`。
+> 版本 `1.5.1` 的 Forge 与 NeoForge 构建为 `astral_dice-1.5.1+forge_1.20.1.jar`、`astral_dice-1.5.1+neoforge_1.21.1.jar`、`astral_dice-1.5.1+neoforge_26.1.2.jar`。
 
 ## BUG 修复
 
@@ -19,7 +18,7 @@
 
 ## 安装与前置（必读）
 
-- **`StarEngine` 仍需单独安装**（四条线都一样，版本 **1.1.1**）：发货 jar 不内嵌库，请把对应平台的 `starengine-<加载器>-1.1.1.jar` 放进 `mods`。
+- **`StarEngine` 仍需单独安装**（三条线都一样，版本 **1.1.1**）：发货 jar 不内嵌库，请把对应平台的 `starengine-<加载器>-1.1.1.jar` 放进 `mods`。
 - 1.20.1 的 Mixin 运行时：**Mixin Booster ≥0.1.3** 或 **Sinytra Connector**，二选一即可。
 - **不需要改配置、不需要迁移存档**：本版只改费用结算里的一处取值，配置项与存档格式都没动，旧存档直接进。
 

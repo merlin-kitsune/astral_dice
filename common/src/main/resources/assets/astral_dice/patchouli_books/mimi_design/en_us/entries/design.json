@@ -1,0 +1,12 @@
+{
+  "name": "astral_dice.mimi_design.name",
+  "category": "astral_dice:reference",
+  "icon": "astral_dice:mimi_sign",
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "astral_dice.mimi_design.landing",
+      "mimi_design": 1
+    }
+  ]
+}

@@ -13,11 +13,9 @@
 # 就绪判据（Linux 与 Windows 不同；2026-10-31 Lead 1.21.1 实机裁决）：
 #   * 主判据：AutoJS 客户端侧就绪 = GET /health 返回 200 且 MCP initialize + tools/call status
 #     报 sides[] 里 side=="client" 且 available=true → LAUNCH: READY，exit 0。
-#   * 辅助信息：日志 marker（1.21.1/1.20.1/fabric: "Total time to load game and open world was"；
+#   * 辅助信息：日志 marker（1.21.1/1.20.1: "Total time to load game and open world was"；
 #     26.1.2: "logged in with entity id" + "Loaded <N> advancements"）命中时额外打
 #     LAUNCH: WORLD_READY，但**不作为 READY 的必要条件**。
-#   * MT_ALLOW_NO_AUTOJS=1：允许 AutoJS 未就绪时用日志 marker 兜底判 READY；run/mods 无 AutoJS jar
-#     的线也自动允许 marker 兜底（无法探测）。两套都没有才 exit 2（通道不可用）/12（就绪超时）。
 #   * 原因：Linux dev 客户端默认停在标题画面、不自动开世界（1.21.1 实测 ~97s 后 AutoJS 就绪：
 #     health=ok、status registered=true available=true state="client running, no world loaded"）；
 #     Windows 测试台总用 quickplay 开世界，才能认 "Total time to load game and open world was"。
@@ -29,7 +27,7 @@
 #   1) run/start-<ver>.sh 存在且可执行 → 直接调用（gradle-launcher 产出）
 #   2) 否则回退 bash ./gradlew :<project>:runClient --console=plain
 #   Gradle daemon JVM 统一用 JDK 21（Gradle 要求 daemon JVM ≥21，按线切 17 会在配置期崩）；
-#   子项目 toolchain（forge/fabric=17、neoforge-1.21.1=21、neoforge-26.1.2=25）由 Gradle 自动发现。
+#   子项目 toolchain（forge=17、neoforge-1.21.1=21、neoforge-26.1.2=25）由 Gradle 自动发现。
 #   run/start-<ver>.sh 内部自己设置 JAVA_HOME（以其为准）；回退 gradlew 路径由本脚本注入 21。
 #
 # 日志：<log-dir>/<ver>-<ts>.log（绝不写 run/ 下既有日志）
@@ -58,17 +56,17 @@ usage() {
                               [--quickplay <世界名>] [--kill-on-timeout]
                               [--log-dir DIR] [--dry-run]
 
-  --version <ver>   1.21.1 | 1.20.1 | 26.1.2 | fabric-1.20.1 | fabric-1.21.1（必填）
+  --version <ver>   1.21.1 | 1.20.1 | 26.1.2（必填）
   --timeout <sec>   等待标题画面 READY（AutoJS 客户端侧就绪）上限，默认 600
   --wait-world <秒> READY 后再等世界就绪 marker 的秒数，默认 0=不等待（仅打印已命中的 marker）
-  --quickplay <名>  透传 -Pquickplay=<名>（经 run/start-*.sh 或 gradlew；build.gradle 四线已配置，
+  --quickplay <名>  透传 -Pquickplay=<名>（经 run/start-*.sh 或 gradlew；build.gradle 三线已配置，
                     26.1.2 用等号形式；本脚本传参未实机验证）
   --kill-on-timeout 超时后自动调 stop.sh 收停（默认只提示，不杀）
   --log-dir <dir>   日志目录，默认 <repo>/scripts/test/linux/logs
   --dry-run         只打印解析结果与将执行的命令，不启动
 
 就绪判据：AutoJS 客户端侧 health=200 + status(client available=true) → READY；
-           日志 marker 只作辅助信息（LAUNCH: WORLD_READY）；MT_ALLOW_NO_AUTOJS=1 时可用 marker 兜底。
+           日志标记仅补充世界加载信息。
 USAGE
 }
 
@@ -92,15 +90,13 @@ while [ $# -gt 0 ]; do
 done
 
 if [ -z "$VERSION" ]; then
-    echo "用法错误：必须给 --version（1.21.1 | 1.20.1 | 26.1.2 | fabric-1.20.1 | fabric-1.21.1）；-h 看用法" >&2
+    echo "用法错误：必须给 --version（1.21.1 | 1.20.1 | 26.1.2）；-h 看用法" >&2
     exit 2
 fi
 case "$VERSION" in
     1.21.1)        PROJECT="neoforge-1.21.1"; TOOLCHAIN_VER=21 ;;
     1.20.1)        PROJECT="forge-1.20.1";    TOOLCHAIN_VER=17 ;;
     26.1.2)        PROJECT="neoforge-26.1.2"; TOOLCHAIN_VER=25 ;;
-    fabric-1.20.1) PROJECT="fabric-1.20.1";   TOOLCHAIN_VER=17 ;;
-    fabric-1.21.1) PROJECT="fabric-1.21.1";   TOOLCHAIN_VER=21 ;;
     *) echo "用法错误：未知 --version $VERSION" >&2; exit 2 ;;
 esac
 case "$TIMEOUT" in
@@ -110,20 +106,9 @@ case "$WAIT_WORLD" in
     ''|*[!0-9]*) echo "用法错误：--wait-world 必须是整数秒（0=不等待）" >&2; exit 2 ;;
 esac
 
-# Loom 的子项目 runDir 是相对项目目录的 run/client（不是仓库根 run/<子项目名>）：
-#   fabric-1.20.1 → fabric-1.20.1/run/client；fabric-1.21.1 → fabric-1.21.1/run/client。
-# 日志/健康检查/pid 文件/残留扫描都按这个目录走，否则 fabric 线会看错地方（run/<ver> 不存在 → BLOCKED）。
+RUN_DIR="$REPO_ROOT/run/$PROJECT"
 AUTOJS_INJECT=0
-case "$VERSION" in
-    fabric-1.20.1|fabric-1.21.1)
-        RUN_DIR="$REPO_ROOT/$PROJECT/run/client"
-        AUTOJS_INJECT=1 ;;
-    1.20.1)
-        RUN_DIR="$REPO_ROOT/run/$PROJECT"
-        if [ "${MT_ALLOW_NO_AUTOJS:-0}" != "1" ]; then AUTOJS_INJECT=1; fi ;;
-    *)
-        RUN_DIR="$REPO_ROOT/run/$PROJECT" ;;
-esac
+if [ "$VERSION" = "1.20.1" ]; then AUTOJS_INJECT=1; fi
 
 conf_get() {
     local key="$1" def="${2:-}" v=""
@@ -142,7 +127,7 @@ scan_clients() {
         [ "$(cat "$p/comm" 2>/dev/null || true)" = "java" ] || continue
         cwd="$(readlink "$p/cwd" 2>/dev/null || true)"
         case "$cwd" in
-            "$REPO_ROOT"/run/*|"$REPO_ROOT"/fabric-*/run/*) printf '%s|%s\n' "$pid" "$cwd" ;;
+            "$REPO_ROOT"/run/*) printf '%s|%s\n' "$pid" "$cwd" ;;
         esac
     done
 }
@@ -169,7 +154,7 @@ tail_log() { echo "── 日志尾部 40 行（$1）──" >&2; tail -n 40 "$1
 # AutoJS 客户端侧探测：health==ok(200) 且 MCP initialize + tools/call status 报 client available=true。
 # 成功：stdout 打印 "health=ok state=... registered=... available=..."，exit 0；失败 exit 1。
 aj_probe() {
-    local endpoint="$1" base_url hdrf initf callf sid code health_body detail
+    local endpoint="$1" ready_side="$2" base_url hdrf initf callf sid code health_body detail
     local -a sid_args=()
     command -v python3 >/dev/null 2>&1 || return 1
     base_url="${endpoint%/mcp}"
@@ -200,7 +185,7 @@ aj_probe() {
         -H 'Accept: application/json, text/event-stream' \
         "${sid_args[@]}" \
         --data '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"status","arguments":{}}}' 2>/dev/null)" || code="000"
-    if [ "$code" = "200" ] && detail="$(python3 - "$initf" "$callf" <<'PY'
+    if [ "$code" = "200" ] && detail="$(python3 - "$initf" "$callf" "$ready_side" <<'PY'
 import json, sys
 
 def load_json(path):
@@ -236,7 +221,7 @@ try:
 except Exception:
     sys.exit(1)
 sides = data.get('sides') or []
-client = next((s for s in sides if s.get('side') == 'client'), None)
+client = next((s for s in sides if s.get('side') == sys.argv[3]), None)
 if not client:
     sys.exit(1)
 available = client.get('available')
@@ -278,17 +263,15 @@ for jar in "$RUN_DIR/mods"/*.jar; do
         *[Aa][Uu][Tt][Oo][Jj][Ss]*.jar) aj_n=$((aj_n + 1)); aj_names="$aj_names $b" ;;
     esac
 done
-# Forge 与 Fabric 通过 -PautojsTestMod=1 注入开发运行期 AutoJS。
-# 仍按 aj_n=1 走 AutoJS 主判据，否则会退化成 marker 兜底，P2（通道 registered/available）就没人验。
+# Forge 通过 -PautojsTestMod=1 注入开发运行期 AutoJS。
 if [ "$AUTOJS_INJECT" = 1 ]; then
     aj_n=1
     aj_names=" (injected via -PautojsTestMod=1 on dev classpath)"
 fi
 endpoint="$(conf_get MT_AUTOJS_ENDPOINT "${MT_AUTOJS_ENDPOINT:-http://127.0.0.1:25585/mcp}")"
 base_url="${endpoint%/mcp}"
-allow_no_autojs="${MT_ALLOW_NO_AUTOJS:-0}"
-# marker 兜底是否允许：显式逃生阀，或该线根本没有 AutoJS jar（无法探测）。
-if [ "$allow_no_autojs" = "1" ]; then marker_fallback=1; else marker_fallback=0; fi
+ready_side=client
+if [ -n "$QUICKPLAY" ]; then ready_side=server; fi
 
 residue="$(scan_clients || true)"
 if [ -n "$residue" ]; then
@@ -299,7 +282,7 @@ if [ -n "$residue" ]; then
                 echo "  先收停：bash scripts/test/linux/stop.sh --version $VERSION" >&2
                 exit 11
                 ;;
-            *) echo "LAUNCH: WARN — 其它线客户端在跑：PID $pid（cwd=$cwd）；全队只有一个 gradle 并发位" >&2 ;;
+            *) echo "LAUNCH: BLOCKED — 其它线客户端在跑：PID $pid（cwd=$cwd）" >&2; exit 11 ;;
         esac
     done <<< "$residue"
 fi
@@ -317,12 +300,12 @@ else
     CMD=(bash ./gradlew ":$PROJECT:runClient" --console=plain)
     START_SRC="bash ./gradlew :$PROJECT:runClient --console=plain"
 fi
-# Forge 和 Fabric 从开发运行期依赖加载 AutoJS 与 Rhino。
+# Forge 从开发运行期依赖加载 AutoJS 与 Rhino。
 if [ "$AUTOJS_INJECT" = 1 ]; then
     CMD+=("-PautojsTestMod=1")
 fi
 if [ -n "$QUICKPLAY" ]; then
-    # build.gradle 四线都实现 -Pquickplay：1.21.1/1.20.1/fabric → --quickPlaySingleplayer <名>；
+    # build.gradle 三线都实现 -Pquickplay：1.21.1/1.20.1 → --quickPlaySingleplayer <名>；
     # 26.1.2 必须等号形式 --quickPlaySingleplayer=<名>（见 neoforge-26.1.2/build.gradle）。本脚本传参未实机验证。
     CMD+=("-Pquickplay=$QUICKPLAY")
 fi
@@ -335,7 +318,7 @@ if [ "$DRY" = 1 ]; then
     echo "LAUNCH: DRY-RUN — 未启动任何进程"
     echo "  version      = $VERSION"
     echo "  project      = :$PROJECT"
-    echo "  daemon_jvm   = $JDK_HOME（Gradle daemon JVM，需 ≥21；四线统一）"
+    echo "  daemon_jvm   = $JDK_HOME（Gradle daemon JVM，需 ≥21；三线统一）"
     echo "  toolchain    = $TOOLCHAIN_VER（Gradle 自动发现，本机需在位）"
     echo "  run_dir      = $RUN_DIR"
     echo "  start_source = $START_SRC"
@@ -344,14 +327,68 @@ if [ "$DRY" = 1 ]; then
     echo "  pid_file     = $PIDFILE"
     echo "  timeout      = ${TIMEOUT}s（等 AutoJS 客户端侧 READY；旧日志 marker 不作必要条件）"
     echo "  wait_world   = ${WAIT_WORLD}s（READY 后额外等世界 marker，0=不等）"
-    echo "  autojs_jar   = ${aj_n} 个 ${aj_names:-（无 → 允许 marker 兜底）}"
-    echo "  ready_by     = AutoJS health=200 + status(client available=true)；marker 仅辅助"
+    echo "  autojs_jar   = ${aj_n} 个 ${aj_names:-（无）}"
+    echo "  ready_by     = AutoJS health=200 + status($ready_side available=true)；marker 仅辅助"
     exit 0
+fi
+
+if ! python3 - "$endpoint" <<'PORT_PY'
+import socket
+import sys
+from urllib.parse import urlsplit
+
+def is_local(host):
+    try:
+        addresses = socket.getaddrinfo(host, 0, type=socket.SOCK_STREAM)
+    except socket.gaierror:
+        return False
+    for family, kind, protocol, _, address in addresses:
+        try:
+            # Binding to an ephemeral port checks the address without starting a listener.
+            with socket.socket(family, kind, protocol) as probe:
+                probe.bind(address)
+        except OSError:
+            continue
+        return True
+    return False
+
+
+endpoint = urlsplit(sys.argv[1])
+port = endpoint.port or (443 if endpoint.scheme == "https" else 80)
+test_ports = {25565, 25585}
+if endpoint.hostname and port not in test_ports and is_local(endpoint.hostname):
+    test_ports.add(port)
+busy = set()
+for table in ("/proc/net/tcp", "/proc/net/tcp6"):
+    try:
+        with open(table, encoding="ascii") as sockets:
+            next(sockets)
+            for row in sockets:
+                fields = row.split()
+                if fields[3] == "0A":
+                    listener = int(fields[1].rsplit(":", 1)[1], 16)
+                    if listener in test_ports:
+                        busy.add(str(listener))
+    except FileNotFoundError:
+        if table == "/proc/net/tcp":
+            raise
+if not busy and endpoint.hostname:
+    try:
+        with socket.create_connection((endpoint.hostname, port), timeout=0.5):
+            busy.add(f"{endpoint.hostname}:{port}")
+    except OSError:
+        pass
+if busy:
+    print("LAUNCH: BLOCKED — 已有测试端口在监听：" + ", ".join(sorted(busy)), file=sys.stderr)
+    sys.exit(1)
+PORT_PY
+then
+    exit 11
 fi
 
 MT_AUTOJS_ON_CLASSPATH="$AUTOJS_INJECT" python3 "$REPO_ROOT/scripts/test/mt_env.py" runtime --version "$VERSION" || exit $?
 # NeoForge 此时已从仓库同步必需的 AutoJS jar。
-if [ "$AUTOJS_INJECT" = 0 ] && [ "$allow_no_autojs" != "1" ]; then aj_n=1; fi
+case "$VERSION" in 1.21.1|26.1.2) aj_n=1 ;; esac
 
 mkdir -p "$LOG_DIR"
 echo "LAUNCH: starting $VERSION (:$PROJECT) …"
@@ -395,7 +432,7 @@ while [ "$(date +%s)" -lt "$deadline" ]; do
     # AutoJS 客户端侧完整探测（≥5s 一次，避免频繁 initialize/tools-call）
     if [ "$aj_n" -gt 0 ] && [ $((now - last_probe)) -ge 5 ]; then
         last_probe=$now
-        if aj_detail="$(aj_probe "$endpoint" 2>/dev/null)" && [ -n "$aj_detail" ]; then
+        if aj_detail="$(aj_probe "$endpoint" "$ready_side" 2>/dev/null)" && [ -n "$aj_detail" ]; then
             aj_ok=1
             break
         fi
@@ -404,9 +441,9 @@ while [ "$(date +%s)" -lt "$deadline" ]; do
     if ! kill -0 "$WRAPPER_PID" 2>/dev/null; then
         # 进程已退出：再确认一次 AutoJS / marker，两者皆无才算 FAIL
         if [ "$aj_n" -gt 0 ] && [ "$aj_ok" = 0 ]; then
-            if aj_detail="$(aj_probe "$endpoint" 2>/dev/null)" && [ -n "$aj_detail" ]; then aj_ok=1; fi
+            if aj_detail="$(aj_probe "$endpoint" "$ready_side" 2>/dev/null)" && [ -n "$aj_detail" ]; then aj_ok=1; fi
         fi
-        if [ "$aj_ok" = 1 ] || { [ -n "$marker" ] && [ "$marker_fallback" = 1 ]; }; then
+        if [ "$aj_ok" = 1 ]; then
             break
         fi
         echo "LAUNCH: FAIL — 启动进程已退出且未就绪（wrapper PID $WRAPPER_PID；health_seen=$health_seen）" >&2
@@ -420,37 +457,27 @@ while [ "$(date +%s)" -lt "$deadline" ]; do
         exit 1
     fi
 
-    # marker 兜底：显式逃生阀（或该线无 AutoJS jar）时，marker 出现即可 READY
-    if [ -n "$marker" ] && [ "$marker_fallback" = 1 ]; then
-        break
-    fi
     sleep 2
 done
 
 if [ "$aj_ok" != 1 ]; then
-    if [ -n "$marker" ] && [ "$marker_fallback" = 1 ]; then
-        echo "LAUNCH: READY — $VERSION（AutoJS 未就绪，marker 兜底：$marker）"
-        echo "  autojs      = 未响应（marker_fallback=1：MT_ALLOW_NO_AUTOJS=${allow_no_autojs} / aj_n=${aj_n}）"
-    else
-        tail_log "$LOG"
-        if [ "$aj_n" -gt 0 ] && [ "$health_seen" = 0 ]; then
-            echo "LAUNCH: ERROR — ${TIMEOUT}s 内 AutoJS 端点从未响应 health（$endpoint），且无世界 marker" >&2
-            echo "  run/$PROJECT/mods 有 AutoJS jar，但端点不可用；逃生阀：MT_ALLOW_NO_AUTOJS=1（需日志 marker 兜底）" >&2
-            if [ "$KILL_ON_TIMEOUT" = 1 ]; then bash "$DIR/stop.sh" --version "$VERSION" >&2 || true; fi
-            exit 2
-        fi
-        echo "LAUNCH: TIMEOUT — ${TIMEOUT}s 内 AutoJS 客户端侧未就绪（health_seen=$health_seen）" >&2
-        if [ "$health_seen" = 1 ]; then
-            echo "  health 已响应但 status 未报 client available=true（可能仍在加载世界/脚本；可 --timeout 放宽）" >&2
-        fi
-        if [ "$KILL_ON_TIMEOUT" = 1 ]; then
-            echo "LAUNCH: --kill-on-timeout → 调 stop.sh 收停" >&2
-            bash "$DIR/stop.sh" --version "$VERSION" >&2 || true
-        else
-            echo "  手动收停：bash scripts/test/linux/stop.sh --version $VERSION" >&2
-        fi
-        exit 12
+    tail_log "$LOG"
+    if [ "$aj_n" -gt 0 ] && [ "$health_seen" = 0 ]; then
+        echo "LAUNCH: ERROR — ${TIMEOUT}s 内 AutoJS 端点从未响应 health（$endpoint），且无世界 marker" >&2
+        if [ "$KILL_ON_TIMEOUT" = 1 ]; then bash "$DIR/stop.sh" --version "$VERSION" >&2 || true; fi
+        exit 2
     fi
+    echo "LAUNCH: TIMEOUT — ${TIMEOUT}s 内 AutoJS 客户端侧未就绪（health_seen=$health_seen）" >&2
+    if [ "$health_seen" = 1 ]; then
+        echo "  health 已响应但 status 未报 client available=true（可能仍在加载世界/脚本；可 --timeout 放宽）" >&2
+    fi
+    if [ "$KILL_ON_TIMEOUT" = 1 ]; then
+        echo "LAUNCH: --kill-on-timeout → 调 stop.sh 收停" >&2
+        bash "$DIR/stop.sh" --version "$VERSION" >&2 || true
+    else
+        echo "  手动收停：bash scripts/test/linux/stop.sh --version $VERSION" >&2
+    fi
+    exit 12
 else
     echo "LAUNCH: READY — $VERSION 标题画面就绪（AutoJS 客户端侧 available=true）"
     echo "  autojs      = $aj_detail"

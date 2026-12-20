@@ -802,7 +802,7 @@ USAGE = """用法：
   --shift                 右键 + 潜行（仅 mouse left/right）
   --notches <n>           滚轮格数，非 0 且 |n| ≤ 32（缺省 -1 = 向下滚一格）
   --hold-ms <ms>          按住毫秒数（鼠标缺省 100；key w 缺省 1000）
-  --version <ver>         目标线：1.21.1 / 1.20.1 / 26.1.2 / fabric-1.20.1
+  --version <ver>         目标线：1.21.1 / 1.20.1 / 26.1.2
   --layout auto|as-is     注入前是否把窗口线程切到 en-US（缺省 auto）
   --hwnd <十进制>         直接指定窗口句柄（跳过窗口定位）
   --no-esc                声明本步不得引入归一化 Esc（cmd 子命令下配合 pause-lock）

@@ -1,0 +1,38 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "astral_dice:item/party_terminal"
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "custom_model_data": 1
+      },
+      "model": "astral_dice:item/party_terminal_starlight"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 2
+      },
+      "model": "astral_dice:item/party_terminal_healing"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 3
+      },
+      "model": "astral_dice:item/party_terminal_mark"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 4
+      },
+      "model": "astral_dice:item/party_terminal_charge"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 5
+      },
+      "model": "astral_dice:item/party_terminal_advanced"
+    }
+  ]
+}

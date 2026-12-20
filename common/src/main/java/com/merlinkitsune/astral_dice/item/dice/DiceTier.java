@@ -9,7 +9,7 @@ import java.util.function.Supplier;
 /**
  * 骰子阶层定义：统一描述某款骰子的 Curios 动态筹码栏规则与卡牌栏格数。
  *
- * <p>本类位于主项目 {@code common} 源码根，五个加载器线共用同一份实现；
+ * <p>本类位于主项目 {@code common} 源码根，三条加载器线共用同一份实现；
  * 不依赖任何加载器 API。
  *
  * <p>卡牌栏格数由骰子品质（品阶）决定，与星级无关；
@@ -27,9 +27,15 @@ public record DiceTier(String id, Supplier<Item> item,
                        IntUnaryOperator chipSlots,
                        int cardSlots) {
 
+    public DiceTier {
+        // 在注册时规范化一次。单项查询和列表快照共享同一个算子，保持视图相等。
+        IntUnaryOperator raw = java.util.Objects.requireNonNull(chipSlots, "chipSlots");
+        chipSlots = star -> Math.max(0, raw.applyAsInt(Math.max(0, star)));
+    }
+
     /** 筹码栏目标数量（必须佩戴骰子才有；未佩戴时由调用方回退 0）。 */
     public int targetChipSlots(int starLevel) {
-        return Math.max(0, chipSlots.applyAsInt(Math.max(0, starLevel)));
+        return chipSlots.applyAsInt(starLevel);
     }
 
     public boolean matches(ItemStack stack) {

@@ -22,10 +22,7 @@ import java.util.List;
  *       {@value #BROADCAST_STACKS} 点充能。</li>
  * </ul>
  *
- * <p><b>队伍口径</b>:装备者**有队伍** ⇒ 只发给半径内**同队**玩家;装备者**无队伍** ⇒ 发给半径内
- * **所有**其他玩家(与「银行卡-用不完 / 大碗炖肉」等友方发放口径一致,队伍判定统一走
- * {@link PartyRelations#hasTeam} / {@link PartyRelations#isSameTeam};半径过滤自算
- * {@code distanceToSqr <= 64})。
+ * <p>只影响范围内其他在线队友。
  *
  * <p><b>触发点</b>= {@code item/ChargeManager#addStacks}(获得充能的统一入口)在**层数实际增加**时回调
  * {@link #onChargeGained},与「消耗充能 → {@code EmpowerManager#onChargeConsumed}」互为对称。
@@ -85,12 +82,11 @@ public class InfiniteGridChipItem extends BaseChipItem {
     /** 半径内「其他友方玩家」:有队伍 ⇒ 仅同队;无队伍 ⇒ 范围内所有其他玩家。 */
     private static List<ServerPlayer> collectTargets(ServerLevel level, Player self) {
         double rangeSqr = (double) BROADCAST_RANGE * BROADCAST_RANGE;
-        boolean selfHasTeam = PartyRelations.hasTeam(self);
         List<ServerPlayer> out = new ArrayList<>();
         for (ServerPlayer other : level.players()) {
             if (other == self) continue;
             if (other.distanceToSqr(self) > rangeSqr) continue;
-            if (selfHasTeam && !PartyRelations.isSameTeam(self, other)) continue;
+            if (other.isSpectator() || !PartyRelations.isSameTeam(self, other)) continue;
             out.add(other);
         }
         return out;

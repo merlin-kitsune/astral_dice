@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.client;
 
+import com.merlinkitsune.astral_dice.event.EventChoicePage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
 
@@ -31,10 +32,18 @@ public final class EventChoiceClientHandler {
 
     /** 打开（或顶替）事件选择界面；重新投递时直接顶替旧界面。 */
     public static void open(int token, ResourceLocation firstEvent, ResourceLocation secondEvent,
-                            int firstDurationTicks, int secondDurationTicks, int timeoutTicks) {
-        Minecraft.getInstance().setScreen(
+                            int firstDurationTicks, int secondDurationTicks, int timeoutTicks, EventChoicePage page) {
+        Minecraft mc = Minecraft.getInstance();
+        if (page == EventChoicePage.REFRESHED) {
+            // 不能重开已被 ESC、切维度或新界面关闭的选择器。
+            if (mc.screen instanceof EventChoiceScreen screen && screen.token() == token) {
+                screen.replaceChoices(firstEvent, secondEvent, firstDurationTicks, secondDurationTicks, timeoutTicks);
+            }
+            return;
+        }
+        mc.setScreen(
                 new EventChoiceScreen(token, firstEvent, secondEvent, firstDurationTicks, secondDurationTicks,
-                        timeoutTicks));
+                        timeoutTicks, page));
     }
 
     /** 服务端权威倒计时同步：仅当当前界面就是同一 token 的选择界面时更新剩余 tick。 */

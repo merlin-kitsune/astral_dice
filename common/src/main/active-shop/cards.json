@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "cards": [
+    {
+      "item": "astral_dice:attack_card_epic",
+      "weight": 3,
+      "combat": true,
+      "min_star_level": 0
+    },
+    {
+      "item": "astral_dice:defense_card_epic",
+      "weight": 3,
+      "combat": true,
+      "min_star_level": 0
+    },
+    {
+      "item": "astral_dice:defense_card_dodge_counter",
+      "weight": 3,
+      "combat": true,
+      "min_star_level": 0
+    },
+    {
+      "item": "astral_dice:effect_card_donut",
+      "weight": 3,
+      "combat": false,
+      "min_star_level": 0
+    },
+    {
+      "item": "astral_dice:effect_card_rally",
+      "weight": 6,
+      "combat": false,
+      "min_star_level": 0
+    },
+    {
+      "item": "astral_dice:effect_card_assault_challenge",
+      "weight": 3,
+      "combat": false,
+      "min_star_level": 0
+    }
+  ]
+}

@@ -1,15 +1,10 @@
 package com.merlinkitsune.astral_dice.item.chip;
 
-import com.google.common.collect.HashMultimap;
-import com.google.common.collect.Multimap;
-import net.minecraft.core.Holder;
-import net.minecraft.resources.Identifier;
-import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import top.theillusivec4.curios.api.SlotContext;
+import top.theillusivec4.curios.api.CurioAttributeModifiers;
 
 /**
  * 夹心饼干筹码(一般/可口/美味):最大生命值 +4/+8/+8(属性修饰器,装备期间生效)。
@@ -27,6 +22,7 @@ public class SandwichChipItem extends BaseChipItem {
     public static final int ATTACK_HP_THRESHOLD = 20;
     /** 夹心饼干-美味:超出门槛部分每多少点生命值 +1 攻击力 */
     public static final int ATTACK_HP_PER_POINT = 4;
+    public static final int MAX_ATTACK_BONUS = 10;
 
     private final int healthBonus;
 
@@ -36,13 +32,11 @@ public class SandwichChipItem extends BaseChipItem {
     }
 
     @Override
-    public Multimap<Holder<Attribute>, AttributeModifier> getAttributeModifiers(
-            SlotContext slotContext, Identifier id, ItemStack stack) {
-        Multimap<Holder<Attribute>, AttributeModifier> map = HashMultimap.create();
-        map.put(Attributes.MAX_HEALTH,
-                new AttributeModifier(attributeModifierId("health"), healthBonus,
-                        AttributeModifier.Operation.ADD_VALUE));
-        return map;
+    public CurioAttributeModifiers getDefaultCurioAttributeModifiers(ItemStack stack) {
+        return CurioAttributeModifiers.builder()
+                .addModifier(Attributes.MAX_HEALTH, new AttributeModifier(attributeModifierId("health"),
+                        healthBonus, AttributeModifier.Operation.ADD_VALUE), "chip")
+                .build();
     }
 
     // 夹心饼干-美味:当前最大生命值带来的攻击加成(超出 20 点的部分,每 4 点 +1;不满足门槛为 0)
@@ -50,6 +44,6 @@ public class SandwichChipItem extends BaseChipItem {
         if (player == null) return 0;
         int maxHp = (int) Math.floor(player.getMaxHealth());
         if (maxHp <= ATTACK_HP_THRESHOLD) return 0;
-        return (maxHp - ATTACK_HP_THRESHOLD) / ATTACK_HP_PER_POINT;
+        return Math.min(MAX_ATTACK_BONUS, (maxHp - ATTACK_HP_THRESHOLD) / ATTACK_HP_PER_POINT);
     }
 }

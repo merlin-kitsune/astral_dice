@@ -1,5 +1,7 @@
 package com.merlinkitsune.astral_dice.mixin;
 
+import com.merlinkitsune.astral_dice.advancement.WitherChallenge;
+
 import com.merlinkitsune.astral_dice.event.DorothyWarmthHealContext;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffects;
@@ -25,6 +27,7 @@ public abstract class RegenerationMobEffectMixin {
     @Inject(method = "applyEffectTick", at = @At("HEAD"))
     private void astralDice$pushRegenerationHealSource(LivingEntity target, int amplifier,
                                                        CallbackInfo ci) {
+        if ((Object) this == MobEffects.HEAL) WitherChallenge.instant(target, true, null);
         if ((Object) this != MobEffects.REGENERATION) return;
         DorothyWarmthHealContext.push(DorothyWarmthHealContext.Kind.REGENERATION, amplifier + 1);
     }
@@ -32,6 +35,7 @@ public abstract class RegenerationMobEffectMixin {
     @Inject(method = "applyEffectTick", at = @At("RETURN"))
     private void astralDice$popRegenerationHealSource(LivingEntity target, int amplifier,
                                                       CallbackInfo ci) {
+        if ((Object) this == MobEffects.HEAL) WitherChallenge.instant(target, false, null);
         if ((Object) this != MobEffects.REGENERATION) return;
         DorothyWarmthHealContext.pop();
     }

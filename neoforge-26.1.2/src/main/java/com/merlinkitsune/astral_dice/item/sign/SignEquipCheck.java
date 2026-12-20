@@ -1,5 +1,7 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -29,8 +31,15 @@ public final class SignEquipCheck {
 
     /** 是否佩戴了 {@code signItem} 且已佩戴骰子（被动统计的前提）。 */
     public static boolean isEquipped(Player player, Item signItem) {
-        if (player == null) return false;
-        if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
-        return hasSign(player, signItem);
+        return !findActiveSign(player, signItem).isEmpty();
+    }
+
+    /** 装备中的可用立牌。骰子与立牌必须同时在对应饰品中。 */
+    public static ItemStack findActiveSign(LivingEntity holder, Item signItem) {
+        if (!CurioSlotUtil.hasDiceEquipped(holder)) return ItemStack.EMPTY;
+        return CuriosApi.getCuriosInventory(holder)
+                .flatMap(inventory -> inventory.findFirstCurio(stack -> stack.is(signItem)))
+                .map(slot -> slot.stack())
+                .orElse(ItemStack.EMPTY);
     }
 }

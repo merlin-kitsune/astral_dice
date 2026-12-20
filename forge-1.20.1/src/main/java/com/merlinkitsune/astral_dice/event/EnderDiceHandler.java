@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.event;
 
+import com.merlinkitsune.astral_dice.effect.ClaudeBanEffect;
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.astral_dice.combat.DiceCombatModifiers;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
@@ -26,9 +27,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
-import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.event.entity.living.LivingUseTotemEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
@@ -46,7 +45,7 @@ import java.util.List;
  *   玩家在水中时不进行该传送;
  * - 除自身伪不死图腾触发外,主手/副手原版不死图腾触发保命时,若佩戴末影骰子也会执行同款瞬移(不消耗末影骰子冷却);
  * - 装备期间处于雨中/水下时,受到的伤害 +40%(注册为 {@link DiceCombatModifiers} 的受击侧伤害修饰器,
- *   由本类 HIGH 监听器与骰战路径共同消费;见 {@link #onLivingHurt})。
+ *   在护甲与魔法减免后、吸收前结算)。
  */
 @Mod.EventBusSubscriber(modid = AstralDiceMod.MODID)
 public final class EnderDiceHandler {
@@ -87,6 +86,7 @@ public final class EnderDiceHandler {
      * 安全条件:脚下为可站立方块(非空气/水面),落点无方块碰撞、无液体、且不在船上;玩家在水中不触发。
      */
     private static boolean tryTeleportToSafeGround(Player player) {
+        if (ClaudeBanEffect.banned(player)) return false;
         if (player.level().isClientSide()) return false;
         // 玩家在水中时无法触发传送(不死图腾仍正常生效)
         if (player.isInWater()) return false;
@@ -128,30 +128,16 @@ public final class EnderDiceHandler {
     }
 
     /** 播放末影传送粒子与音效(在原位置与落点均播放) */
-    private static void playTeleportEffects(ServerLevel level, Vec3 from, Vec3 to) {
-        level.sendParticles(ParticleTypes.PORTAL,
-                from.x, from.y + 1.0D, from.z, 40, 0.5D, 0.5D, 0.5D, 0.05D);
-        level.sendParticles(ParticleTypes.PORTAL,
-                to.x, to.y + 1.0D, to.z, 40, 0.5D, 0.5D, 0.5D, 0.05D);
-        level.playSound(null, from.x, from.y, from.z,
-                SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 1.0F, 1.0F);
-        level.playSound(null, to.x, to.y, to.z,
-                SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 1.0F, 1.0F);
+    public static void playTeleportEffects(ServerLevel level, Vec3 from, Vec3 to) {
+        playTeleportEffectAt(level, from);
+        playTeleportEffectAt(level, to);
     }
 
-    // 装备期间处于雨中或水下:受到的伤害 +40%(受击侧伤害修饰器,注册于 DiceCombatModifiers)。
-    // 本监听器是**修饰器的唯一应用点**(HIGH,覆盖环境/怪物/弹射物/非赐福攻击等全部来源),
-    // 并把本次实例的倍率登记给骰战路径搬运 —— 骰战在 LivingDamageEvent(NORMAL)以 setAmount(finalDmg)
-    // 覆盖式写入最终伤害,会整段替换此处乘出的那份值,故必须由骰战路径把同一倍率搬到它自己的最终值上
-    // (见 DiceCombatModifiers.applyVictimDamageModifiers 的 A3 口径);两处不会叠加放大:
-    // 修饰器在每个伤害实例内只求值一次,倍率只落在最终落地的那个值上。
-    @SubscribeEvent(priority = EventPriority.HIGH)
-    public static void onLivingHurt(LivingHurtEvent event) {
-        LivingEntity entity = event.getEntity();
-        if (entity.level().isClientSide()) return;
-        // amount ≤ 0 也必须调用:注册表借此刷新"本次实例倍率"槽,避免骰战路径读到上一次实例的陈旧倍率
-        event.setAmount((float) DiceCombatModifiers.applyVictimDamageModifiers(
-                entity, event.getSource(), event.getAmount()));
+    public static void playTeleportEffectAt(ServerLevel level, Vec3 point) {
+        level.sendParticles(ParticleTypes.PORTAL,
+                point.x, point.y + 1.0D, point.z, 40, 0.5D, 0.5D, 0.5D, 0.05D);
+        level.playSound(null, point.x, point.y, point.z,
+                SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 1.0F, 1.0F);
     }
 
     // 受到致命伤害:未处于冷却时触发一次不死图腾效果并进入 5:00 冷却

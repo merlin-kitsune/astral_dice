@@ -6,7 +6,7 @@ import net.minecraft.world.entity.LivingEntity;
 /**
  * 筹码商店的**限时单价折扣**（2026-11-08 少主立牌「双赢」被动）。
  *
- * <p>口径（用户裁决）：对目标使用主动技能后，**双方各自**获得一次「筹码单价 -5 星币（最低 5）」
+ * <p>口径：对目标使用主动技能后，**双方各自**获得一次「筹码单价 -5 星币（最低 5）」
  * 与「一次刷新次数」。折扣是短时段 buff，存在 attachment 上（{@link ModAttachments#CHIP_DISCOUNT_AMOUNT} /
  * {@link ModAttachments#CHIP_DISCOUNT_UNTIL}），**不进** {@link ChipShopState} —— 后者是玩家存档的
  * 商店运行态，且折扣需要能挂在附属注册的类玩家生物身上（{@code PlayerLikeTargets}）。
@@ -55,8 +55,13 @@ public final class ChipShopDiscounts {
         return Math.max(MIN_PRICE, basePrice - Math.max(0, discount));
     }
 
-    /** 按持有者当前折扣折算单价。 */
+    /** 报价优先使用兑换券，其次应用限时折扣和大甩卖折扣。 */
     public static int effectivePrice(LivingEntity living, int basePrice) {
-        return effectivePrice(basePrice, remaining(living));
+        ChipShopState state = living != null ? ChipShopState.get(living) : ChipShopState.EMPTY;
+        if (state.vouchers() > 0) return 0;
+        int price = effectivePrice(basePrice, remaining(living));
+        return state.clearanceDiscount()
+                ? effectivePrice(price, DISCOUNT)
+                : price;
     }
 }

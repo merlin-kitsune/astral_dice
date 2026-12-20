@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.item.card;
 
+import com.merlinkitsune.astral_dice.item.sign.EmaSignItem;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -29,6 +30,7 @@ public class HamburgerCardItem extends BaseEffectCardItem {
 
     @Override
     protected void applyEffect(Level level, Player user, LivingEntity applyTo, ItemStack stack) {
-        applyTo.heal(Math.max(1, (int) (applyTo.getMaxHealth() * HEAL_RATIO)));
+        com.merlinkitsune.astral_dice.item.sign.Permissions.heal(user, applyTo, Math.max(1, (int) (applyTo.getMaxHealth() * HEAL_RATIO))
+                + EmaSignItem.cardHealingBonus(user, applyTo));
     }
 }

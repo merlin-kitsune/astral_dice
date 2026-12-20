@@ -18,7 +18,7 @@ import net.minecraft.world.item.ItemStack;
  * 货币语义，留在本类 —— 与库「不持物品概念」的分工一致。
  *
  * <p><b>面额</b>：1 星币 = 1，1 星币袋 = 9（{@link #STAR_COIN_VALUE} / {@link #STAR_COIN_BAG_VALUE}）。
- * 这两个值与 {@code StarCoinHammerChipItem.COINS_PER_BAG} 必须同步；改动面额时还要核对既有的
+ * 改动面额时需要核对既有的
  * 「星光 ↔ 星币」换算（{@code ResourceConversion.STARLIGHT_PER_COIN}）。
  *
  * <p><b>口径</b>：

@@ -1,9 +1,12 @@
 package com.merlinkitsune.astral_dice.client;
 
+import com.merlinkitsune.astral_dice.item.card.BaseEffectCardItem;
+import com.merlinkitsune.astral_dice.item.sign.AiTargetSignItem;
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.astral_dice.network.TargetSelectCancelPayload;
 import com.merlinkitsune.astral_dice.network.TargetSelectConfirmPayload;
 import com.merlinkitsune.starengine.target.SelectorTargets;
+import com.merlinkitsune.astral_dice.network.ActionBars;
 import com.merlinkitsune.starengine.client.ActionBarManager;
 import com.merlinkitsune.starengine.api.target.TargetType;
 import net.minecraft.ChatFormatting;
@@ -38,69 +41,9 @@ import java.util.Optional;
 import com.merlinkitsune.starengine.combat.PartyRelations;
 
 /**
- * 目标选择器客户端状态机（第一人称 UX，**Create 强力胶式按键语义**）。
- *
- * 按键口径（2026-09-17 用户裁决，"强力胶式"交互；能否对自身使用由各动作的 {@code allowSelf} 决定 ——
- * 2026-09-25 当前为 true 的动作 = 游戏大师立牌「熊孩子特权」、加急加快 / 奢华大餐 / 狂暴三张效果牌
- * 与史莱姆立牌「治愈粘液」）：
- * <ul>
- *   <li><b>左键</b> = 确认目标（发送 {@link TargetSelectConfirmPayload}）；</li>
- *   <li><b>右键</b> = 对自身使用 —— 会话允许自身目标（{@link #allowSelf()}）时提交对自身的确认；
- *       否则（{@code allowSelf=false} 的动作 =「只能对目标释放」的主动技能：占星师 / 秘密侦探 / 枪匠 /
- *       商人 megas 的立牌动作，以及效果牌「你有我有」/「活体书页」/「符卡-祸」）= **收起（取消选择）**
- *       （2026-10-03 用户裁决：右键改为取消而不是只拦截 —— 旧行为只弹 actionbar 提示
- *       并保留会话（该 lang 键已删除）；</li>
- *   <li><b>右键 + 潜行</b> = 取消选择；</li>
- *   <li><b>ESC</b> = 原版照常打开暂停菜单，菜单一打开（{@code ScreenEvent.Opening}）即取消选择
- *       （**手持即选择类会话例外**：开着菜单也保留会话，见 {@link #onScreenOpening}）；</li>
- *   <li><b>主动技能键（默认 J）</b> = **完全不参与选择器**（2026-10-05 用户裁决）：选择会话期间按下它照常向服务端请求立牌主动技能，本类不做任何拦截（撤销 2026-10-03「按键收口」的口径）；</li>
- *   <li><b>移出主手</b> = 手持即选择类会话（四张效果牌）的收官方式：物品离开主手即退出选择
- *       （{@code reason=released}，无瞬态提示），此类会话**没有倒计时**、提示里也不出现剩余时间；</li>
- *   <li>选择期间滚轮拦截（**手持即选择类会话例外**，见 {@link #onMouseScroll}）、
- *       {@link ChatScreen} 豁免（命令聊天/自动化注入命令）均保留。</li>
- * </ul>
- *
- * 提示分工：中央 HUD 只画一行「目标名 + 距离 + 类型标签」（见 {@link TargetSelectOverlay}），其余提示
- * 一律走 actionbar —— 每 tick 刷新的**四态**稳态提示（未命中 / 可自身 / 正确目标 / 错误目标，
- * 末尾追加黄色剩余时间，见 {@link #steadyPrompt()}）与瞬态反馈（见 {@link #showPrompt}）。
- *
- * <h2>26.1.2 移植说明（相对 {@code neoforge-1.21.1} 基准的平台改写点）</h2>
- * <ul>
- *   <li><b>{@code PacketDistributor.sendToServer} → {@code ClientPacketDistributor.sendToServer}</b>：
- *       26.1.2 把 serverbound 发送拆到 {@code net.neoforged.neoforge.client.network.ClientPacketDistributor}
- *       （{@code net.neoforged.neoforge.network.PacketDistributor} 只剩服务端 → 客户端方向）；
- *       同版本 {@code client/KeyBindingSetup} 已用该形态。</li>
- *   <li><b>{@code OwnableEntity#getOwnerUUID()} → {@code getOwnerReference()}</b>：26.1.2 的
- *       {@code OwnableEntity} 只有 {@code getOwnerReference()/getOwner()/getRootOwner()}，
- *       {@code getOwnerUUID()} 已删除。本类两处（{@link #targetTagKey}、{@link #isFriendly}）改用
- *       {@code isOwner(...)} 读 {@code getOwnerReference().getUUID()} 与选择者 UUID 比较 —— 这是与
- *       1.21.1 **语义最接近**的改写：{@code getOwner()} 需要把引用解析成实体（未加载时返回 null，
- *       宠物在远处会退化为中立），而引用里直接带着 UUID（{@code EntityReference#getUUID()} 对已存实体
- *       与纯 UUID 两种形态都成立），故不引入解析副作用。</li>
- *   <li><b>客户端本地 actionbar 文案</b>用 {@code Player#sendOverlayMessage(Component)}
- *       （1.21.1 的 {@code displayClientMessage(text, true)} 在 26.1.2 已改名）。</li>
- *   <li>{@code @EventBusSubscriber(modid = …, value = Dist.CLIENT)} 在 26.1.2 逐字可用（{@code bus=} 已删，
- *       本类本来也没有）。</li>
- *   <li>其余全部逐字可用：{@code InputEvent.MouseButton.Pre} / {@code InputEvent.MouseScrollingEvent} /
- *       {@code GLFW.GLFW_PRESS|GLFW_MOUSE_BUTTON_LEFT|_RIGHT} / {@code event.setCanceled(true)} /
- *       {@code ScreenEvent.Opening#getScreen()} / {@code Minecraft.getInstance().options.keyAttack.setDown(false)} /
- *       {@code Entity#pick(double,float,boolean)} / {@code AABB#contains(Vec3)} / {@code AABB#clip(Vec3,Vec3)} /
- *       {@code AABB#expandTowards(Vec3)} / {@code AABB#inflate(double,double,double)} /
- *       {@code Component.translatableWithFallback(String,String)} / {@code Level#getEntities(Entity,AABB)} /
- *       {@code ActionBarManager.show(Component,int)}。</li>
- * </ul>
- *
- * <h2>本批（2026-09-25「手持即选择」+ 2026-09-19「指向外框即算指向」）相对 26.1.2 旧版的变化</h2>
- * <ol>
- *   <li>新增 {@link #holdToSelect} 会话标志与 {@link #releaseByHeldItem}/{@link #holdsCardForAction}：
- *       手持即选择类会话**无倒计时**（{@code expireTick = Long.MAX_VALUE}），收官改为「主手物品校验」；</li>
- *   <li>准星判定由原版 {@code ProjectileUtil#getEntityHitResult}（碰撞盒射线）改为
- *       {@link #pickFrameTarget}（**外框盒**射线，含「视点已在盒内 ⇒ 距离 0」分支）——
- *       与描边几何同源，实现「指向外框即算指向」；</li>
- *   <li>新增 {@link #notifyHeldSelectorBlocked}：未在选择中且主手持有选择器类效果牌时，
- *       左键给出与自身牌同源的「出牌数已满 / 冷却中」提示；</li>
- *   <li>滚轮与界面打开在手持即选择类会话下**不再拦截/取消**（玩家正是靠滚轮换槽把牌换下主手）。</li>
- * </ol>
+ * 目标选择器会话与输入。左键确认，右键在允许自选时确认自身，否则取消。潜行加右键取消。
+ * 暂停菜单会取消倒计时会话。手持选择会话跟踪主手物品，移出主手后关闭。
+ * 中央 HUD 显示命中目标，选择提示和剩余时间显示在物品栏上方。
  */
 @EventBusSubscriber(modid = AstralDiceMod.MODID, value = Dist.CLIENT)
 public final class TargetSelectionClient {
@@ -125,6 +68,8 @@ public final class TargetSelectionClient {
 
     private static boolean active;
     private static int token;
+    private static int[] eligibleTargetIds = new int[0];
+    private static boolean eligibilitySynced;
     private static TargetType targetType = TargetType.LIVING;
     private static double radius = 16.0;
     private static long expireTick;
@@ -228,36 +173,31 @@ public final class TargetSelectionClient {
      * HUD 类型标签的 lang 键后缀（{@code hostile} / {@code teammate} / {@code pet} /
      * {@code neutral} / {@code player}），键名 = {@code hud.astral_dice.target_select.tag.<后缀>}。
      *
-     * <p>推导口径与 {@link #highlightColor}/{@link #isFriendly}/{@link #isHostile} 同源：
-     * 玩家 → 同队（{@link #isFriendly}）为 {@code teammate}、非同队为 {@code player}；
-     * 其它生物中，选择者自己拥有的（{@link #isOwner}）为 {@code pet}，敌对（{@link #isHostile}）为
-     * {@code hostile}，其余为 {@code neutral}。
-     *
-     * <p>口径裁决（2026-09-18 用户裁决，维持现状）：{@code hostile} 取原版 {@code Enemy} 标记接口
-     * ⇒ 野生狼 / 北极熊 / 蜜蜂等「中立但可敌对」的生物显示「中立」（与框色黄同源）。**不得**改成
-     * 「会主动攻击我的生物」——那会与 {@link #highlightColor} 的框色口径脱节（红框配中立标签）。
+     * <p>保留自己的宠物标签。其他已登记随从按主人当前队伍显示队友、敌对或中立，
+     * 与高亮框共用服务端同步的关系。普通生物仍按原版敌对标志显示。
      */
     public static String targetTagKey(LivingEntity entity) {
         Minecraft mc = Minecraft.getInstance();
         Player selector = mc.player;
         if (entity instanceof Player) {
-            return selector != null && isFriendly(selector, entity) ? "teammate" : "player";
+            if (selector != null && isFriendly(selector, entity)) return "teammate";
+            return isHostile(entity) ? "hostile" : "player";
         }
         if (selector != null && isOwner(selector, entity)) {
             return "pet";
         }
+        if (selector != null && PartyRelations.isSameTeam(selector, entity)) return "teammate";
         return isHostile(entity) ? "hostile" : "neutral";
     }
 
     public static boolean isHostile(LivingEntity entity) {
-        return entity instanceof Enemy;
+        Boolean hostile = PartyRelations.playerHostility(Minecraft.getInstance().player, entity);
+        return hostile != null ? hostile : entity instanceof Enemy;
     }
 
-    // 友方判定:同一队伍(原版计分板 ∪ FTB Teams ∪ OPAC) —— 统一走 PartyRelations,见其类注释
+    // 只读服务端同步的关系。实际施放仍由服务端复核。
     public static boolean isFriendly(Player selector, LivingEntity entity) {
-        if (entity instanceof Player other) {
-            return PartyRelations.isSameTeam(selector, other);
-        }
+        if (PartyRelations.isSameTeam(selector, entity)) return true;
         return isOwner(selector, entity);
     }
 
@@ -281,11 +221,35 @@ public final class TargetSelectionClient {
      *
      * @param newHoldToSelect 手持即选择类会话（无倒计时；收官 = 主手物品离开）
      */
+    public static void updateEligibleTargets(int sessionToken, int[] entityIds) {
+        if (isActive() && sessionToken == token) {
+            eligibleTargetIds = entityIds;
+            eligibilitySynced = true;
+        }
+    }
+
+    private static boolean matchesTarget(Player player, LivingEntity target) {
+        if (BaseEffectCardItem.selectorFilter(actionId) != null
+                || AiTargetSignItem.supports(actionId)
+                || com.merlinkitsune.astral_dice.item.sign.EmaSignItem.ACTION_ID.equals(actionId)
+                || com.merlinkitsune.astral_dice.item.sign.MisakiSignItem.ACTION_ID.equals(actionId)) {
+            return eligibilitySynced && java.util.Arrays.binarySearch(eligibleTargetIds, target.getId()) >= 0;
+        }
+        if (eligibilitySynced && (com.merlinkitsune.astral_dice.item.sign.NancyLuSignItem.ACTION_ID.equals(actionId)
+                || (targetType == TargetType.PLAYER_OR_REGISTERED && !(target instanceof Player)))) {
+            return java.util.Arrays.binarySearch(eligibleTargetIds, target.getId()) >= 0;
+        }
+        return SelectorTargets.matches(targetType, player, target)
+                || com.merlinkitsune.astral_dice.target.PlayerLikeTargets.matchesSelection(targetType, player, target);
+    }
+
     public static void start(int newToken, int targetTypeOrd, double newRadius, int durationTicks, String newActionId,
                              boolean newAllowSelf, boolean newHoldToSelect) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null) return;
         token = newToken;
+        eligibleTargetIds = new int[0];
+        eligibilitySynced = false;
         targetType = TargetType.values()[Math.max(0, Math.min(targetTypeOrd, TargetType.values().length - 1))];
         radius = Math.max(1.0, newRadius);
         // 手持即选择类会话没有倒计时(服务端传 durationTicks=0):expireTick 写 Long.MAX_VALUE,
@@ -316,6 +280,11 @@ public final class TargetSelectionClient {
     public static void tick() {
         if (!isActive()) return;
         Minecraft mc = Minecraft.getInstance();
+        if (mc.player != null && mc.player.isSpectator()) {
+            // Server closes this session without applying manual hold-to-select suppression.
+            deactivate();
+            return;
+        }
         if (holdToSelect) {
             if (!holdsCardForAction(mc)) {
                 releaseByHeldItem();
@@ -361,7 +330,7 @@ public final class TargetSelectionClient {
         if (currentTarget == null) {
             LOGGER.debug("[Astral Dice][TargetSelectionClient] confirm ignored: no valid target (token={})", token);
             logPrompt("left", "no_target");
-            showPrompt(Component.translatable("msg.astral_dice.target_select.no_target"));
+            showPrompt(Component.translatable("msg.astral_dice.target_select.no_target").withStyle(ChatFormatting.RED));
             return;
         }
         logPrompt("left", "confirm");
@@ -428,9 +397,9 @@ public final class TargetSelectionClient {
         //   `expired` = 倒计时走完；其余（用户主动 / 第三方界面打开）= 被取消。
         // 两键文案对称，便于玩家区分「我到点了」还是「我不要了/被打断」。
         if ("expired".equals(reason)) {
-            showPrompt(Component.translatable("msg.astral_dice.target_select.expired"));
+            showPrompt(Component.translatable("msg.astral_dice.target_select.expired").withStyle(ChatFormatting.YELLOW));
         } else {
-            showPrompt(Component.translatable("msg.astral_dice.target_select.cancelled"));
+            showPrompt(Component.translatable("msg.astral_dice.target_select.cancelled").withStyle(ChatFormatting.YELLOW));
         }
     }
 
@@ -596,9 +565,7 @@ public final class TargetSelectionClient {
         LivingEntity newTarget = null;
         LivingEntity newRejected = null;
         if (aimed != null && aimed != player && aimed.isAlive()) {
-            if ((SelectorTargets.matches(targetType, player, aimed)
-                    || com.merlinkitsune.astral_dice.target.PlayerLikeTargets.matchesSelection(
-                            targetType, player, aimed))
+            if (matchesTarget(player, aimed)
                     && player.distanceToSqr(aimed) <= radius * radius) {
                 newTarget = aimed;
             } else {
@@ -639,7 +606,7 @@ public final class TargetSelectionClient {
      *
      * <p>盒 = {@link TargetSelectionHighlighter#hitFrameBox}（碰撞盒 ∪ 本帧实测模型外框，再外扩半线宽）；
      * 命中判据 = **视点已在盒内记 0 距离**，否则取线段与盒的 AABB 交点（{@link AABB#clip}），
-     * 最后取沿视线**最近**的那一个 ⇒ **指向外框范围即算指向该目标**（2026-09-19 用户要求），
+     * 最后取沿视线**最近**的那一个 ⇒ **指向外框范围即算指向该目标**，
      * 与「看着在框里」的观感一致。
      *
      * <p>截断沿用调用方给出的射线终点：射线在方块命中处结束，墙后的实体自然选不中
@@ -684,9 +651,7 @@ public final class TargetSelectionClient {
             if (!(entity instanceof LivingEntity living) || living == player) continue;
             if (!living.isAlive() || living.isSpectator()) continue;
             // 与瞄准判定同源，放行「类玩家生物」（附属注册面，见 PlayerLikeTargets）
-            if (!SelectorTargets.matches(targetType, player, living)
-                    && !com.merlinkitsune.astral_dice.target.PlayerLikeTargets.matchesSelection(
-                            targetType, player, living)) continue;
+            if (!matchesTarget(player, living)) continue;
             if (player.distanceToSqr(living) > radius * radius) continue;
             found.add(living);
         }
@@ -710,9 +675,7 @@ public final class TargetSelectionClient {
         // Handheld selection can stay active while a menu handles the mouse.
         if (Minecraft.getInstance().screen != null) return;
         if (!isActive()) {
-            // 未在选择中:手里拿着**选择器类效果牌**时,左键(确认键)也要给出「效果牌冷却/出牌数已满」提示 ——
-            // 否则本轮冷却期间持牌毫无反馈(2026-09-19 用户要求:按下左键同样要有冷却提示)。
-            // 文案与判据同自身牌(见 BaseEffectCardItem#isBlockedOnClient)。
+            // 未进入选择会话时，左键也可提示本轮次数已用尽及剩余冷却。
             if (event.getAction() == GLFW.GLFW_PRESS && event.getButton() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
                 notifyHeldSelectorBlocked();
             }
@@ -741,13 +704,11 @@ public final class TargetSelectionClient {
     }
 
     /**
-     * 手持**选择器类效果牌**但本轮被锁(出牌数已满 / 冷却中)时的左键提示。
+     * 手持选择器类效果牌且本轮次数已用尽时的左键提示。
      *
      * <p>文案与判据和自身牌 {@code BaseEffectCardItem#isBlockedOnClient} 完全一致(同一个 lang 键
      * {@code msg.astral_dice.effect_card_burst_full},含剩余秒数),只在本地显示、不发包。
      * 未选中目标时的左键原本完全静默,玩家只会觉得"牌没反应"。
-     *
-     * <p>26.1.2 平台改写：{@code Player#displayClientMessage(text, true)} → {@code Player#sendOverlayMessage(Component)}。
      */
     private static void notifyHeldSelectorBlocked() {
         Minecraft mc = Minecraft.getInstance();
@@ -760,9 +721,7 @@ public final class TargetSelectionClient {
         }
         if (!com.merlinkitsune.astral_dice.item.card.EffectCardPeriod.isBlocked(player)) return;
         int seconds = com.merlinkitsune.astral_dice.item.card.EffectCardPeriod.getRemainingBlockSeconds(player);
-        ActionBarManager.show(
-                Component.translatable("msg.astral_dice.effect_card_burst_full", seconds)
-                        .withStyle(ChatFormatting.RED), ACTIONBAR_TICKS);
+        ActionBars.localDeny("msg.astral_dice.effect_card_burst_full", seconds);
     }
 
     /**

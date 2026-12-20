@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.item.chip;
 
+import com.merlinkitsune.astral_dice.shop.ChipResearch;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import top.theillusivec4.curios.api.SlotContext;
@@ -29,6 +30,7 @@ public class BankCardChipItem extends BaseChipItem {
 
     @Override
     public void onEquip(SlotContext slotContext, ItemStack prevStack, ItemStack stack) {
+        if (ChipResearch.locked(slotContext.entity(), stack)) return;
         if (!(slotContext.entity() instanceof Player player)) return;
         if (player.level().isClientSide()) return;
         // ⚠️ Curios 官方签名 `onEquip(slotContext, prevStack, stack)`:第 2 参 prevStack 是**槽位原内容**

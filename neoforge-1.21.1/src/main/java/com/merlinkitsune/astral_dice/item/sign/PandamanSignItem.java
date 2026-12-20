@@ -1,31 +1,28 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
-import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
-import com.merlinkitsune.starengine.api.combat.HostileTargets;
+import com.merlinkitsune.astral_dice.item.FriendlyHealing;
+
+import com.merlinkitsune.astral_dice.advancement.Attempt;
+
+import com.merlinkitsune.astral_dice.combat.RadiusTargets;
+import com.merlinkitsune.astral_dice.combat.TeamTargets;
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
-import com.merlinkitsune.astral_dice.item.HealingManager;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.card.RandomCardHandler;
-import com.merlinkitsune.astral_dice.item.chip.FriendshipBadgeChipItem;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
 import net.neoforged.neoforge.event.entity.living.MobEffectEvent;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.phys.AABB;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.SlotContext;
 
 import java.util.List;
@@ -33,23 +30,7 @@ import java.util.Optional;
 import com.merlinkitsune.starengine.combat.PartyRelations;
 import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
 
-/**
- * 肉弹战车立牌(命名:pandaman,稀有)。
- *
- * <p>被动「有好有坏」:
- * <ul>
- *   <li>使用「汉堡」后获得 2 点最大生命上限(总最大生命不超过 100 点,卸下清除);</li>
- *   <li>使用「汉堡」或「巧克力蛋糕」后,使 8 格内友方玩家获得 2 点治疗与 1 点治愈。</li>
- * </ul>
- *
- * <p>主动「大吃特吃」(默认 180 秒冷却):
- * <ul>
- *   <li>获得一张随机治疗类效果牌(汉堡/巧克力蛋糕/奢华大餐);</li>
- *   <li>对 16 格内所有敌对目标施加「嘲讽」(1:00);</li>
- *   <li>被「嘲讽」目标攻击施加者时,触发反击(不消耗可激活反击次数);</li>
- *   <li>反击时若生命值未满,额外增加缺失生命值等值的伤害(常驻被动)。</li>
- * </ul>
- */
+/** 肉弹战车。主动发牌并嘲讽，食物牌反击层数在服务端成功出牌时统一发放。 */
 @EventBusSubscriber(modid = AstralDiceMod.MODID)
 public class PandamanSignItem extends BaseSignItem {
     /** 被动队友范围 */
@@ -63,9 +44,7 @@ public class PandamanSignItem extends BaseSignItem {
     /** 每次汉堡增加的最大生命值(点) */
     public static final int MAX_HEALTH_PER_HAMBURGER = 2;
     /** 友方直接治疗量(点) */
-    public static final float FRIENDLY_HEAL = 2.0f;
-    /** 友方治愈点数 */
-    public static final int FRIENDLY_HEALING_POINTS = 1;
+    public static final float FRIENDLY_HEAL = 1.0f;
     /** 最大生命加成修饰器 key */
     private static final String MAX_HEALTH_MODIFIER_KEY = "pandaman_max_health";
 
@@ -96,14 +75,15 @@ public class PandamanSignItem extends BaseSignItem {
         RandomCardHandler.giveCardTo(player, RandomCardHandler.CardCategory.HEALING);
 
         // 2. 嘲讽 16 格内所有敌对目标(含 Boss)
-        AABB aabb = player.getBoundingBox().inflate(TAUNT_RANGE);
-        List<LivingEntity> nearby = player.level().getEntitiesOfClass(LivingEntity.class, aabb,
-                // 嘲讽只对敌对生物生效,永不施加给玩家(AGENTS.md 既有约定):本次"敌对玩家"全局规则**不改**该例外,
-                // 故此处显式排除玩家并保留单参判定(玩家不是"嘲讽目标"的语义域)
-                e -> HostileTargets.isHostile(e) && !(e instanceof Player) && e.isAlive());
+        Attempt.begin(player, "taunt").forTicks(TAUNT_DURATION_TICKS);
+        List<LivingEntity> nearby = RadiusTargets.find(player.level(), LivingEntity.class, player.position(),
+                SignSkillUpgrade.PANDAMAN_TAUNT_RANGE.value(stack, (int) TAUNT_RANGE),
+                // 嘲讽只影响生物。有主随从须按施法者所在队伍判断敌我。
+                e -> TeamTargets.canTauntMob(player, e));
         for (LivingEntity target : nearby) {
-            PlayerEffectProtection.apply(target, new MobEffectInstance(ModEffects.PANDAMAN_TAUNT,
-                    TAUNT_DURATION_TICKS, 0, false, true));
+            if (!PlayerEffectProtection.apply(target, new MobEffectInstance(ModEffects.PANDAMAN_TAUNT,
+                    TAUNT_DURATION_TICKS, 0, false, true))) continue;
+            SignControls.applied(player, target, SignControls.Kind.TAUNT);
             ModAttachments.setPandamanTauntSource(target, Optional.of(player.getUUID()));
             if (target instanceof Mob mob) {
                 mob.setTarget(player);
@@ -131,7 +111,6 @@ public class PandamanSignItem extends BaseSignItem {
         ModAttachments.setPandamanTauntSource(event.getEntity(), Optional.empty());
     }
 
-    // 玩家是否佩戴肉弹战车立牌
     public static boolean isEquipped(Player player) {
         return SignEquipCheck.isEquipped(player, ModItems.PANDAMAN_SIGN.get());
     }
@@ -146,24 +125,16 @@ public class PandamanSignItem extends BaseSignItem {
             addMaxHealthBonus(player);
         }
 
-        // 使用汉堡/巧克力蛋糕:使 8 格内友方玩家获得 2 点治疗和 1 点治愈
-        AABB aabb = player.getBoundingBox().inflate(FRIENDLY_RANGE);
-        List<Player> nearby = player.level().getEntitiesOfClass(Player.class, aabb,
+        List<Player> nearby = RadiusTargets.find(player.level(), Player.class, player.position(), FRIENDLY_RANGE,
                 p -> p.isAlive() && isFriendly(player, p));
         for (Player friendly : nearby) {
-            friendly.heal(FRIENDLY_HEAL);
-            HealingManager.add(friendly, FRIENDLY_HEALING_POINTS);
-            if (friendly != player) {
-                FriendshipBadgeChipItem.onHealApplied(player, friendly);
-            }
+            FriendlyHealing.heal(player, friendly, FRIENDLY_HEAL);
         }
     }
 
-    // 友方判定:自己 / 双方无队伍 / 同队(与奢华大餐、史莱姆立牌规则一致)
-    // 队伍识别统一走 PartyRelations(原版计分板 ∪ FTB Teams ∪ OPAC)
+    /** 服务器只对本人和同队玩家结算友方效果。 */
     private static boolean isFriendly(Player self, Player other) {
-        return self == other || !PartyRelations.hasTeam(self) || !PartyRelations.hasTeam(other)
-                || PartyRelations.isSameTeam(self, other);
+        return !other.isSpectator() && PartyRelations.isSameTeam(self, other);
     }
 
     // 吃汉堡累计最大生命加成
@@ -182,11 +153,10 @@ public class PandamanSignItem extends BaseSignItem {
     public static void refreshMaxHealthBonus(Player player) {
         if (player == null || player.level().isClientSide()) return;
         SignAttributeUtil.apply(player, Attributes.MAX_HEALTH, MAX_HEALTH_MODIFIER_KEY,
-                ModAttachments.getPandamanMaxHealthBonus(player),
+                isEquipped(player) ? ModAttachments.getPandamanMaxHealthBonus(player) : 0,
                 AttributeModifier.Operation.ADD_VALUE);
-    
-}
-    // 2026-11-09（A）：类玩家宿主的主动入口 —— 当前语义依赖玩家侧通道，显式拒绝并留锚点。
+    }
+
     @Override
     protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
         return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.deny("pandaman", owner, "needs_player_card_channel");

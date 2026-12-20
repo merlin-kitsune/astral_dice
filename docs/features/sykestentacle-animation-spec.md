@@ -1,9 +1,5 @@
 # sykestentacle 模型与动画调用规则
 
-> 资产目录：`models/sykestentacle/`（2026-10-29 起已接入模组，成为动画实体 `astral_dice:sykestentacle`；代码侧事实见第 6 节）。  
-> 解析环境：Blockbench 5.2.2 desktop + Blockbench MCP 1.10.1，模型经 `Codecs.project.load(..., { no_file: true })` 载入（97 cubes / 22 groups / 2 anims / 1 texture；重导后 geo 22 骨，见 §4）。  
-> 记录日期：2026-10-29（dev 线 `multi-dev-next`）。
-
 ## 1. 动画调用规则（本文件核心）
 
 | 动画名 | 用途 | 时长 | 循环标记 | 调用时机 |
@@ -80,26 +76,10 @@
 | 可见边界 | 宽 5 / 高 4.5 格，offset y=1.75 |
 | 工程格式 | Blockbench 4.10 / `model_format: bedrock` / `bedrock_animation_mode: entity` |
 
-## 4. 接入前必须处理的问题
+## 实体接入
 
-**两套导出物坐标系不一致**：`models/main.geo.json` 的 pivot X 与旋转 `rx` 相对 `sykestentacle.bbmodel` 整体取反（例 XIPAN1：geo `[1.682, 7.4, -2.827]` / `[90, -5, 25]` vs bbmodel `[-1.682, 7.4, -2.827]` / `[-90, 5, 25]`），而 `animations/default.animation.json` 的关键帧数值与 bbmodel **同号**（`bone2` attack t=0.04 s：json −4.958 vs bbmodel −5.0）。
+使用本线匹配的 StarEngine 与 GeckoLib，核对动画名称、服务端攻击触发和客户端切回待机。不要按渲染帧数结算伤害。
 
-⇒ 「geo + anim」这一对不能保证与 Blockbench 里看到的姿态同向。**2026-10-29 已从 bbmodel 重导过一次**（见 §6.2）：重导结果与旧 geo 逐值一致（唯一差异是新增空父骨 `bone`）⇒ 这条 X 取反**不是导出过期，而是导出器固有的镜像约定** —— `bedrock` 格式导出时整模 X 镜像（实测 bbmodel cube `root` 的 `from.x = -17.8` / `to.x = 21.4` 变成 geo 的 `origin.x = -21.4`（= −`to.x`）/ `size.x = 39.2`），而动画关键帧不镜像。故**重导修不好这一对**：只能在实机渲染里复核左右倾向（尤其 `animation.tentacleattack` 的主挥方向）；若确认镜像，需在 Blockbench 里把模型刻意镜像后再导，而不是简单重导。
-
-## 5. 取证方式（可复现）
-
-- 启动：运行 `C:/Users/xmace/AppData/Local/Programs/Blockbench/Blockbench.exe`（Agent 侧由 windows MCP 启动），端口 `3000`（端点 `/bb-mcp`）约 2 s 就绪。
-- 载入：`risky_eval` 里 `Codecs.project.load(JSON.parse(文件内容), { path: <绝对路径>, no_file: true })`。
-- 注意：同一 MCP 会话里工具面会变化（本次曾先见 17 个工具、重开会话后 77 个），且 `tools/call` 必须带请求头 `MCP-Protocol-Version: 2025-06-18`，否则服务端回 `Parse error: Invalid JSON-RPC message`。
-
-
-## 6. GeckoLib 接入（2026-10-29 落地；原 P0 两线已构建验收，原 P1 两线搁置）
-
-> 2026-11-11 划级复核：`neoforge-26.1.2` 已归 P0 且本线已有该实体；`fabric-1.20.1` / `fabric-1.21.1` 归 P1。原 2026-10-29 的构建验收只覆盖 neo21/forge，26.1.2 的构建验收需按 P0 补记。
-
-模型已接进模组，成为实体 `astral_dice:sykestentacle`。本节记录**代码侧的调用事实**，与 1–5 节的资产侧事实互补。
-
-### 6.1 实体与控制器
 
 | 项 | 值 |
 |---|---|
@@ -119,22 +99,3 @@
 | 几何 | `assets/astral_dice/geo/sykestentacle.geo.json` ← `models/sykestentacle/models/main.geo.json` |
 | 动画 | `assets/astral_dice/animations/sykestentacle.animation.json` ← `models/sykestentacle/animations/default.animation.json` |
 | 贴图 | `assets/astral_dice/textures/entity/sykestentacle.png` ← `models/sykestentacle/textures/texture.png` |
-
-两份 json 的源文件是纯 LF，拷进资源目录时按仓库纪律转成 CRLF；「CRLF→LF 归一化」后的 sha256 与 `models/` 源相同，PNG 逐字节相同 ⇒ 资源零内容改动。
-
-### 6.3 前置与版本（GeckoLib 已升为硬前置）
-
-| 线 | 依赖坐标 | 元数据区间 |
-|---|---|---|
-| neoforge-1.21.1 | `maven.modrinth:geckolib:Grwn5rUB`（4.9.3） | `[4.9,5)` |
-| forge-1.20.1 | `maven.modrinth:geckolib:aC5KMoNg`（4.8.4，`modImplementation`） | `[4.8,5)` |
-| fabric-1.20.1 | `maven.modrinth:geckolib:SD2lOScS`（4.8.4，`modImplementation`） | `>=4.8.4`（`fabric.mod.json` depends） |
-| neoforge-26.1.2 | `maven.modrinth:geckolib:xfVfPcoC`（5.5.2） | `[5,6)` |
-
-- **必须写 Modrinth version id，不能写版本号**：同一版本号下同时挂着 fabric / neoforge / forge 三份变体，写 `4.9.3` 会解析到 fabric 包（只有 `fabric.mod.json`），Forge/NeoForge 起不来。
-- GeckoLib **不内嵌**（无 JarJar）：26.1.2 的 jar 里 `META-INF/jarjar/` 仍只有 starengine。
-- API 分水岭：4.8.4 的动画类在 `software.bernie.geckolib.core.*` 子包，4.9.3 去掉了 `core.`；26.1.2 的 5.x 换成 `com.geckolib.*`，且 `AnimationController` 构造器不再接收实体实例。三条 1.20.1/1.21.1 线之间**不能照抄 import**。
-
-### 6.4 仍未解决的一项
-
-第 4 节记录的 geo/anim 坐标系不一致**没有在本批修复**，且 2026-10-29 的重导证明**它不是「导出过期」**（重导前后逐值一致，X 取反是 `bedrock` 导出器的固有镜像）。⇒ 若实机看到触手整体镜像或攻击前劈方向相反，**重导无效**，只能在 Blockbench 里先把模型刻意镜像、再导出一对 geo/anim 替换三个资源文件；代码侧不需要改。判据仍只能来自实机（本轮未启动游戏）。

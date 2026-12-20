@@ -13,7 +13,7 @@ import java.util.Optional;
 import com.merlinkitsune.astral_dice.event.DamageEffectCardHandler;
 
 /**
- * 一次法伤(远程/魔法伤害)结算的上下文:由 DamageEffectCardHandler 在作用域判定通过后构建,
+ * 本模组的一次魔法伤害结算的上下文:由 DamageEffectCardHandler 在作用域判定通过后构建,
  * 供 {@link SpellDamageModifier} 读取。curios 查询带惰性缓存,避免每次伤害重复获取。
  */
 public class SpellDamageContext {

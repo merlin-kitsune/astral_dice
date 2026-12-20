@@ -67,13 +67,13 @@ S8 卸下扣回保留
    S8-a 四件物品的 `onChipUnequip` 仍调用 `revokeStarlightOnUnequip(...)`
         (用不完 / 星币锤必须带各自账本位)
    S8-b 管理器 `revokeStarlightOnUnequip` 仍按账本扣回并释放闸门,且不调用补充
-   S8-c `grantStarlightOnEquip` 仍为「闸门 + add + 实际量记账」
+   S8-c `grantStarlightOnEquip` 仍为「闸门 + adjust + 实际量记账 + 首装 Token」
 N1 手算数值表(期望值为字面量,**不由被测实现生成**)
    high 7→8、low 4→4、unlimited 3→4、hammer 5→6、all four 19→20、
-   no item 7→1、high 8→7、high 32→7、cap 32(all four)→19、
-   超上限起始值 40→钳制 32→19、不足 2 点不兑换(带 high / 不带物品)均不补充。
+   no item 7→1、high 8→7、high 30→7、cap 30(all four)→19、
+   超上限起始值 40→钳制 30→19、不足 2 点不兑换(带 high / 不带物品)均不补充。
    契约模型:全量兑换 → `coins = value // 2` → 扣 `coins*2` → `gained>0` 时
-   `min(剩余 + 装备值之和, 32)`。
+   `min(剩余 + 装备值之和, 30)`。
 
 退出码
 ------
@@ -85,9 +85,7 @@ N1 手算数值表(期望值为字面量,**不由被测实现生成**)
   本脚本只做**静态取证**与**纸面数值契约**自检:
   - 不启动游戏、不跑 Gradle、不反射、不执行 Java ⇒ **不能证明运行时行为**;
   - 无法验证 Curios 实际槽位、登陆重放、network sync、钱包吸收等运行时路径;
-  - `GameplayConstants.MAX_STARLIGHT` 的源码不在本仓(来自 starengine 依赖),
-    `cap = 32` 是规格字面量,本门只能证明代码「用了 `getCap()`」而**不能**证明
-    该常量在 jar 里确实是 32;
+  - 星光上限同时读取公共源码的常量并校对规格值，覆盖 30 层兑换得到 15 星币的情况。
   - 「死分支」只认**字面常量假**条件(`if (false)` / `if (0)` / 两个整数字面量的
     比较)⇒ 用标识符或运行期条件伪造的死支(如 `if (someAlwaysFalseFlag)`)不在
     静态可判范围内,不能据此宣称「没有死代码」。
@@ -127,8 +125,7 @@ _astral_heal_stdio()
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# 本特性只覆盖 P0 两条线;P1(neoforge-26.1.2 / fabric-1.20.1)按仓库默认**不**静默移植。
-LINES = ["neoforge-1.21.1", "forge-1.20.1"]
+LINES = ["neoforge-1.21.1", "forge-1.20.1", "neoforge-26.1.2"]
 
 PKG = os.path.join("com", "merlinkitsune", "astral_dice")
 
@@ -139,7 +136,7 @@ SPEC = {
     "high": 7,
     "unlimited": 3,
     "hammer": 5,
-    "cap": 32,
+    "cap": 30,
     "per_coin": 2,
 }
 
@@ -570,12 +567,12 @@ NUMERIC_ROWS = [
     ("no item 7 -> 1", 7, (0, 0, 0, 0), 3, 1),
     # 8 → 花 8 → 余 0 → +7 = 7;4 币(偶数起始值不保留奇点)
     ("high 8 -> 7", 8, (0, 7, 0, 0), 4, 7),
-    # 上限 32 → 花 32 → 余 0 → +7 = 7;16 币(守住 cap 起始值也是可全量兑换)
-    ("high 32 -> 7", 32, (0, 7, 0, 0), 16, 7),
-    # 上限 32 + 四件 → 花 32 → 余 0 → +19 = 19,不越过 cap;16 币
-    ("cap all four 32 -> 19", 32, (4, 7, 3, 5), 16, 19),
-    # 起始 40 先被钳到 32 → 同上一行;16 币
-    ("cap oversized start 40 -> 19", 40, (4, 7, 3, 5), 16, 19),
+    # 上限 30 → 花 30 → 余 0 → +7 = 7;15 币(守住 cap 起始值也是可全量兑换)
+    ("high 30 -> 7", 30, (0, 7, 0, 0), 15, 7),
+    # 上限 30 + 四件 → 花 30 → 余 0 → +19 = 19,不越过 cap;15 币
+    ("cap all four 30 -> 19", 30, (4, 7, 3, 5), 15, 19),
+    # 起始 40 先被钳到 30 → 同上一行;15 币
+    ("cap oversized start 40 -> 19", 40, (4, 7, 3, 5), 15, 19),
     # 只有 1 点 ⇒ 0 币,兑换失败 ⇒ **不得**补充(gained=0);终值 1
     ("sub-2 with high -> 1", 1, (0, 7, 0, 0), 0, 1),
     # 只有 1 点且无佩戴 ⇒ 0 币,终值 1
@@ -721,6 +718,8 @@ def check_s4_clamp(g, line, base):
         g.run("getBasePoints" not in code,
               "%s S4-a %s#set 仍有基础值钳制(getBasePoints)" % (line, rel(manager)))
 
+    parameter = re.search(r"public\s+static\s+int\s+spend\s*\(\s*[\w.]+\s+(\w+)\s*,",
+                          code_of(read(manager))) if os.path.isfile(manager) else None
     body = body_for(g, manager, r"public\s+static\s+int\s+spend\s*\(", "spend", "S4-b")
     if body is not None:
         code = code_of(body)
@@ -729,7 +728,7 @@ def check_s4_clamp(g, line, base):
         writes_back = False
         for _start, _end, inner in iter_calls(code, "set"):
             args = split_top_level(inner)
-            if len(args) != 2 or args[0] != "player":
+            if len(args) != 2 or parameter is None or args[0] != parameter.group(1):
                 continue
             core = strip_safe_wrappers(args[1])
             if re.fullmatch(r"[A-Za-z_]\w*\s*-\s*[A-Za-z_]\w*", core):
@@ -741,8 +740,12 @@ def check_s4_clamp(g, line, base):
     body = body_for(g, manager, r"public\s+static\s+int\s+add\s*\(", "add", "S4-c")
     if body is not None:
         code = code_of(body)
-        g.run("Math.min(" in code and "getCap()" in code,
-              "%s S4-c %s#add 未按 `Math.min(..., getCap())` 封顶" % (line, rel(manager)))
+        g.run("adjust(" in code and "TokenWallet.starlight(" in code, "%s S4-c 普通奖励未同步 Token" % line)
+    body = body_for(g, manager, r"private\s+static\s+int\s+adjust\s*\(", "adjust", "S4-c")
+    if body is not None:
+        code = code_of(body)
+        g.run("Math.min(" in code and "getCap()" in code and "TokenWallet" not in code,
+              "%s S4-c %s#adjust 未按 `Math.min(..., getCap())` 封顶" % (line, rel(manager)))
 
 
 def check_s5_replenish(g, line, base):
@@ -800,30 +803,32 @@ def check_s5_replenish(g, line, base):
               "%s S5-d %s#replenishOnExchange 无法从 `getCuriosInventory(` 的赋值解出 Optional 变量"
               % (line, rel(manager)))
 
-    # S5-e 必须绑定到「四件常量累加出来的实参」:只数 `add(` 会放过
-    # `add(player, 0)`(补充量为 0)与 `return 0;`(不返回 add 结果)。
-    add_calls = list(iter_calls(code, "add"))
+    g.run("TokenWallet" not in code and not list(iter_calls(code, "add")),
+          "%s S5-e 兑换回补不得产生 Token" % line)
+    # S5-e 必须绑定到「四件常量累加出来的实参」:只数 `adjust(` 会放过
+    # `adjust(player, 0)`(补充量为 0)与 `return 0;`(不返回 adjust 结果)。
+    add_calls = list(iter_calls(code, "adjust"))
     ret_stmts = return_statements(code)
     total_var = None
     g.run(len(add_calls) == 1,
-          "%s S5-e %s#replenishOnExchange 应恰好调用一次 `add(`(实际 %d 次)"
+          "%s S5-e %s#replenishOnExchange 应恰好调用一次 `adjust(`(实际 %d 次)"
           % (line, rel(manager), len(add_calls)))
     if len(add_calls) == 1:
         args = split_top_level(add_calls[0][2])
         if len(args) == 2 and args[0] == "player" and re.fullmatch(r"[A-Za-z_]\w*", args[1]):
             total_var = args[1]
         g.run(total_var is not None,
-              "%s S5-e %s#replenishOnExchange 的 `add(...)` 实参不是「玩家 + 累加变量」"
+              "%s S5-e %s#replenishOnExchange 的 `adjust(...)` 实参不是「玩家 + 累加变量」"
               "(写成 0 等常量等于不补充)" % (line, rel(manager)))
-    ret_add = (re.fullmatch(r"add\(\s*player\s*,\s*([A-Za-z_]\w*)\s*\)",
+    ret_add = (re.fullmatch(r"adjust\(\s*player\s*,\s*([A-Za-z_]\w*)\s*\)",
                             ret_stmts[0][1].strip())
                if len(ret_stmts) == 1 else None)
     g.run(ret_add is not None,
-          "%s S5-e %s#replenishOnExchange 未「唯一 return 就是 add(...) 的结果」"
+          "%s S5-e %s#replenishOnExchange 未「唯一 return 就是 adjust(...) 的结果」"
           "(`return 0;` 之类不算补充)" % (line, rel(manager)))
     if ret_add is not None and total_var is not None:
         g.run(ret_add.group(1) == total_var,
-              "%s S5-e %s#replenishOnExchange 返回的 add 实参与累加变量不一致(`%s` vs `%s`)"
+              "%s S5-e %s#replenishOnExchange 返回的 adjust 实参与累加变量不一致(`%s` vs `%s`)"
               % (line, rel(manager), ret_add.group(1), total_var))
     if total_var is not None:
         for const in ("BankCardChipItem.STARLIGHT_LOW",
@@ -832,7 +837,7 @@ def check_s5_replenish(g, line, base):
                       "StarCoinHammerChipItem.STARLIGHT_ON_EQUIP"):
             g.run(re.search(r"\b%s\s*\+=\s*[^;]*%s"
                             % (re.escape(total_var), re.escape(const)), code) is not None,
-                  "%s S5-e %s#replenishOnExchange 未把 `%s` 累加进传给 add 的 `%s`"
+                  "%s S5-e %s#replenishOnExchange 未把 `%s` 累加进传给 adjust 的 `%s`"
                   % (line, rel(manager), const, total_var))
 
     for tok in ("claimEquipGrant", "setGrantedStarlight", "grantedStarlight",
@@ -1069,7 +1074,7 @@ def check_s8_unequip(g, line, base):
         g.run("releaseEquipGrant(player, bit)" in code,
               "%s S8-b %s#revokeStarlightOnUnequip 未释放装备闸门" % (line, rel(manager)))
         g.run(re.search(
-            r"ModAttachments\.setStarlight\(\s*player\s*,\s*Math\.max\(\s*0\s*,\s*get\(player\)\s*-\s*\w+\s*\)\s*\)",
+            r"ModAttachments\.setStarlight\(\s*player\s*,\s*Math\.max\(\s*0\s*,\s*current\s*-\s*\w+\s*\)\s*\)",
             code) is not None,
             "%s S8-b %s#revokeStarlightOnUnequip 未按实际账本量直接扣回(不得走 set)"
             % (line, rel(manager)))
@@ -1081,8 +1086,8 @@ def check_s8_unequip(g, line, base):
                     "grantStarlightOnEquip", "S8-c")
     if body is not None:
         code = code_of(body)
-        g.run(all(tok in code for tok in ("claimEquipGrant(", "add(", "setGrantedStarlight(")),
-              "%s S8-c %s#grantStarlightOnEquip 不再是「闸门 + add + 实际量记账」"
+        g.run(all(tok in code for tok in ("claimEquipGrant(", "adjust(", "setGrantedStarlight(", "TokenWallet.equipment(player, bit, granted)")),
+              "%s S8-c %s#grantStarlightOnEquip 不再是「闸门 + adjust + 实际量记账 + 首装 Token」"
               % (line, rel(manager)))
 
 
@@ -1101,7 +1106,7 @@ def check_n1_numeric(g):
             print("     %-26s start=%-2d equip=%-12s coins=%d final=%d gained=%d"
                   % (label, start, str(equipped), coins, final, gained))
 
-    # 明确「补充不会越过上限」的纸面证明:余数 ≤ 1,四件之和 19 ⇒ 20 < 32。
+    # 明确「补充不会越过上限」的纸面证明:余数 ≤ 1,四件之和 19 ⇒ 20 < 30。
     # 也就是说 cap 只在起始值钳制时生效;这里断言该前提,防止有人把常量改大后无声越界。
     max_remainder = 1
     max_equip = SPEC["low"] + SPEC["high"] + SPEC["unlimited"] + SPEC["hammer"]
@@ -1120,6 +1125,10 @@ def main():
     print("starlight exchange/refill gate  ROOT=%s" % ROOT)
     print("P0 lines: %s   cap=%d  per_coin=%d" % (", ".join(LINES), SPEC["cap"], SPEC["per_coin"]))
     print()
+
+    constants = os.path.join(ROOT, "common", "src", "main", "java", PKG, "component", "AstralGameplayConstants.java")
+    actual_cap = int_constant(code_of(read(constants)), r"\bSTARLIGHT_CAP\s*=\s*(\d+)\s*;")
+    g.run(actual_cap == SPEC["cap"], "星光上限应为 %d，实读 %r" % (SPEC["cap"], actual_cap))
 
     for line in LINES:
         base = os.path.join(ROOT, line, "src", "main", "java", PKG)

@@ -10,7 +10,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 /**
  * 交际花(多萝西立牌 dorothy 主动给队友的攻击力增益):攻击力 +1,固定 1:00。
  *
- * <p>2026-10-25 用户裁决:与本立牌主动窗口**解耦** —— 窗口结束不回收,只按自身计时到期;
+ * <p>与本立牌主动窗口**解耦** —— 窗口结束不回收,只按自身计时到期;
  * 重复获得只把时长刷回满(同一 amplifier,不叠层)。加成的唯一事实源 = 本效果自带的
  * ATTACK_DAMAGE 修饰符(替掉原先队友身上的瞬态修饰符 dorothy_partner_attack)。
  */

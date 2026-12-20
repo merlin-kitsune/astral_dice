@@ -11,6 +11,9 @@
     "E": {
       "item": "astral_dice:blank_sign"
     },
+    "P": {
+      "item": "astral_dice:star_plate"
+    },
     "T": {
       "item": "minecraft:terracotta"
     },
@@ -21,7 +24,7 @@
   "pattern": [
     "CYC",
     "TET",
-    "TDT"
+    "PDP"
   ],
   "result": {
     "item": "astral_dice:nardis_sign"

@@ -1,9 +1,7 @@
 package com.merlinkitsune.astral_dice.event;
 
+import com.merlinkitsune.astral_dice.network.ActionBars;
 import com.merlinkitsune.astral_dice.AstralDiceMod;
-import com.merlinkitsune.astral_dice.network.ModNetwork;
-import com.merlinkitsune.starengine.component.GameplayConstants;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.event.server.ServerStoppingEvent;
@@ -17,7 +15,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * 全员事件（公共 / 事件卡触发的事件）的<b>全局硬间隔闸门</b>（2026-10-21）。
+ * 全员事件（公共 / 事件卡触发的事件）的<b>全局硬间隔闸门</b>。
  *
  * <p>语义：① 上一个事件仍在进行 ⇒ 拒绝；② 事件结束后再过 {@link #GAP_TICKS}t（1 秒）才允许下一个；
  * ③ 「进行中 + 结束后 1 秒」整段窗口都算不可开新事件。
@@ -138,9 +136,7 @@ public final class GlobalEventGate {
         LAST_NOTICE_AT.put(id, now);
         long remainingTicks = Math.max(0L, gateUntilGameTime - now);
         long remainSeconds = (remainingTicks + 19L) / 20L;
-        Component notice = Component.translatable(NOTICE_KEY, Long.toString(remainSeconds));
-        ModNetwork.sendToPlayer(player, new ModNetwork.ActionBarMessage(
-                notice, GameplayConstants.ACTIONBAR_DURATION_TICKS));
+        ActionBars.deny(player, NOTICE_KEY, Long.toString(remainSeconds));
     }
 
     /** 只读判定本体（调用方必须已持有本类锁或处于同步方法内）：{@code now} 已达放行刻 ⇒ 可开。 */

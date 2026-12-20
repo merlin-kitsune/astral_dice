@@ -274,7 +274,7 @@ def cmd_run(versions, force, keep_daemon, purge, daemon_timeout, quiet):
             break
     if reason and not force:
         mc.write_mt_line("MT_CLEANUP: SKIP — 失败取证标记存在，保留游戏现场（" + reason + "）")
-        mc.write_mt_line("           取证完成后执行：bash scripts/test/mt.sh --version "
+        mc.write_mt_line("           取证完成后执行：bash scripts/test/win/mt.sh --version "
                          + versions[0] + " --phase stop --force")
         mc.write_mt_line("MT_CLEANUP_RESULT: SKIP")
         return EXIT_PASS

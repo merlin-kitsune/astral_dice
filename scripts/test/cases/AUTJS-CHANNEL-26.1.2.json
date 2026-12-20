@@ -1,6 +1,6 @@
 {
   "case_id": "AUTJS-CHANNEL-26.1.2",
-  "title": "通道自检（neoforge-26.1.2）：MCP 端点可达 + server/client 两侧 AutoJS 全局可用、世界与玩家在位。任何一环缺失记 BLOCKED（端点级）而不是 FAIL；本线此前没有任何独立通道用例，26.1.2 的通道可用性只能从 RELEASE150 巨型用例里间接推断。",
+  "title": "26.1.2 通道自检，确认端点、两侧 AutoJS 与世界可用",
   "version": "26.1.2",
   "side": "server",
   "channel": "autojs",
@@ -11,7 +11,7 @@
   "steps": [
     {
       "op": "note",
-      "text": "为什么单独建：26.1.2 的 channel=autojs 用例只有 RELEASE150-26.1.2 一个（用例盘点实测），它一旦红，无法区分是「通道挂了」还是「玩法挂了」。\n\nBLOCKED 语义沿用 scripts/test/lib/mt_case.py 的既有口径：mcp_status 不 Ok ⇒ runner 直接 Blocked；eval 里 AutoJS 全局缺失时显式 throw('端点: …') ⇒ 错误串含「端点」⇒ Blocked。\n\n本用例不判版本号：版本门是 VERSION-GATE-26.1.2 的事。"
+      "text": "分别核对服务端世界、在线玩家与客户端实例。"
     },
     {
       "op": "mcp_status",

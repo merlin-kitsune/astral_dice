@@ -1,6 +1,7 @@
 package com.merlinkitsune.astral_dice.component;
 
 import com.merlinkitsune.astral_dice.AstralDiceMod;
+import com.merlinkitsune.astral_dice.item.sign.SignLevelUpgrade;
 import com.mojang.serialization.Codec;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.core.component.DataComponentType;
@@ -21,6 +22,21 @@ public class ModDataComponents {
                     builder -> builder
                             .persistent(WeaponEnhancement.CODEC)
                             .networkSynchronized(WeaponEnhancement.STREAM_CODEC));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> SIGN_LEVEL =
+            DATA_COMPONENTS.registerComponentType("sign_level", builder -> builder
+                    .persistent(Codec.intRange(0, SignLevelUpgrade.MAX_LEVEL))
+                    .networkSynchronized(ByteBufCodecs.VAR_INT));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Boolean>> SIGN_SHOP_REFRESH_PENDING =
+            DATA_COMPONENTS.registerComponentType("sign_shop_refresh_pending", builder -> builder
+                    .persistent(Codec.BOOL)
+                    .networkSynchronized(ByteBufCodecs.BOOL));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Boolean>> SIGN_AWAKENED =
+            DATA_COMPONENTS.registerComponentType("sign_awakened", builder -> builder
+                    .persistent(Codec.BOOL)
+                    .networkSynchronized(ByteBufCodecs.BOOL));
 
     // 护法立牌(misaki):触发骰神赐福累计的被动层数(最大 3 层)
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> MISAKI_SIGN_STACKS =
@@ -61,6 +77,12 @@ public class ModDataComponents {
                             .persistent(Codec.BOOL)
                             .networkSynchronized(ByteBufCodecs.BOOL));
 
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Boolean>> PADMAN_ACTIVE_SPEED =
+            DATA_COMPONENTS.registerComponentType("padman_active_speed",
+                    builder -> builder
+                            .persistent(Codec.BOOL)
+                            .networkSynchronized(ByteBufCodecs.BOOL));
+
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> JASMINE_ATK_BONUS =
             DATA_COMPONENTS.registerComponentType("jasmine_atk_bonus",
                     builder -> builder
@@ -83,6 +105,13 @@ public class ModDataComponents {
      */
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Boolean>> TEMPORARY_CARD =
             DATA_COMPONENTS.registerComponentType("temporary_card",
+                    builder -> builder
+                            .persistent(Codec.BOOL)
+                            .networkSynchronized(ByteBufCodecs.BOOL));
+
+    /** A returned physical card may build scales again, but cannot earn another Token pair. */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Boolean>> QUIVER_REFUND =
+            DATA_COMPONENTS.registerComponentType("quiver_refund",
                     builder -> builder
                             .persistent(Codec.BOOL)
                             .networkSynchronized(ByteBufCodecs.BOOL));
@@ -126,6 +155,12 @@ public class ModDataComponents {
      */
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<UUID>> TEMPORARY_CARD_OWNER =
             DATA_COMPONENTS.registerComponentType("temporary_card_owner",
+                    builder -> builder
+                            .persistent(UUIDUtil.CODEC)
+                            .networkSynchronized(UUIDUtil.STREAM_CODEC));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<UUID>> RECURRENCE_SERIAL =
+            DATA_COMPONENTS.registerComponentType("recurrence_serial",
                     builder -> builder
                             .persistent(UUIDUtil.CODEC)
                             .networkSynchronized(UUIDUtil.STREAM_CODEC));

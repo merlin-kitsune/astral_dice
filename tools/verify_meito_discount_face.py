@@ -6,7 +6,7 @@
 `MisakiSignItem#getMeitoCost`），而卡面 64×64 素材右下角画着费用点 ⇒ 佩戴时货架卡面
 必须换成减费素材，否则玩家看到的费用点与真实结算不一致。
 
-判据（D1-D4、D6 为 P0 两线 neoforge-1.21.1 / forge-1.20.1；D5 与 D7 覆盖四条发布线；逐条独立断言，\nD7 的正则自带变异自检，正则本身失效即判 GATE FAIL）：
+判据（D1-D4、D6 为 P0 两线 neoforge-1.21.1 / forge-1.20.1；D5 与 D7 覆盖三条发布线；逐条独立断言，\nD7 的正则自带变异自检，正则本身失效即判 GATE FAIL）：
 
 D1 源素材 images/shop/card+event/嘎呜切减费.png 存在，且 PNG 头解析为 64×64（卡面渲染按 64 缩放）。
 D2 两线 resources 里的 attack_card_meito_discount.png 与源素材**逐字节一致**（素材搬运不许改字节）。
@@ -19,7 +19,7 @@ D5 服务端减费口径仍在（MisakiSignItem 里
 D6 减费贴图名只被 CardShopScreen 引用（单一事实源），其它 java 文件不得硬编码。
 D7 「无玩家费用入口」彻底消失（2026-11-08 名刀 NPE 崩溃修复）：`AppliedStone.cost("...")`
    与 `CardRegistry.cost(..., null)` 形态一律不允许再出现——它们会把 null 玩家一路传到
-   Curios 查询里。四条发布线命中即失败；fabric-1.21.1（P1 脚手架，未发布）只计入告警，作为欠账登记。
+       Curios 查询里。任一平台命中即失败。
 
 用法：python -B tools/verify_meito_discount_face.py [--quiet]
 退出码：0 = 全通过；1 = 有失败项。
@@ -30,10 +30,7 @@ import struct
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LINES = ["neoforge-1.21.1", "forge-1.20.1", "neoforge-26.1.2", "fabric-1.20.1"]
-# fabric-1.21.1 是 P1 脚手架、尚未发布：D7 只告警不判失败，等验收后并入 LINES
-P1_LINES = ["fabric-1.21.1"]
-ALL_LINES = LINES + P1_LINES
+LINES = ["neoforge-1.21.1", "forge-1.20.1", "neoforge-26.1.2"]
 
 SRC = os.path.join("images", "shop", "card+event", "嘎呜切减费.png")
 TEX = os.path.join("src", "main", "resources", "assets", "astral_dice", "textures", "gui", "shop", "card",
@@ -235,8 +232,7 @@ for good in D7_SELFTEST_GOOD:
         failures.append("D7 自检误伤: %r" % good)
 
 d7_files = 0
-d7_debt = []
-for line in ALL_LINES:
+for line in LINES:
     base = os.path.join(ROOT, line, "src", "main", "java")
     for dirpath, dirnames, filenames in os.walk(base):
         dirnames[:] = [d for d in dirnames if d not in ("build", "run")]
@@ -254,14 +250,9 @@ for line in ALL_LINES:
                     continue
                 line_no = text[:m.start()].count("\n") + 1
                 where = "%s/%s:%d" % (line, os.path.relpath(fp, os.path.join(ROOT, line)).replace("\\", "/"), line_no)
-                if line in LINES:
-                    failures.append("D7 无玩家费用调用残留: " + where)
-                else:
-                    d7_debt.append(where)
+                failures.append("D7 无玩家费用调用残留: " + where)
 if not failures:
-    notes.append("D7 %d 个 java 文件无「无玩家费用调用」形态（四条发布线）" % d7_files)
-if d7_debt:
-    notes.append("D7 欠账（fabric-1.21.1，P1 脚手架，暂不判失败）: " + ", ".join(d7_debt))
+    notes.append("D7 %d 个 java 文件无「无玩家费用调用」形态（三条发布线）" % d7_files)
 
 quiet = "--quiet" in sys.argv
 if not quiet:
@@ -272,4 +263,4 @@ if failures:
     for f in failures:
         print("  - " + f)
     sys.exit(1)
-print("GATE: PASS (D1-D6 四条发布线全部满足；D7 五线扫描，四条发布线无残留，fabric-1.21.1 仅登记欠账)")
+print("GATE: PASS (D1-D7 三条发布线全部满足)")

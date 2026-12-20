@@ -704,7 +704,7 @@ Releases up to and including version 1.3.7 (all loaders, including the
 1.3.7-hotfix refresh and the 1.3.7-alpha / 1.3.7-beta pre-releases) were published under
 the MIT License. That grant is irrevocable and cannot be withdrawn; the MIT
 text for those versions is the LICENSE file at the corresponding release tag
-(for example the `1.3.7` or `fabric-1.3.7-alpha.2` tags of this repository).
+(for example the `1.3.7` tag of this repository).
 This working tree no longer ships a separate MIT file; nothing in this file
 narrows the grant for those versions.
 

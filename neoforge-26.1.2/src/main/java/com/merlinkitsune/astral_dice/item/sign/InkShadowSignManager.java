@@ -8,7 +8,6 @@ import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
@@ -41,15 +40,12 @@ import java.util.UUID;
  */
 public final class InkShadowSignManager {
 
-    /** 立牌物品注册 id */
     public static final String SIGN_ID = InkShadowSignItem.SIGN_ID;
 
     private InkShadowSignManager() {
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  放置
-    // ══════════════════════════════════════════════════════════════════════════
 
     /** 放置窗口的截止刻（未进入窗口时为 0）。 */
     public static long pendingDeadline(Player player) {
@@ -72,7 +68,7 @@ public final class InkShadowSignManager {
         }
         BlockPos pos = InkShadowSignItem.resolvePlacePos(player);
         if (pos == null) {
-            sendActionBarColored(player, ChatFormatting.RED, "msg.astral_dice.inkshadow_no_ground");
+            SignActionBar.sendSignActionBarColored(player, ChatFormatting.RED, "msg.astral_dice.inkshadow_no_ground");
             return true;
         }
         placeEndPortal((ServerLevel) player.level(), player, pos, player.level().getGameTime());
@@ -113,6 +109,10 @@ public final class InkShadowSignManager {
         ModAttachments.setInkShadowLockedSlot(player, player.getInventory().getSelectedSlot());
         SignAttributeUtil.apply(player, Attributes.MOVEMENT_SPEED, InkShadowSignItem.SPEED_MODIFIER_KEY,
                 InkShadowSignItem.SPEED_AMPLIFIER, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+        if (SignSkillUpgrade.INKSHADOW_INVISIBILITY.value(player, 0) > 0) {
+            PlayerEffectProtection.apply(player, new MobEffectInstance(ModEffects.INKSHADOW_PLACING,
+                    InkShadowSignItem.WINDOW_TICKS, 0, false, false, false));
+        }
         // 本 tick 的唯一 actionbar 由 event/InkShadowSignEvents#onSignActiveTriggered 走公用
         // SignActiveTriggeredEvent 通道发送（此处再发会与默认「主动技能已启动」争同一槽位）
         return true;
@@ -122,7 +122,7 @@ public final class InkShadowSignManager {
         InkShadowPortalEntity start = resolvePendingPortal(player);
         if (start == null) {
             // 起始门所在区块未加载 ⇒ 无法建立双向引用；保留窗口让玩家回到起始门附近重试
-            sendActionBarColored(player, ChatFormatting.RED, "msg.astral_dice.inkshadow_no_start");
+            SignActionBar.sendSignActionBarColored(player, ChatFormatting.RED, "msg.astral_dice.inkshadow_no_start");
             return false;
         }
         InkShadowPortalEntity end = new InkShadowPortalEntity(level, player.getUUID());
@@ -141,7 +141,7 @@ public final class InkShadowSignManager {
         registerLivePair(player, expireTick);
 
         clearPending(player);
-        sendActionBar(player, "msg.astral_dice.inkshadow_place_end");
+        SignActionBar.sendSignActionBar(player, "msg.astral_dice.inkshadow_place_end");
         return true;
     }
 
@@ -160,6 +160,7 @@ public final class InkShadowSignManager {
         ModAttachments.setInkShadowPendingPos(player, Long.MIN_VALUE);
         ModAttachments.setInkShadowLockedSlot(player, -1);
         SignAttributeUtil.remove(player, Attributes.MOVEMENT_SPEED, InkShadowSignItem.SPEED_MODIFIER_KEY);
+        ModEffectRemoval.remove(player, ModEffects.INKSHADOW_PLACING);
     }
 
     /** pending 是否仍在 30s 窗口内（判定含截止刻，服务端/客户端同值）。 */
@@ -201,9 +202,7 @@ public final class InkShadowSignManager {
         return server.getLevel(ResourceKey.create(Registries.DIMENSION, id));
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  每 tick（服务端）
-    // ══════════════════════════════════════════════════════════════════════════
 
     public static void tickPlayer(ServerPlayer player) {
         if (player == null || player.level().isClientSide()) return;
@@ -232,9 +231,7 @@ public final class InkShadowSignManager {
         refreshStacks(player);
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  被动「双生之影」
-    // ══════════════════════════════════════════════════════════════════════════
 
     /** 门主人 +1 层：层数不再按时间过期，只要主人名下还有存活门对就持续生效（用户 2026-11-10 口径）。 */
     public static void addStack(Player owner) {
@@ -342,28 +339,11 @@ public final class InkShadowSignManager {
     /** 卸下立牌：放置窗口作废 + 被动层数清零（与 forge-1.20.1 的 {@code onSignUnequipped} 同口径）。 */
     public static void onUnequip(Player player) {
         if (player == null || player.level().isClientSide()) return;
-        if (hasPending(player)) clearPending(player);
+        if (!ModAttachments.getInkShadowPendingUuid(player).isEmpty()) voidPortal(player);
         if (ModAttachments.getInkShadowStacks(player) > 0) {
             ModAttachments.setInkShadowStacks(player, 0);
         }
         SignAttributeUtil.remove(player, Attributes.ATTACK_DAMAGE, InkShadowSignItem.ATTACK_MODIFIER_KEY);
         refreshStackHud(player, 0, 0L, player.level().getGameTime());
-    }
-
-    // ══════════════════════════════════════════════════════════════════════════
-    //  提示
-    // ══════════════════════════════════════════════════════════════════════════
-
-    /**
-     * 26.1.2 适配：{@code Player#displayClientMessage(Component, boolean)} 已删除，actionbar 通道改为
-     * {@code Player#sendOverlayMessage(Component)}（javap 实证，等价语义：只覆写 overlay/actionbar 栏，
-     * 不进聊天记录）。颜色仍在文案上显式 withStyle，与 1.21.1 观感一致。
-     */
-    private static void sendActionBar(Player player, String key) {
-        player.sendOverlayMessage(Component.translatable(key));
-    }
-
-    private static void sendActionBarColored(Player player, ChatFormatting color, String key) {
-        player.sendOverlayMessage(Component.translatable(key).withStyle(color));
     }
 }

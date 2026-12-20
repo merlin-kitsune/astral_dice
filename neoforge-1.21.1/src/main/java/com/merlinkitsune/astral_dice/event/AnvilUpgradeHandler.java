@@ -43,7 +43,7 @@ public class AnvilUpgradeHandler {
     }
 
     /**
-     * 从铁砧**取走**升星成品时才授予 1 次筹码商店刷新（2026-10-24 用户裁决）。
+     * 从铁砧**取走**升星成品时发放普通刷新奖励，并结算已装备 LV6 立牌的额外刷新。
      *
      * <p><b>为什么必须挂在「取走」而不是预览</b>：{@link AnvilUpdateEvent} 在每次点击/改名/悬停重算时
      * 都会触发（装备查询也可能间接触发），只有 {@link AnvilRepairEvent} 对应玩家真的把成品从输出槽拿走
@@ -52,8 +52,8 @@ public class AnvilUpgradeHandler {
      * <p><b>校验</b>（任一不满足即不授予）：服务端玩家；左槽与产物是**同一种**本模组骰子（`output.is(left.getItem())`）、
      * 右槽是星币；星币数量达到该星阶成本；输入星阶在可升范围（0..2★）；产物星阶恰好比输入 +1。
      *
-     * <p><b>授予语义</b> = {@link ChipShopState#withRefreshGranted()}：在存档现有次数上 +1 并封顶
-     * {@value ChipShopCatalog#REFRESH_MAX}，不重置、不清零（已有存档次数照旧保留）。
+     * <p>{@link ChipShopState#withDiceStarUpgradeRefreshes} 先发放普通刷新（最多补到
+     * {@value ChipShopCatalog#REFRESH_MAX}），再将 LV6 立牌奖励直接加入余额。
      *
      * <p>实验开关只影响经验等级；铁砧任何模式都要求产物星阶恰好比输入 +1，卡牌随骰子保留。
      */
@@ -88,7 +88,7 @@ public class AnvilUpgradeHandler {
         if (upgraded.starLevel() != input.starLevel() + 1) {
             return;
         }
-        ChipShopState next = ChipShopState.get(player).withRefreshGranted();
+        ChipShopState next = ChipShopState.get(player).withDiceStarUpgradeRefreshes(player);
         ChipShopState.store(player, next);
         LOGGER.info("[astral_dice] CHIP_SHOP_REFRESH_GRANTED player={} star={}->{} coins={} refreshes={}/{}",
                 player.getGameProfile().getName(), input.starLevel(), upgraded.starLevel(), right.getCount(),

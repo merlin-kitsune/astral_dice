@@ -27,10 +27,8 @@ import java.util.function.Supplier;
  *
  * <p><b>格子数</b>= 基础 {@value #BASE_SLOTS} + 「商店大酬宾」事件 {@value #PROMOTION_BONUS_SLOTS}
  * + 团队内有经商立牌玩家 {@value #TEAM_BONUS_SLOTS}（后者**只出战斗牌**，且同样计入星级门槛）。
- * 「商店大酬宾」本批只留钩子（附件 {@code shop_promotion_until}）；事件卡系统尚未实装。
  *
- * <p><b>价格</b>：基础 {@value #BASE_PRICE} 星币；团队内有经商立牌玩家时每张各有
- * {@code 10%} 概率降为 {@value #DISCOUNT_PRICE} 星币（D2/用户追加口径）。
+ * <p>售价和折扣按本轮货架记录结算。
  */
 public final class CardShopCatalog {
 
@@ -42,7 +40,8 @@ public final class CardShopCatalog {
     public static final int BASE_PRICE = 3;
     public static final int DISCOUNT_PRICE = 1;
     /** 团队有经商立牌时，每张牌降价到 {@link #DISCOUNT_PRICE} 的概率 */
-    public static final float DISCOUNT_CHANCE = 0.10F;
+    public static final int DEFAULT_DISCOUNT_PERCENT = 10;
+    public static final float DISCOUNT_CHANCE = DEFAULT_DISCOUNT_PERCENT / 100.0F;
 
     /** 「蓄力」(attack_card_charge) 出现所需的最低骰子星级 */
     public static final int CHARGE_MIN_STAR_LEVEL = 2;
@@ -66,11 +65,15 @@ public final class CardShopCatalog {
             // ── 稀有（rare，权重 6）× 13 ─────────────────────────────────────
             new PoolEntry(ModItems.ATTACK_CARD_MEDIUM::get, WEIGHT_RARE, true, 0),
             new PoolEntry(ModItems.ATTACK_CARD_LARGE::get, WEIGHT_RARE, true, 0),
-            new PoolEntry(ModItems.ATTACK_CARD_EPIC::get, WEIGHT_RARE, true, 0),
+            new PoolEntry(ModItems.ATTACK_CARD_EPIC::get, WEIGHT_EPIC, true, 0),
             new PoolEntry(ModItems.ATTACK_CARD_SHADOW_STRIKE::get, WEIGHT_RARE, true, 0),
             new PoolEntry(ModItems.DEFENSE_CARD_MEDIUM::get, WEIGHT_RARE, true, 0),
             new PoolEntry(ModItems.DEFENSE_CARD_LARGE::get, WEIGHT_RARE, true, 0),
-            new PoolEntry(ModItems.DEFENSE_CARD_EPIC::get, WEIGHT_RARE, true, 0),
+            new PoolEntry(ModItems.DEFENSE_CARD_EPIC::get, WEIGHT_EPIC, true, 0),
+            new PoolEntry(ModItems.DEFENSE_CARD_DODGE_COUNTER::get, WEIGHT_EPIC, true, 0),
+            new PoolEntry(ModItems.EFFECT_CARD_DONUT::get, WEIGHT_EPIC, false, 0),
+            new PoolEntry(ModItems.EFFECT_CARD_RALLY::get, WEIGHT_RARE, false, 0),
+            new PoolEntry(ModItems.EFFECT_CARD_ASSAULT_CHALLENGE::get, WEIGHT_EPIC, false, 0),
             new PoolEntry(ModItems.EFFECT_CARD_BERSERK::get, WEIGHT_RARE, false, 0),
             new PoolEntry(ModItems.EFFECT_CARD_FIGHT_POISON_WITH_POISON::get, WEIGHT_RARE, false, 0),
             new PoolEntry(ModItems.MONSTER_LASER_CARD::get, WEIGHT_RARE, false, 0),
@@ -170,7 +173,7 @@ public final class CardShopCatalog {
     /** 卡池档位 —— 与池内权重常量一一对应（稀有 6 / 史诗 3 / 传奇 2）。 */
     public enum Tier { RARE, EPIC, LEGENDARY }
 
-    /** 卡池只读视图（村民交易表复用同一份池子与权重，不另造第二套分级）。 */
+    /** 卡牌商店候选池。 */
     public static List<PoolEntry> entries() {
         return activePool;
     }
@@ -203,7 +206,7 @@ public final class CardShopCatalog {
         };
     }
 
-    /** 按权重抽一张（不修改传入列表）—— 商店货架与村民交易共用同一套抽卡口径。 */
+    /** 从指定卡池按权重抽一张牌。 */
     public static PoolEntry pickWeighted(RandomSource random, List<PoolEntry> pool) {
         return drawWeighted(random, pool);
     }
@@ -221,11 +224,13 @@ public final class CardShopCatalog {
         if (pool.isEmpty()) {
             return null;
         }
-        int total = 0;
+        long total = 0;
         for (PoolEntry entry : pool) {
             total += entry.weight();
         }
-        int roll = random.nextInt(total);
+        long roll = total <= Integer.MAX_VALUE
+                ? random.nextInt((int) total)
+                : (long) (random.nextDouble() * total);
         for (PoolEntry entry : pool) {
             roll -= entry.weight();
             if (roll < 0) {
@@ -237,6 +242,10 @@ public final class CardShopCatalog {
 
     /** 该张牌是否降价（只有团队有经商立牌时才会调用） */
     public static boolean rollDiscount(RandomSource random) {
-        return random.nextFloat() < DISCOUNT_CHANCE;
+        return rollDiscount(random, DEFAULT_DISCOUNT_PERCENT);
+    }
+
+    static boolean rollDiscount(RandomSource random, int percent) {
+        return percent > 0 && random.nextFloat() < percent / 100.0F;
     }
 }

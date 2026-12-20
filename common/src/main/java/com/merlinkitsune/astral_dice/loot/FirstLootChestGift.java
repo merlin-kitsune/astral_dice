@@ -1,15 +1,31 @@
 package com.merlinkitsune.astral_dice.loot;
 
 import com.merlinkitsune.astral_dice.item.ModItems;
+import com.merlinkitsune.astral_dice.research.ResearchTopic;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.Container;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 
 import java.util.ArrayList;
 import java.util.List;
 
 public final class FirstLootChestGift {
     private FirstLootChestGift() {
+    }
+
+    public static boolean grantDice(Container container, ServerPlayer player, RandomSource random, boolean keepBlankChip) {
+        if (placeDice(container, random, keepBlankChip)) return true;
+        if (container.getContainerSize() <= 0) return false;
+        // A tiny container may only contain a guaranteed chip and a rolled flash.
+        Level level = player.level();
+        ItemEntity gift = new ItemEntity(level, player.getX(), player.getEyeY() - 0.3D, player.getZ(),
+                new ItemStack(ModItems.DICE.get()));
+        gift.setDeltaMovement(player.getLookAngle().scale(0.3D).add(0.0D, 0.1D, 0.0D));
+        gift.setDefaultPickUpDelay();
+        return level.addFreshEntity(gift);
     }
 
     /** 优先选择随机空槽，满箱时用骰子替换一堆物品，并为埋藏宝箱保留一堆空白筹码。 */
@@ -23,7 +39,7 @@ public final class FirstLootChestGift {
                 empty.add(slot);
             } else if (keepBlankChip && !keptBlankChip && stack.is(ModItems.BLANK_CHIP.get())) {
                 keptBlankChip = true;
-            } else {
+            } else if (com.merlinkitsune.astral_dice.research.ResearchTopic.flashOf(stack) == null) {
                 replaceable.add(slot);
             }
         }

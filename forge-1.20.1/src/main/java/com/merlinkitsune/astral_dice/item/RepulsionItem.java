@@ -1,14 +1,14 @@
 package com.merlinkitsune.astral_dice.item;
 
+import com.merlinkitsune.astral_dice.network.ActionBars;
+import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.audio.SoundPlayback;
 import com.merlinkitsune.astral_dice.component.ModDataComponents;
 import com.merlinkitsune.astral_dice.entity.ModEntityTypes;
 import com.merlinkitsune.astral_dice.entity.RepulsionEntity;
 import com.merlinkitsune.astral_dice.item.card.ExclusiveCardUtil;
 import com.merlinkitsune.astral_dice.item.sign.LinglingSignManager;
-import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
@@ -33,7 +33,7 @@ import java.util.UUID;
  * <ul>
  *   <li>{@link #getDurability(ItemStack)} = 关联血量（0..{@link #MAX_DURABILITY}，实体 MAX_HEALTH 同步）；</li>
  *   <li>{@link #getElapsedTicks(ItemStack)} = 已存活 tick 数（再次放置时按「剩余寿命 = 满寿命 − 已存活」恢复）；</li>
- *   <li>{@link #getChargeGiven(ItemStack)} = 该座力场**已实际发放**给放置者的充能层数（0..5）。</li>
+ *   <li>{@link #getChargeGiven(ItemStack)} = 该座力场**已实际发放**给放置者的充能层数。</li>
  * </ul>
  *
  * <p><b>放置</b>：落点判据与效果牌共用 {@link RepulsionPlacement}（用户裁决「行为与效果牌一致」），
@@ -56,7 +56,7 @@ public class RepulsionItem extends Item {
     public static final String MSG_INVALID = "msg.astral_dice.repulsion_invalid";
     public static final String MSG_PLACED = "msg.astral_dice.repulsion_placed";
     public static final String MSG_NOT_OWNER = "msg.astral_dice.repulsion_not_owner";
-    /** 未装备「怪力乱神」立牌时的动作栏提示（2026-10-27 用户裁决）。 */
+    /** 未装备「怪力乱神」立牌时的动作栏提示。 */
     public static final String MSG_NEED_SIGN = "msg.astral_dice.repulsion_need_sign";
     /** 实体每次被玩家近战命中时的动作栏提示（参数：还需次数）。 */
     public static final String MSG_HIT = "msg.astral_dice.repulsion_hit";
@@ -124,19 +124,23 @@ public class RepulsionItem extends Item {
     @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
-        // 立牌依附闸门（2026-10-27 用户裁决）：未装备「怪力乱神」立牌 ⇒ 不能放置
+        // 立牌依附闸门：未装备「怪力乱神」立牌 ⇒ 不能放置
         if (!LinglingSignManager.hasSign(player)) {
             if (!level.isClientSide) {
-                player.displayClientMessage(
-                        Component.translatable(MSG_NEED_SIGN).withStyle(ChatFormatting.RED), true);
+                ActionBars.deny(player, MSG_NEED_SIGN);
+            }
+            return InteractionResultHolder.fail(stack);
+        }
+        if (!CurioSlotUtil.hasDiceEquipped(player)) {
+            if (!level.isClientSide()) {
+                ActionBars.deny(player, "msg.astral_dice.need_dice");
             }
             return InteractionResultHolder.fail(stack);
         }
         // 专属：只有获得者（或尚未绑定的持有者）能放置
         if (!ExclusiveCardUtil.canUse(player, stack)) {
             if (!level.isClientSide) {
-                player.displayClientMessage(
-                        Component.translatable(MSG_NOT_OWNER).withStyle(ChatFormatting.RED), true);
+                ActionBars.deny(player, MSG_NOT_OWNER);
             }
             return InteractionResultHolder.fail(stack);
         }
@@ -144,8 +148,7 @@ public class RepulsionItem extends Item {
         BlockPos target = RepulsionPlacement.resolve(level, player);
         if (target == null) {
             if (!level.isClientSide) {
-                player.displayClientMessage(
-                        Component.translatable(MSG_INVALID).withStyle(ChatFormatting.RED), true);
+                ActionBars.deny(player, MSG_INVALID);
             }
             return InteractionResultHolder.fail(stack);
         }
@@ -183,14 +186,14 @@ public class RepulsionItem extends Item {
 
         SoundPlayback.playAt(level, target.getX() + 0.5D, target.getY() + 0.5D, target.getZ() + 0.5D,
                 SoundEvents.GLASS_PLACE);
-        player.displayClientMessage(Component.translatable(MSG_PLACED).withStyle(ChatFormatting.GREEN), true);
+        ActionBars.notice(player, MSG_PLACED);
     }
 
     // ── 耐久条（物品栏里显示关联血量；可见性/宽度/配色均按原版工具口径） ──────────
 
     @Override
     public boolean isBarVisible(ItemStack stack) {
-        // 原版工具口径（2026-10-25 用户裁决）：满耐久不显示耐久条，掉血后才出现
+        // 原版工具口径：满耐久不显示耐久条，掉血后才出现
         // （等价于 {@code Item#isBarVisible} 的默认实现 {@code stack.isDamaged()}，本物品的「伤害值」= 50 - 关联血量）
         return getDurability(stack) < MAX_DURABILITY;
     }

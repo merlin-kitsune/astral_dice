@@ -1,7 +1,7 @@
 # StarEngine Lib 1.0.6
 
 Shared prerequisite library embedded (JarJar) in **Astral Dice**. This release fixes the friendly-target
-collection on the FTB Teams and OPAC backends, and renumbers the Fabric sub-project to match the others.
+collection on the FTB Teams and OPAC backends.
 
 > You do **not** need to install this library by hand — every Astral Dice jar already ships it embedded.
 > Installing a standalone copy only makes sense if you are building against it or debugging it.
@@ -24,9 +24,6 @@ collection on the FTB Teams and OPAC backends, and renumbers the Fabric sub-proj
 
 ## Changes
 
-- **Fabric sub-project renumbered `1.0.5-alpha.2` -> `1.0.6-alpha.1`** so that its major version matches the
-  other three platforms, keeping the `-alpha.N` pre-release suffix. **No bytecode change whatsoever** — all
-  four platforms build from the same `common` sources.
 - The three platforms go `1.0.5` -> `1.0.6`.
 
 ## Artifacts
@@ -36,10 +33,3 @@ collection on the FTB Teams and OPAC backends, and renumbers the Fabric sub-proj
 | `starengine_lib-neoforge-1.21.1-1.0.6.jar` | NeoForge | 1.21.1 |
 | `starengine_lib-forge-1.20.1-1.0.6.jar` | Forge | 1.20.1 |
 | `starengine_lib-neoforge-26.1.2-1.0.6.jar` | NeoForge | 26.1.2 |
-| `starengine_lib-fabric-1.20.1-1.0.6-alpha.1.jar` | Fabric | 1.20.1 |
-
-## Version note
-
-The fabric sub-project advances on its own pre-release number (`1.0.6-alpha.1`), while the three other
-platforms use the release number `1.0.6`. The bare `1.0.6` / `1.0.7` / `1.0.8` jars this sub-project once
-produced are **local throwaway builds, never an official number**, and are no longer distributed.

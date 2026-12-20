@@ -1,5 +1,9 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
+import com.merlinkitsune.astral_dice.network.ActionBars;
+import com.merlinkitsune.astral_dice.advancement.Attempt;
+
+import com.merlinkitsune.starengine.event.EffectTimerGuard;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.astral_dice.combat.CardRegistry;
@@ -8,25 +12,26 @@ import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.effect.HuguangEffect;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
 import com.merlinkitsune.astral_dice.effect.TeruDescentEffect;
-import com.merlinkitsune.astral_dice.event.WeirdDiceHandler;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.chip.CurrentCoreChipItem;
-import com.merlinkitsune.astral_dice.network.ActionBarPayload;
-import com.merlinkitsune.starengine.component.GameplayConstants;
+import com.merlinkitsune.starengine.target.SelectorTargets;
+import com.merlinkitsune.starengine.event.ModEffectRemoval;
 import com.merlinkitsune.starengine.target.TargetSelectionAction;
 import com.merlinkitsune.starengine.target.TargetSelectionRegistry;
 import com.merlinkitsune.starengine.api.target.TargetType;
 import net.minecraft.ChatFormatting;
-import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.living.MobEffectEvent;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import top.theillusivec4.curios.api.CuriosApi;
@@ -39,7 +44,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * 教主立牌(全局命名 {@code teru};传奇品质)。
+ * 教主立牌(全局命名 {@code teru};史诗品质)。
  *
  * <h2>被动「狐光」</h2>
  * 层数资源(0..{@link #MAX_HUGUANG});持有者**(以及其降神目标)**合成 / 获得 / 装备**攻击牌**各 +1 层/张
@@ -61,23 +66,23 @@ import java.util.UUID;
  * 玩家级 tick 每 tick 镜像为 {@link HuguangEffect}(层数 = amplifier+1)。
  *
  * <h2>主动「降神」</h2>
- * 目标选择器类技能({@link TargetType#PLAYER} = **只能选其它玩家**,不含生物与自身;
- * 本类**不**实现 {@code SelfTargetable},故库内 {@code TargetType.PLAYER.matches} 的"排除选择者自身"照常生效):
+ * 目标选择器类技能({@link TargetType#PLAYER_OR_REGISTERED} = 可选其他玩家或注册生物;
+ * 本类**不**实现 {@code SelfTargetable},故库内 {@code TargetType.PLAYER_OR_REGISTERED.matches} 的"排除选择者自身"照常生效):
  * <ol>
- *   <li>锁定目标 50% 的**攻击力与防御力**给施法者({@code ⌊目标攻击力×0.5⌋} / {@code ⌊目标防御力×0.5⌋},
+ *   <li>锁定目标 50% 的**攻击力与防御力**给施法者({@code ⌈目标攻击力×0.5⌉} / {@code ⌈目标防御力×0.5⌉},
  *       施法瞬间快照;攻击加成经镜像缓存进骰战攻击力,防御加成经
  *       {@link DiceCombatModifiers#setDefenseArmorBonus} 折算真实护甲);</li>
  *   <li>目标身上留下「降神」效果(图标复用教主立牌贴图),并记录狐光攻击基数
- *       {@code B = 施加时的施法者攻击力(基础) + ⌊目标攻击力×0.5⌋}(= 获得目标 50% 加成后的快照攻击力);</li>
+ *       {@code B = 施加时的施法者攻击力(基础) + ⌈目标攻击力×0.5⌉}(= 获得目标 50% 加成后的快照攻击力);</li>
  *   <li>目标**每攻击一个新目标**(本次降神期内未攻击过的目标,按 UUID 记集合)消耗 1 层狐光,
  *       并触发「追击」= 本次攻击**额外造成** {@code B + 当前剩余层数} 的**伤害**(2026-09-28 用户裁决:
  *       走额外加伤通道,不进骰战攻击力);⚠️ **同一目标的后续攻击照常吃这份加成**(2026-09-25 用户裁决:旧实现「已攻击过的目标直接返回 0」使加伤只对每个目标第一击生效),而层数已为 0 时攻击新目标**不消耗、不追加**;</li>
- *   <li>**持续时间(2026-09-27 用户裁决重写)**:不再绑定「该目标自己的下一次骰神赐福结束」,
+ *   <li>**持续时间**:不再绑定「该目标自己的下一次骰神赐福结束」,
  *       改为**固定 2:00 时长**,且倒计时必须等**目标首次实施一次合格的近战攻击**后才启动 ——
  *       施加瞬间效果**立即生效**(50% 攻防加成、狐光基数、狐光追加全部照常)。机制详见下方
  *       「降神的时长与移除」。</li>
  * </ol>
- * <p><b>生效中不可重复施放</b>(2026-09-27 用户裁决):按主动键时经
+ * <p><b>生效中不可重复施放</b>:按主动键时经
  * {@link BaseSignItem#canBeginSelectorSession} 拒绝 —— 只提示、不开选择会话、不进冷却、不发牌、不充能。
  *
  * <h2>「降神」的时长与移除(2026-09-27 用户裁决重写:不再绑定骰神赐福)</h2>
@@ -119,7 +124,6 @@ import java.util.UUID;
 public class TeruSignItem extends BaseSignItem {
     private static final Logger LOGGER = LoggerFactory.getLogger(TeruSignItem.class);
 
-    /** 主动技能的动作 id（注册表键） */
     public static final String ACTION_ID = "teru_descent";
 
     /** 立牌的物品注册 id(锁定态/调试读数用) */
@@ -131,7 +135,7 @@ public class TeruSignItem extends BaseSignItem {
     /** 主动施放瞬间立即获得的狐光层数 */
     public static final int HUGUANG_ON_ACTIVE = 3;
 
-    /** 降神给施法者的攻/防加成比例(目标对应数值的 50%,向下取整) */
+    /** 降神给施法者的攻/防加成比例(目标对应数值的 50%,向上取整) */
     public static final double DESCENT_RATIO = 0.5D;
 
     /** 施法者防御加成折算护甲时使用的属性修饰器 id 后缀(见 {@link DiceCombatModifiers#setDefenseArmorBonus}) */
@@ -141,7 +145,7 @@ public class TeruSignItem extends BaseSignItem {
      * 主动「降神」:选**其它玩家** ⇒ 锁定其 50% 攻防给自己,并在其身上留下降神状态。
      *
      * <p>必须用具名类:本动作只实现 {@link TargetSelectionAction}(**不**实现 {@code SelfTargetable}),
-     * 因此右键不提供"对自身使用",且库内 {@code TargetType.PLAYER.matches} 已排除选择者自身。
+     * 因此右键不提供"对自身使用",且库内 {@code TargetType.PLAYER_OR_REGISTERED.matches} 已排除选择者自身。
      */
     private static final class TeruDescentAction implements TargetSelectionAction {
         @Override
@@ -151,7 +155,7 @@ public class TeruSignItem extends BaseSignItem {
 
         @Override
         public TargetType targetType() {
-            return TargetType.PLAYER;
+            return TargetType.PLAYER_OR_REGISTERED;
         }
 
         @Override
@@ -162,12 +166,6 @@ public class TeruSignItem extends BaseSignItem {
         @Override
         public void apply(ServerPlayer player, LivingEntity target) {
             if (!castDescent(player, target)) return;
-            // 主动成功施效:开始玩家级冷却(统一经 signCooldownTicks:含充能封顶与额外电池筹码减成)
-            ModAttachments.setSignActiveCooldownEnd(player,
-                    player.level().getGameTime() + WeirdDiceHandler.signCooldownTicks(player));
-            // 冷却口径一致(2026-10-22 补):记录本次实际最大冷却,供「瞬时冷却」/减免换算剩余比例
-            ModAttachments.setSignActiveMaxCooldown(player, (long) (WeirdDiceHandler.signCooldownTicks(player)));
-            // 电流核心筹码:主动技能实际生效时充能 +1
             CurrentCoreChipItem.onActiveSkillUsed(player);
             LOGGER.debug("[Astral Dice][Teru] 降神 by {} -> {}",
                     player.getName().getString(), target.getName().getString());
@@ -191,7 +189,7 @@ public class TeruSignItem extends BaseSignItem {
     }
 
     /**
-     * 「降神生效中不可重复施放」(2026-09-27 用户裁决):已有有效降神链接时**只提示**,
+     * 「降神生效中不可重复施放」:已有有效降神链接时**只提示**,
      * 不开选择会话、不发牌、不进冷却/锁定、不充能(冷却与充能都在动作的 {@code apply} 里,故天然不触发)。
      */
     @Override
@@ -207,9 +205,7 @@ public class TeruSignItem extends BaseSignItem {
         return SignEquipCheck.isEquipped(player, ModItems.TERU_SIGN.get());
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  狐光层数(附件真值 0..MAX_HUGUANG)
-    // ══════════════════════════════════════════════════════════════════════════
 
     /** 当前狐光层数(0..{@link #MAX_HUGUANG}) */
     public static int getLayers(Player holder) {
@@ -231,9 +227,7 @@ public class TeruSignItem extends BaseSignItem {
         setLayers(holder, getLayers(holder) + amount);
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  主动「降神」的施效
-    // ══════════════════════════════════════════════════════════════════════════
 
     /**
      * 施放「降神」(服务端权威;目标选择器确认入口与调试/测试入口共用同一实现)。
@@ -241,33 +235,35 @@ public class TeruSignItem extends BaseSignItem {
      * @return 是否成功(目标必须是**其它玩家**,且施法者当前没有生效中的降神)
      */
     public static boolean castDescent(ServerPlayer caster, LivingEntity target) {
-        if (caster == null || target == null) return false;
+        if (caster == null || target == null || !isEquipped(caster)) return false;
         if (caster.level().isClientSide()) return false;
-        if (!(target instanceof Player receiver)) return false;
-        if (receiver == caster) return false;
+        if (!SelectorTargets.matches(TargetType.PLAYER_OR_REGISTERED, caster, target)) return false;
+        LivingEntity receiver = target;
         // 生效中不可重复施放(门控已在 canBeginSelectorSession 拦下;此处为服务端二次校验)
         if (resolveTarget(caster) != null) {
             sendSignActionBarColored(caster, net.minecraft.ChatFormatting.RED, "msg.astral_dice.teru_descent_in_effect");
             return false;
         }
 
-        // ① 施法瞬间快照(全部 floor):施法者施法前攻击力 / 目标攻击力 / 目标防御力
+        if (ModAttachments.getTeruDescentCaster(receiver).isPresent()) endDescent(receiver);
+        // ① 施法瞬间快照(两项加成分别向上取整):施法者施法前攻击力 / 目标攻击力 / 目标防御力
         int casterAttack = DiceCombatModifiers.attackPowerOf(caster);
         int targetAttack = DiceCombatModifiers.attackPowerOf(receiver);
         int targetDefense = DiceCombatModifiers.defensePowerOf(receiver);
-        int bonusAtk = (int) Math.floor(targetAttack * DESCENT_RATIO);
-        int bonusDef = (int) Math.floor(targetDefense * DESCENT_RATIO);
-        // 狐光攻击基数 B = 施加时的施法者攻击力(基础攻击力) + ⌊目标攻击力×50%⌋
+        int bonusAtk = (int) Math.ceil(targetAttack * DESCENT_RATIO);
+        int bonusDef = (int) Math.ceil(targetDefense * DESCENT_RATIO);
+        // 狐光攻击基数 B = 施加时的施法者攻击力(基础攻击力) + ⌈目标攻击力×50%⌉
         // = 施法者「获得目标 50% 加成后」的快照攻击力(后续攻击力成长不计入;2026-09-21 用户口径)
         int attackBase = Math.max(0, casterAttack) + bonusAtk;
 
-        // ② 状态机初始化(2026-09-27 重写):
+        // ② 状态机初始化:
         //    不再读骰神赐福;倒计时**未启动**(等目标首次有效攻击才启动,见 onDescentTimerAttack)。
         ModAttachments.setTeruDescentCaster(receiver, Optional.of(caster.getUUID()));
         ModAttachments.setTeruDescentAtkBonus(receiver, bonusAtk);
         ModAttachments.setTeruDescentDefBonus(receiver, bonusDef);
         ModAttachments.setTeruDescentAttackBase(receiver, attackBase);
         ModAttachments.setTeruDescentTimerStarted(receiver, false);
+        if (receiver != caster) Attempt.begin(receiver, "chaseHits").source = caster.getUUID();
         ModAttachments.setTeruDescentNewTargets(receiver, "");
 
         // ③ 可见载体 + 施法者侧指针/镜像(攻击加成与护甲折算立即生效,不必等下一个 tick)
@@ -277,18 +273,15 @@ public class TeruSignItem extends BaseSignItem {
         DiceCombatModifiers.setDefenseArmorBonus(caster, DEF_ARMOR_KEY, bonusDef);
 
         // ④ 主动施放瞬间:+3 层狐光(夹逼上限)
-        addLayers(caster, HUGUANG_ON_ACTIVE);
+        addLayers(caster, SignSkillUpgrade.TERU_CAST_LAYERS.value(caster, HUGUANG_ON_ACTIVE));
 
-        PacketDistributor.sendToPlayer(caster, new ActionBarPayload(
-                Component.translatable("msg.astral_dice.teru_descent_applied",
-                                receiver.getDisplayName(), bonusAtk, bonusDef)
-                        .withStyle(ChatFormatting.YELLOW), GameplayConstants.ACTIONBAR_DURATION_TICKS));
+        ActionBars.notice(caster, "msg.astral_dice.teru_descent_applied",
+                receiver.getDisplayName(), bonusAtk, bonusDef);
+        startTargetActiveCooldown(caster, receiver, SIGN_ID, TeruDescentEffect.has(receiver));
         return true;
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  玩家级 tick(施法者侧派生 + 目标侧下降沿状态机 + 狐光镜像)
-    // ══════════════════════════════════════════════════════════════════════════
 
     /**
      * 玩家级 tick(由 {@code event/PlayerTickEvents} **每 tick** 驱动;仅服务端)。
@@ -311,7 +304,7 @@ public class TeruSignItem extends BaseSignItem {
 
     /** 施法者侧:维护「我 → 目标」链接与两个派生值(攻击加成缓存 + 护甲折算) */
     private static void tickCasterSide(Player caster) {
-        Player target = resolveTarget(caster);
+        LivingEntity target = isEquipped(caster) ? resolveTarget(caster) : null;
         if (target == null) {
             // 链接失效:加成必须同 tick 清零,不留"效果结束仍吃加成"的残留
             if (ModAttachments.getTeruAtkBonusCache(caster) != 0) {
@@ -335,12 +328,25 @@ public class TeruSignItem extends BaseSignItem {
      * <p>幂等且**只启动一次**:已启动则直接返回 ⇒ 后续攻击不回满、不重置。
      * 未处于生效期(无 {@code teru_descent_caster} 真值)时无操作。
      */
-    public static void onDescentTimerAttack(Player player) {
+    public static void onDescentTimerAttack(LivingEntity player) {
         if (player == null || player.level().isClientSide()) return;
         if (ModAttachments.getTeruDescentCaster(player).isEmpty()) return;
+        if (!SignActiveTargetLocks.isTargetEffectEnabled(player, SIGN_ID)) {
+            endDescent(player);
+            return;
+        }
         if (ModAttachments.isTeruDescentTimerStarted(player)) return;
+        Player caster = descentCasterOf(player);
+        if (caster != null && !isCurrentTarget(caster, player)) {
+            endDescent(player);
+            return;
+        }
         ModAttachments.setTeruDescentTimerStarted(player, true);
         TeruDescentEffect.startTimer(player);
+        if (!TeruDescentEffect.has(player)) {
+            endDescent(player);
+            return;
+        }
         LOGGER.debug("[Astral Dice][Teru] 2 分钟倒计时启动(首次有效攻击): player={}",
                 player.getName().getString());
     }
@@ -356,8 +362,12 @@ public class TeruSignItem extends BaseSignItem {
      *   <li>真值仍在而效果实例没了 ⇒ 按「是否已启动」补齐(见 {@link TeruDescentEffect#refresh})。</li>
      * </ol>
      */
-    private static void tickTargetSide(Player target) {
+    private static void tickTargetSide(LivingEntity target) {
         if (ModAttachments.getTeruDescentCaster(target).isEmpty()) return;
+        if (!SignActiveTargetLocks.isTargetEffectEnabled(target, SIGN_ID)) {
+            endDescent(target);
+            return;
+        }
         MobEffectInstance inst = target.getEffect(ModEffects.TERU_DESCENT);
         if (inst == null) {
             // 自检:效果实例不存在(外力移除 / 自然到期后原版已自行摘除)⇒ 收尾
@@ -381,21 +391,25 @@ public class TeruSignItem extends BaseSignItem {
      * <p>狐光层数与装备水位**不清**(层数跨死亡/重登保留;水位是防刷守卫,见
      * {@link #onAttackCardsEquipped})。
      */
-    public static void endDescent(Player target) {
+    public static void endDescent(LivingEntity target) {
         if (target == null || target.level().isClientSide()) return;
+        clearDescentState(target);
+        if (TeruDescentEffect.has(target)) TeruDescentEffect.remove(target);
+    }
+
+    private static void clearDescentState(LivingEntity target) {
+        SignActiveTargetLocks.endEffect(target, SIGN_ID);
         Optional<UUID> casterId = ModAttachments.getTeruDescentCaster(target);
         ModAttachments.setTeruDescentCaster(target, Optional.empty());
         ModAttachments.setTeruDescentAtkBonus(target, 0);
         ModAttachments.setTeruDescentDefBonus(target, 0);
         ModAttachments.setTeruDescentAttackBase(target, 0);
         ModAttachments.setTeruDescentTimerStarted(target, false);
+        Attempt.take(target, "chaseHits");
         ModAttachments.setTeruDescentNewTargets(target, "");
-        if (TeruDescentEffect.has(target)) {
-            TeruDescentEffect.remove(target);
-        }
         if (casterId.isPresent()) {
             Player caster = onlinePlayer(target, casterId.get());
-            if (caster != null) {
+            if (caster != null && ModAttachments.getTeruDescentTarget(caster).filter(target.getUUID()::equals).isPresent()) {
                 ModAttachments.setTeruAtkBonusCache(caster, 0);
                 DiceCombatModifiers.setDefenseArmorBonus(caster, DEF_ARMOR_KEY, 0);
                 ModAttachments.setTeruDescentTarget(caster, Optional.empty());
@@ -403,9 +417,32 @@ public class TeruSignItem extends BaseSignItem {
         }
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onDescentRemoved(MobEffectEvent.Remove event) {
+        if (event.isCanceled() || ModEffectRemoval.isInternal() || EffectTimerGuard.isForcedRemoval()) return;
+        var instance = event.getEffectInstance();
+        if (!event.getEntity().level().isClientSide() && SIGN_ID.equals(SignActiveTargetLocks.signIdForEffect(instance))) {
+            clearDescentState(event.getEntity());
+        }
+    }
+
+    @SubscribeEvent
+    public static void onDescentExpired(MobEffectEvent.Expired event) {
+        var instance = event.getEffectInstance();
+        if (!event.getEntity().level().isClientSide() && SIGN_ID.equals(SignActiveTargetLocks.signIdForEffect(instance))) {
+            clearDescentState(event.getEntity());
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onDescentTargetDeath(LivingDeathEvent event) {
+        LivingEntity target = event.getEntity();
+        if (!target.level().isClientSide() && ModAttachments.getTeruDescentCaster(target).isPresent()) {
+            endDescent(target);
+        }
+    }
+
     //  被动「狐光」增层(事件式 + 两条防刷守卫)
-    // ══════════════════════════════════════════════════════════════════════════
 
     // 守卫 ①:拾取不计层 —— 本类**刻意不订阅** ItemEntityPickupEvent / PlayerEvent.ItemPickupEvent
     // (1.21.1 侧唯一拾取事件是 ItemEntityPickupEvent;此处不出现该 import 即为"未挂")。
@@ -421,7 +458,7 @@ public class TeruSignItem extends BaseSignItem {
 
     /**
      * 获得攻击牌(**两条**入口:①{@code item/chip/VitaminPillChipItem#giveCard} 的成功入包分支 —— 随机发牌/立牌奖励/筹码/事件系统等全部模组发牌路径;
-     * ②{@code VitaminPillChipItem#notifyCardObtained} —— **购买即获得**,由卡牌商店购买与卡牌交易员成交调用)。
+     * ②{@code VitaminPillChipItem#notifyCardObtained} —— **购买即获得**,由卡牌商店购买与村民交易购得卡牌调用)。
      */
     public static void onAttackCardGained(Player actor, ItemStack card) {
         if (actor == null || actor.level().isClientSide()) return;
@@ -483,7 +520,7 @@ public class TeruSignItem extends BaseSignItem {
         }
         Player caster = descentCasterOf(actor);
         if (caster != null && caster != actor) {
-            addLayers(caster, count);
+            FoxFireReserve.adjust(caster, count);
         }
     }
 
@@ -503,7 +540,7 @@ public class TeruSignItem extends BaseSignItem {
      *
      * @return 本次应额外结算的伤害(0 = 不适用:非降神目标 / 施法者离线 / **攻击新目标**且层数已为 0)
      */
-    public static int descendChaseDamage(Player attacker, LivingEntity victim) {
+    public static int descendChaseDamage(LivingEntity attacker, LivingEntity victim) {
         if (attacker == null || victim == null) return 0;
         if (attacker.level().isClientSide()) return 0;
         // ⚠️ 自目标防护(**必须保留**):本方法可能被「显示/快照」路径以 `ctx.target == attacker` 调用
@@ -511,31 +548,36 @@ public class TeruSignItem extends BaseSignItem {
         //   若没有这一行,那些路径会**误消耗 1 层狐光并把施法者自己记进已攻击目标集**(真值被显示路径污染)。
         //   真实骰战链路不可能自目标(骰战事件里 target == player 直接 return)⇒ 本防护对实战零影响。
         if (victim == attacker) return 0;
-        if (ModAttachments.getTeruDescentCaster(attacker).isEmpty()) return 0;
+        if (!TeruDescentEffect.has(attacker) || ModAttachments.getTeruDescentCaster(attacker).isEmpty()) return 0;
+        if (!com.merlinkitsune.astral_dice.combat.DiceCombatEvents.isBlessingTarget(victim, attacker)) return 0;
         // 施法者离线时无法写离线玩家数据 ⇒ 本次不加成、不消耗(A3,见规格文档)
         Player caster = descentCasterOf(attacker);
         if (caster == null) return 0;
+        if (!isCurrentTarget(caster, attacker)) {
+            endDescent(attacker);
+            return 0;
+        }
         String recorded = ModAttachments.getTeruDescentNewTargets(attacker);
         String victimId = victim.getUUID().toString();
         if (!containsTarget(recorded, victimId)) {
             // 攻击**新目标**:消耗 1 层「狐光」;层数已为 0 ⇒ 不消耗、本次不追加
             // (用户口径:「攻击新目标时若已经没有狐光,则不追加伤害」)。
-            if (getLayers(caster) <= 0) return 0;
+            if (FoxFireReserve.layers(caster) <= 0) return 0;
             ModAttachments.setTeruDescentNewTargets(attacker, appendTarget(recorded, victimId));
-            addLayers(caster, -1);
+            FoxFireReserve.adjust(caster, -1);
+            var chaseRun = Attempt.find(attacker, "chaseHits");
+            if (chaseRun != null) chaseRun.target = victim.getUUID();
         }
         // **维持**:同一目标的后续攻击照常触发追击(「攻击基数 B + 当前剩余层数」),且**不再消耗**。
-        // 2026-09-25 用户裁决:旧实现「已攻击过的目标直接 return 0」使加伤只对每个目标**第一击**生效。
-        int chase = ModAttachments.getTeruDescentAttackBase(attacker) + getLayers(caster);
+        // 旧实现「已攻击过的目标直接 return 0」使加伤只对每个目标**第一击**生效。
+        int chase = ModAttachments.getTeruDescentAttackBase(attacker) + FoxFireReserve.layers(caster);
         LOGGER.debug("[Astral Dice][Teru] 追击额外伤害: victim={} visited={} base={} remainLayers={} chase={}",
                 victim.getName().getString(), containsTarget(recorded, victimId),
-                ModAttachments.getTeruDescentAttackBase(attacker), getLayers(caster), chase);
+                ModAttachments.getTeruDescentAttackBase(attacker), FoxFireReserve.layers(caster), chase);
         return chase;
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  生命周期(死亡 / 重登 / 登出)
-    // ══════════════════════════════════════════════════════════════════════════
 
     /**
      * **死亡清场**(由 {@code event/PlayerLifecycleHandler} 的死亡处理在移除骰神赐福的同一段调用)。
@@ -550,7 +592,7 @@ public class TeruSignItem extends BaseSignItem {
         }
         ModAttachments.setTeruAtkBonusCache(player, 0);
         DiceCombatModifiers.setDefenseArmorBonus(player, DEF_ARMOR_KEY, 0);
-        ModAttachments.setTeruDescentTarget(player, Optional.empty());
+        // 目标仍存活时保留链接，重生后根据目标记录恢复攻防加成。
     }
 
     /**
@@ -583,41 +625,36 @@ public class TeruSignItem extends BaseSignItem {
 
     }
 
-    /**
-     * 卸下立牌:清空「狐光」层数与 HUD 效果。
-     *
-     * <p>⚠️ **2026-09-25 用户裁决(与规格原口径的差异)**:原设计「卸下立牌**不**清层数与生效中的降神
-     * (真值不在立牌物品上,与 ren 护盾同口径)」,现改为**卸下即清狐光**(层数归零 + 移除效果实例)
-     * —— 用户报「即使卸除立牌也无法清除狐光效果器」。**生效中的降神链接仍按原口径保留**
-     * (它挂在目标身上,与施法者是否佩戴立牌无关):施法者侧 50% 攻防加成与狐光攻击基数 B 照旧,
-     * 只是不再有新层数可消耗 ⇒ 攻击新目标不再产生追击加伤(维持语义见 {@link #descendChaseDamage})。
-     */
+    /** 卸牌只清施放者的收益。受术者消耗这次降神独立保留的狐光。 */
     @Override
     protected void clearSignData(Player player, ItemStack stack) {
         super.clearSignData(player, stack);
-        setLayers(player, 0);            // 含 HuguangEffect.mirror(0) ⇒ 图标一并移除
-        HuguangEffect.clear(player);     // 双保险:层数已 0 但实例残留时也清掉
+        FoxFireReserve.detach(player, getLayers(player));
+        setLayers(player, 0);
+        HuguangEffect.clear(player);
+        ModAttachments.setTeruAtkBonusCache(player, 0);
+        DiceCombatModifiers.setDefenseArmorBonus(player, DEF_ARMOR_KEY, 0);
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  内部工具
-    // ══════════════════════════════════════════════════════════════════════════
 
     /**
      * 解析施法者当前有效的降神目标(仅在线);指针失效时**扫描在线玩家自愈重建**
-     * (施法者死亡/重登会丢失指针,而目标记录仍在 ⇒ 必须能重建)。
+     * (兼容未保存目标指针的旧存档)。
      *
      * <p>⚠️ 必须用 {@code getServer().getPlayerList().getPlayer(uuid)} 而**不是** {@code level.getPlayerByUUID}:
      * 后者只在本维度查找,跨维度时会读成"链接失效"从而错误地清掉加成。
      */
-    private static Player resolveTarget(Player caster) {
+    private static LivingEntity resolveTarget(Player caster) {
+        if (!CurioSlotUtil.hasDiceEquipped(caster)) return null;
         if (caster == null || caster.level().isClientSide()) return null;
         UUID casterId = caster.getUUID();
         Optional<UUID> pointer = ModAttachments.getTeruDescentTarget(caster);
         if (pointer.isPresent()) {
-            Player target = onlinePlayer(caster, pointer.get());
-            if (target != null
-                    && ModAttachments.getTeruDescentCaster(target).filter(casterId::equals).isPresent()) {
+            LivingEntity target = loadedTarget(caster, pointer.get());
+            if (target != null && target.isAlive() && TeruDescentEffect.has(target)
+                    && ModAttachments.getTeruDescentCaster(target).filter(casterId::equals).isPresent()
+                    && SignActiveTargetLocks.ownsActiveCast(caster, target, SIGN_ID)) {
                 return target;
             }
         }
@@ -628,7 +665,9 @@ public class TeruSignItem extends BaseSignItem {
         if (!isEquipped(caster) && ModAttachments.getTeruAtkBonusCache(caster) == 0) return null;
         if (caster.getServer() == null) return null;
         for (ServerPlayer candidate : caster.getServer().getPlayerList().getPlayers()) {
-            if (ModAttachments.getTeruDescentCaster(candidate).filter(casterId::equals).isPresent()) {
+            if (candidate.isAlive() && TeruDescentEffect.has(candidate)
+                    && ModAttachments.getTeruDescentCaster(candidate).filter(casterId::equals).isPresent()
+                    && SignActiveTargetLocks.ownsActiveCast(caster, candidate, SIGN_ID)) {
                 ModAttachments.setTeruDescentTarget(caster, Optional.of(candidate.getUUID()));
                 ModAttachments.setTeruAtkBonusCache(caster, ModAttachments.getTeruDescentAtkBonus(candidate));
                 DiceCombatModifiers.setDefenseArmorBonus(caster, DEF_ARMOR_KEY,
@@ -640,7 +679,22 @@ public class TeruSignItem extends BaseSignItem {
     }
 
     /** 施法者(在线);离线返回 null(无法写离线玩家数据 ⇒ 本次不计层/不加成) */
-    private static Player descentCasterOf(Player target) {
+    private static LivingEntity loadedTarget(Player caster, UUID id) {
+        Player player = onlinePlayer(caster, id);
+        if (player != null) return player;
+        if (!(caster.level() instanceof ServerLevel current)) return null;
+        if (current.getEntity(id) instanceof LivingEntity local) return local;
+        for (ServerLevel level : current.getServer().getAllLevels()) {
+            if (current != level && level.getEntity(id) instanceof LivingEntity entity) return entity;
+        }
+        return null;
+    }
+
+    private static boolean isCurrentTarget(Player caster, LivingEntity target) {
+        return SignActiveTargetLocks.ownsActiveCast(caster, target, SIGN_ID);
+    }
+
+    private static Player descentCasterOf(LivingEntity target) {
         if (target == null) return null;
         Optional<UUID> casterId = ModAttachments.getTeruDescentCaster(target);
         if (casterId.isEmpty()) return null;
@@ -648,7 +702,7 @@ public class TeruSignItem extends BaseSignItem {
     }
 
     /** 跨维度解析在线玩家 */
-    private static Player onlinePlayer(Player context, UUID id) {
+    private static Player onlinePlayer(LivingEntity context, UUID id) {
         if (context == null || id == null || context.getServer() == null) return null;
         return context.getServer().getPlayerList().getPlayer(id);
     }
@@ -701,7 +755,6 @@ public class TeruSignItem extends BaseSignItem {
         return sb.toString();
     
 }
-    // 2026-11-09（A）：类玩家宿主的主动入口 —— 当前语义依赖玩家侧通道，显式拒绝并留锚点。
     @Override
     protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
         return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.deny("teru", owner, "needs_player_session");

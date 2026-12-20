@@ -1,7 +1,7 @@
 package com.merlinkitsune.astral_dice.item.chip;
 
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
-import com.merlinkitsune.astral_dice.item.HealingManager;
+import com.merlinkitsune.astral_dice.item.FriendlyHealing;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -9,14 +9,10 @@ import net.minecraft.world.entity.player.Player;
 import top.theillusivec4.curios.api.CuriosApi;
 import com.merlinkitsune.starengine.combat.PartyRelations;
 
-/**
- * 骰神赐福结束后，给佩戴者及 16 格内友方玩家各恢复 2 点生命值、给予 2 层治愈。
- * 佩戴者有队伍时仅作用于同队，未加入队伍时按距离判定。
- */
+/** 骰神赐福结束时，范围内的佩戴者和同队玩家获得治愈并恢复生命。 */
 public class BigBowlStewChipItem extends BaseChipItem {
     /** 作用范围(格) */
     public static final double RANGE = 16.0;
-    /** 赐福结束后给予的治愈点数(2026-09-28 用户裁决:1 → 2) */
     public static final int HEALING_POINTS = 2;
     /** 赐福结束后恢复的生命值(♥) */
     public static final float HEAL_AMOUNT = 2f;
@@ -25,21 +21,13 @@ public class BigBowlStewChipItem extends BaseChipItem {
         super(properties);
     }
 
-    // 玩家是否佩戴本筹码
     public static boolean isEquipped(net.minecraft.world.entity.LivingEntity player) {
-        // 总闸门(骰子装备和卸除调整):未佩戴骰子 ⇒ 本件功能一律不生效(数值保留)
         if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
         if (player == null) return false;
         var curios = CuriosApi.getCuriosInventory(player);
         return curios.isPresent() && curios.get().findFirstCurio(s -> s.is(ModItems.BIG_BOWL_STEW_CHIP.get())).isPresent();
     }
 
-    /**
-     * 骰神赐福结束时调用:使**自身和** {@link #RANGE} 格范围内所有友方玩家各获得
-     * {@link #HEALING_POINTS} 层治愈、恢复 {@link #HEAL_AMOUNT} 点生命值。
-     *
-     * <p>2026-09-28 用户裁决:移除对**友方生物**的治疗(生物不在作用范围内)。
-     */
     public static void onBlessingEnd(Player player) {
         if (player.level().isClientSide()) return;
         if (!isEquipped(player)) return;
@@ -47,16 +35,11 @@ public class BigBowlStewChipItem extends BaseChipItem {
         if (!(player.level() instanceof ServerLevel serverLevel)) return;
 
         double rangeSqr = RANGE * RANGE;
-        boolean hasTeam = PartyRelations.hasTeam(player);
-        java.util.List<Player> allies = hasTeam ? PartyRelations.collectTeamPlayers(player) : java.util.List.of();
         for (ServerPlayer sp : serverLevel.players()) {
-            // 自身无条件在列(用户口径:「使自身和 16 格范围内所有友方玩家」)
-            if (sp != player && hasTeam && !allies.contains(sp)) continue;
+            if (sp.isSpectator() || !PartyRelations.isSameTeam(player, sp)) continue;
             if (sp.distanceToSqr(player) > rangeSqr) continue;
-            HealingManager.add(sp, HEALING_POINTS);
+            FriendlyHealing.giveLayers(player, sp, HEALING_POINTS);
             sp.heal(HEAL_AMOUNT);
         }
-
     }
-
 }

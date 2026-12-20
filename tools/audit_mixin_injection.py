@@ -1,299 +1,353 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""Mixin 注入参数审计（离线门禁；exit 0 = 通过，1 = 有硬违规）。
-
-=====================================================================
-为什么需要它
-=====================================================================
-2026-09-30 的线上事故：`forge-1.20.1` 的 `EffectRenderingInventoryScreenMixin` 两处 `@Redirect`
-写了 `require = 2`，而目标方法 `renderEffects` 内这两个调用**各只有 1 处** ⇒ Mixin 的注入点
-计数校验 `(1/2)` 硬失败 ⇒ **该类首次加载（打开物品栏）即 InjectionError、客户端直接崩**。
-当时是**靠 1.20.1 的 datagen 偶然抓到**的（datagen 会加载客户端类并应用 client 组 mixin）——
-**datagen 不是稳定闸门**（它只在该类恰好被加载时才暴露），故补本离线门禁。
-
-（事故复盘见 `.workbuddy/memory/2026-10-01.md`；修复提交 `cba8e956`。）
-
-=====================================================================
-判据
-=====================================================================
-硬失败（exit 1）：
-- **H1** `require = N` 且 **N >= 2** —— `require` 是「**最少**匹配数」而非「容忍失败的次数」，
-  写大于实际注入点数即 fatal。本仓三线 `astral_dice.mixins.json` 都设了
-  `injectors.defaultRequire = 1` ⇒ **不写**就已经有「上游签名一变就报错」的 fail-loud 效果。
-  确需「恰好 N 个」时应改用 `expect = N`（见 H2）。
-- **H2** 写了 `expect = N` 却没有配套的 `require = 1`，或 `N < 1` —— `expect` 是「**恰好** N 个」，
-  必须在 `require` 已保证匹配的前提下才有意义。
-- **H3** 三线 `astral_dice.mixins.json` 缺 `injectors.defaultRequire` 或值 < 1
-  —— 少了它，「不写 require」就不再 fail-loud。
-- **H4** 1.20.1 的 `canReceiveVibration` 回调误用 1.21 的 `Holder<GameEvent>`，导致幽匿方块首次加载时注入失败。
-
-提示（不影响 exit）：
-- **W1** `require = 0`：有意静默失败。请确认该 mixin 确实允许「目标不存在」（如面向可选联动模组）。
-- **W2** `@Redirect` 的 `@At` 是 `INVOKE` / `FIELD` 时，用 patched 原版**源码**粗算目标方法内
-  该调用的出现次数，与 `require`/`expect` 对照。**仅作参考** —— 源码文本计数 ≠ 字节码指令计数
-  （lambda / 内部类 / 桥接方法都会偏），故**不作硬判据**，只打印供人工核对。
-
-用法：
-    python tools/audit_mixin_injection.py
-    python tools/audit_mixin_injection.py --hint-sources      # 额外打印 W2 的源码粗算
-"""
-
+"""离线审计 Mixin。0 通过，1 发现错误，2 缺少可信字节码或暂不支持该选择器。"""
+from functools import lru_cache
 import argparse
 import json
-import pathlib
+from pathlib import Path
 import re
+import subprocess
 import sys
-import zipfile
-# --- stdout/stderr 编码自愈（统一口径：python 侧强制 UTF-8；勿删）---
-# 背景：Windows 默认代码页 936 下 python 子进程的 sys.stdout.encoding 为 gbk，
-# 本脚本打印的 ⇒/⚠/✅/↔ 等符号 GBK 不可表示 ⇒ 直接 UnicodeEncodeError
-# 退出码 1（“门会红但红的原因是崩溃”）。此块使脚本不依赖调用者环境与宿主编码。
-# ⚠ 块内引用 sys ⇒ 必须位于**所有 import 之后**；也**不得**加 except-pass（会静默失效）。
-def _astral_heal_stdio() -> None:  # pragma: no cover - 环境适配
-    for _stream_name in ("stdout", "stderr"):
-        _stream = getattr(sys, _stream_name, None)
-        _reconf = getattr(_stream, "reconfigure", None)
-        if _reconf is None:
-            continue
-        try:
-            _reconf(encoding="utf-8", errors="replace")
-        except Exception as _exc:  # noqa: BLE001 - 明确告警，绝不静默
-            sys.stderr.write(
-                "[astral-gate] WARN: %s.reconfigure(utf-8) failed: %r\n"
-                % (_stream_name, _exc)
-            )
+
+from java_scan import LINES, arguments, calls, strip, utf8
+
+ROOT = Path(__file__).resolve().parents[1]
+ANNOTATION = re.compile(r"@(Inject|Redirect|Modify(?:Variable|Arg|Args|Constant|ReturnValue|ExpressionValue)|WrapOperation)\s*\(")
+AT = re.compile(r"@At\s*\(")
+# 已知必须同时命中的语义位置。改变注解或删除某一分支均不能让检查消失。
+ARMOR = "bridge.ArmorCurseMixin"
+SPELL = "bridge.LivingDamageHitMixin"
+VIBRATIONS = ("sculk.SculkSensorVibrationUserMixin", "sculk.SculkShriekerVibrationUserMixin")
 
 
-_astral_heal_stdio()
-
-REPO = pathlib.Path(__file__).resolve().parent.parent
-LINES = ["neoforge-1.21.1", "forge-1.20.1", "neoforge-26.1.2", "fabric-1.20.1"]
-MIXIN_JSON = "src/main/resources/astral_dice.mixins.json"
-SRC_ROOT = "src/main/java"
-
-# 注解块：从 @Redirect/@Inject/@ModifyXxx( 起，括号配平到结尾
-ANN_RE = re.compile(r"@(Redirect|Inject|ModifyVariable|ModifyArg|ModifyConstant|ModifyReturnValue)\s*\(")
-REQ_RE = re.compile(r"\brequire\s*=\s*(-?\d+)")
-EXP_RE = re.compile(r"\bexpect\s*=\s*(-?\d+)")
-METHOD_RE = re.compile(r'\bmethod\s*=\s*(\{(?:[^"{}]|"[^"]*")*\}|"[^"]*")')
-COMMENT_RE = re.compile(r'//[^\n]*|/\*.*?\*/', re.S)
-AT_TARGET_RE = re.compile(r'target\s*=\s*"L([^;]+);([^"(]+)(\([^)]*\)[^"]*)?"')
-MIXIN_TARGET_RE = re.compile(r"@Mixin\s*\(\s*(?:value\s*=\s*)?\{?\s*([A-Za-z0-9_.$]+)\.class")
+class Unknown(Exception):
+    """不能依据现有证据给出通过结论。"""
 
 
-def method_selectors(body):
-    """读取 method 的单个字符串或字符串数组，忽略注释中的选择器。"""
-    match = METHOD_RE.search(COMMENT_RE.sub(" ", body))
-    return re.findall(r'"([^"]+)"', match.group(1)) if match else []
-
-
-def selector_name(selector):
-    """按 Mixin MemberInfo 的写法去掉描述符、类名和匹配次数。"""
-    head = "".join(selector.split()).partition("->")[0].partition("(")[0]
-    name = head.rsplit(";", 1)[-1].rsplit(".", 1)[-1]
-    return re.sub(r'(?:[+*]|\{[\d,]*\})$', '', name)
-
-
-def iter_mixin_sources(line):
-    """产出该线所有含 mixin 注入注解的源文件（不限 `/mixin/` 目录 —— 注解可能被放在别处）。"""
-    root = REPO / line / SRC_ROOT
-    for f in sorted(root.rglob("*.java")):
-        txt = f.read_text(encoding="utf-8", errors="replace")
-        if ANN_RE.search(txt):
-            yield f
-
-
-def iter_mixin_annots(path):
-    """逐个产出 (注解名, 注解体文本, 行号, 回调声明)。"""
-    text = path.read_text(encoding="utf-8", errors="replace")
-    for m in ANN_RE.finditer(text):
-        i = m.end() - 1  # 指向 '('
-        depth = 0
-        for j in range(i, len(text)):
-            c = text[j]
-            if c == "(":
-                depth += 1
-            elif c == ")":
-                depth -= 1
-                if depth == 0:
-                    end = text.find("{", j + 1)
-                    declaration = text[j + 1:end] if end != -1 else ""
-                    yield m.group(1), text[i:j + 1], text.count("\n", 0, j) + 1, declaration
-                    break
-
-
-def audit_line(line):
-    hard, warn = [], []
-
-    p = REPO / line / MIXIN_JSON
-    if not p.is_file():
-        hard.append(f"{line}: 缺 {MIXIN_JSON}")
+def artifact(base):
+    config = (base / "gradle.properties").read_text("utf-8-sig")
+    props = dict(re.findall(r"^(\w+)\s*=\s*(\S+)", config, re.M))
+    if base.name == LINES[0]:
+        name = "forge-" + props["forge_version"]
     else:
-        cfg = json.loads(p.read_text(encoding="utf-8"))
-        dr = (cfg.get("injectors") or {}).get("defaultRequire")
-        # H3：无 defaultRequire ⇒ 「不写 require」不再 fail-loud
-        if not isinstance(dr, int) or dr < 1:
-            hard.append(f"{line}: {MIXIN_JSON} 的 injectors.defaultRequire 缺失或 < 1（当前 {dr!r}）")
-
-    src = REPO / line / SRC_ROOT
-    n_annot = 0
-    for f in iter_mixin_sources(line):
-        for name, body, ln, declaration in iter_mixin_annots(f):
-            n_annot += 1
-            req = REQ_RE.search(body)
-            exp = EXP_RE.search(body)
-            rel = f.relative_to(REPO)
-            tag = f"{rel}:{ln} @{name}"
-
-            # H1：require >= 2
-            if req and int(req.group(1)) >= 2:
-                hard.append(f"{tag} 的 `require = {req.group(1)}` —— require 是「最少匹配数」，"
-                            f"N>=2 会在注入点不足时 fatal（本仓默认 defaultRequire=1，不写即可）")
-            # H2：expect 必须配 require=1，且 >= 1
-            if exp:
-                e = int(exp.group(1))
-                if e < 1:
-                    hard.append(f"{tag} 的 `expect = {e}` < 1（expect 是「恰好 N 个」）")
-                if not req or int(req.group(1)) != 1:
-                    hard.append(f"{tag} 用了 `expect = {e}` 但未配 `require = 1`"
-                                f"（当前 require={req.group(1) if req else '未写'}）")
-            # H4：按方法名能找到目标时，Mixin 注解处理器仍可能漏掉回调参数类型错误。
-            methods = method_selectors(body)
-            if (line.endswith("-1.20.1") and name == "Inject"
-                    and any(selector_name(m) == "canReceiveVibration" for m in methods)):
-                signature = COMMENT_RE.sub(" ", declaration)
-                if re.search(r'\bHolder\s*<\s*(?:[\w.]+\.)?GameEvent\s*>', signature):
-                    hard.append(f"{tag} 的 canReceiveVibration 在 1.20.1 应接收 GameEvent，不能使用 Holder<GameEvent>")
-
-            # W1：require = 0
-            if req and int(req.group(1)) == 0:
-                warn.append(f"{tag} 的 `require = 0`（目标 {', '.join(methods) or '?'}）"
-                            f" —— 有意静默失败，请确认确实允许目标不存在")
-
-    return hard, warn, n_annot
+        name = ("neoforge-" if base.name == LINES[1] else "minecraft-patched-") + props["neo_version"]
+    return base / "build/moddev/artifacts" / (name + "-merged.jar")
 
 
-def source_hint(line):
-    """W2：用 patched 原版**源码**粗算 @Redirect 目标方法内的调用次数（仅参考）。
-
-    ⚠️ 关键：`@Redirect(method = "X")` 的 `X` 是**被 mixin 的那个类**里的方法，
-    不是 `@At.target` 成员所属类的方法 ⇒ 必须先从 mixin 类的 `@Mixin(SomeClass.class)` 取到目标类。
-    """
-    art = REPO / line / "build/moddev/artifacts"
-    jars = sorted(art.glob("*sources.jar")) if art.is_dir() else []
-    if not jars:
-        return [f"  [{line}] 无 sources.jar（未跑过 build？）⇒ 跳过"], 0
-    z = zipfile.ZipFile(jars[0])
-    names = set(z.namelist())
-    out, n = [], 0
-    for f in iter_mixin_sources(line):
-        text = f.read_text(encoding="utf-8", errors="replace")
-        mt = MIXIN_TARGET_RE.search(text)          # 本 mixin 应用到的原版类
-        target_cls = mt.group(1) if mt else None
-        for name, body, ln, _ in iter_mixin_annots(f):
-            if name != "Redirect":
-                continue
-            methods = method_selectors(body)
-            tm = AT_TARGET_RE.search(body)
-            if len(methods) != 1 or not tm:
-                continue
-            mname = selector_name(methods[0])
-            if not mname:  # 纯通配符没有可供源码计数定位的方法名。
-                continue
-            n += 1
-            req = REQ_RE.search(body)
-            exp = EXP_RE.search(body)
-            dec = f"require={req.group(1) if req else '未写'}" + (f", expect={exp.group(1)}" if exp else "")
-            member = tm.group(2)
-            if not target_cls:
-                out.append(f"  [{line}] {f.name}: 未解析到 @Mixin 目标类 ⇒ 跳过")
-                continue
-            # @Mixin 里通常是**简单类名**（包靠 import）⇒ 先按完整路径试，再按文件名在所有条目里唯一匹配
-            entry = target_cls.replace(".", "/") + ".java"
-            if entry not in names:
-                simple = target_cls.rsplit(".", 1)[-1] + ".java"
-                cands = [n for n in names if n.endswith("/" + simple)]
-                if len(cands) == 1:
-                    entry = cands[0]
-                elif len(cands) > 1:
-                    out.append(f"  [{line}] {target_cls}.{mname}: 同名类 {len(cands)} 个，"
-                               f"无法消歧（{cands[:3]}）⇒ 跳过")
-                    continue
-            if entry not in names:
-                out.append(f"  [{line}] {target_cls}.{mname}: 原版源码未找到（{entry}）")
-                continue
-            src_text = z.read(entry).decode("utf-8", errors="replace")
-            mbody, ok = extract_method(src_text, mname)
-            if not ok:
-                out.append(f"  [{line}] {target_cls}.{mname}: 源码里未定位到方法体")
-                continue
-            hits = len(re.findall(r"\b" + re.escape(member) + r"\s*\(", mbody))
-            flag = "" if hits >= (int(req.group(1)) if req and int(req.group(1)) >= 1 else 1) else "  ⚠️ 低于注解要求"
-            out.append(f"  [{line}] {target_cls}.{mname} 内 `{member}` 出现 {hits} 次"
-                       f"（注解 {dec}）{flag}")
-    return out, n
+@lru_cache(maxsize=24)
+def bytecode(jar, owner):
+    """Read JVM descriptors and instruction offsets, including calls owned by the current class."""
+    if not jar.is_file():
+        raise Unknown(f"缺少 {jar}")
+    try:
+        proc = subprocess.run(["javap", "-J-Duser.language=en", "-p", "-s", "-c", "-classpath",
+                               str(jar), owner.replace("/", ".")], capture_output=True,
+                              encoding="utf-8", errors="replace", timeout=45)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise Unknown(str(exc)) from exc
+    if proc.returncode:
+        raise Unknown(f"javap {owner} {proc.stderr[:180]}")
+    methods = {}
+    method = name = None
+    for line in proc.stdout.splitlines():
+        if re.match(r"^  \S", line):
+            m = re.search(r"([\w$]+)\(", line)
+            name = m[1] if m else None
+            method = None
+        elif name and line.strip().startswith("descriptor:"):
+            method = name + line.split()[-1]
+            methods[method] = []
+        elif method:
+            if line.strip() == "Code:":
+                methods[method].append((0, "HEAD"))
+            m = re.search(r"^\s*(\d+):\s+invoke\w+\s+#\d+.*// (?:Interface)?Method (\S+):(\S+)", line)
+            if m:
+                cls, _, member = m[2].rpartition(".")
+                methods[method].append((int(m[1]), f"L{cls or owner};{member}{m[3]}"))
+    if not methods:
+        raise Unknown(f"无法解析 {jar.name} {owner}")
+    return methods
 
 
-def extract_method(text, name):
-    """按大括号配平取方法体。
+def attrs(body):
+    return {key.strip(): value.strip() for arg in arguments(body)
+            for key, _, value in [arg.partition("=")] if value}
 
-    ⚠️ 必须**优先匹配「声明形态」**（行首修饰符 + name(）—— 否则会先撞上别处的**调用点**
-    （如 `this.renderEffects(...)`），取其后的第一个 `{` 会配平到完全不相干的块。
-    """
-    decl = re.compile(r"(?m)^[ \t]*(?:@\w+[^\n]*\n[ \t]*)?(?:public|protected|private|static|final|"
-                      r"synchronized|abstract|native|default)[^\n]{0,140}?\b" + re.escape(name) + r"\s*\(")
-    cands = list(decl.finditer(text)) or list(re.finditer(r"\b" + re.escape(name) + r"\s*\(", text))
-    for m in cands:
-        semi = text.find(";", m.end())
-        brace = text.find("{", m.end())
-        if brace < 0 or (0 <= semi < brace):   # 抽象/接口声明，无方法体
+
+def literals(expr):
+    expr = re.sub(r'"\s*\+\s*"', "", expr)
+    return re.findall(r'"([^"]+)"', expr)
+
+
+def method_names(expr):
+    """Never turn a partly resolved array into a single selector."""
+    text = expr.strip()
+    if not text.startswith("{"):
+        # A single reference (e.g. optional YSM) cannot hide a second selector.
+        return [] if strip(text, True).replace("+", "").strip() else literals(text)
+    result = []
+    for item in arguments(text[1:-1]):
+        names = literals(item)
+        if len(names) != 1 or strip(item, True).replace("+", "").strip():
+            raise Unknown(f"无法完整解析 method 数组中的 {item}")
+        result.extend(names)
+    if not result:
+        raise Unknown("空 method 数组")
+    return result
+
+
+def owners(src):
+    declaration = next(calls(src, re.compile(r"@Mixin\s*\(")), None)
+    if not declaration:
+        raise Unknown("缺少可解析的 @Mixin")
+    target = declaration[1]
+    imports = {i.split(".")[-1]: i for i in re.findall(r"\bimport\s+([\w.]+);", src)}
+    types = re.findall(r"([\w.]+)\.class", target)
+    classes = [imports.get(name, name) for name in types] or literals(target)
+    if not classes or any("." not in name for name in classes):
+        raise Unknown(f"无法解析目标 {target}")
+    return [cls.replace(".", "/") for cls in classes]
+
+
+def invocations(at):
+    points = []
+    shifts = set()
+    for _, body, _ in calls(at, AT):
+        params = attrs(body)
+        shifts.add(params.get("shift", "At.Shift.NONE"))
+        if len(shifts) > 1:
+            # 统一平移不改变位置间的相等关系。混合偏移需 ASM 标签和帧节点才能准确去重。
+            raise Unknown("混合 @At 偏移，javap 无法可靠判定指令是否重合")
+        if re.fullmatch(r'\s*(?:value\s*=\s*)?"HEAD"\s*', body):
+            points.append(("HEAD", -1))
             continue
-        depth = 0
-        for j in range(brace, len(text)):
-            if text[j] == "{":
-                depth += 1
-            elif text[j] == "}":
-                depth -= 1
-                if depth == 0:
-                    return text[brace:j + 1], True
-    return "", False
+        targets = literals(params.get("target", ""))
+        if (params.get("value", body.split(",")[0].strip()) != '"INVOKE"' or len(targets) != 1
+                or not re.fullmatch(r"L[\w/$]+;[\w$]+\(.*\).+", targets[0])
+                or set(params) - {"value", "target", "ordinal", "remap", "shift"}):
+            raise Unknown(f"暂不计数 @At({body.strip()[:95]})")
+        if params.get("shift", "At.Shift.NONE") not in ("At.Shift.NONE", "At.Shift.AFTER", "At.Shift.BEFORE"):
+            raise Unknown("无法验证偏移量")
+        points.append((targets[0], int(params.get("ordinal", -1))))
+    if not points:
+        raise Unknown("缺少可计数的 @At")
+    return points
+
+
+def matches(methods, selectors, points):
+    """Multiple At selectors can name the same instruction. Count that instruction only once."""
+    offsets = set()
+    covered = set()
+    for selector in selectors:
+        choices = [key for key in methods if key == selector or key.partition("(")[0] == selector]
+        if not choices:
+            raise ValueError(f"无法定位目标方法 {selector}")
+        if len(choices) != 1:
+            raise Unknown(f"重载方法需要明确描述符 {selector}")
+        method = choices[0]
+        for target, ordinal in points:
+            found = [pc for pc, member in methods[method] if member == target]
+            if ordinal >= 0:
+                found = found[ordinal:ordinal + 1]
+            if found:
+                covered.add((selector, target, ordinal))
+                offsets.update((method, pc) for pc in found)
+    return offsets, covered
+
+
+def validate(jar, classes, selectors, points, minimum, maximum, expected, rule=None):
+    if not selectors:
+        raise Unknown("无法解析 method")
+    seen = set()
+    totals = []
+    for cls in classes:
+        sites, coverage = matches(bytecode(jar, cls), selectors, points)
+        # Mixin 对每个目标类分别计数。同一个类的各 method、@At 汇总，不能跨类拼凑。
+        count = len(sites)
+        if count < minimum or (maximum >= 0 and count > max(1, minimum, maximum)):
+            raise ValueError(f"{cls} 命中 {count}，require={minimum} allow={maximum}")
+        if rule in RENDER_TARGETS and count != 1:
+            raise ValueError(f"Forge 物品栏 Redirect 必须且只能命中 1 处，实际 {count}")
+        if expected > count:
+            print(f"WARN {cls} 命中 {count}，调试模式 expect={expected}")
+        totals.append(f"{cls.split('/')[-1]}={count}")
+        seen.update(coverage)
+    # 多类桥允许不同 owner 的备选调用，整体仍须覆盖每个必需分支。
+    if minimum:
+        for selector in selectors:
+            if not any(s == selector for s, _, _ in seen):
+                raise ValueError(f"未覆盖方法 {selector}")
+        for point in points:
+            if not any((target, ordinal) == point for _, target, ordinal in seen):
+                raise ValueError(f"未覆盖注入点 {point}")
+    return ", ".join(totals)
+
+
+EFFECTS = "client.EffectRenderingInventoryScreenMixin"
+RENDER_TARGETS = {
+    "Lnet/minecraft/world/effect/MobEffectUtil;formatDuration(Lnet/minecraft/world/effect/MobEffectInstance;F)Lnet/minecraft/network/chat/Component;":
+        "astralDice$captureTooltipEffect",
+    "Ljava/util/List;of(Ljava/lang/Object;Ljava/lang/Object;)Ljava/util/List;":
+        "astralDice$appendEffectDescription",
+}
+LIVING = "net/minecraft/world/entity/LivingEntity"
+
+
+def required(line):
+    rules = {ARMOR}
+    if line == LINES[0]:
+        rules.update(VIBRATIONS)
+        rules.update(RENDER_TARGETS)
+    if line == LINES[2]:
+        rules.add(SPELL)
+    return rules
+
+
+def critical(line, name, kind, handler, methods, at, minimum):
+    """项目约束单独验证，不能靠删掉一个选择器或调低 require 避过审计。"""
+    if name == ARMOR:
+        param = "world/entity/ai/attributes/Attribute" if line == LINES[0] else "core/Holder"
+        target = f"L{LIVING};getAttributeValue(Lnet/minecraft/{param};)D"
+        if (kind != "Redirect" or minimum != 2 or set(methods) != {"getArmorValue", "getDamageAfterArmorAbsorb"}
+                or invocations(at) != [(target, -1)]):
+            raise ValueError("护甲与韧性两个读取点必须同时保留")
+        return ARMOR
+    if name == SPELL and line == LINES[2] and "astralDice$completeSpellHit" in handler:
+        if (kind != "Inject" or methods != ["hurtServer"] or minimum != 2 or
+                {member.partition(";")[2].partition("(")[0] for member, _ in invocations(at)} != {"die", "onLivingDamagePost"}):
+            raise ValueError("法术结算缺少死亡或存活路径")
+        return SPELL
+    if line == LINES[0] and name == EFFECTS and kind == "Redirect" and methods == ["renderEffects"]:
+        points = invocations(at)
+        if len(points) != 1 or points[0][0] not in RENDER_TARGETS or minimum != 1:
+            raise ValueError("renderEffects 的两处 Redirect 应分别 require=1")
+        return points[0][0]
+    if line == LINES[0] and name in VIBRATIONS and "canReceiveVibration" in methods:
+        if (kind != "Inject" or minimum != 1 or not re.search(r"\bGameEvent\s+\w+\s*,", handler)
+                or re.search(r"Holder\s*<\s*GameEvent", handler)):
+            raise ValueError("Forge 1.20.1 的 canReceiveVibration 需要 GameEvent 参数")
+        return name
+    return None
+
+
+def unresolved_rule(name, kind, minimum, handler, body):
+    """Only the declaration whose evidence is incomplete can be pending."""
+    expected_kind = "Redirect" if name in (ARMOR, EFFECTS) else "Inject"
+    expected_minimum = 2 if name in (ARMOR, SPELL) else 1
+    if kind != expected_kind or minimum != expected_minimum:
+        return None
+    handler = re.sub(r"\s+", "", handler)
+    if name == EFFECTS:
+        named = [target for target in RENDER_TARGETS if target in literals(body)]
+        if len(named) == 1:
+            return named[0]
+        for target, callback in RENDER_TARGETS.items():
+            if callback + "(" in handler:
+                return target
+    if name == SPELL and "astralDice$completeSpellHit(" in handler:
+        return SPELL
+    if name == ARMOR and "astralDice$readArmorWithCurseCorrection(" in handler:
+        return ARMOR
+    if name in VIBRATIONS and ("canReceiveVibration" in body or "astral$abyssSignSilence(" in handler):
+        return name
+    return None
+
+
+def audit(base, verbose=False):
+    resources = base / "src/main/resources"
+    primary = resources / "astral_dice.mixins.json"
+    registered = {}
+    for file in [primary, *sorted(resources.glob("astral_dice.*.mixins.json"))]:
+        config = json.loads(file.read_text("utf-8-sig"))
+        default = config.get("injectors", {}).get("defaultRequire", 0)
+        if file == primary and (config.get("required") is not True or default != 1):
+            raise ValueError("主配置应为 required=true, defaultRequire=1")
+        for side in ("mixins", "client", "server"):
+            for short in config.get(side, []):
+                full = config["package"] + "." + short
+                name = full.removeprefix("com.merlinkitsune.astral_dice.mixin.")
+                if name in registered:
+                    raise ValueError(f"重复注册 {name}")
+                registered[name] = (Path(*full.split(".")).with_suffix(".java"), default)
+    jar = artifact(base)
+    missing = required(base.name)
+    errors, unknown = [], []
+    unresolved = set()
+    total = checked = optional = 0
+    for name, (rel, default) in sorted(registered.items()):
+        path = base / "src/main/java" / rel
+        if not path.is_file():
+            path = base.parent / "common/src/main/java" / rel
+        src = strip(path.read_text("utf-8-sig"))
+        for match, body, end in calls(src, ANNOTATION):
+            total += 1
+            loc = f"{base.name}/{name}:{src.count(chr(10), 0, match.start())+1}"
+            handler = src[end+1:src.find("{", end+1)]
+            rule = None
+            try:
+                params = attrs(body)
+                at = params.get("at", "")
+                minimum = int(params.get("require", -1))
+                if minimum < 0:
+                    minimum = default
+                methods = method_names(params.get("method", ""))
+                if minimum and not methods:
+                    raise Unknown("无法解析强制注入的 method")
+                maximum = int(params.get("allow", -1))
+                expected = int(params.get("expect", -1))
+                rule = critical(base.name, name, match[1], handler, methods, at, minimum)
+                multiple = len(methods) > 1 or len(list(calls(at, AT))) > 1
+                if not minimum:
+                    optional += 1
+                    if verbose:
+                        print(f"OPTIONAL {loc} {methods}")
+                if rule is not None and rule not in missing:
+                    raise ValueError(f"重复的必检注入 {rule}")
+                missing.discard(rule)
+                if not (minimum > 1 or maximum >= 0 or expected >= 0 or multiple or rule in RENDER_TARGETS):
+                    continue
+                if "slice" in params or "target" in params or "constraints" in params:
+                    raise Unknown("复杂选择器需要单独核验")
+                points = invocations(at)
+                classes = owners(src)
+                if rule in (ARMOR, SPELL) and classes != [LIVING]:
+                    raise ValueError("应在 LivingEntity 上注入")
+                evidence = validate(jar, classes, methods, points, minimum, maximum, expected, rule)
+                checked += 1
+                print(f"OK {loc} require={minimum} {evidence}")
+                if verbose:
+                    print(" ", jar.name, methods, points)
+            except Unknown as exc:
+                # 注解存在但无法完整解析，不把同一项再报一次“缺少必检项”。
+                if rule is None:
+                    unresolved.add(unresolved_rule(name, match[1], minimum, handler, body))
+                unknown.append(f"{loc} {exc}")
+            except ValueError as exc:
+                errors.append(f"{loc} {exc}")
+    for rule in sorted(missing - unresolved):
+        errors.append(f"{base.name} 缺少必检项 {rule}")
+    print(f"{base.name} 注册 {len(registered)}，注入声明 {total}，可选 {optional}，敏感计数核验 {checked}")
+    return errors, unknown
 
 
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--hint-sources", action="store_true",
-                    help="额外打印 W2：@Redirect 目标方法的源码粗算次数（仅参考）")
-    args = ap.parse_args()
-
-    all_hard, all_warn, total = [], [], 0
+    utf8()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=ROOT)
+    parser.add_argument("--hint-sources", action="store_true", help="显示构件、方法和调用描述符")
+    args = parser.parse_args()
+    failures, incomplete = [], []
     for line in LINES:
-        hard, warn, n = audit_line(line)
-        total += n
-        print(f"## {line:<18} mixin 注入注解 {n} 处")
-        for h in hard:
-            print(f"   [HARD] {h}")
-        for w in warn:
-            print(f"   [warn] {w}")
-        all_hard += hard
-        all_warn += warn
-
-    print()
-    print(f"合计注解 {total} 处 | 硬违规 {len(all_hard)} | 提示 {len(all_warn)}")
-
-    if args.hint_sources:
-        print()
-        print("[W2] @Redirect 目标方法的源码粗算（**仅参考**，源码计数 != 字节码指令计数）：")
-        for line in LINES:
-            lines, _ = source_hint(line)
-            for l in lines:
-                print(l)
-
-    if all_hard:
-        print()
-        print("RESULT: FAIL —— 存在硬违规（详见上方 [HARD]）")
-        return 1
-    print("RESULT: PASS（无硬违规）")
-    return 0
+        try:
+            errors, unknown = audit(args.root / line, args.hint_sources)
+            failures.extend(errors)
+            incomplete.extend(unknown)
+        except (OSError, KeyError, ValueError) as exc:
+            failures.append(f"{line} {exc}")
+    for msg in failures:
+        print("FAIL", msg)
+    for msg in incomplete:
+        print("UNVERIFIED", msg)
+    return 1 if failures else 2 if incomplete else 0
 
 
 if __name__ == "__main__":

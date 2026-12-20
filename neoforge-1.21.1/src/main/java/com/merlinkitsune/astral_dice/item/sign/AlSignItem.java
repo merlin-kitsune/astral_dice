@@ -1,5 +1,7 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
+import com.merlinkitsune.astral_dice.advancement.ShopGoals;
+
 import com.merlinkitsune.astral_dice.choice.CardChoiceManager;
 import com.merlinkitsune.starengine.api.astral.choice.CardChoiceType;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
@@ -40,7 +42,7 @@ import java.util.UUID;
  * {@link VitaminPillChipItem#giveCard}，附属注册生物走 {@link PlayerLikeTargets#giveCard}），
  * 对方物品栏满则掉在对方脚下；随后自身获得「送出张数 × 2」星币。
  *
- * <p><b>被动「双赢」</b>分两个<b>严格分离</b>的触发面（2026-11-08 用户裁决）：
+ * <p><b>被动「双赢」</b>分两个<b>严格分离</b>的触发面：
  * <ul>
  *   <li><b>A. 给牌</b>（主动发卡、「你有我有」等一切走发牌漏斗的行为）：佩戴者使**其他**角色获得卡牌时，
  *       双方各 +{@link #STARLIGHT_PER_GIFT} 层星光。挂点是发牌漏斗成功分支的
@@ -64,7 +66,7 @@ public class AlSignItem extends BaseSignItem {
     /** 每送出一张卡的星币收益。 */
     private static final int COIN_PER_CARD = 2;
     /** A 面：一次给牌事件双方各获得的星光层数。 */
-    private static final int STARLIGHT_PER_GIFT = 1;
+    public static final int STARLIGHT_PER_GIFT = 1;
     /** 每多少层星光 +1 攻/+1 防。 */
     private static final int STARLIGHT_PER_ATTRIBUTE = 4;
     private static final String ATTACK_KEY = "al_starlight_attack";
@@ -126,8 +128,8 @@ public class AlSignItem extends BaseSignItem {
                 return;
             }
             ModAttachments.setAlPendingTarget(player, target.getUUID().toString());
-            boolean opened = CardChoiceManager.start(player, CardChoiceManager.SLOTS_TRIPLE, 1,
-                    CardChoiceType.ANY, chosen -> resolve(player, chosen)) > 0;
+            boolean opened = CardChoiceManager.startSign(player, CardChoiceManager.SLOTS_TRIPLE, 1,
+                    CardChoiceType.ANY, ModItems.AL_SIGN.get(), chosen -> resolve(player, chosen)) > 0;
             if (!opened) {
                 ModAttachments.setAlPendingTarget(player, "");
                 sendSignActionBarColored(player, ChatFormatting.RED, "msg.astral_dice.al_no_cards");
@@ -143,11 +145,13 @@ public class AlSignItem extends BaseSignItem {
         LivingEntity target = resolveTarget(caster, uuid);
         if (target == null || target == caster) return;
 
+        int categories = 0;
         int given = 0;
         for (ItemStack card : chosen) {
             if (card == null || card.isEmpty()) continue;
             ItemStack one = card.copyWithCount(1);
             if (PlayerLikeTargets.giveCard(caster, target, one)) {
+                categories |= ShopGoals.category(card);
                 given++;
             } else {
                 // 目标无法接收（背包满 / 附属未实现）⇒ 掉在目标脚下，卡牌仍然「已送出」
@@ -166,17 +170,13 @@ public class AlSignItem extends BaseSignItem {
         // ── B 面：对目标使用主动技能 ⇒ 双方各一次折扣 + 一次刷新 ──
         ChipShopDiscounts.grant(caster, ChipShopDiscounts.DISCOUNT, ChipShopDiscounts.DURATION_TICKS);
         ChipShopDiscounts.grant(target, ChipShopDiscounts.DISCOUNT, ChipShopDiscounts.DURATION_TICKS);
+        ShopGoals.discount(caster, target, categories);
         grantRefresh(caster);
         if (target instanceof ServerPlayer other) {
             grantRefresh(other);
         }
 
-        // ── 冷却三件套 + 提示 ──
-        long now = caster.level().getGameTime();
-        ModAttachments.setSignActiveCooldownEnd(caster,
-                now + com.merlinkitsune.astral_dice.event.WeirdDiceHandler.signCooldownTicks(caster));
-        ModAttachments.setSignActiveMaxCooldown(caster,
-                (long) com.merlinkitsune.astral_dice.event.WeirdDiceHandler.signCooldownTicks(caster));
+        recordActiveCooldown(caster, "astral_dice:al_sign");
         CurrentCoreChipItem.onActiveSkillUsed(caster);
         sendSignActionBar(caster, "msg.astral_dice.al_done", given, coins);
         LOGGER.info("AP_AL_GIFT: player={}:target={}:given={}:coins={}", caster.getName().getString(),
@@ -209,9 +209,7 @@ public class AlSignItem extends BaseSignItem {
         return null;
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  A 面：给牌 ⇒ 双方各 +1 星光（唯一挂点 = 发牌漏斗成功分支）
-    // ══════════════════════════════════════════════════════════════════════════
 
     /** 同 tick 已结算过的「给牌事件」（giver → receivers），防同一动作多次发牌刷星光。 */
     private static final java.util.Map<UUID, Batch> BATCHES = new java.util.concurrent.ConcurrentHashMap<>();
@@ -254,7 +252,7 @@ public class AlSignItem extends BaseSignItem {
         Batch batch = BATCHES.compute(giver.getUUID(),
                 (id, previous) -> (previous == null || previous.tick != now) ? new Batch(now) : previous);
         if (!batch.receivers.add(receiver.getUUID())) return;
-        StarLightManager.add(giver, STARLIGHT_PER_GIFT);
+        StarLightManager.add(giver, SignSkillUpgrade.AL_GIFT_STARLIGHT.value(giver, STARLIGHT_PER_GIFT));
         StarLightManager.add(receiver, STARLIGHT_PER_GIFT);
         LOGGER.info("AP_AL_GIFT_STARLIGHT: giver={}:receiver={}:giverLight={}:receiverLight={}",
                 giver.getName().getString(), receiver.getName().getString(),
@@ -266,9 +264,7 @@ public class AlSignItem extends BaseSignItem {
         BATCHES.entrySet().removeIf(entry -> now - entry.getValue().tick > BATCH_EXPIRE_TICKS);
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  被动「星光」：每 4 层星光 +1 攻/+1 防
-    // ══════════════════════════════════════════════════════════════════════════
 
     private static void refreshStarlightAttributes(Player player) {
         int stars = StarLightManager.get(player);
@@ -301,7 +297,6 @@ public class AlSignItem extends BaseSignItem {
         super.onUnequip(slotContext, newStack, stack);
     
 }
-    // 2026-11-09（A）：类玩家宿主的主动入口 —— 当前语义依赖玩家侧通道，显式拒绝并留锚点。
     @Override
     protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
         return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.deny("al", owner, "needs_player_session");

@@ -1,19 +1,20 @@
-// SHERRY_AIM_PATCH 2026-09-22（怪力侦探：法伤结算 / 准星落点 / 隔墙过滤 / 落地冻结）
 package com.merlinkitsune.astral_dice.item.sign;
 
+import com.merlinkitsune.astral_dice.advancement.Attempt;
+import com.merlinkitsune.astral_dice.advancement.TrialGoals;
+import com.merlinkitsune.astral_dice.advancement.Adv;
+
+import com.merlinkitsune.astral_dice.effect.ClaudeBanEffect;
+import com.merlinkitsune.astral_dice.combat.RadiusTargets;
 import top.theillusivec4.curios.api.SlotContext;
 
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.AstralDiceMod;
-import com.merlinkitsune.starengine.api.combat.HostileTargets;
 import com.merlinkitsune.astral_dice.combat.SherryThrowManager;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.effect.SherryReasoningEffect;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.chip.CurrentCoreChipItem;
-import com.merlinkitsune.astral_dice.component.AstralGameplayConstants;
-import com.merlinkitsune.astral_dice.item.ChargeManager;
-import com.merlinkitsune.starengine.event.EventTargetCollector;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -35,82 +36,36 @@ import java.util.Arrays;
 import java.util.List;
 import com.merlinkitsune.starengine.combat.PartyRelations;
 
-/**
- * 怪力侦探立牌(sherry,史诗)。
- *
- * <h3>主动「怪力投掷」</h3>
- * 把 {@value #THROW_RADIUS} 格内**所有敌对目标**按抛物线扔到**准星指向的地面**
- * (距玩家 {@value #AIM_MIN_DISTANCE}–{@value #AIM_MAX_DISTANCE} 格,须为**地面或水面**;
- * 准星未指向合格面则退至**面前 {@value #AIM_MAX_DISTANCE} 格**,被掩体/高方块阻挡时**向内逐格靠近**,
- * 直到面前 {@value #AIM_MIN_DISTANCE} 格也不可落才拒绝施放、零消耗);**被方块遮挡(视线不可达)的目标不参与投掷**
- * (用户 2026-09-22 裁决「阻止怪被从墙后拉出来」);
- * **落地之后**再对被投掷目标造成 {@value #THROW_BASE_DAMAGE} 点伤害(走本模组**法伤**类型
- * {@code astral_dice:card_spell},并显示法伤数字)并施加 1 层「标记」;
- * 落地后目标保留 **2 秒 noAi**(保险冻结,见 {@code SherryThrowManager#LANDING_FREEZE_TICKS});
- * 「推理时间」满 {@value #MAX_REASONING} 层时**额外**造成 {@value #THROW_BONUS_DAMAGE} 点伤害。
- * 冷却基础 {@value #ACTIVE_COOLDOWN_SECONDS} 秒(与枪匠立牌同款:仍受诡异骰子/充能链的既有减免)。
- * 投掷的飞行过程由 {@link SherryThrowManager} 负责(逐 tick 插值抛物线,期间目标 noAi)。
- *
- * <h3>被动「侦探出击」</h3>
- * 每攻击一个**新的**、最大生命值 ≥ {@value #HIGH_HEALTH_THRESHOLD} 的敌对目标,获得 1 层「推理时间」
- * —— **每个目标只提供 1 层**(已提供过的目标 UUID 记在 {@code ModAttachments#SHERRY_REASONING_TARGETS},
- * 首次命中即登记;2026-09-25 用户裁决「每攻击一下给一层」为缺陷);上限 {@value #MAX_REASONING} 层;
- * 每层 **+1 攻击力、减少 1 点受到的伤害**;**每分钟(效果自然到期)扣除 1 层**。
- *
- * <p><b>层数真值在附件 {@code ModAttachments#SHERRY_REASONING_LAYERS}</b>(带 {@code .copyOnDeath()},
- * ⇒ **死亡不清**「推理时间」,与「弱点识破」那种"层数放效果里"的写法**不同**);
- * 效果实例 {@link SherryReasoningEffect} 只是**显示载体**(图标 = 立牌同图 + 层数),由每 tick 镜像维护。
- *
- * <h3>被动「挚友守护」</h3>
- * 同队伍内若有玩家装备**人偶师立牌**,则使**该玩家**受到的伤害 −1。
- * ⚠️ 人偶师立牌(`astral_dice:hanna_sign`)尚未落地 ⇒ 本判定按**物品注册 id 字符串**匹配
- * (不引用 {@code ModItems.HANNA_SIGN},以免编译期依赖未创建的物品);hanna 落地后本被动**自动生效**。
- */
+/** 怪力侦探使用独立的目标记录，按首次命中累计推理时间。 */
 @EventBusSubscriber(modid = AstralDiceMod.MODID)
 public class SherrySignItem extends BaseSignItem {
 
     /** 立牌注册 id(锁定态/调试用) */
     public static final String SIGN_ID = AstralDiceMod.MODID + ":sherry_sign";
 
-    /** 「推理时间」上限(2026-09-25 用户裁决:由 5 降为 **4**) */
+    /** 「推理时间」基础上限 */
     public static final int MAX_REASONING = 4;
-    /**
-     * 「每个目标只提供 1 层」的**已推理目标**记录上限(超出时**按最旧淘汰**)。
-     *
-     * <p>上限数值（256）与手电筒筹码**曾用**的目标记录上限相同,但**淘汰策略不同**（手电筒筹码自 2026-09-28 改为「击杀触发」后已不再需要任何目标记录,故此处只作历史对照）:
-     * 手电筒发的是**星光货币**,故取「记录满则不再发放」以求严格;本条记录键按目标**实体实例** UUID 计,
-     * 长局里 256 个目标很容易达到,若也「满则停发」会让玩家长时间游戏后**静默失去整个被动**;
-     * 而「推理时间」本身有 {@link #MAX_REASONING} 层上限、且每分钟 −1 层,
-     * 重复发放(前提是先打过 256 个其它目标)不构成刷取 ⇒ 取**按最旧淘汰**。
-     */
+    public static final int THROW_BONUS_THRESHOLD = 4;
+    /** 限制每名玩家的目标记录数量，防止长时间游戏后记录无限增长。 */
     public static final int MAX_TRACKED_TARGETS = 256;
-    /** 主动冷却基础秒数(与枪匠立牌一致:120 秒) */
-    public static final int ACTIVE_COOLDOWN_SECONDS = 120;
     /** 主动投掷范围(格) */
     public static final double THROW_RADIUS = 12.0D;
-    /** 落点距玩家的**最小**距离(格) —— 也是向内回退的下限(用户 2026-09-22 裁决「面前 1–6 格」) */
+    /** 向内搜索落点的最小距离，单位为格。 */
     public static final double AIM_MIN_DISTANCE = 1.0D;
-    /** 落点距玩家的**最大**距离(格) —— 也是准星未命中地面时的**默认落点**(面前 6 格) */
+    /** 最大投掷距离，准星未命中地面时也使用此距离。 */
     public static final double AIM_MAX_DISTANCE = 6.0D;
-    /** 向内回退的步长(格) —— 基准落点被掩体/高方块阻挡时逐格靠近 */
+    /** 遇到障碍时向玩家方向回退的步长。 */
     public static final double DROP_STEP = 1.0D;
-    /** 落点上方需要的净空(格) —— 不足即视为「被高于该值的方块阻挡」(用户 2026-09-22 补充) */
+    /** 落点上方所需的净空高度，单位为格。 */
     public static final double DROP_CLEARANCE = 3.0D;
 
-    /**
-     * 多目标落点之间的**最小间距**(格)。
-     *
-     * <p>⚠️ 必须大于常见怪物的碰撞箱宽度（僵尸/骷髅 0.6）—— 落点一旦重叠，原版
-     * {@code LivingEntity#aiStep} 末尾**无条件**执行的 {@code pushEntities()} 会对包围盒内每个
-     * 可推实体各来一次 {@code doPush}（{@code noAi} 只关 AI 决策、**不阻止推挤**）⇒ 叠在一起的怪
-     * 被互相弹开；AI 再让它们走回玩家 ⇒ 表现为「隔几秒又被弹开」（2026-09-24 用户实报）。
-     */
+    /** 多目标落点的最小间距。关闭 AI 后原版仍会推开碰撞箱重叠的生物。 */
     public static final double DROP_SPACING = 1.1D;
-    /** 间距相对目标碰撞箱宽度的**余量**(格) —— 宽体怪(铁傀儡 1.4 / 蜘蛛 1.4)按此放大间距 */
+    /** 在最宽目标的碰撞箱外预留的间距。 */
     public static final double DROP_SPACING_MARGIN = 0.3D;
-    /** 落点网格**前向/侧向**的最大圈数(每圈 = 一个 {@link #DROP_SPACING}) */
+    /** 以 {@link #DROP_SPACING} 为步长搜索的最大圈数。 */
     public static final int DROP_MAX_RING = 3;
-    /** 落点网格允许的**最大后向偏移**(格,相对落点中心) —— 避免把怪扔到玩家身后 */
+    /** 向后搜索的最大偏移，避免投到玩家身后。 */
     public static final int DROP_MAX_BACK = 1;
     /** 面前 {@value #AIM_MIN_DISTANCE}–{@value #AIM_MAX_DISTANCE} 格内**均无可落地面**时 {@link #castThrow} 的返回值 */
     public static final int THROW_BAD_GROUND = -1;
@@ -131,24 +86,42 @@ public class SherrySignItem extends BaseSignItem {
     //  「推理时间」层数(真值 = 附件;效果只是镜像)
     // ══════════════════════════════════════════════════════════════════════════
 
-    /** 当前「推理时间」层数(0..{@link #MAX_REASONING}) */
+    /** 此立牌的「推理时间」层数上限。 */
+    public static int maxReasoning(ItemStack stand) {
+        return SignSkillUpgrade.SHERRY_REASONING_CAP.value(stand, MAX_REASONING);
+    }
+
+    public static int maxReasoning(Player holder) {
+        return holder != null && CurioSlotUtil.hasAnyCurioMatching(holder, stack -> maxReasoning(stack) > MAX_REASONING)
+                ? SignSkillUpgrade.SHERRY_REASONING_CAP.upgradedValue() : MAX_REASONING;
+    }
+
+    private static int minimumReasoning(Player holder, int value) {
+        return value < EmaSignItem.SHERRY_MINIMUM_LAYERS
+                && SignEquipCheck.isEquipped(holder, ModItems.SHERRY_SIGN.get()) && EmaSignItem.hasTeammate(holder)
+                ? EmaSignItem.SHERRY_MINIMUM_LAYERS : 0;
+    }
+
     public static int getLayers(Player holder) {
         if (holder == null) return 0;
-        return ModAttachments.getSherryReasoningLayers(holder);
+        int layers = ModAttachments.getSherryReasoningLayers(holder);
+        int capped = layers <= MAX_REASONING ? layers : Math.min(layers, maxReasoning(holder));
+        return Math.max(minimumReasoning(holder, capped), capped);
     }
 
     /** 直接写入层数(夹逼到 0..MAX;同时刷新 HUD 镜像) */
     public static void setLayers(Player holder, int value) {
         if (holder == null || holder.level().isClientSide()) return;
-        int clamped = Math.max(0, Math.min(MAX_REASONING, value));
+        int clamped = Math.max(0, Math.min(maxReasoning(holder), value));
         ModAttachments.setSherryReasoningLayers(holder, clamped);
-        SherryReasoningEffect.mirror(holder, clamped);
+        int effective = Math.max(minimumReasoning(holder, clamped), clamped);
+        SherryReasoningEffect.mirror(holder, effective, effective > clamped);
     }
 
     /** 层数增减(夹逼;同时刷新 HUD 镜像) */
     public static void addLayers(Player holder, int amount) {
         if (holder == null || amount == 0) return;
-        setLayers(holder, getLayers(holder) + amount);
+        setLayers(holder, ModAttachments.getSherryReasoningLayers(holder) + amount);
     }
 
     /** 玩家是否佩戴怪力侦探立牌 */
@@ -165,11 +138,17 @@ public class SherrySignItem extends BaseSignItem {
     protected void onCurioTick(top.theillusivec4.curios.api.SlotContext slotContext, ItemStack stack) {
         if (!(slotContext.entity() instanceof Player player)) return;
         if (player.level().isClientSide()) return;
-        // 层数镜像每 tick 校正(死亡重生后附件仍在而效果实例已丢 ⇒ 靠这里重建)
-        int layers = getLayers(player);
-        if (SherryReasoningEffect.getStacks(player) != layers) {
-            SherryReasoningEffect.mirror(player, layers);
+        if (EmaSignItem.beginTeammateEquip(player)) {
+            addLayers(player, EmaSignItem.SHERRY_INITIAL_LAYERS);
+            TrialGoals.equip(player);
         }
+        // 层数镜像每 tick 校正(死亡重生后附件仍在而效果实例已丢 ⇒ 靠这里重建)
+        int storedLayers = ModAttachments.getSherryReasoningLayers(player);
+        int layers = Math.min(storedLayers, maxReasoning(stack));
+        if (layers != storedLayers) ModAttachments.setSherryReasoningLayers(player, layers);
+        if (layers < EmaSignItem.SHERRY_MINIMUM_LAYERS && player.tickCount % 20 != 0) return;
+        int effective = Math.max(layers, minimumReasoning(player, layers));
+        SherryReasoningEffect.mirror(player, effective, effective > layers);
     }
 
     /**
@@ -178,6 +157,7 @@ public class SherrySignItem extends BaseSignItem {
      */
     @Override
     protected void clearSignData(Player player, ItemStack stack) {
+        EmaSignItem.endTeammateEquip(player);
         super.clearSignData(player, stack);
         ModAttachments.setSherryReasoningLayers(player, 0);
         clearReasonedTargets(player);
@@ -208,55 +188,18 @@ public class SherrySignItem extends BaseSignItem {
     }
 
     /**
-     * 主动冷却 tick:佩戴时基础 {@value #ACTIVE_COOLDOWN_SECONDS} 秒 —— **与枪匠立牌同款链**
-     * (仅按充能上限封顶;低于充能上限 160 秒 ⇒ 有充能时不受影响)。
-     */
-    @Override
-    protected int activeCooldownBaseTicks(Player player) {
-        int ticks = isEquipped(player)
-                ? ACTIVE_COOLDOWN_SECONDS * 20
-                : AstralGameplayConstants.SIGN_ACTIVE_COOLDOWN_TICKS;
-        ticks = (int) ChargeManager.signCooldownTicks(player, ticks);
-        return ticks;
-    }
-
-    /**
-     * 同上,但**不折电池**:{@code signCooldownTicks} → {@code signCooldownTicksBase},
-     * 其余(isEquipped 三元 / Math.max 夹底 / 兜底常量)**逐字保留**。
-     * 供 {@code sign_active_max_cooldown_base}(命运指引卡减半基准)使用。
-     */
-    @Override
-    protected int activeCooldownBaseTicksNoBattery(Player player) {
-        int ticks = isEquipped(player)
-                ? ACTIVE_COOLDOWN_SECONDS * 20
-                : AstralGameplayConstants.SIGN_ACTIVE_COOLDOWN_TICKS;
-        ticks = (int) ChargeManager.signCooldownTicksBase(player, ticks);
-        return ticks;
-    }
-
-    /**
-     * 收集 {@value #THROW_RADIUS} 格内的全部敌对目标并登记投掷。
+     * 投掷范围内可见的敌对目标。以准星落点为中心，从近到远搜索互不重叠的落脚点。
      *
-     * <p><b>候选过滤</b>：敌对 + **视线可达**（{@code hasLineOfSight}）—— 隔墙的目标不投掷
-     * （用户 2026-09-22 裁决「阻止怪被从墙后拉出来」）。
-     *
-     * <p><b>落点</b> = {@link #resolveThrowDestination} 解析出的地面/水面（准星指向处优先，
-     * 否则退到面前 {@value #AIM_MAX_DISTANCE} 格并被掩体向内逼退）。**多个目标**以该落点为中心、
-     * 按到中心的距离升序取网格格点（间距 ≥ {@value #DROP_SPACING} 格，并按目标中最大的碰撞箱宽度
-     * 放大），每个候选格点**独立求可落地面**（地形受限就跳到下一个候选）⇒ 落点之间**互不重叠**。
-     *
-     * @return 被投掷的目标数；{@link #THROW_BAD_GROUND}（-1）= 面前无任何可落地面 ⇒ 调用方发提示并拒绝施放；
-     *         0 = 范围内无可投掷目标（两者都按「零消耗」处理）
+     * @return 投掷数量。无目标返回 0，前方无可用落点返回 {@link #THROW_BAD_GROUND}。
      */
     public static int castThrow(Player player) {
-        if (player == null || player.level().isClientSide()) return 0;
+        if (player == null || player.level().isClientSide() || !isEquipped(player)) return 0;
         Level level = player.level();
         List<LivingEntity> targets = new ArrayList<>();
-        for (LivingEntity candidate : level.getEntitiesOfClass(LivingEntity.class,
-                player.getBoundingBox().inflate(THROW_RADIUS), e -> e != player && e.isAlive())) {
+        for (LivingEntity candidate : RadiusTargets.find(level, LivingEntity.class, player.position(), THROW_RADIUS, e -> e != player && e.isAlive())) {
             if (!PartyRelations.isHostileTo(player, candidate)) continue;
             // 隔墙不拉:只投掷玩家**视线可达**的目标(与「从墙后把怪拉出来」互斥)
-            if (!player.hasLineOfSight(candidate)) continue;
+            if (ClaudeBanEffect.banned(candidate) || !player.hasLineOfSight(candidate)) continue;
             targets.add(candidate);
         }
         if (targets.isEmpty()) return 0;
@@ -266,8 +209,10 @@ public class SherrySignItem extends BaseSignItem {
         Vec3 aim = resolveThrowDestination(player);
         if (aim == null) return THROW_BAD_GROUND;
 
-        boolean maxed = getLayers(player) >= MAX_REASONING;
+        boolean maxed = getLayers(player) >= THROW_BONUS_THRESHOLD;
+        var trial = TrialGoals.startThrow(player, maxed);
         int bonus = maxed ? THROW_BONUS_DAMAGE : 0;
+        int throwDamage = SignSkillUpgrade.SHERRY_THROW_DAMAGE.value(player, THROW_BASE_DAMAGE) + bonus;
 
         // 水平视线方向(去掉俯仰,仅用于多点散布的垂直向量)
         Vec3 look = player.getLookAngle();
@@ -280,7 +225,7 @@ public class SherrySignItem extends BaseSignItem {
         Vec3 side = new Vec3(-flat.z, 0.0D, flat.x);
 
         int n = targets.size();
-        // ⚠️ **落点必须互不重叠**（2026-09-24 用户实报「聚集的怪隔几秒又被弹开」）:
+        // ⚠️ **落点必须互不重叠**:
         //    旧实现是「围绕落点沿一条线 ±0.9 格铺开」⇒ n >= 4 时相邻落点间距 < 0.6 格、实体严重重叠;
         //    而原版 LivingEntity#aiStep 末尾**无条件**调 pushEntities()（noAi 只关 AI 决策、不阻止推挤），
         //    对包围盒内每个可推实体各调一次 doPush ⇒ 重叠的怪被互相弹开（线性排布下两端受力同向叠加,
@@ -303,13 +248,13 @@ public class SherrySignItem extends BaseSignItem {
                 if (dest != null) break;
             }
             // 候选格点耗尽（地形受限）⇒ 退化为共用中心落点（至少保证每个目标都有落点）
-            SherryThrowManager.schedule(target, dest != null ? dest : aim, player, bonus);
+            SherryThrowManager.schedule(target, dest != null ? dest : aim, player, throwDamage, trial);
         }
         return n;
     }
 
     /**
-     * 解析投掷落点（用户 2026-09-22 裁决 + 当晚补充）：
+     * 解析投掷落点：
      * <ol>
      *   <li>准星在 {@value #AIM_MAX_DISTANCE} 格内指向<b>地面或水面</b> ⇒ 基准落点 = 该处；</li>
      *   <li>准星指向更远处或天空（{@value #AIM_MAX_DISTANCE} 格内未命中地面/水面）⇒ 基准落点 =
@@ -424,16 +369,17 @@ public class SherrySignItem extends BaseSignItem {
      * 攻击命中 ≥{@value #HIGH_HEALTH_THRESHOLD} 血敌对目标,**且该目标是新的** ⇒ +1 层。
      * 由 {@link #onAttackHostile} 在本模组的伤害前事件里分发(只认玩家近战/直接攻击)。
      *
-     * <p>⚠️ **去重是硬要求**(2026-09-25 用户实报):旧实现**每攻击一下**就 +1 层,与
+     * <p>⚠️ **去重是硬要求**:旧实现**每攻击一下**就 +1 层,与
      * 「每攻击一个**新**目标获得一层(每个目标只能获得一层)」不符;已登记的目标直接跳过。
      */
     public static void onAttackedHighHealthHostile(Player attacker, net.minecraft.world.entity.LivingEntity target) {
         if (attacker == null || target == null) return;
         if (attacker.level().isClientSide()) return;
         if (!isEquipped(attacker)) return;
-        if (getLayers(attacker) >= MAX_REASONING) return;
+        if (getLayers(attacker) >= maxReasoning(attacker)) return;
         if (!markReasonedTarget(attacker, target)) return;
         addLayers(attacker, 1);
+        Attempt.current(attacker, "reasoning").targets.add(target.getUUID());
     }
 
     // ══════════════════════════════════════════════════════════════════════
@@ -492,6 +438,7 @@ public class SherrySignItem extends BaseSignItem {
 
     /** 该玩家是否在 curios 槽里装着指定注册 id 的立牌(按 id 字符串匹配,见类 javadoc) */
     private static boolean wearsSign(Player player, String itemId) {
+        if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
         var curios = CuriosApi.getCuriosInventory(player);
         if (curios.isEmpty()) return false;
         return curios.get().findFirstCurio(s -> {
@@ -515,9 +462,8 @@ public class SherrySignItem extends BaseSignItem {
         LivingEntity victim = event.getEntity();
         if (victim.level().isClientSide()) return;
         if (victim.getMaxHealth() < HIGH_HEALTH_THRESHOLD) return;
-        if (!HostileTargets.isHostile(victim)) return;
         if (!(event.getSource().getDirectEntity() instanceof Player attacker)) return;
-        if (attacker == victim) return;
+        if (!PartyRelations.isHostileTo(attacker, victim)) return;
         onAttackedHighHealthHostile(attacker, victim);
     }
 

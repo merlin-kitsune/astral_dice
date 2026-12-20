@@ -1,0 +1,33 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "D": {
+      "item": "astral_dice:amethyst_dice"
+    },
+    "H": {
+      "item": "minecraft:shield"
+    },
+    "L": {
+      "item": "astral_dice:mark_paint"
+    },
+    "M": {
+      "item": "minecraft:phantom_membrane"
+    },
+    "P": {
+      "item": "astral_dice:golden_star_plate"
+    },
+    "S": {
+      "item": "astral_dice:blank_sign"
+    }
+  },
+  "pattern": [
+    "HLH",
+    "MSM",
+    "PDP"
+  ],
+  "result": {
+    "count": 1,
+    "id": "astral_dice:gpt_sign"
+  }
+}

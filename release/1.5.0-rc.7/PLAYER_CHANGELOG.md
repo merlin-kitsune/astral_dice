@@ -22,8 +22,8 @@ Released: **1.5.0-rc.7 (pre-release / beta)** — a **fix-only** update on top o
 
 ## Known issues and design notes
 
-- **The fix has only been verified on a real game for `neoforge-1.21.1`**: `forge-1.20.1`, `neoforge-26.1.2` and `fabric-1.20.1` have **no in-game verification** (the source is synced to the same rule and compiles, but there is no reproduced crash and no control reading).
-- **The two P1 lines are not updated in this version**: `neoforge-26.1.2` and `fabric-1.20.1` get no build here and stay at their previous state for players; this version delivers the two P0 lines only (`neoforge-1.21.1` / `forge-1.20.1`).
+- The fix was tested in game only on `neoforge-1.21.1`.
+- This version ships `neoforge-1.21.1` and `forge-1.20.1`. The `neoforge-26.1.2` build is unchanged.
 - **Known deviation on 1.20.1**: against a player carrying **damage absorption (yellow hearts)**, these attribute-less mobs' attack value is **underestimated by one step** — the 1.20.1 settlement hook cannot reach the pre-armor original damage, and the value available has already paid absorption once. That is a platform limit (recorded), not a choice of reading we can fix. The ordinary case (no absorption) is correct.
 - **This is still a pre-release (beta)**: features and numbers match the previous pre-release; numbers are still moving, and feedback is welcome.
 
@@ -35,7 +35,7 @@ Released: **1.5.0-rc.7 (pre-release / beta)** — a **fix-only** update on top o
 - Mixin runtime for 1.20.1: **Mixin Booster ≥0.1.3** or **Sinytra Connector** — either one, not both.
 - **No config edits and no world migration**: this version only changes one value lookup in combat settlement; config keys and the save format are untouched, so existing worlds load as they are.
 - **If the crash loop already locked you out of a world**: just upgrade — no entity deletion and no new world needed, and that mob can no longer take the server down.
-- Two P0 delivery lines: **`neoforge-1.21.1`** and **`forge-1.20.1`**; the two P1 lines get no build in this version.
+- This release provides builds for **NeoForge 1.21.1** and **Forge 1.20.1**.
 
 ## Feedback
 

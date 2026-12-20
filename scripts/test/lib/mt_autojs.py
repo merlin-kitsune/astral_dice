@@ -4,7 +4,7 @@
 与旧编排器的 AutoJS 脚本执行资产 **语义等价**的 python3 标准库实现（无第三方依赖）：
   · 传输：HTTP POST <endpoint>，JSON-RPC 2.0；Accept 同时接受 application/json 与 text/event-stream
   · 握手：initialize → notifications/initialized → tools/call；会话 id 由响应头 Mcp-Session-Id 回带
-  · 工具面：status / eval_js / kubejs_log / reload_scripts（side ∈ auto|server|client）
+  · 工具面：status / eval_js（side ∈ auto|server|client）
   · 错误归一：result.isError 或 payload.ok=false → {ok:false,error,stack,diagnostics}
   · 会话失效（HTTP 4xx）自动重握手重试一次
   · **端点没起来 ≠ 断言失败**：调用方据 probe() 记 BLOCKED
@@ -35,7 +35,7 @@ DEFAULT_TIMEOUT_MS = 15000
 DEFAULT_POLL_MS = 500
 PROTOCOL_VERSION = "2025-06-18"
 CLIENT_NAME = "mt-autojs-python"
-TOOLS = ("status", "eval_js", "kubejs_log", "reload_scripts")
+TOOLS = ("status", "eval_js")
 
 
 def _read_conf(path: str) -> dict:

@@ -1,5 +1,11 @@
 package com.merlinkitsune.astral_dice.mixin.container;
 
+import net.minecraft.world.item.component.BundleContents;
+import net.minecraft.core.component.DataComponents;
+import org.spongepowered.asm.mixin.Unique;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.BundleItem;
+import com.merlinkitsune.astral_dice.shop.ChipResearch;
 import com.merlinkitsune.astral_dice.item.card.TemporaryCardUtil;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -53,6 +59,23 @@ public abstract class ContainerClickGuardMixin {
     private void astralDice$blockTemporaryCardThrow(int slotId, int button, ContainerInput clickType,
                                                    Player player, CallbackInfo ci) {
         AbstractContainerMenu self = (AbstractContainerMenu) (Object) this;
+        if (clickType == ContainerInput.PICKUP_ALL && ChipResearch.locked(player, self.getCarried())) {
+            ci.cancel();
+            return;
+        }
+        if (slotId >= 0 && slotId < self.slots.size()) {
+            var slot = self.slots.get(slotId);
+            if (clickType == ContainerInput.PICKUP && button == 1
+                    && astralDice$lockedBundleOutput(player, slot.getItem(), self.getCarried())) {
+                ci.cancel();
+                return;
+            }
+            if ((slot.container != player.getInventory() || clickType == ContainerInput.CLONE)
+                    && ChipResearch.locked(player, slot.getItem())) {
+                ci.cancel();
+                return;
+            }
+        }
         if (clickType == ContainerInput.THROW) {
             // 槽内丢弃:槽号越界(含 -1 / -999)时原版本本就无事发生,不必拦
             if (slotId < 0 || slotId >= self.slots.size()) return;
@@ -65,5 +88,17 @@ public abstract class ContainerClickGuardMixin {
                 ci.cancel();
             }
         }
+    }
+
+    // The two secondary-click paths bypass Inventory.add. Preview the removal without changing the bag.
+    @Unique
+    private static boolean astralDice$lockedBundleOutput(Player player, ItemStack slot, ItemStack carried) {
+        if (slot.isEmpty() == carried.isEmpty()) return false;
+        ItemStack bundle = slot.isEmpty() ? carried : slot;
+        if (!(bundle.getItem() instanceof BundleItem)) return false;
+        BundleContents contents = bundle.get(DataComponents.BUNDLE_CONTENTS);
+        if (contents == null || contents.isEmpty()) return false;
+        ItemStack next = new BundleContents.Mutable(contents).removeOne();
+        return next != null && ChipResearch.locked(player, next);
     }
 }

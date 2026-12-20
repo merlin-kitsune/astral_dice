@@ -1,0 +1,36 @@
+{
+  "case_id": "SIGN-LV6-CHIP-SHOP-1.21.1",
+  "title": "立牌升到 LV6 时发放一次筹码商店刷新奖励，并兼容已领取的旧立牌",
+  "version": "1.21.1",
+  "channel": "autojs",
+  "target": {
+    "type": "feature",
+    "ref": "sign-level-six-chip-shop-refresh"
+  },
+  "steps": [
+    {
+      "op": "mcp_status",
+      "timeout_ms": 15000
+    },
+    {
+      "op": "eval_js",
+      "side": "server",
+      "timeout_ms": 15000,
+      "code": "(function() {\n  var player = AutoJS.player();\n  var Level = Java.loadClass('com.merlinkitsune.astral_dice.item.sign.SignLevelUpgrade');\n  var Platform = Java.loadClass('com.merlinkitsune.astral_dice.platform.AstralDicePlatforms');\n  var Menu = Java.loadClass('com.merlinkitsune.astral_dice.screen.AstralAnvilMenu');\n  var Upgrade = Java.loadClass('com.merlinkitsune.astral_dice.screen.AstralAnvilUpgrade');\n  var Shop = Java.loadClass('com.merlinkitsune.astral_dice.shop.ChipShopState');\n  var Curios = Java.loadClass('top.theillusivec4.curios.api.CuriosApi');\n  var Sign = Java.loadClass('com.merlinkitsune.astral_dice.item.sign.BaseSignItem');\n  var Inventory = Java.loadClass('net.minecraft.world.entity.player.Inventory');\n  var Stack = Java.loadClass('net.minecraft.world.item.ItemStack');\n  var ClickType = Java.loadClass('net.minecraft.world.inventory.ClickType');\n  var inv = player.getInventory();\n  var stands = Curios.getCuriosInventory(player).orElseThrow().getStacksHandler('stand').orElseThrow().getStacks();\n  var savedStand = stands.getStackInSlot(0);\n  var savedShop = Shop.get(player);\n  var savedLevel = player.experienceLevel;\n  var savedProgress = player.experienceProgress;\n  var savedTotal = player.totalExperience;\n  var invSlots = [];\n  for (var i = 0; i < Inventory.INVENTORY_SIZE; i++) invSlots.push(i);\n  invSlots.push(Inventory.SLOT_OFFHAND);\n  var savedItems = invSlots.map(function(slot) { return inv.getItem(slot).copy(); });\n  var manual = null, bound = null;\n\n  function makeStand(legacy) {\n    var stack = AutoJS.stack('astral_dice:jasmine_sign', 1);\n    if (legacy) {\n      Platform.get().setSignLevel(stack, 5);\n      return stack;\n    }\n    return Level.resultFor(stack, 4);\n  }\n  function reset() {\n    invSlots.forEach(function(slot) { inv.setItem(slot, Stack.EMPTY); });\n    Shop.store(player, savedShop.withRefreshes(5, savedShop.regenAnchor()));\n    player.experienceLevel = 30;\n  }\n  function remaining() { return Number(Shop.get(player).refreshesLeft()); }\n  function previewLevel(menu) { return Number(Level.level(menu.getSlot(Menu.RESULT_SLOT).getItem())); }\n\n  try {\n    var result = {};\n    reset();\n    manual = new Menu(0, inv);\n    manual.getSlot(Upgrade.INPUT).set(makeStand());\n    manual.getSlot(Menu.MATERIAL_SLOT_1).set(AutoJS.stack('astral_dice:star_coin', 50));\n    manual.getSlot(Menu.MATERIAL_SLOT_2).set(AutoJS.stack('minecraft:nether_star', 1));\n    result.manualPreviewLevel = previewLevel(manual);\n    result.manualPreviewRefreshes = remaining();\n    manual.clicked(Menu.RESULT_SLOT, 0, ClickType.PICKUP, player);\n    result.manualUpgradeLevel = Number(Level.level(manual.getCarried()));\n    result.manualReward = remaining();\n    manual.setCarried(Stack.EMPTY);\n    manual.clicked(Menu.RESULT_SLOT, 0, ClickType.PICKUP, player);\n    result.manualRetry = remaining();\n\n    reset();\n    stands.setStackInSlot(0, makeStand());\n    inv.setItem(0, AutoJS.stack('astral_dice:star_coin', 50));\n    inv.setItem(1, AutoJS.stack('minecraft:nether_star', 1));\n    bound = new Menu(0, inv);\n    bound.clickMenuButton(player, Upgrade.SIGN);\n    result.boundPreviewLevel = previewLevel(bound);\n    result.boundPreviewRefreshes = remaining();\n    var confirm = bound.bindingConfirmationButton();\n    bound.clickMenuButton(player, confirm);\n    result.boundUpgradeLevel = Number(Level.level(stands.getStackInSlot(0)));\n    result.boundReward = remaining();\n    bound.clickMenuButton(player, confirm);\n    result.boundRetry = remaining();\n\n    reset();\n    manual.getSlot(Upgrade.INPUT).set(makeStand(true));\n    manual.getSlot(Menu.MATERIAL_SLOT_1).set(AutoJS.stack('astral_dice:star_coin', 50));\n    manual.getSlot(Menu.MATERIAL_SLOT_2).set(AutoJS.stack('minecraft:nether_star', 1));\n    manual.clicked(Menu.RESULT_SLOT, 0, ClickType.PICKUP, player);\n    result.legacyUpgradeLevel = Number(Level.level(manual.getCarried()));\n    result.legacyReward = remaining();\n    manual.setCarried(Stack.EMPTY);\n    return result;\n  } finally {\n    if (bound !== null) bound.removed(player);\n    if (manual !== null) manual.removed(player);\n    stands.setStackInSlot(0, savedStand);\n    Sign.refreshUpgradeAttributes(player);\n    invSlots.forEach(function(slot, i) { inv.setItem(slot, savedItems[i]); });\n    inv.setChanged();\n    Shop.store(player, savedShop);\n    player.experienceLevel = savedLevel;\n    player.experienceProgress = savedProgress;\n    player.totalExperience = savedTotal;\n    player.inventoryMenu.broadcastChanges();\n  }\n})()",
+      "expect": {
+        "manualPreviewLevel": 6,
+        "manualPreviewRefreshes": 5,
+        "manualUpgradeLevel": 6,
+        "manualReward": 7,
+        "manualRetry": 7,
+        "boundPreviewLevel": 6,
+        "boundPreviewRefreshes": 5,
+        "boundUpgradeLevel": 6,
+        "boundReward": 7,
+        "boundRetry": 7,
+        "legacyUpgradeLevel": 6,
+        "legacyReward": 5
+      }
+    }
+  ]
+}

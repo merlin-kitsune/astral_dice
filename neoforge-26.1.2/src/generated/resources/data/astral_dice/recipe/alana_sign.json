@@ -4,15 +4,15 @@
   "key": {
     "B": "minecraft:book",
     "C": "minecraft:quartz",
-    "D": "astral_dice:golden_dice",
+    "D": "astral_dice:diamond_dice",
     "E": "astral_dice:blank_sign",
-    "I": "minecraft:iron_ingot",
+    "P": "astral_dice:star_plate",
     "S": "minecraft:stone_bricks"
   },
   "pattern": [
     "SBS",
     "CEC",
-    "IDI"
+    "PDP"
   ],
   "result": {
     "id": "astral_dice:alana_sign"

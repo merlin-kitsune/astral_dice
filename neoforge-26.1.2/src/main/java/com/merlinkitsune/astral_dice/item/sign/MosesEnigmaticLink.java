@@ -1,7 +1,10 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
+import com.merlinkitsune.astral_dice.combat.RadiusTargets;
+import net.minecraft.world.phys.Vec3;
 import com.merlinkitsune.astral_dice.combat.DiceCombatEvents;
-import com.merlinkitsune.astral_dice.effect.WeaknessRevealEffect;
+import com.merlinkitsune.astral_dice.effect.ModEffects;
+import com.merlinkitsune.astral_dice.item.ModItems;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
@@ -9,7 +12,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
-import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -31,18 +34,13 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * 枪匠立牌 × 神秘遗物+ 联动 —— 两条「诅咒修正」(2026-09-30 用户裁决)。
+ * 枪匠立牌 × 神秘遗物+ 联动 —— 两条「诅咒修正」。
  *
- * <p>触发条件(两条修正共用):**佩戴七咒之戒 + 身上有「弱点识破」层数**
- * ({@link WeaknessRevealEffect#getStacks} &gt; 0)。缺少任一条件即完全不干预第三方行为。
+ * <p>触发条件为佩戴七咒之戒和枪匠立牌，且拥有「精密技巧」。
  *
  * <ul>
- *   <li><b>修正第三诅咒(护甲降低)</b>:七咒之戒每 tick 通过
- *       {@code CursedRing#curioTick} → {@code getArmorModifiers} 往 {@code Attributes.ARMOR} 与
- *       {@code Attributes.ARMOR_TOUGHNESS} 上挂一个 {@code ADD_MULTIPLIED_TOTAL} 的**瞬时修饰器**
- *       (默认 -30%%),其 id 就是七咒之戒自己的物品注册 id(移植版用
- *       {@code IItemHelper.getLocation(item)} 生成)。本类在**服务器 tick 末尾**
- *       (晚于 Curios 的 {@code curioTick})按该 id 精确摘掉它 ⇒ 修正即生效且不误伤该模组其它修饰器。</li>
+ *   <li><b>修正第三诅咒(护甲降低)</b>：计算护甲和韧性时跳过七咒之戒的修饰器。
+ *       效果结束或卸下立牌后会在下一次读取时直接计入原有修饰器。</li>
  *   <li><b>修正第六诅咒(死亡灵魂破裂)</b>:第三方在 {@code LivingDropsEvent}(LOWEST) 里按
  *       {@code EnigmaticHandler#canDropSoulCrystal} 决定是否把玩家的灵魂水晶「撕下」——
  *       真正的剥离动作是 {@code SoulCrystal#createCrystalFrom(player)},它只做一件事:
@@ -134,29 +132,17 @@ public final class MosesEnigmaticLink {
 
     // ── 触发条件 ──────────────────────────────────────────────────────────────
 
-    /**
-     * 联动是否生效:佩戴七咒之戒 **且** 拥有「弱点识破」层数。
-     */
+    /** Check the ring before the temporary effect, which has the same priority at any positive stack count. */
     public static boolean isActive(Player player) {
-        if (player == null) return false;
-        if (WeaknessRevealEffect.getStacks(player) <= 0) return false;
-        return DiceCombatEvents.hasEnigmaticCurse(player);
+        return player != null && DiceCombatEvents.hasEnigmaticCurse(player)
+                && player.hasEffect(ModEffects.WEAKNESS_REVEAL) && MosesSignItem.isEquipped(player);
     }
 
     // ── 事件入口 ──────────────────────────────────────────────────────────────
 
-    /**
-     * 服务器 tick 末尾:此时所有玩家 tick(含 Curios 的 {@code curioTick})都已跑完,
-     * 第三方刚重新挂上的护甲诅咒修饰器会在本轮被摘掉,且不会被同 tick 重新加回。
-     */
     @SubscribeEvent
     public static void onServerTick(ServerTickEvent.Post event) {
-        MinecraftServer server = event.getServer();
-        if (server == null) return;
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            if (isActive(player)) correctArmorCurse(player);
-        }
-        if (!PENDING.isEmpty()) processPending(server);
+        if (!PENDING.isEmpty()) processPending(event.getServer());
     }
 
     /** 死亡瞬间:快照 {@code lostCrystals}(第三方随后会在掉落事件里把它 +1) */
@@ -173,20 +159,9 @@ public final class MosesEnigmaticLink {
 
     // ── 修正第三诅咒:护甲 ────────────────────────────────────────────────────
 
-    private static void correctArmorCurse(Player player) {
-        removeCurseModifier(player.getAttribute(Attributes.ARMOR));
-        removeCurseModifier(player.getAttribute(Attributes.ARMOR_TOUGHNESS));
-    }
-
-    /**
-     * 只摘**七咒之戒自己挂的那个**修饰器(按 id 精确匹配)。
-     * ⚠️ 刻意不遍历命名空间删除:同一属性上该模组可能还挂着别的正向修饰器。
-     */
-    private static void removeCurseModifier(AttributeInstance attribute) {
-        if (attribute == null) return;
-        if (attribute.getModifier(ARMOR_CURSE_MODIFIER) != null) {
-            attribute.removeModifier(ARMOR_CURSE_MODIFIER);
-        }
+    public static AttributeModifier armorCurseModifier(AttributeInstance attribute) {
+        if (attribute == null) return null;
+        return attribute.getModifier(ARMOR_CURSE_MODIFIER);
     }
 
     // ── 修正第六诅咒:灵魂水晶 ────────────────────────────────────────────────
@@ -238,10 +213,8 @@ public final class MosesEnigmaticLink {
         if (holder == null) return;
         Item crystal = soulCrystalItem();
         if (crystal == Items.AIR) return;
-        AABB box = new AABB(
-                pending.x() - SOUL_CLEANUP_RADIUS, pending.y() - SOUL_CLEANUP_RADIUS, pending.z() - SOUL_CLEANUP_RADIUS,
-                pending.x() + SOUL_CLEANUP_RADIUS, pending.y() + SOUL_CLEANUP_RADIUS, pending.z() + SOUL_CLEANUP_RADIUS);
-        for (Entity entity : level.getEntitiesOfClass(Entity.class, box)) {
+        for (Entity entity : RadiusTargets.find(level, Entity.class,
+                new Vec3(pending.x(), pending.y(), pending.z()), SOUL_CLEANUP_RADIUS, holder::isInstance)) {
             if (!holder.isInstance(entity)) continue;
             if (!playerId.equals(holderOwnerId(entity))) continue;
             if (holderGetAge != null && holderAge(entity) > FRESH_SOUL_CRYSTAL_MAX_AGE) continue;

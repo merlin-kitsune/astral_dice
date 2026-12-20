@@ -16,12 +16,15 @@
     },
     "L": {
       "item": "minecraft:prismarine_crystals"
+    },
+    "P": {
+      "item": "astral_dice:star_plate"
     }
   },
   "pattern": [
     "GCG",
     "LEL",
-    "GDG"
+    "PDP"
   ],
   "result": {
     "item": "astral_dice:haiqing_sign"

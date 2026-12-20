@@ -3,8 +3,7 @@
 """四张立牌（多萝西 / 调酒师 / 大肥鱼 / 骇客）P0 静态守门。
 
 ## 覆盖范围
-只查 P0 两线：`neoforge-1.21.1` / `forge-1.20.1`。P1（`neoforge-26.1.2` /
-`fabric-1.20.1`）明确**不在本任务范围，不读取、不判据**。
+四组均覆盖 Forge 1.20.1、NeoForge 1.21.1 和 NeoForge 26.1.2。
 
 ## 四组判据（`--only <组>` 可单独运行）
 - `dorothy`：
@@ -15,12 +14,12 @@
   * 不再存在 `MobEffectEvent.Added` 监听调用 `grantWarmth`（旧加层路径）；
   * 治疗来源上下文 `DorothyWarmthHealContext` 有 ThreadLocal 栈与 push/current/pop；
   * 瞬时治疗 / 生命恢复两个 Mixin 均存在、HEAD push + RETURN pop、`amplifier + 1`：
-    1.21.1 用精确 `targets="net.minecraft.world.effect.HealOrHarmMobEffect"` /
+    两条 NeoForge 线用精确 `targets="net.minecraft.world.effect.HealOrHarmMobEffect"` /
     `…RegenerationMobEffect`（类包私有）；1.20.1 用 `MobEffect` 目标，并在
     `applyInstantenousEffect` / `applyEffectTick` 内以 `(Object)this == MobEffects.HEAL` /
     `MobEffects.REGENERATION` 单例身份守卫包住 push/pop（不得用 InstantenousMobEffect 目标）；
     两个 Mixin 类都登记在 `astral_dice.mixins.json` 的 `mixins` 数组（defaultRequire=1）；
-  * 三语 tooltip/guide 写“瞬间治疗 / 生命恢复（Instant Health / Regeneration）”口径与
+  * 四语 tooltip 写“瞬间治疗 / 生命恢复（Instant Health / Regeneration）”口径与
     5 层上限；旧“获得治疗效果”语义与旧组合“恢复生命值时获得 1 层「温暖」（按效果等级计算…）”
     不得复活（不禁止准确的“恢复生命值时获得 1 层”），en/ja 旧文案 Gaining a healing effect /
     回復効果を得ると 消失。
@@ -32,43 +31,27 @@
     `clearPartnerBuffs` / `DOROTHY_PARTNERS` / `dorothyPartnerUuids` 不得复活；图标必须存在。
 - `jill`：
   * `resolve` 用 `HEAL_AMOUNT = 2.0F` **逐张各结算 1 次**：
-    `for (int i = 0; i < effect; i++) target.heal(HEAL_AMOUNT);`
+    `for (int i = 0; i < effect; i++) FriendlyHealing.heal(caster, target, HEAL_AMOUNT);`
     （2026-10-26 用户裁决：每张 2 点、3 张 = 3 次治疗 = 6 点；治疗事件按次数各触发 ⇒ 多萝西「温暖」
-    按张数叠层。**不得**合并成一次 `target.heal(HEAL_AMOUNT * effect)`），且不再施加 REGENERATION；
+    按张数叠层。**不得**合并成一次 `FriendlyHealing.heal(caster, target, HEAL_AMOUNT * effect)`），且不再施加 REGENERATION；
   * `boolean allEffect = effect == 3` 只驱动 `JILL_MIXED` 与 buff 计时两处守卫；
   * `JILL_MIXED` 受 `!allEffect` 守卫；被动迅捷受 `if (allSame)` 守卫、星币在 `else` 分支；
-    目标/结束刻只在 `attack + defense > 0` 时写；
+    目标、结束刻与攻防修饰符只在本次调制成功时写；
   * 非全效果牌路径（攻/防修饰符、随机 3 张牌、冷却）保留；
-  * 三语主动/被动/手册写「每张效果牌 2 点、按张数叠加」、全效果牌无计时器/图标；被动只写「三张同类型 ⇒ 迅捷 II，否则各 +3 星币」
+  * 四语 tooltip 保留效果牌治疗 2 点，同类型双方获得迅捷，混搭各得 3 星币，攻击、防御、效果各一张时施放者额外获得 2 星币。
     （**不得**再出现「全效果牌不给迅捷 / 不给星币」——2026-10-26 用户裁决：该例外从未被要求，属擅自添加，已撤回），
     旧“生命恢复（等级 = 效果牌数量）”文案消失。
 - `deepseek`：
-  * 主动：`nextInt(20) + 1` 掷 1..20，`Math.min(roll, getBalance(...))` 夹取实际消耗，
-    余额 0 / 扣款失败直接返回，`setAttackPowerBonus` / `setDefenseArmorBonus` 用实际值，
-    `BUFF_TICKS = 2400`，`CardCategory.ALL` 发 3 张；
-  * 旧 `deposit(...100)` 与 `randomReward` 消失；
-  * 被动：`IDLE_TICKS = 200`、`MOVE_LIMIT_TICKS = 100`、精确位置快照（不再 blockPosition）、
-    获得摸鱼时清附近已有仇恨；
-  * `tickBuff` 到期清 `deepseek_buff_attack` / `deepseek_buff_armor` 并归零结束刻，
-    两线 `PlayerTickEvents` 调用；卸下也清理；
-  * `ModAttachments` 有 `get/setDeepseekLastPos`（List<Double>）、`get/setDeepseekMoveTicks`
-    （int）、`get/setDeepseekBuffEnd`（long）、`get/setDeepseekLastTick`（long）；
-  * Curio tick 中断检测：`lastTick > 0 && now - lastTick > 1` ⇒ 重置静止起点 / 移动累计 /
-    位置快照（摘骰子后同一坐标重戴不得沿用旧静止时间），每 tick 回写 lastTick、卸下清零；
-  * 四个大肥鱼新键（last_pos / move_ticks / last_tick / buff_end）**仅内存、不 sync、不持久化**
-    （与瞬态攻/防属性修饰符同寿命；重登/死亡不保留倒计时）；
-  * 三语主动写随机 1–20、实际消耗等量攻防、2:00、随机 3 牌；被动写静止 10 秒与
-    移动累计 5 秒解除；旧 100 星币 / 随机 1 立牌或筹码 / “移动后立即清除”文案消失。
+  * 三线配方使用紫晶骰子。主动仅从服务外包入口发单，预付、击伤、步行和手动出牌共用订单。
+  * 核对带薪干饭、优惠实际结账、冷却与联动。禁止旧主动消费和旧摸鱼免伤重新接入。
 - `nancy`：
-  * `PASSIVE_RANGE = 3.0`、`ACTIVE_ATTACK_BONUS = 6`、`ACTIVE_DURATION_TICKS = 2400`；
+  * `PASSIVE_RANGE = 6.0`、`ACTIVE_ATTACK_BONUS = 6`、`ACTIVE_DURATION_TICKS = 2400`；
   * `onAttackWhileHidden` 保留锁定 + 隐身检查与破隐，直接写固定 +6 / 2400 tick；
   * 删除 `findAndConsumeRandomBattleCard`、费用倍率/保底与 `CardRegistry` 消耗；
-  * 保留被动 `RandomCardHandler.giveCardTo(..., BATTLE)` 与末影珍珠逻辑；
-  * 三语主动/手册写攻击敌对目标破隐后 +6 / 2:00，被动 6 格改 3 格，
-    actionbar 写敌对目标且不含 `§`；旧 ×2 / 最低 +2 / 消耗战斗牌 / 6 格 / 任意目标文案消失；
-  * `docs/agent/AGENTS-full.md` 的「当前骇客规格行」（`| 骇客 nancy_lu |` 开头的表格行）
-    与实现一致：固定 +6 / 2:00 / 敌对目标 / 被动 3 格，旧 ×2 / 最低 +2 / 消耗随机战斗牌 /
-    6 格 / 「或玩家」不得残留（历史条目不在本判据范围内）。
+  * 赐福结束先收回被动攻防，再检查完全隐身与周围敌人。符合条件时重新发牌和加成。
+  * 被动范围按立牌等级校验，LV0～4 为 6 格，LV5～6 为 4 格。核对战斗、四语 tooltip 与升级说明。
+  * 四语主动说明写选择敌对目标。攻击任意目标都会破隐，获得 +6 攻击力 (2:00)。
+  * 检查末影珍珠免疫入口，以及 AGENTS-full.md 的当前骇客规格行。
 
 ## 退出码
 0 = 全选组 PASS；1 = 至少一条判据 FAIL；2 = 文件/用法错误（无法判定）。
@@ -76,8 +59,7 @@
 argparse 对非法 `--only` 值直接以 2 退出并打印 usage。
 
 ## 本守门证明不了什么
-静态结构 + 文案启发式：能拦“只改一半 / 改回旧形态 / 两线漏改 / 只改 tooltip 漏改 guide”
-这类回归，不能证明游戏内治疗计数、扣款、移动计时、破隐奖励真的按预期运行（需实机或单测）。
+静态检查覆盖代码结构和本地化文本。游戏内治疗计数、扣款、移动计时和破隐奖励仍须实机或单测验证。
 """
 
 import argparse
@@ -107,10 +89,9 @@ _astral_heal_stdio()
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# P0 对等两线；P1 明确不在本任务范围。
-LINES = ("neoforge-1.21.1", "forge-1.20.1")
+LINES = ("neoforge-1.21.1", "forge-1.20.1", "neoforge-26.1.2")
 GROUPS = ("dorothy", "jill", "deepseek", "nancy")
-LANGS = ("zh_cn", "en_us", "ja_jp")
+LANGS = ("zh_cn", "zh_tw", "en_us", "ja_jp")
 
 JAVA_REL = os.path.join(
     "src", "main", "java", "com", "merlinkitsune", "astral_dice")
@@ -144,13 +125,16 @@ def read_text(path):
     return read_bytes(path).decode("utf-8", "replace")
 
 
-def strip_comments(src):
-    """去掉行/块注释，保留字符串字面量（判据统一在剥注释后的文本上跑）。"""
+def strip_comments(src, *, compact=False):
+    """去掉 Java 注释。比较调用时可一并忽略空白，但始终原样保留字符串和字符字面量。"""
     out = []
     i = 0
     n = len(src)
     while i < n:
         c = src[i]
+        if compact and c.isspace():
+            i += 1
+            continue
         if c == '"' or c == "'":
             q = c
             out.append(c)
@@ -220,9 +204,9 @@ def matching_close(src, open_idx):
     return None
 
 
-# Java 方法声明（只覆盖带 public/private/protected 的常规方法；本守门目标方法均符合）。
+# Java 方法声明，含 common 中的包级静态方法。
 METHOD_RX = re.compile(
-    r"\b(?:public|private|protected)\s+(?:static\s+)?(?:final\s+)?"
+    r"(?m)(?:\b(?:public|private|protected)\s+(?:static\s+)?|^[ \t]*static\s+)(?:final\s+)?"
     r"[A-Za-z_][\w.$<>\[\], ?]*?\s+"
     r"([A-Za-z_$][\w$]*)\s*\(([^()]*)\)\s*(?:throws\s+[^{]+)?\{")
 
@@ -672,7 +656,7 @@ def check_dorothy(line, res):
         regen_guard = None
         instant_missing = ("缺少瞬时治疗效果 Mixin（Neo 目标必须是包私有 "
                            "HealOrHarmMobEffect 的精确 targets 字符串或类字面量；"
-                           "InstantenousMobEffect 不是 1.21.1 的正确目标）")
+                           "InstantenousMobEffect 不是 NeoForge 的正确目标）")
         regen_missing = ("缺少 RegenerationMobEffect Mixin（Neo 目标必须是包私有 "
                          "RegenerationMobEffect 的精确 targets 字符串或类字面量）")
 
@@ -733,7 +717,7 @@ def check_dorothy(line, res):
                 "【交际花】用 addAttributeModifier 挂修饰符")
         require(res, eff, r"ATTACK_BONUS\s*=\s*1(?:\.0)?D?\s*;", "DOR-4", line,
                 "【交际花】攻击力 +1")
-        if line == "neoforge-1.21.1":
+        if line.startswith("neoforge-"):
             require(res, eff, r'"dorothy_socialite_attack"', "DOR-4", line,
                     "Neo 修饰符 key = astral_dice:dorothy_socialite_attack")
             require(res, eff, r"Operation\s*\.\s*ADD_VALUE", "DOR-4", line,
@@ -815,13 +799,13 @@ def check_jill(line, res):
     forbid(res, src, r"MobEffects\s*\.\s*REGENERATION",
            "JIL-1", line, "仍施加 MobEffects.REGENERATION（旧按效果牌数量给再生）")
     require(res, resolve["body"],
-            r"for\s*\([^)]*\)\s*\{[^}]{0,120}target\s*\.\s*heal\s*\(\s*HEAL_AMOUNT\s*\)",
-            "JIL-1", line, "逐张各结算 1 次：for 循环体里的 target.heal(HEAL_AMOUNT)")
+            r"for\s*\([^)]*\)\s*\{[^}]{0,120}FriendlyHealing\s*\.\s*heal\s*\(\s*caster\s*,\s*target\s*,\s*HEAL_AMOUNT\s*\)",
+            "JIL-1", line, "逐张各结算 1 次：for 循环体里的 FriendlyHealing.heal(caster, target, HEAL_AMOUNT)")
     forbid(res, resolve["body"],
-           r"target\s*\.\s*heal\s*\(\s*HEAL_AMOUNT\s*\*\s*effect\s*\)",
+           r"FriendlyHealing\s*\.\s*heal\s*\(\s*caster\s*,\s*target\s*,\s*HEAL_AMOUNT\s*\*\s*effect\s*\)",
            "JIL-1", line, "仍合并为一次 heal(HEAL_AMOUNT * effect)（2026-10-26 裁决：必须逐张各结算 1 次）")
     require(res, resolve["body"],
-            r"effect\s*>\s*0[\s\S]{0,200}target\s*\.\s*heal\s*\(",
+            r"effect\s*>\s*0[\s\S]{0,200}FriendlyHealing\s*\.\s*heal\s*\(\s*caster\s*,\s*target\s*,",
             "JIL-1", line, "仅效果牌计数 > 0 时执行治疗")
     require(res, src,
             r"HEAL_AMOUNT\s*=\s*2(?:\.0)?[Ff]\s*;",
@@ -830,372 +814,237 @@ def check_jill(line, res):
             r"boolean\s+allEffect\s*=\s*effect\s*==\s*3\s*;",
             "JIL-1", line, "boolean allEffect = effect == 3")
 
-    mixed_scope = guarded_scope(resolve["body"],
-                                re.compile(r"if\s*\(\s*!\s*allEffect\s*\)"))
-    if mixed_scope is None:
-        res.run(False, "JIL-2 [%s] JILL_MIXED 未受 !allEffect 守卫（全效果牌仍会获得混合标记）" % line)
-    else:
-        require(res, mixed_scope, r"\bJILL_MIXED\b",
-                "JIL-2", line, "!allEffect 守卫块内才施加 JILL_MIXED")
+    require(res, resolve["body"],
+            r"boolean\s+mixed\s*=\s*!\s*allEffect\s*&&\s*PlayerEffectProtection\s*\.\s*apply"
+            r"\s*\(\s*target\s*,\s*new\s+MobEffectInstance\s*\(\s*ModEffects\s*\.\s*JILL_MIXED\b",
+            "JIL-2", line, "非全效果牌才施加调制，并记录本次是否成功施加")
 
     speed_scope = guarded_scope(resolve["body"], re.compile(r"if\s*\(\s*allSame\s*\)"))
     if speed_scope is None:
         res.run(False, "JIL-2 [%s] 迅捷未受 allSame 守卫（2026-10-26 裁决：全效果牌照常获得迅捷）" % line)
     else:
-        require(res, speed_scope, r"MOVEMENT_SPEED",
-                "JIL-2", line, "allSame 守卫块内才施加迅捷")
+        for recipient in ("caster", "target"):
+            require(res, speed_scope, r"giveSwiftness\(caster,\s*" + recipient + r",\s*speedTicks\)",
+                    "JIL-2", line, "三张同类型时对 " + recipient + " 施加迅捷")
+        require(res, src, r"new MobEffectInstance\(ModEffects\.JILL_SWIFTNESS(?:\.get\(\))?, ticks, 0,",
+                "JIL-2", line, "使用立牌迅捷 I")
 
-    coin_scope = guarded_scope(resolve["body"], re.compile(r"\belse\s*(?=\{)"))
+    # 同牌型分支之后的 else 才是混搭结算，前面的分类与属性分支不参与。
+    mix = resolve["body"].split("if (allSame)")[-1]
+    coin_scope = guarded_scope(mix, re.compile(r"\belse\s*(?=\{)"))
     if coin_scope is None:
         res.run(False, "JIL-2 [%s] 星币未落在 allSame 的 else 分支（星币只在混搭时发放）" % line)
     else:
-        require(res, coin_scope, r"StarEngineEconomy\s*\.\s*deposit",
-                "JIL-2", line, "else 分支内的双方星币")
+        require(res, src, r"COIN_PER_PROC\s*=\s*3;", "JIL-2", line, "基础奖励 3 星币")
+        require(res, src, r"THREE_TYPE_BONUS\s*=\s*2;", "JIL-2", line, "额外奖励 2 星币")
+        require(res, coin_scope, r"allDifferent\s*=\s*attack == 1 && defense == 1 && effect == 1;",
+                "JIL-2", line, "攻击、防御、效果各一张")
+        require(res, coin_scope, r"deposit\(caster, COIN_PER_PROC \+ \(allDifferent \? THREE_TYPE_BONUS : 0\)\);",
+                "JIL-2", line, "仅调酒师领取三种牌型奖励")
+        require(res, coin_scope, r"deposit\(target, COIN_PER_PROC\);", "JIL-2", line, "目标只领基础奖励")
+        res.run(coin_scope.count("StarEngineEconomy.deposit(") == 2, "JIL-2 [%s] 混搭仅发两笔" % line)
     forbid(res, resolve["body"], r"allSame\s*&&\s*!\s*allEffect",
            "JIL-2", line, "迅捷分支不得再带 !allEffect 守卫（2026-10-26 撤回）")
     forbid(res, resolve["body"], r"!\s*allSame\s*\)",
            "JIL-2", line, "不得再以 !allSame 作星币守卫（2026-10-26 撤回）")
 
-    buff_scope = guarded_scope(
-        resolve["body"],
-        re.compile(r"if\s*\(\s*attack\s*\+\s*defense\s*>\s*0\s*\)"))
-    if buff_scope is None:
-        res.run(False, "JIL-2 [%s] 目标 buff 计时未受 attack + defense > 0 守卫"
-                       "（全效果牌会写内部计时器）" % line)
+    mixed_bonuses = guarded_scope(resolve["body"], re.compile(r"if\s*\(\s*mixed\s*\)"))
+    if mixed_bonuses is None:
+        res.run(False, "JIL-2 [%s] 调制加成没有检查本次效果是否成功施加" % line)
     else:
-        require(res, buff_scope, r"setJillBuffTarget\s*\(",
-                "JIL-2", line, "attack + defense > 0 守卫块内写受惠目标")
-        require(res, buff_scope, r"setJillBuffEnd\s*\(",
-                "JIL-2", line, "attack + defense > 0 守卫块内写 buff 结束刻")
+        require(res, mixed_bonuses, r"setJillBuffTarget\s*\(",
+                "JIL-2", line, "调制成功时记录受惠目标")
+        require(res, mixed_bonuses, r"setJillBuffEnd\s*\(",
+                "JIL-2", line, "调制成功时记录攻防加成的结束刻")
+        require(res, mixed_bonuses, r"\bTARGET_ATTACK_KEY\b",
+                "JIL-3", line, "调制成功时才写攻击力修饰符")
+        require(res, mixed_bonuses, r"\bTARGET_ARMOR_KEY\b",
+                "JIL-3", line, "调制成功时才写防御力修饰符")
 
     require(res, resolve["body"], r"boolean\s+allSame\s*=",
             "JIL-2", line, "保留 allSame 判定")
     require(res, resolve["body"], r"grantRandomCards\s*\(\s*caster\s*,\s*3\s*\)",
             "JIL-3", line, "保留随机 3 张牌")
-    require(res, resolve["body"], r"\bTARGET_ATTACK_KEY\b",
-            "JIL-3", line, "保留攻击牌目标攻击力修饰符")
-    require(res, resolve["body"], r"\bTARGET_ARMOR_KEY\b",
-            "JIL-3", line, "保留防御牌目标防御力修饰符")
     require(res, src, r"ModEffects\s*\.\s*JILL_MIXED",
             "JIL-3", line, "保留 JILL_MIXED 效果注册/应用（非全效果牌）")
-    require(res, resolve["body"], r"setSignActiveCooldownEnd\s*\(",
-            "JIL-3", line, "保留主动冷却结算")
+    require(res, resolve["body"],
+            r"startTargetActiveCooldown\s*\(\s*caster\s*,\s*target\s*,\s*"
+            r"SignActiveTargetLocks\s*\.\s*JILL\s*,\s*mixed\s*\)",
+            "JIL-3", line, "施法者冷却以本次调制成功与否决定何时起算")
 
 
 # ---------------------------------------------------------------------------
 # deepseek
 # ---------------------------------------------------------------------------
-def _deepseek_active_body(src):
-    handle = find_method(src, "handleUse", "Player")
-    if handle is not None and re.search(r"nextInt\s*\(\s*20\s*\)", handle["body"]):
-        return handle
-    for meth in iter_methods(src):
-        if re.search(r"nextInt\s*\(\s*20\s*\)", meth["body"]):
-            return meth
-    return handle
+def check_deepseek_recipe(line, res):
+    base = os.path.join(ROOT, line, "src", "generated", "resources", "data", "astral_dice")
+    suffix = "s" if line == "forge-1.20.1" else ""
+    recipe = json.loads(read_text(os.path.join(base, "recipe" + suffix, "deepseek_sign.json")))
+    advancement = json.loads(read_text(os.path.join(
+        base, "advancement" + suffix, "recipes", "misc", "deepseek_sign.json")))
+    key = {k: v if isinstance(v, str) else v.get("item") for k, v in recipe.get("key", {}).items()}
+    expected = {"R": "minecraft:tropical_fish", "P": "astral_dice:golden_star_plate",
+                "B": "minecraft:lapis_block", "S": "astral_dice:blank_sign", "D": "astral_dice:amethyst_dice"}
+    sign = "astral_dice:deepseek_sign"
+    output = recipe.get("result", {})
+    res.run(recipe.get("type") == "minecraft:crafting_shaped"
+            and recipe.get("pattern") == ["RPR", "BSB", "PDP"] and key == expected
+            and output.get("id", output.get("item")) == sign and output.get("count", 1) == 1,
+            "DEE-7 [%s] 大肥鱼立牌合成配方" % line)
+    res.run(advancement.get("rewards", {}).get("recipes") == [sign]
+            and "has_blank_sign" in advancement.get("criteria", {}),
+            "DEE-7 [%s] 获得空白立牌后解锁配方" % line)
+
+
+def check_outsourcing(res):
+    stand = strip_comments(read_text(os.path.join(ROOT, "common", DEEPSEEK_ITEM)))
+    service = strip_comments(read_text(os.path.join(ROOT, "common", SIGN_REL, "Outsourcing.java")))
+    for token in ("RANGE = 16", "Outsourcing.start(", "Outsourcing.issued(", "beginActiveLock("):
+        require(res, stand, re.escape(token), "DEE-1", "common", token)
+    for token in ("DURATION = 2400", "ADVANCE = 3", "PERFORMANCE = 3", "HITS = 3", "WALK_CM = 10_000",
+                  "PAYOUTS = 2", "MEAL_INTERVAL = 1200", "DEEPSEEK_ADVANCE.value", "DEEPSEEK_BONUS.value",
+                  "live(recipient)", "together(issuer, recipient)", "Permissions.link(", "GeminiSkill.relay(",
+                  "o.progress.walk(", "o.progress.hit()", "finishTimedSign(",
+                  "TokenWallet.pay(", "TokenWallet.credit(", "supports(p, q)", "StarEngineEconomy.getBalance("):
+        require(res, service, re.escape(token), "DEE-2", "common", token)
+    for name, call in (("start", "giftCoins(issuer, recipient, advance(stack))"),
+                       ("meal", "giftCoins(p, recipient, MEAL_GIFT)"),
+                       ("settle", "FriendlyHealing.healWithoutBadge(o.issuer, o.recipient, complement)")):
+        body = (find_method(service, name) or {}).get("body", "")
+        require(res, body, re.escape(call), "DEE-4", "common", name + " " + call)
+        if name == "settle":
+            forbid(res, body, r"giftCoins\(|TransferRewards\.|AtmChipItem\.|FriendshipBadgeChipItem\.|FriendlyHealing\.heal\(",
+                   "DEE-4", "common", "外包掷骰结算不触发转账奖励")
+    gift = (find_method(service, "giftCoins") or {}).get("body", "")
+    require(res, gift, r"coins\(recipient, amount\);\s*TransferRewards\.onTransfer\(giver, recipient\);",
+            "DEE-4", "common", "立牌赠币成功后通知转账筹码")
+    forbid(res, stand + service, r"DeepseekFeast|randomReward|IDLE_TICKS|DEEPSEEK_FISHING|StarEngineEconomy\.withdraw",
+           "DEE-3", "common", "已移除的大肥鱼技能不可再生效")
 
 
 def check_deepseek(line, res):
     print("[%s] deepseek" % line)
-    path = os.path.join(ROOT, line, DEEPSEEK_ITEM)
-    if not os.path.isfile(path):
-        res.run(None, "DEE-1 [%s] 文件不存在 %s" % (line, DEEPSEEK_ITEM))
-        return
-    src = strip_comments(read_text(path))
-
-    # 先判旧行为：发放 100 星币 / 随机立牌筹码 / blockPosition 粗粒度必须消失。
-    forbid(res, src, r"StarEngineEconomy\s*\.\s*deposit",
-           "DEE-1", line, "仍保留旧主动 StarEngineEconomy.deposit(...100)（新主动是消耗）")
-    forbid(res, src, r"\brandomReward\s*\(",
-           "DEE-1", line, "仍保留旧 randomReward 随机立牌/筹码")
-    forbid(res, src, r"\bblockPosition\s*\(",
-           "DEE-2", line, "仍用 blockPosition() 粗粒度判定（要求精确位置快照）")
-
-    active = _deepseek_active_body(src)
-    if active is None:
-        res.run(False, "DEE-1 [%s] 无法定位主动结算（handleUse / nextInt(20)）" % line)
-        active_body = ""
-    else:
-        active_body = active["body"]
-        require(res, active_body,
-                r"(?:int\s+)?roll\s*=\s*[^;]*nextInt\s*\(\s*20\s*\)\s*\+\s*1",
-                "DEE-1", line, "先掷随机 1..20（nextInt(20) + 1）")
-        require(res, active_body, r"Math\s*\.\s*min\s*\(",
-                "DEE-1", line, "余额夹取（Math.min(roll, balance)）")
-        require(res, active_body, r"StarEngineEconomy\s*\.\s*getBalance\s*\(",
-                "DEE-1", line, "读取余额（StarEngineEconomy.getBalance）")
-        require(res, active_body, r"StarEngineEconomy\s*\.\s*withdraw\s*\(",
-                "DEE-1", line, "按实际消耗扣款（StarEngineEconomy.withdraw）")
-
-        clamp = re.search(
-            r"\b(?:int|long)\s+([A-Za-z_]\w*)\s*=\s*(?:\(\s*int\s*\)\s*)?"
-            r"Math\s*\.\s*min\s*\(\s*roll\s*,",
-            active_body, re.S)
-        actual_var = clamp.group(1) if clamp else "actual"
-
-        zero_block, _ = find_if_block_containing(
-            active_body,
-            re.compile(r"%s\s*<=\s*0L?" % re.escape(actual_var)))
-        if zero_block is None:
-            res.run(False, "DEE-1 [%s] 缺少余额 0 / 实际消耗 <= 0 的失败早退" % line)
-        else:
-            require(res, zero_block, r"\breturn\b",
-                    "DEE-1", line, "余额 0 失败分支直接 return（不加成/不发牌/不进冷却）")
-
-        withdraw_block, _ = find_if_block_containing(
-            active_body,
-            re.compile(r"!\s*StarEngineEconomy\s*\.\s*withdraw\s*\("))
-        if withdraw_block is None:
-            res.run(False, "DEE-1 [%s] 缺少扣款失败（!withdraw）的失败早退" % line)
-        else:
-            require(res, withdraw_block, r"\breturn\b",
-                    "DEE-1", line, "扣款失败分支直接 return")
-
-        require(res, active_body,
-                r"setAttackPowerBonus\s*\([^;]*deepseek_buff_attack[^;]*\b%s\b"
-                % re.escape(actual_var),
-                "DEE-1", line, "攻击加成用实际消耗 actual（deepseek_buff_attack）")
-        require(res, active_body,
-                r"setDefenseArmorBonus\s*\([^;]*deepseek_buff_armor[^;]*\b%s\b"
-                % re.escape(actual_var),
-                "DEE-1", line, "防御加成用实际消耗 actual（deepseek_buff_armor）")
-        require(res, active_body, r"setDeepseekBuffEnd\s*\(",
-                "DEE-1", line, "写入 buff 结束刻")
-        require(res, active_body, r"\bnow\b", "DEE-1", line,
-                "buff 结束刻以当前刻计算")
-        require(res, active_body, r"\bBUFF_TICKS\b", "DEE-1", line,
-                "buff 结束刻使用 BUFF_TICKS")
-        require(res, active_body, r"CardCategory\s*\.\s*ALL",
-                "DEE-1", line, "发牌使用 RandomCardHandler.CardCategory.ALL")
-
-        all_calls = count_rx(active_body,
-                             r"giveCardTo\s*\([^;]*CardCategory\s*\.\s*ALL")
-        loop_all = re.search(
-            r"for\s*\([^)]*\)\s*\{[\s\S]{0,400}?giveCardTo\s*\([^;]*CardCategory\s*\.\s*ALL",
-            src)
-        if all_calls >= 3:
-            res.run(True, "DEE-1 [%s] 主动直接发 3 次 ALL 牌" % line)
-        elif all_calls >= 1 and loop_all is not None and re.search(
-                r"for\s*\([^)]*(?:CARD_COUNT|<\s*3|<=\s*3)[^)]*\)", src):
-            res.run(True, "DEE-1 [%s] 主动以循环发 3 次 ALL 牌" % line)
-        else:
-            res.run(False, "DEE-1 [%s] ALL 发牌次数不足 3（直接调用 %d 次，且未见 CARD_COUNT 循环）"
-                    % (line, all_calls))
-
-    require(res, src, r"IDLE_TICKS\s*=\s*200L?\s*;",
-            "DEE-2", line, "常量 IDLE_TICKS = 200")
-    require(res, src, r"MOVE_LIMIT_TICKS\s*=\s*100L?\s*;",
-            "DEE-2", line, "常量 MOVE_LIMIT_TICKS = 100")
-    require(res, src, r"BUFF_TICKS\s*=\s*2400L?\s*;",
-            "DEE-1", line, "常量 BUFF_TICKS = 2400")
-    require(res, src, r"CARD_COUNT\s*=\s*3\s*;",
-            "DEE-1", line, "常量 CARD_COUNT = 3")
-
-    tick = find_method(src, "onCurioTick")
-    if tick is None:
-        res.run(None, "DEE-2 [%s] 无法定位 onCurioTick 方法" % line)
-    else:
-        body = tick["body"]
-        require(res, body, r"getDeepseekLastPos\s*\(",
-                "DEE-2", line, "读取上一精确位置快照")
-        require(res, body, r"setDeepseekLastPos\s*\(",
-                "DEE-2", line, "每 tick 更新精确位置快照")
-        xyz = all(re.search(r"get%s\s*\(" % axis, body) for axis in "XYZ")
-        vec3 = (re.search(r"position\s*\(", body) is not None
-                and all(re.search(r"\.%s\b" % axis.lower(), body) for axis in "XYZ"))
-        if xyz or vec3:
-            res.run(True, "DEE-2 [%s] 位置快照包含精确 X/Y/Z 坐标" % line)
-        else:
-            res.run(False, "DEE-2 [%s] 位置快照缺少精确坐标"
-                            "（getX/getY/getZ 或 position().x/y/z）" % line)
-        require(res, body, r"getDeepseekMoveTicks\s*\(",
-                "DEE-2", line, "读取摸鱼移动累计 tick")
-        require(res, body, r"setDeepseekMoveTicks\s*\(",
-                "DEE-2", line, "写入摸鱼移动累计 tick")
-        require(res, body, r"\bIDLE_TICKS\b", "DEE-2", line,
-                "静止 200 tick 判定使用 IDLE_TICKS")
-        require(res, body, r"\bMOVE_LIMIT_TICKS\b", "DEE-2", line,
-                "移动 100 tick 解除判定使用 MOVE_LIMIT_TICKS")
-        require(res, body, r"DEEPSEEK_FISHING",
-                "DEE-2", line, "保留摸鱼效果施加")
-
-        # 获得摸鱼时清附近已有仇恨：只认真正构造
-        # new MobEffectInstance(ModEffects.DEEPSEEK_FISHING...) 的“授予”方法，
-        # 不把 removeFishing / hasEffect 等仅引用摸鱼键的方法当成授予路径。
-        grant_rx = (r"new\s+MobEffectInstance\s*\(\s*"
-                    r"ModEffects\s*\.\s*DEEPSEEK_FISHING")
-        grant_methods = [m for m in iter_methods(src)
-                         if re.search(grant_rx, m["body"], re.S)]
-        clear_methods = []
-        for meth in iter_methods(src):
-            if re.search(r"setTarget\s*\(\s*null\s*\)", meth["body"]) \
-                    and re.search(r"getTarget\s*\(\s*\)", meth["body"]):
-                clear_methods.append(meth)
-        if not clear_methods:
-            res.run(False, "DEE-2 [%s] 缺少 setTarget(null) + getTarget() 的已有仇恨清理" % line)
-        elif not grant_methods:
-            res.run(False, "DEE-2 [%s] 未找到实际施加 DEEPSEEK_FISHING 的方法"
-                            "（new MobEffectInstance(DEEPSEEK_FISHING...)）" % line)
-        else:
-            cleanup_hooked = False
-            for meth in grant_methods:
-                if re.search(r"setTarget\s*\(\s*null\s*\)", meth["body"]):
-                    cleanup_hooked = True
-                for clear in clear_methods:
-                    if clear["name"] == meth["name"]:
-                        continue
-                    if re.search(r"\b%s\s*\(" % re.escape(clear["name"]), meth["body"]):
-                        cleanup_hooked = True
-            if cleanup_hooked:
-                res.run(True, "DEE-2 [%s] 获得摸鱼的授予路径会清理附近怪物已有仇恨" % line)
-            else:
-                res.run(False, "DEE-2 [%s] 授予 DEEPSEEK_FISHING 的方法未调用已有仇恨清理"
-                                "（只定义清理方法/只在移除路径调用不算）" % line)
-
-            grant_names = [m["name"] for m in grant_methods]
-            tick_grants = bool(re.search(grant_rx, body, re.S)) or any(
-                re.search(r"\b%s\s*\(" % re.escape(name), body) for name in grant_names)
-            if tick_grants:
-                res.run(True, "DEE-2 [%s] onCurioTick 驱动摸鱼授予" % line)
-            else:
-                res.run(False, "DEE-2 [%s] onCurioTick 未驱动摸鱼授予" % line)
-
-    tick_buff = find_method(src, "tickBuff")
-    if tick_buff is None:
-        res.run(False, "DEE-3 [%s] 缺少 tickBuff(Player) 到期清理" % line)
-    else:
-        body = tick_buff["body"]
-        require(res, body, r"deepseek_buff_attack",
-                "DEE-3", line, "tickBuff 清理 deepseek_buff_attack")
-        require(res, body, r"deepseek_buff_armor",
-                "DEE-3", line, "tickBuff 清理 deepseek_buff_armor")
-        require(res, body, r"getDeepseekBuffEnd\s*\(",
-                "DEE-3", line, "tickBuff 读取 buff 结束刻")
-        require(res, body, r">=", "DEE-3", line,
-                "tickBuff 到期比较（>=）")
-        require(res, body, r"setAttackPowerBonus\s*\(",
-                "DEE-3", line, "tickBuff 归零攻击修饰符")
-        require(res, body, r"setDefenseArmorBonus\s*\(",
-                "DEE-3", line, "tickBuff 归零防御修饰符")
-        require(res, body, r"setDeepseekBuffEnd\s*\([^;]*\b0L?\b",
-                "DEE-3", line, "tickBuff 归零 buff 结束刻")
-
-    tick_path = os.path.join(ROOT, line, TICK_EVENTS)
-    if not os.path.isfile(tick_path):
-        res.run(None, "DEE-3 [%s] 文件不存在 %s" % (line, TICK_EVENTS))
-    else:
-        tick_src = strip_comments(read_text(tick_path))
-        require(res, tick_src, r"DeepseekSignItem\s*\.\s*tickBuff\s*\(",
-                "DEE-3", line, "PlayerTickEvents 调用 DeepseekSignItem.tickBuff")
-
-    attachments_path = os.path.join(ROOT, line, ATTACHMENTS)
-    if not os.path.isfile(attachments_path):
-        res.run(None, "DEE-4 [%s] 文件不存在 %s" % (line, ATTACHMENTS))
-    else:
-        att = strip_comments(read_text(attachments_path))
-        require(res, att,
-                r"public\s+static\s+List\s*<\s*Double\s*>\s+getDeepseekLastPos\s*\(",
-                "DEE-4", line, "getDeepseekLastPos(): List<Double>")
-        require(res, att,
-                r"public\s+static\s+void\s+setDeepseekLastPos\s*\([^)]*List\s*<\s*Double\s*>",
-                "DEE-4", line, "setDeepseekLastPos(List<Double>)")
-        require(res, att,
-                r"public\s+static\s+int\s+getDeepseekMoveTicks\s*\(",
-                "DEE-4", line, "getDeepseekMoveTicks(): int")
-        require(res, att,
-                r"public\s+static\s+void\s+setDeepseekMoveTicks\s*\([^)]*\bint\b",
-                "DEE-4", line, "setDeepseekMoveTicks(int)")
-        require(res, att,
-                r"public\s+static\s+long\s+getDeepseekBuffEnd\s*\(",
-                "DEE-4", line, "getDeepseekBuffEnd(): long")
-        require(res, att,
-                r"public\s+static\s+void\s+setDeepseekBuffEnd\s*\([^)]*\blong\b",
-                "DEE-4", line, "setDeepseekBuffEnd(long)")
-
-    # DEE-5：Curio tick 中断检测（lastTick）+ 大肥鱼新附件的「仅内存」语义。
-    # 摘骰子 / 卸下再戴时 curioTick 整段被 BaseSignItem#curioTick 的骰子闸门跳过 ——
-    # 若照旧沿用 idle_since / last_pos，同一坐标重戴即可白拿摸鱼。故要求：
-    #   lastTick 缺口 (> 1 tick) 分支重置静止起点 / 移动累计 / 位置快照；
-    #   四个新键全部仅内存、不 sync、不持久化（与瞬态攻/防修饰符同寿命）。
-    if os.path.isfile(attachments_path):
-        att = strip_comments(read_text(attachments_path))
-        require(res, att, r"public\s+static\s+long\s+getDeepseekLastTick\s*\(",
-                "DEE-5", line, "getDeepseekLastTick(): long")
-        require(res, att, r"public\s+static\s+void\s+setDeepseekLastTick\s*\([^)]*\blong\b",
-                "DEE-5", line, "setDeepseekLastTick(long)")
-        neo_reg = r'ATTACHMENTS\s*\.\s*register\s*\(\s*"%s"'
-        forge_reg = r'AttachedDataKey\s*\.\s*builder\s*\(\s*"%s"'
-        for key, label in (
-                ("deepseek_last_pos", "位置快照"),
-                ("deepseek_move_ticks", "移动累计"),
-                ("deepseek_last_tick", "Curio tick 戳"),
-                ("deepseek_buff_end", "主动结束刻")):
-            stmt = key_statement(
-                att,
-                (neo_reg if line.startswith("neoforge") else forge_reg) % re.escape(key))
-            if stmt is None:
-                res.run(False, "DEE-5 [%s] 未找到附件键 %s 的注册语句" % (line, key))
-                continue
-            if line.startswith("neoforge"):
-                ok = ".serialize" not in stmt and ".sync" not in stmt
-                why = "无 .serialize 且不 sync"
-            else:
-                ok = ".inMemory()" in stmt and ".sync()" not in stmt
-                why = ".inMemory() 且不 sync"
-            if ok:
-                res.run(True, "DEE-5 [%s] %s %s 仅内存（%s）" % (line, key, label, why))
-            else:
-                res.run(False, "DEE-5 [%s] %s %s 必须仅内存、不持久化（%s）"
-                        % (line, key, label, why))
-
-    tick_lc = find_method(src, "onCurioTick")
-    if tick_lc is not None:
-        tick_body = tick_lc["body"]
-        require(res, tick_body, r"getDeepseekLastTick\s*\(", "DEE-5", line,
-                "onCurioTick 读取上一 Curio tick")
-        require(res, tick_body, r"setDeepseekLastTick\s*\(", "DEE-5", line,
-                "onCurioTick 写入当前 Curio tick")
-        require(res, tick_body, r"-\s*lastTick\s*>\s*1L?", "DEE-5", line,
-                "Curio tick 中断判定 now - lastTick > 1")
-        gap_block, _ = find_if_block_containing(
-            tick_body, re.compile(r"\blastTick\s*>\s*0L?"))
-        if gap_block is None:
-            res.run(False, "DEE-5 [%s] 缺少 lastTick > 0 的中断检测分支" % line)
-        else:
-            for token, what in (
-                    (r"setDeepseekIdleSince\s*\(", "静止起点"),
-                    (r"setDeepseekMoveTicks\s*\(", "移动累计"),
-                    (r"setDeepseekLastPos\s*\(", "位置快照")):
-                require(res, gap_block, token, "DEE-5", line, "中断分支重置" + what)
-        i_tick = tick_body.find("getDeepseekLastTick")
-        i_pos = tick_body.find("setDeepseekLastPos")
-        if i_tick >= 0 and i_pos >= 0 and i_tick < i_pos:
-            res.run(True, "DEE-5 [%s] lastTick 判定位于位置快照 / moved 计算之前" % line)
-        else:
-            res.run(False, "DEE-5 [%s] lastTick 判定必须位于位置快照 / moved 计算之前" % line)
-
-    unequip = find_method(src, "onUnequip")
-    if unequip is None:
-        res.run(False, "DEE-3 [%s] 缺少 onUnequip 卸下清理" % line)
-    else:
-        body = unequip["body"]
-        cleaned = (
-            re.search(r"\btickBuff\s*\(", body) is not None
-            or (re.search(r"deepseek_buff_attack", body)
-                and re.search(r"deepseek_buff_armor", body)
-                and re.search(r"setDeepseekBuffEnd\s*\(", body))
-        )
-        if cleaned:
-            res.run(True, "DEE-3 [%s] 卸下时清理攻/防修饰符与 buff 结束刻" % line)
-        else:
-            res.run(False, "DEE-3 [%s] 卸下未清理攻/防修饰符或 buff 结束刻" % line)
-        require(res, body, r"setDeepseekLastTick\s*\([^;]*\b0L\b",
-                "DEE-5", line, "卸下清零 lastTick")
+    check_deepseek_recipe(line, res)
+    for relative, tokens in (
+            ("event/NewSignEvents.java", ("Outsourcing.startEating(", "Outsourcing.finishEating(")),
+            ("shop/CardShopMenu.java", ("Outsourcing.price(", "Outsourcing.redeem(")),
+            ("item/card/BaseEffectCardItem.java", ("AiCardActions.play(",)),
+            ("event/ModTooltipHandler.java", ("AiSignText.append(",))):
+        src = strip_comments(read_text(os.path.join(ROOT, line, JAVA_REL, relative)))
+        for token in tokens:
+            require(res, src, re.escape(token), "DEE-4", line, token)
+        forbid(res, src, r"DeepseekFeast|DeepseekSignItem\.is(Idle|Fishing)|DEEPSEEK_IDLE_TICKS",
+               "DEE-5", line, "仍依赖旧版主动或被动")
 
 
 # ---------------------------------------------------------------------------
 # nancy
 # ---------------------------------------------------------------------------
+NANCY_PASSIVE_KEY = "tooltip.astral_dice.sign.nancy_lu_passive"
+# 升级说明沿用旧语言键，解锁等级由 SignSkillUpgrade.LEVEL 决定。
+NANCY_UPGRADE_KEY = "tooltip.astral_dice.sign_level_three.nancy_lu_sign"
+NANCY_RANGES = (6, 6, 6, 6, 6, 4, 4)  # LV0 至 LV6 的预期值
+RANGE_UNITS = {"zh_cn": "格", "zh_tw": "格", "en_us": r"blocks?\b", "ja_jp": "ブロック"}
+
+
+def check_nancy_levels(lang_data, res):
+    """从三线源码取基础值，从共用升级表取门槛和强化值，再对照每级的四语提示。"""
+    common = os.path.join(ROOT, "common", SIGN_REL)
+    upgrades = strip_comments(read_text(os.path.join(common, "SignSkillUpgrade.java")))
+    levels = strip_comments(read_text(os.path.join(common, "SignLevelUpgrade.java")))
+    threshold = re.search(r"\bint\s+LEVEL\s*=\s*(\d+)\s*;", upgrades)
+    reward = re.search(r'(?m)^\s*NANCY_PASSIVE_RANGE\s*\(\s*"nancy_lu_sign"\s*,\s*(\d+)\s*\)', upgrades)
+    if not threshold or not reward:
+        res.run(False, "NAN-LV [common] 找不到技能解锁等级或骇客专属的 NANCY_PASSIVE_RANGE")
+        return
+    unlock, improved = int(threshold[1]), int(reward[1])
+    require(res, levels, r"\bMAX_LEVEL\s*=\s*%d\s*;" % (len(NANCY_RANGES) - 1),
+            "NAN-LV", "common", "等级表覆盖至立牌满级")
+    level = find_method(levels, "level", "ItemStack")
+    level_body = level["body"] if level else ""
+    invalid = guarded_scope(level_body, re.compile(r"\bif\s*\(\s*!\s*isSign\(stack\)\s*\)"))
+    res.run(strip_comments(invalid or "", compact=True) in ("return-1;", "{return-1;}"),
+            "NAN-LV [common] 仅对非立牌提前返回无效等级")
+    require(res, level_body,
+            r"\breturn\s+(?:platform\s*==\s*null\s*\?\s*-1\s*:\s*)?platform\.signLevel\(stack\)\s*;",
+            "NAN-LV", "common", "按立牌物品实际存储的等级计算")
+    table = strip_comments(upgrades, compact=True)
+    res.run("this.signPath=signPath;" in table and "this.improvedValue=improvedValue;" in table,
+            "NAN-LV [common] 使用升级表登记的立牌路径和强化数值")
+    res.run("rewards.putIfAbsent(upgrade.signPath,upgrade);" in table and "REWARDS=Map.copyOf(rewards);" in table,
+            "NAN-LV [common] 按立牌路径登记技能升级")
+    lookup = find_method(upgrades, "forStack", "ItemStack")
+    lookup_body = strip_comments(lookup["body"], compact=True) if lookup else ""
+    invalid = guarded_scope(lookup_body, re.compile(r"^\{if\(!SignLevelUpgrade\.isSign\(stack\)\)"))
+    res.run(invalid in ("returnnull;", "{returnnull;}"),
+            "NAN-LV [common] 非立牌不提供技能升级")
+    res.run("id=BuiltInRegistries.ITEM.getKey(stack.getItem());" in lookup_body
+            and 'returnid!=null&&"astral_dice".equals(id.getNamespace())?REWARDS.get(id.getPath()):null;' in lookup_body,
+            "NAN-LV [common] 按当前立牌的注册路径查找技能升级")
+    matches = find_method(upgrades, "matches", "ItemStack")
+    require(res, matches["body"] if matches else "",
+            r"reward\s*=\s*forStack\(stack\)\s*;\s*return\s+reward\s*!=\s*null\s*&&\s*"
+            r"reward\.signPath\.equals\(signPath\)\s*;",
+            "NAN-LV", "common", "按所查看或佩戴的立牌类型匹配升级")
+    require(res, upgrades, r'String\s+key\s*=\s*"tooltip\.astral_dice\.sign_level_three\."\s*\+\s*signPath\s*;',
+            "NAN-LV", "common", "技能升级说明使用立牌对应的语言键")
+    require(res, levels, r"skillUpgrade\s*=\s*SignSkillUpgrade\.forStack\(stack\)\s*;",
+            "NAN-LV", "common", "升级页读取当前立牌对应的技能")
+    require(res, levels, r"rewardLevel\s*==\s*SignSkillUpgrade\.LEVEL\s*&&\s*skillUpgrade\s*!=\s*null\s*\)"
+            r"\s*\{\s*description\s*=\s*skillUpgrade\.description\(\)",
+            "NAN-LV", "common", "升级页在技能解锁等级展示奖励")
+    for param, stack, match in (("ItemStack", "stack", "&&matches(stack)"), ("Player", "sign", "")):
+        method = find_method(upgrades, "value", param)
+        body = strip_comments(method["body"], compact=True) if method else ""
+        expr = "returnSignLevelUpgrade.level(%s)>=LEVEL%s?improvedValue:baseValue;" % (stack, match)
+        res.run(expr in body, "NAN-LV [common] value(%s) 按 LV%d 切换技能数值" % (param, unlock))
+        if param == "Player":
+            res.run("sign=platform.findActiveSign(player,matchingSign);" in body,
+                    "NAN-LV [common] 战斗读取当前生效的对应立牌")
+
+    for line, languages in lang_data.items():
+        loader = "NeoForge" if line.startswith("neoforge-") else "Forge"
+        platform = os.path.join(ROOT, line, JAVA_REL, "platform", loader + "AstralDicePlatform.java")
+        getter = find_method(strip_comments(read_text(platform)), "signLevel", "ItemStack")
+        read_level = (r"stack\.getOrDefault\(\s*ModDataComponents\.SIGN_LEVEL\.get\(\)" if loader == "NeoForge"
+                      else r"ModDataComponents\.SIGN_LEVEL\.getOrDefault\(\s*stack")
+        require(res, getter["body"] if getter else "", r"return\s+" + read_level + r"\s*,\s*0\s*\)\s*;",
+                "NAN-LV", line, "读取 SIGN_LEVEL，未升级时默认为 LV0")
+        src = strip_comments(read_text(os.path.join(ROOT, line, NANCY_ITEM)))
+        base = re.search(r"\bdouble\s+PASSIVE_RANGE\s*=\s*(\d+)(?:\.0+)?[dDfF]?\s*;", src)
+        if not base:
+            res.run(False, "NAN-LV [%s] 找不到骇客基础范围 PASSIVE_RANGE" % line)
+            continue
+        actual = tuple(improved if lv >= unlock else int(base[1]) for lv in range(len(NANCY_RANGES)))
+        res.run(actual == NANCY_RANGES, "NAN-LV [%s] LV0～6 范围 %s，预期 %s" % (line, actual, NANCY_RANGES))
+        for lang, data in languages.items():
+            check_nancy_range_text(line, lang, data, actual, unlock, improved, res)
+
+
+def check_nancy_range_text(line, lang, data, ranges, unlock, improved, res):
+    units = RANGE_UNITS[lang]
+    label = "[%s] [%s]" % (line, lang)
+    upgrade = data.get(NANCY_UPGRADE_KEY)
+    distances = re.compile(r"(?<![\d.+−-])(\d+)\s*" + units, re.I)
+    res.run(isinstance(upgrade, str) and distances.findall(re.sub(r"§.", "", upgrade)) == [str(improved)],
+            "NAN-LV %s %s 应写明 LV%d 范围 %d 格" % (label, NANCY_UPGRADE_KEY, unlock, improved))
+
+    text = data.get(NANCY_PASSIVE_KEY)
+    if not isinstance(text, str):
+        return  # 缺键或无效文本由通用四语检查报告。
+    slot = re.compile(r"%(?:1\$)?[sd]")
+    # 与游戏一致，先处理格式参数再去掉颜色码。双百分号是字面量。
+    parts = text.split("%%")
+    if sum(part.count("%") for part in parts) != 1 or not any(slot.search(part) for part in parts):
+        res.run(False, "NAN-L3 %s %s 应有且仅有 1 个范围占位符" % (label, NANCY_PASSIVE_KEY))
+        return
+    for lv, radius in enumerate(ranges):
+        rendered = "%".join(slot.sub(str(radius), part) for part in parts)
+        rendered = re.sub(r"§.", "", rendered)
+        res.run(distances.findall(rendered) == [str(NANCY_RANGES[lv])],
+                "NAN-L3 %s %s LV%d 应显示 %d 格" % (label, NANCY_PASSIVE_KEY, lv, NANCY_RANGES[lv]))
+
+
 def check_nancy(line, res):
     print("[%s] nancy" % line)
     path = os.path.join(ROOT, line, NANCY_ITEM)
@@ -1204,20 +1053,10 @@ def check_nancy(line, res):
         return
     src = strip_comments(read_text(path))
 
-    # 先判旧行为：消耗战斗牌 / 费用倍率 / 6 格范围必须消失。
     forbid(res, src, r"\bfindAndConsumeRandomBattleCard\s*\(",
-           "NAN-1", line, "仍保留 findAndConsumeRandomBattleCard（旧主动消耗战斗牌）")
-    forbid(res, src, r"\bACTIVE_BONUS_MULTIPLIER\b",
-           "NAN-1", line, "仍保留 ACTIVE_BONUS_MULTIPLIER（旧费用 ×2）")
-    forbid(res, src, r"\bACTIVE_MIN_BONUS\b",
-           "NAN-1", line, "仍保留 ACTIVE_MIN_BONUS（旧保底 +2）")
-    forbid(res, src, r"\bCardRegistry\s*\.",
-           "NAN-1", line, "仍使用 CardRegistry 按费用计算主动加成")
-    forbid(res, src, r"PASSIVE_RANGE\s*=\s*6(?:\.[0-9]+)?[DF]?\s*;",
-           "NAN-2", line, "PASSIVE_RANGE 仍为 6 格")
-
-    require(res, src, r"PASSIVE_RANGE\s*=\s*3\.0[DF]?\s*;",
-            "NAN-2", line, "常量 PASSIVE_RANGE = 3.0")
+           "NAN-1", line, "仍保留旧主动消耗战斗牌")
+    forbid(res, src, r"\bACTIVE_(?:BONUS_MULTIPLIER|MIN_BONUS)\b|\bCardRegistry\s*\.",
+           "NAN-1", line, "仍保留旧主动的费用倍率、保底或耗牌计算")
     require(res, src, r"ACTIVE_ATTACK_BONUS\s*=\s*6\s*;",
             "NAN-1", line, "常量 ACTIVE_ATTACK_BONUS = 6")
     require(res, src, r"ACTIVE_DURATION_TICKS\s*=\s*2400\s*;",
@@ -1230,10 +1069,10 @@ def check_nancy(line, res):
         res.run(None, "NAN-1 [%s] 无法定位 onAttackWhileHidden(Player) 方法" % line)
     else:
         body = attack["body"]
-        require(res, body, r"isHiddenLockActive\s*\(\s*player\s*\)",
-                "NAN-1", line, "破隐要求本立牌的技能锁仍生效")
-        require(res, body, r"clearActiveInvisibility\s*\(\s*player\s*\)",
-                "NAN-1", line, "破隐走共用的隐身清理入口")
+        require(res, body, r"if\s*\(\s*!isHiddenLockActive\(player\)\s*\)\s*return\s*;",
+                "NAN-1", line, "破隐前检查完全隐身锁定")
+        require(res, body, r"clearActiveInvisibility\(player\)\s*;",
+                "NAN-1", line, "攻击破隐调用")
         require(res, body,
                 r"setNancyLuActiveBonus\s*\(\s*player\s*,\s*ACTIVE_ATTACK_BONUS\s*\)",
                 "NAN-1", line, "破隐后固定写入 +ACTIVE_ATTACK_BONUS")
@@ -1244,48 +1083,68 @@ def check_nancy(line, res):
                 r"NANCY_LU_HACK[\s\S]{0,160}ACTIVE_DURATION_TICKS",
                 "NAN-1", line, "NANCY_LU_HACK 效果时长 2400 tick")
 
-    for method, pattern, description in (
-        ("isHiddenLockActive", r"SIGN_ID[\s\S]*isSignActiveLocked\s*\(",
-         "只有骇客自己的玩家级锁有效时才算隐身"),
-        ("hasCloakEffect", r"NANCY_LU_STEALTH",
-         "门控读取技能专用隐身效果"),
-        ("clearActiveInvisibility", r"setNancyLuHiddenUntil\s*\(\s*player\s*,\s*0\s*\)",
-         "清除技能的同步标记"),
-        ("clearActiveInvisibility", r"removeNow\s*\([^;]*NANCY_LU_STEALTH",
-         "仅移除技能专用隐身效果"),
-    ):
-        helper = find_method(src, method, "Player")
-        require(res, helper["body"] if helper else "", pattern, "NAN-1", line, description)
-    clear = find_method(src, "clearActiveInvisibility", "Player")
-    if clear:
-        forbid(res, clear["body"], r"\bINVISIBILITY\b",
-               "NAN-1", line, "破隐与卸装不得清除原版隐身药水")
-
-    use = find_method(src, "handleUse", "Player")
+    require(res, src, r"static\s+void\s+clearActiveInvisibility\([^)]*\)\s*\{[^}]*"
+                      r"setNancyLuHiddenUntil\(player,\s*0\)\s*;[^}]*"
+                      r"removeNow\(player,\s*ModEffects\.HIRO_STEALTH",
+            "NAN-1", line, "攻击破隐清除截止刻和完全隐身效果")
+    use = find_method(src, "apply", "ServerPlayer")
     if use is None:
-        res.run(None, "NAN-1 [%s] 无法定位 handleUse(..., Player, ...)"
-                       "（无法判定按下主动是否误给 +6）" % line)
+        res.run(None, "NAN-1 [%s] 无法定位目标选择的 apply(ServerPlayer, ...)" % line)
     else:
-        forbid(res, use["body"],
-               r"setNancyLuActiveBonus\s*\([^;]*(?:ACTIVE_ATTACK_BONUS|\b6\b)",
-               "NAN-1", line,
-               "handleUse 按下主动即写 +6（应只在破隐时写）")
-        forbid(res, use["body"], r"\bNANCY_LU_HACK\b",
-               "NAN-1", line,
-               "handleUse 按下主动即施加 NANCY_LU_HACK（应只在破隐时施加）")
+        require(res, use["body"], r"\bHIRO_STEALTH\b",
+                "NAN-1", line, "选定目标后施加完全隐身")
+        forbid(res, use["body"], r"\b(?:setNancyLuActiveBonus|NANCY_LU_HACK)\b",
+               "NAN-1", line, "选定目标时提前给予破隐加成")
 
     blessing = find_method(src, "onDiceBlessingEnded", "Player")
     if blessing is None:
         res.run(None, "NAN-2 [%s] 无法定位 onDiceBlessingEnded(Player) 方法" % line)
     else:
-        body = blessing["body"]
-        require(res, body, r"PASSIVE_RANGE",
-                "NAN-2", line, "被动范围使用 PASSIVE_RANGE")
+        body = strip_comments(blessing["body"], compact=True)
+        enemies = ("!nearbyEnemies(player,SignSkillUpgrade.NANCY_PASSIVE_RANGE"
+                   ".value(player,(int)PASSIVE_RANGE)).isEmpty()")
+        blocked = guarded_scope(body, re.compile(re.escape("if(!isHidden(player)&&%s)" % enemies)))
+        challenge = guarded_scope(body, re.compile(re.escape("if(isHidden(player)&&%s)" % enemies)))
+        res.run(blocked in ("return;", "{return;}"),
+                "NAN-2 [%s] 非隐身时按装备等级检查范围，有敌人则中止被动" % line)
+        start = 'Attempt.begin(player,"firewall");'
+        res.run(challenge in (start, "{" + start + "}"),
+                "NAN-2 [%s] 隐身时在装备等级对应范围内有敌人才开始挑战" % line)
+        starts = re.findall(r"\bAttempt\s*\.\s*begin\s*\(", src)
+        res.run(len(starts) == 1, "NAN-2 [%s] 无其他绕过范围判定的防火墙挑战入口" % line)
         require(res, body,
                 r"giveCardTo\s*\(\s*player\s*,\s*RandomCardHandler\s*\.\s*CardCategory\s*\.\s*BATTLE\s*\)",
                 "NAN-2", line, "保留被动随机战斗牌发放（CardCategory.BATTLE）")
-        require(res, body, r"setNancyLuPassiveType\s*\(",
-                "NAN-2", line, "保留被动类型刷新")
+        require(res, body, r"setPassiveBonus\(player,\s*false\)\s*;\s*"
+                           r"if\s*\(\s*!isHidden\(player\)\s*&&",
+                "NAN-2", line, "先清除被动加成再检查隐身和敌对生物")
+        require(res, body, r"\.isEmpty\(\)\s*\)\s*(?:return\s*;|\{\s*return\s*;\s*\})\s*"
+                           r"setPassiveBonus\(player,\s*true\)\s*;\s*RandomCardHandler\.giveCardTo",
+                "NAN-2", line, "仅在符合条件时恢复攻防并发牌")
+
+    nearby = find_method(src, "nearbyEnemies", "Player")
+    require(res, nearby["body"] if nearby else "",
+            r"return\s+RadiusTargets\.find\(\s*player\.level\(\),\s*Mob\.class,\s*player\.position\(\),\s*range\s*,"
+            r"\s*mob\s*->\s*mob\.isAlive\(\)\s*&&\s*PartyRelations\.isHostileTo\(\s*player\s*,\s*mob\s*\)\s*\)\s*;",
+            "NAN-2", line, "按传入的范围搜索存活且敌对的生物")
+    tooltip_path = os.path.join(ROOT, line, EVENT_REL, "ModTooltipHandler.java")
+    tooltip = strip_comments(read_text(tooltip_path), compact=True)
+    section = guarded_scope(tooltip, re.compile(re.escape("if(stack.is(ModItems.NANCY_LU_SIGN.get()))")))
+    binding = ('addSignLines(tooltip,"%s",SignSkillUpgrade.NANCY_PASSIVE_RANGE'
+               '.value(stack,(int)NancyLuSignItem.PASSIVE_RANGE));' % NANCY_PASSIVE_KEY)
+    res.run(binding in (section or ""),
+            "NAN-2 [%s] 被动提示按所查看的立牌等级传入范围" % line)
+
+    passive = find_method(src, "setPassiveBonus", "Player")
+    if passive is None:
+        res.run(None, "NAN-2 [%s] 无法定位 setPassiveBonus(Player, ...)" % line)
+    else:
+        require(res, passive["body"], r"setNancyLuPassiveType\(player,\s*enabled\s*\?\s*PASSIVE_BOTH\s*:\s*PASSIVE_NONE\)",
+                "NAN-2", line, "清除和恢复被动攻击力")
+        require(res, passive["body"],
+                r"setDefenseArmorBonus\(\s*player,\s*PASSIVE_DEFENSE_KEY,"
+                r"\s*enabled\s*\?\s*PASSIVE_BONUS\s*:\s*0\)",
+                "NAN-2", line, "清除和恢复被动护甲修饰器")
 
     require(res, src, r"onNancyLuEnderPearlImpact", "NAN-2", line,
             "保留末影珍珠落地免疫窗口")
@@ -1325,9 +1184,9 @@ def check_nancy_spec_doc(res):
     require(res, row, r"2:00", "NAN-D1", "docs",
             "当前骇客规格行写持续 2:00")
     require(res, row, r"敌对目标", "NAN-D1", "docs",
-            "当前骇客规格行写攻击敌对目标")
-    require(res, row, r"周围\s*3\s*格", "NAN-D1", "docs",
-            "当前骇客规格行写被动 3 格")
+            "当前骇客规格行写选择敌对目标传送")
+    require(res, row, r"先清除[^\n]*周围\s*%d\s*格" % NANCY_RANGES[0], "NAN-D1", "docs",
+            "当前骇客规格行写先清除旧攻防和基础判定范围")
     require(res, row, r"网络防火墙", "NAN-D1", "docs",
             "当前规格行保留网络防火墙被动")
     require(res, row, r"末影珍珠", "NAN-D1", "docs",
@@ -1338,17 +1197,17 @@ def check_nancy_spec_doc(res):
            "当前规格行仍写旧最低/保底 +2")
     forbid(res, row, r"消耗主物品栏中一张随机战斗牌", "NAN-D1", "docs",
            "当前规格行仍写旧战斗牌消耗")
-    forbid(res, row, r"周围\s*6\s*格", "NAN-D1", "docs",
-           "当前规格行仍写旧被动 6 格")
+    forbid(res, row, r"周围\s*3\s*格", "NAN-D1", "docs",
+           "当前规格行仍写旧被动 3 格")
     forbid(res, row, r"或玩家", "NAN-D1", "docs",
            "当前规格行仍写旧「或玩家」")
 
 
 # ---------------------------------------------------------------------------
-# 三语 tooltip / guide / actionbar 文案
+# 四语 tooltip 和 actionbar 文案
 # ---------------------------------------------------------------------------
-def _spec(zh, en, ja):
-    return {"zh_cn": zh, "en_us": en, "ja_jp": ja}
+def _spec(zh, en, ja, zh_tw=None):
+    return {"zh_cn": zh, "zh_tw": zh if zh_tw is None else zh_tw, "en_us": en, "ja_jp": ja}
 
 
 def _key_specs(key, label, per_lang):
@@ -1366,6 +1225,16 @@ def dorothy_lang_specs():
         ("旧组合「恢复生命值时获得 1 层「温暖」（按效果等级计算…）」",
          r"恢复生命值时获得\s*1\s*层「温暖」\s*[（(]\s*按效果等级计算"),
     ]
+    zh_tw_req = [
+        ("瞬間治療口徑", r"瞬間治療"),
+        ("生命恢復等級口徑", r"生命恢復"),
+        ("5 層封頂", r"(?:最多|上限|最大)\s*5\s*層|5\s*層(?:上限|封頂)"),
+    ]
+    zh_tw_forbid = [
+        ("舊語意「獲得治療效果」", r"獲得治療效果"),
+        ("舊組合「恢復生命值時獲得 1 層「溫暖」（按效果等級計算…）」",
+         r"恢復生命值時獲得\s*1\s*層「溫暖」\s*[（(]\s*按效果等級計算"),
+    ]
     en_req = [
         ("Instant Health semantics", r"instant\s+health"),
         ("Regeneration semantics", r"regeneration"),
@@ -1378,71 +1247,13 @@ def dorothy_lang_specs():
         ("最大 5 層", r"最大\s*5|5\s*層"),
     ]
     ja_forbid = [("旧文案「回復効果を得ると」", r"回復効果を得ると")]
-    per_lang = _spec((zh_req, zh_forbid), (en_req, en_forbid), (ja_req, ja_forbid))
+    per_lang = _spec((zh_req, zh_forbid), (en_req, en_forbid), (ja_req, ja_forbid), (zh_tw_req, zh_tw_forbid))
     return [
         _key_specs("tooltip.astral_dice.sign.dorothy_passive", "DOR-L1", per_lang),
-        _key_specs("astral_dice.guide.entry.dorothy_sign.2", "DOR-L2", per_lang),
     ]
 
 
 def jill_lang_specs():
-    act_zh_req = [
-        ("每张效果牌", r"每张"),
-        ("2 点治疗量", r"2[^\u4e00-\u9fff]{0,6}点"),
-        ("按张数叠加", r"张数[^。\n]{0,8}叠加"),
-        ("逐张各结算一次治疗（2026-10-26 裁决）",
-         r"每张各自结算|各自结算为一次治疗|逐张[^。\n]{0,12}(?:结算|治疗)"),
-        ("全效果牌例外", r"全效果牌|三张效果牌|3\s*张效果牌|全部(?:为|是)效果牌"),
-        ("全效果牌无计时器/图标",
-         r"(?:不|无|没有|未)[^。\n]{0,20}(?:计时器|图标|状态)|(?:计时器|图标|状态)[^。\n]{0,12}(?:不|无|没有)"),
-    ]
-    act_zh_forbid = [
-        ("旧文案「生命恢复（等级 = 效果牌数量）」",
-         r"生命恢复\s*[（(]\s*等级|等级\s*=\s*效果牌数量"),
-        ("旧文案「固定 2 点 / 不按张数叠加」",
-         r"固定\s*2\s*点|不按效果牌张数叠加|不随张数叠加"),
-        ("旧口径「合并为一次治疗 / 温暖不叠层」（2026-10-26 裁决作废）",
-         r"合并为[^。\n]{0,6}一次(?:治疗| heal)|不因张数多叠层|温暖[^。\n]{0,12}不(?:会)?[^。\n]{0,6}叠层"),
-    ]
-    act_en_req = [
-        ("each card heals 2 HP",
-         r"(?:each\s+(?:effect\s+)?card|per\s+card)[^.\n]{0,60}2[^A-Za-z0-9]{0,6}HP"),
-        ("stacks per card", r"stacks?\s+per\s+card"),
-        ("each card is its own heal (2026-10-26 ruling)",
-         r"(?:each card (?:is )?its own|its own (?:separate )?heal|one heal per card)"),
-        ("all-effect exception",
-         r"all[- ]effect|all three (?:cards are )?effect cards?|three effect cards"),
-        ("no timer/icon",
-         r"(?:no|without|not)[^.\n]{0,24}(?:timer|icon|status)|(?:timer|icon)[^.\n]{0,12}(?:none|nothing)"),
-    ]
-    act_en_forbid = [
-        ("old 'Regeneration (level = number of effect cards)'",
-         r"regeneration\s*\(\s*level|level\s*=\s*number of effect cards"),
-        ("old 'flat 2' / 'not 2 per card'",
-         r"flat\s+2|not\s+2\s+per\s+card|not\s+per\s+card"),
-        ("old 'single heal' / 'Warmth gains no extra stacks' (void 2026-10-26)",
-         r"single\s+heal[^\n]{0,80}(?:event|once)|gains?\s+no\s+extra\s+stacks|only\s+one\s+heal(?:ing)?\s+event"),
-    ]
-    act_ja_req = [
-        ("1 枚につき 2 回復", r"1枚につき[^。\n]{0,24}2"),
-        ("枚数分加算", r"枚数分加算"),
-        ("各枚が独立した1回の回復（2026-10-26 裁決）",
-         r"各枚が独立した1回の回復|1枚につき1回"),
-        ("全効果カード例外",
-         r"全効果カード|すべて(?:が)?効果カード|効果カード3枚|3枚とも効果カード"),
-        ("タイマー/アイコンなし",
-         r"(?:タイマー|アイコン|状態)[^。\n]{0,14}(?:なし|無し|付与しない|ない)|(?:なし|無し)[^。\n]{0,14}(?:タイマー|アイコン)"),
-    ]
-    act_ja_forbid = [
-        ("旧文案「再生（レベル＝効果カード枚数）」",
-         r"再生\s*[（(]\s*レベル|レベル\s*[=＝]\s*効果カード枚数"),
-        ("旧文案「固定2 / 枚数分ではない」", r"固定2|枚数分ではない"),
-        ("旧口径「まとめて1回の回復」（2026-10-26 裁決で無効）",
-         r"まとめて1回|1回にまとめ|回数分重複しない"),
-    ]
-
-    # 2026-10-26 用户裁决：tooltip 要精简、保留黑箱 —— 主动 tooltip 不再解释结算口径与内部状态，
-    # 只写「牌型 -> 对象 -> 数值」。手册条目（guide.entry.*.1）仍按详细口径检查。
     tip_zh_req = [
         ("效果牌行", r"效果牌[：:]"),
         ("2 点生命", r"恢复[^。\n]{0,12}2[^。\n]{0,6}点生命"),
@@ -1472,7 +1283,7 @@ def jill_lang_specs():
     ]
     tip_ja_req = [
         ("効果カード行", r"効果カード[：:]"),
-        ("HP を 2 回復", r"HP[^。\n]{0,8}2[^。\n]{0,4}回復"),
+        ("体力を 2 回復", r"(?:HP|体力)[^。\n]{0,8}2[^。\n]{0,4}回復"),
         ("回復の語", r"回復"),
     ]
     tip_ja_forbid = [
@@ -1486,8 +1297,9 @@ def jill_lang_specs():
     ]
 
     pas_zh_req = [
-        ("保留迅捷 II", r"迅捷"),
-        ("保留星币分支", r"星币"),
+        ("同类型迅捷", r"迅捷"),
+        ("仅自身三类额外奖励", r"攻击牌、防御牌、效果牌各 1 张时，你额外获得 2 星币"),
+        ("混搭奖励", r"各获得 3 星币"),
     ]
     pas_zh_forbid = [
         ("全效果牌不给迅捷（2026-10-26 裁决撤回，不得复活）",
@@ -1498,11 +1310,13 @@ def jill_lang_specs():
          r"(?:同类型|同種類)[（(]\s*(?:全效果牌|全効果カード)|全效果牌[^。\n]{0,20}除外"),
     ]
     pas_en_req = [
-        ("Speed II kept", r"speed\s+ii"),
+        ("Speed", r"speed \("),
+        ("mixed cards", r"each gain 3 star coins"),
+        ("three types", r"1 Attack, 1 Defense and 1 Effect Card.*2 extra Star Coins for yourself"),
         ("star coins kept", r"star\s+coins?"),
     ]
     pas_en_forbid = [
-        ("no Speed II for all-effect (reverted 2026-10-26)",
+        ("no Speed for all-effect (reverted 2026-10-26)",
          r"all[- ]effect[^.\n]{0,100}(?:no|not|without)[^.\n]{0,30}speed"
          r"|(?:three effect cards)[^.\n]{0,100}(?:no|not|without)[^.\n]{0,30}speed"),
         ("no coins for all-effect (reverted 2026-10-26)",
@@ -1512,120 +1326,75 @@ def jill_lang_specs():
          r"except\s+all[- ]effect|all[- ]effect\s+exception"),
     ]
     pas_ja_req = [
-        ("移動速度上昇 II を保留", r"移動速度上昇II"),
-        ("スターナを保留", r"スターナ"),
+        ("移動速度上昇", r"移動速度上昇"),
+        ("三種類の追加報酬", r"攻撃、防御、効果カードが各 1 枚.*自分はさらにスターコインを 2 枚"),
+        ("混合報酬", r"スターコインを 3 枚ずつ"),
     ]
     pas_ja_forbid = [
-        ("全効果カードで移動速度上昇IIなし（撤回）",
-         r"(?:全効果カード|効果カード3枚)[^。\n]{0,80}(?:移動速度上昇II[^。\n]{0,12}(?:なし|無し)|(?:なし|無し)[^。\n]{0,12}移動速度上昇II)"),
-        ("全効果カードはスターナなし（撤回）",
-         r"(?:全効果カード|効果カード3枚)[^。\n]{0,80}スターナ[^。\n]{0,12}(?:なし|無し)"),
+        ("全効果カードで移動速度上昇なし（撤回）",
+         r"(?:全効果カード|効果カード3枚)[^。\n]{0,80}(?:移動速度上昇[^。\n]{0,12}(?:なし|無し)|(?:なし|無し)[^。\n]{0,12}移動速度上昇)"),
+        ("全効果カードはスターコインなし（撤回）",
+         r"(?:全効果カード|効果カード3枚)[^。\n]{0,80}スターコイン[^。\n]{0,12}(?:なし|無し)"),
         ("「全効果カードは同種類の例外」注記（撤回）",
          r"全効果カード[^。\n]{0,20}例外"),
     ]
 
+    tip_zh_tw_req = [
+        ("效果牌行", r"效果牌[：:]"),
+        ("2 點生命", r"恢復[^。\n]{0,12}2[^。\n]{0,6}點生命"),
+    ]
+    tip_zh_tw_forbid = [
+        ("臃腫「每張使目標立即恢復」", r"每張使目標"),
+        ("臃腫「按張數疊加」", r"按張數疊加"),
+        ("臃腫「各自結算為一次治療 / 逐張結算」", r"各自結算|逐張[^。\n]{0,12}結算"),
+        ("臃腫「全效果牌」括號說明", r"全效果牌|三張均為效果牌"),
+        ("內部狀態「計時器 / 圖示」", r"計時器|圖示|圖標"),
+        ("內部聯動「溫暖」疊層說明", r"溫暖"),
+        ("算術結論「共 N 點」", r"共\s*§?e?\s*6\s*§?7?\s*點"),
+    ]
+    pas_zh_tw_req = [
+        ("同類型迅捷", r"迅捷"),
+        ("僅自身三類額外獎勵", r"攻擊牌、防禦牌、效果牌各 1 張時，你額外獲得 2 星幣"),
+        ("混搭獎勵", r"各獲得 3 星幣"),
+    ]
+    pas_zh_tw_forbid = [
+        ("全效果牌不給迅捷",
+         r"(?:全效果牌|三張效果牌|3\s*張效果牌)[^。\n]{0,60}(?:不|無)[^。\n]{0,24}迅捷"),
+        ("全效果牌不給星幣",
+         r"(?:全效果牌|三張效果牌|3\s*張效果牌)[^。\n]{0,60}(?:不|無)[^。\n]{0,24}星幣"),
+        ("被動「全效果牌除外」標註",
+         r"(?:同類型|同種類)[（(]\s*(?:全效果牌|全效果カード)|全效果牌[^。\n]{0,20}除外"),
+    ]
+
     specs = []
-    # tooltip = 精简口径（2026-10-26 用户裁决）；手册条目 = 详细口径
     specs.append(_key_specs(
         "tooltip.astral_dice.sign.jill_active", "JIL-L1",
         _spec((tip_zh_req, tip_zh_forbid), (tip_en_req, tip_en_forbid),
-              (tip_ja_req, tip_ja_forbid))))
+              (tip_ja_req, tip_ja_forbid), (tip_zh_tw_req, tip_zh_tw_forbid))))
     specs.append(_key_specs(
-        "astral_dice.guide.entry.jill_sign.1", "JIL-L2",
-        _spec((act_zh_req, act_zh_forbid), (act_en_req, act_en_forbid),
-              (act_ja_req, act_ja_forbid))))
-    for key, label in (
-            ("tooltip.astral_dice.sign.jill_passive", "JIL-L3"),
-            ("astral_dice.guide.entry.jill_sign.2", "JIL-L4")):
-        specs.append(_key_specs(
-            key, label,
-            _spec((pas_zh_req, pas_zh_forbid), (pas_en_req, pas_en_forbid),
-                  (pas_ja_req, pas_ja_forbid))))
+        "tooltip.astral_dice.sign.jill_passive", "JIL-L3",
+        _spec((pas_zh_req, pas_zh_forbid), (pas_en_req, pas_en_forbid),
+              (pas_ja_req, pas_ja_forbid), (pas_zh_tw_req, pas_zh_tw_forbid))))
     return specs
 
 
 def deepseek_lang_specs():
-    act_zh_req = [
-        ("随机 1..20", r"1\s*[-–~～至到]\s*20"),
-        ("持续 2:00", r"2:00"),
-        ("随机 3 张牌", r"3\s*张"),
-        ("按实际消耗", r"实际"),
-        ("攻防等量", r"等量|等值|相同"),
-    ]
-    act_zh_forbid = [
-        ("旧文案「100 星币」", r"100\s*星币"),
-        ("旧文案「随机获得 1 个角色立牌或筹码」",
-         r"随机获得[^。\n]{0,16}1\s*个角色立牌或筹码|1\s*个角色立牌或筹码"),
-    ]
-    act_en_req = [
-        ("random 1..20", r"1\s*(?:[-–~]|to)\s*20"),
-        ("2:00 duration", r"2:00"),
-        ("3 random cards", r"3\s*(?:random\s*)?cards?"),
-        ("actual cost", r"actual"),
-        ("equal attack/defense", r"equal|same amount"),
-    ]
-    act_en_forbid = [
-        ("old '100 star coins'", r"100\s*star\s*coins?"),
-        ("old '1 random sign or chip'", r"1\s*random\s+sign\s+or\s+chip"),
-    ]
-    act_ja_req = [
-        ("ランダム 1..20", r"1\s*[-–~〜～]\s*20"),
-        ("2:00 持続", r"2:00"),
-        ("ランダム 3 枚", r"3\s*枚"),
-        ("実際の消費", r"実際"),
-        ("攻防等量", r"等量|同じ"),
-    ]
-    act_ja_forbid = [
-        ("旧文案「100 スターナ」", r"100\s*スターナ"),
-        ("旧文案「スタンドかチップを 1 個（を）ランダム」",
-         r"1\s*個(?:を)?\s*ランダム|ランダムで\s*1\s*個"),
-    ]
+    def expected(*tokens):
+        return ([(t, re.escape(t)) for t in tokens], [])
 
-    pas_zh_req = [
-        ("静止 10 秒", r"10\s*秒"),
-        ("移动累计 5 秒解除", r"5\s*秒"),
-        ("摸鱼", r"摸鱼"),
-    ]
-    pas_zh_forbid = [
-        ("旧文案「移动后立即清除」",
-         r"移动后立即清除|移动则立即清除|移动立即清除|一旦移动立即清除"),
-    ]
-    pas_en_req = [
-        ("idle 10 seconds", r"10\s*seconds"),
-        ("move 5 seconds to clear", r"5\s*seconds"),
-        ("Fishing", r"fishing"),
-    ]
-    pas_en_forbid = [
-        ("old 'as soon as you move / moving clears it'",
-         r"as\s+soon\s+as\s+you\s+move|moving\s+clears\s+it"
-         r"|cleared\s+as\s+soon\s+as\s+you\s+move"),
-    ]
-    pas_ja_req = [
-        ("静止 10 秒", r"10\s*秒"),
-        ("移動 5 秒で解除", r"5\s*秒"),
-        ("サボり", r"サボり"),
-    ]
-    pas_ja_forbid = [
-        ("旧文案「移動すると即解除」",
-         r"移動すると即解除|移動で即解除|移動するとすぐ解除"),
-    ]
+    def common(*tokens):
+        return _spec(expected(*tokens), expected(*tokens), expected(*tokens), expected(*tokens))
 
-    specs = []
-    for key, label in (
-            ("tooltip.astral_dice.sign.deepseek_active", "DEE-L1"),
-            ("astral_dice.guide.entry.deepseek_sign.1", "DEE-L2")):
-        specs.append(_key_specs(
-            key, label,
-            _spec((act_zh_req, act_zh_forbid), (act_en_req, act_en_forbid),
-                  (act_ja_req, act_ja_forbid))))
-    for key, label in (
-            ("tooltip.astral_dice.sign.deepseek_passive", "DEE-L3"),
-            ("astral_dice.guide.entry.deepseek_sign.2", "DEE-L4")):
-        specs.append(_key_specs(
-            key, label,
-            _spec((pas_zh_req, pas_zh_forbid), (pas_en_req, pas_en_forbid),
-                  (pas_ja_req, pas_ja_forbid))))
-    return specs
+    k = "tooltip.astral_dice.sign.deepseek"
+    return [
+        _key_specs(k + ".active", "DEE-L1", _spec(expected("服务外包"), expected("Outsourcing"), expected("業務委託"), expected("服務外包"))),
+        _key_specs(k + ".passive", "DEE-L2", _spec(expected("带薪干饭"), expected("Paid Lunch"), expected("有給ランチ"), expected("帶薪幹飯"))),
+        _key_specs(k + "_active", "DEE-L3", common("%1$s", "%2$s", "%3$s", "2:00", "1:00", "7 − ")),
+        _key_specs(k + "_passive", "DEE-L4", common("32", "1:00", "3")),
+        _key_specs(k + "_synergy", "DEE-L5", common("100")),
+        _key_specs(k + "_tokens", "DEE-L6", common("+1", "+2", "1:00")),
+        _key_specs("tooltip.astral_dice.sign_level_three.deepseek_sign", "DEE-L7", common("6", "+6")),
+    ]
 
 
 def nancy_lang_specs():
@@ -1665,43 +1434,41 @@ def nancy_lang_specs():
         ("旧文案「またはプレイヤー」", r"またはプレイヤー"),
     ]
 
-    pas_zh_req = [("范围 3 格", r"3\s*格"), ("被动 +3 保留", r"\+3")]
-    pas_zh_forbid = [("旧范围 6 格", r"6\s*格")]
-    pas_en_req = [("range 3 blocks", r"3\s*blocks?"), ("passive +3 retained", r"\+3")]
-    pas_en_forbid = [("old range 6 blocks", r"6\s*blocks?")]
-    pas_ja_req = [("範囲 3 ブロック", r"3\s*ブロック"), ("パッシブ +3 保持", r"\+3")]
-    pas_ja_forbid = [("旧範囲 6 ブロック", r"6\s*ブロック")]
+    pas_zh_req = [("被动 +3", r"\+3"), ("完全隐身条件", r"完全隐身")]
+    pas_en_req = [("passive +3", r"\+3"),
+                  ("Full Invisibility condition", r"full(?:y invisible| invisibility)")]
+    pas_ja_req = [("パッシブ +3", r"\+3"),
+                  ("完全ステルス条件", r"完全ステルス")]
 
-    msg_zh_req = [("敌对目标", r"敌对"), ("保留秒数占位符", r"%d")]
-    msg_zh_forbid = [("actionbar 不含 §", r"§", True),
-                     ("旧文案「任意一个目标」", r"任意一个目标|任意目标|攻击任意")]
-    msg_en_req = [("hostile target", r"hostile"), ("seconds placeholder", r"%d")]
-    msg_en_forbid = [("actionbar has no §", r"§", True),
-                     ("old 'any target'", r"any\s+target")]
-    msg_ja_req = [("敵対ターゲット", r"敵対"), ("秒数プレースホルダ", r"%d")]
-    msg_ja_forbid = [("actionbar に § なし", r"§", True),
-                     ("旧文案「任意のターゲット」", r"任意のターゲット|任意ターゲット")]
+    msg_zh_req = [("攻击任意目标", r"攻击任意目标"), ("保留秒数占位符", r"%d")]
+    msg_en_req = [("attacking any target", r"attacking any target"), ("seconds placeholder", r"%d")]
+    msg_ja_req = [("どの対象を攻撃しても", r"どの対象を攻撃しても"), ("秒数プレースホルダ", r"%d")]
+    msg_forbid = [("actionbar 含 §", r"§", True)]
 
-    specs = []
-    for key, label in (
-            ("tooltip.astral_dice.sign.nancy_lu_active", "NAN-L1"),
-            ("astral_dice.guide.entry.nancy_lu_sign.1", "NAN-L2")):
-        specs.append(_key_specs(
-            key, label,
-            _spec((act_zh_req, act_zh_forbid), (act_en_req, act_en_forbid),
-                  (act_ja_req, act_ja_forbid))))
-    for key, label in (
-            ("tooltip.astral_dice.sign.nancy_lu_passive", "NAN-L3"),
-            ("astral_dice.guide.entry.nancy_lu_sign.2", "NAN-L4")):
-        specs.append(_key_specs(
-            key, label,
-            _spec((pas_zh_req, pas_zh_forbid), (pas_en_req, pas_en_forbid),
-                  (pas_ja_req, pas_ja_forbid))))
-    specs.append(_key_specs(
-        "msg.astral_dice.nancy_lu_active", "NAN-L5",
-        _spec((msg_zh_req, msg_zh_forbid), (msg_en_req, msg_en_forbid),
-              (msg_ja_req, msg_ja_forbid))))
-    return specs
+    act_zh_tw_req = [
+        ("固定 +6", r"\+6"),
+        ("持續 2:00", r"2:00"),
+        ("攻擊敵對目標", r"敵對目標"),
+    ]
+    act_zh_tw_forbid = [
+        ("舊文案「×2」", r"×\s*2|[xX]2"),
+        ("舊文案「最低 +2 / 保底」", r"最低\s*\+2|保底"),
+        ("舊文案「消耗戰鬥牌」", r"消耗[^。\n]{0,24}戰鬥牌|戰鬥牌[^。\n]{0,24}消耗"),
+        ("舊文案「或玩家」", r"或玩家"),
+    ]
+    pas_zh_tw_req = [("被動 +3", r"\+3"), ("完全隱身條件", r"完全隱身")]
+    msg_zh_tw_req = [("攻擊任意目標", r"攻擊任意目標"), ("保留秒數占位符", r"%d")]
+
+    return [
+        _key_specs("tooltip.astral_dice.sign.nancy_lu_active", "NAN-L1",
+                   _spec((act_zh_req, act_zh_forbid), (act_en_req, act_en_forbid),
+                         (act_ja_req, act_ja_forbid), (act_zh_tw_req, act_zh_tw_forbid))),
+        _key_specs(NANCY_PASSIVE_KEY, "NAN-L3",
+                   _spec((pas_zh_req, []), (pas_en_req, []), (pas_ja_req, []), (pas_zh_tw_req, []))),
+        _key_specs("msg.astral_dice.nancy_lu_active", "NAN-L5",
+                   _spec((msg_zh_req, msg_forbid), (msg_en_req, msg_forbid),
+                         (msg_ja_req, msg_forbid), (msg_zh_tw_req, msg_forbid))),
+    ]
 
 
 LANG_SPECS = {
@@ -1721,7 +1488,10 @@ def load_lang(line, res):
             res.run(None, "LANG [%s] 文件不存在 %s" % (line, rel))
             continue
         try:
-            out[lang] = json.loads(read_bytes(path).decode("utf-8-sig"))
+            data = json.loads(read_bytes(path).decode("utf-8-sig"))
+            if not isinstance(data, dict):
+                raise ValueError("语言文件根节点应为对象")
+            out[lang] = data
         except Exception as exc:  # noqa: BLE001 - 解析失败按无法判定处理
             res.run(None, "LANG [%s] %s 解析失败: %r" % (line, rel, exc))
     return out
@@ -1737,6 +1507,9 @@ def check_lang_specs(line, lang_data, specs, res):
                 res.run(False, "%s [%s] [%s] 缺少键 %s" % (label, line, lang, key))
                 continue
             raw = data[key]
+            if not isinstance(raw, str):
+                res.run(False, "%s [%s] [%s] %s 应为文本" % (label, line, lang, key))
+                continue
             plain = re.sub(r"§.", "", raw)
             ok = True
             for req_label, pattern in per_lang[lang][0]:
@@ -1775,8 +1548,7 @@ GROUP_DOC_CHECKS = {
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description="Astral Dice four-sign P0 static gate "
-                    "(neoforge-1.21.1 / forge-1.20.1; P1 excluded)")
+        description="Astral Dice sign balance checks")
     parser.add_argument("--only", choices=GROUPS,
                         help="run only one group (default: all four)")
     parser.add_argument("-v", "--verbose", action="store_true",
@@ -1786,16 +1558,20 @@ def main(argv=None):
     selected = [args.only] if args.only else list(GROUPS)
     res = Results(verbose=args.verbose)
 
-    print("== 四立牌 P0 静态守门（neoforge-1.21.1 / forge-1.20.1；"
-          "P1 neoforge-26.1.2 / fabric-1.20.1 明确不检查）==")
+    print("== 四立牌 P0 静态守门 ==")
     print("selected: %s" % ", ".join(selected))
 
-    lang_data = {}
-    for line in LINES:
-        lang_data[line] = load_lang(line, res)
+    lang_data = {line: load_lang(line, res) for line in LINES}
 
     for group in selected:
         print("\n-- group: %s --" % group)
+        if group == "deepseek":
+            check_outsourcing(res)
+        if group == "nancy":
+            try:
+                check_nancy_levels(lang_data, res)
+            except OSError as exc:
+                res.run(None, "NAN-LV 等级检查文件读取失败 %s" % exc)
         for line in LINES:
             try:
                 GROUP_CHECKS[group](line, res)

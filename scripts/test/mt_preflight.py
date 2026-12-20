@@ -39,7 +39,7 @@ import mt_compat as mc  # noqa: E402  (路径注入必须在 import 前完成)
 EXIT_ERROR = mc.MT_EXIT_ERROR
 EXIT_PREFLIGHT = mc.MT_EXIT_PREFLIGHT
 EXIT_BLOCKED = mc.MT_EXIT_BLOCKED
-RELEASE_LINE_BRANCHES = ["multi-1.20.1-1.21.1"]
+RELEASE_LINE_BRANCHES = ["multi-main"]
 KLID_EN_US = "00000409"
 TEST_DIR = mc.TEST_DIR
 KEEP_ALIVE_LEGACY = os.path.join(os.path.join(TEST_DIR, "cases"), ".mt_keep_alive")
@@ -105,7 +105,7 @@ def branch_check(root):
     if branch in RELEASE_LINE_BRANCHES:
         return (True, branch + "（发布线分支）")
     return (True, branch + " —— WARN: 非发布线分支（发布线 " + " / ".join(RELEASE_LINE_BRANCHES)
-            + "）；按 2026-09-17 用户裁决放行，不拦停，仅告警")
+            + "），仅提示，不阻止测试")
 
 
 # ── 输入语言 ──────────────────────────────────────────────────────────────

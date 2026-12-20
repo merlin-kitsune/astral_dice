@@ -53,6 +53,9 @@
   "megas_blast": {
     "sounds": ["astral_dice:megas_blast"]
   },
+  "misaki_blade": {
+    "sounds": ["astral_dice:misaki_blade"]
+  },
   "monster_brick_hit": {
     "sounds": ["astral_dice:monster_brick_hit"]
   },

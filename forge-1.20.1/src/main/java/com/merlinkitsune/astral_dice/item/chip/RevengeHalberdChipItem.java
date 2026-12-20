@@ -27,9 +27,7 @@ public class RevengeHalberdChipItem extends BaseChipItem {
         super(properties);
     }
 
-    // 玩家是否佩戴复仇之戟筹码
     public static boolean isEquipped(net.minecraft.world.entity.LivingEntity player) {
-        // 总闸门(骰子装备和卸除调整):未佩戴骰子 ⇒ 本件功能一律不生效(数值保留)
         if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
         if (player == null) return false;
         var curios = CuriosCompat.getCuriosInventory(player);
@@ -73,7 +71,7 @@ public class RevengeHalberdChipItem extends BaseChipItem {
                 && (hasAttackTriggerEffect(player) || hasDefenseTriggerEffect(player))) {
             // 效果已存在时不重复施加,避免每 tick 触发效果更新/同步包
             if (!player.hasEffect(ModEffects.REVENGE_HALBERD.get())) {
-                // 2026-10-01 用户裁决:伤害增加型筹码的显示一律**无限时长**
+                // 伤害增加型筹码的显示一律**无限时长**
                 // (原为 100 tick / 5 秒倒计时 —— 与「可生效即常驻」的口径不符)。
                 player.addEffect(new MobEffectInstance(ModEffects.REVENGE_HALBERD.get(),
                         MobEffectInstance.INFINITE_DURATION, 0, false, false, true));

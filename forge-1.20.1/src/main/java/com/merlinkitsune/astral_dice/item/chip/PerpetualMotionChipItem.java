@@ -16,7 +16,7 @@ import net.minecraft.world.item.ItemStack;
 /**
  * 永动机筹码:
  * <ul>
- *   <li>触发骰神赐福时,若当前充能**不足 8 点**则补充至 8 点(已达标不再增加,不溢出;
+ *   <li>触发骰神赐福时,若当前充能**不足 6 点**则补充至 6 点(已达标不再增加,不溢出;
  *       触发点位于 {@code DiceCombatEvents} 骰神赐福新周期开始处);</li>
  *   <li><b>原版近战冷却 -50%</b>(2026-10-15 用户裁决追加能力):装备期间攻击冷却时长减半。</li>
  * </ul>
@@ -31,8 +31,8 @@ import net.minecraft.world.item.ItemStack;
  * 两者数值语义等价(均表示「属性终值 ×2」)。
  */
 public class PerpetualMotionChipItem extends BaseChipItem {
-    /** 触发骰神赐福时补足的充能目标层数(仅补足,不叠加;2026-10-15 用户裁决:6 → 8) */
-    public static final int CHARGE_TARGET = 8;
+    /** 触发骰神赐福时补足的充能目标层数(仅补足,不叠加) */
+    public static final int CHARGE_TARGET = 6;
 
     /**
      * 攻击速度倍率(属性修饰器 {@code MULTIPLY_TOTAL} 的取值)。
@@ -73,7 +73,6 @@ public class PerpetualMotionChipItem extends BaseChipItem {
     }
 
     public static boolean isEquipped(net.minecraft.world.entity.LivingEntity player) {
-        // 总闸门(骰子装备和卸除调整):未佩戴骰子 ⇒ 本件功能一律不生效(数值保留)
         if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
         if (player == null) return false;
         var curios = CuriosCompat.getCuriosInventory(player);

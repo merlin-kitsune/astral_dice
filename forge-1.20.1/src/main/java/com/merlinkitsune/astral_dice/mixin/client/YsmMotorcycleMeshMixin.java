@@ -1,0 +1,52 @@
+package com.merlinkitsune.astral_dice.mixin.client;
+
+import com.merlinkitsune.astral_dice.client.MotorcycleRenderer;
+import com.merlinkitsune.astral_dice.client.YsmMotorcycleFrame;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Pseudo;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Coerce;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+/**
+ * Optional, exact YSM 2.6.5 public Java draw signature. No YSM types in our
+ * descriptors, no native interception. Unknown builds retain YSM's own pose.
+ */
+@Pseudo
+@Mixin(targets = MotorcycleRenderer.YSM_TARGET, remap = false)
+public abstract class YsmMotorcycleMeshMixin implements YsmMotorcycleFrame.MeshHook {
+    private static final String DRAW = MotorcycleRenderer.YSM_DRAW;
+
+    @Inject(method = DRAW, at = @At("HEAD"), cancellable = true, require = 0, remap = false)
+    private static void astral$hideSecondRider(CallbackInfo ci) {
+        if (YsmMotorcycleFrame.current() == YsmMotorcycleFrame.HIDDEN) ci.cancel();
+    }
+
+    private static YsmMotorcycleFrame astral$bindRider(Object mesh) {
+        YsmMotorcycleFrame frame = YsmMotorcycleFrame.current();
+        if (frame == YsmMotorcycleFrame.HIDDEN) return null;
+        if (frame != null) {
+            frame.bind(mesh, "Oo0Oo0o00O00Oo0OOoOOoooo", "Ooooo0oooO0oooOOOoO0000O",
+                    "oo0OoO00oOoo000O0000o0oo", "oooooooOOoOOoO00OooOo00O");
+        }
+        return frame;
+    }
+
+    @ModifyVariable(method = DRAW, at = @At("HEAD"), argsOnly = true, index = 1, require = 0, remap = false)
+    private static PoseStack.Pose astral$bikeOrigin(PoseStack.Pose pose, VertexConsumer consumer,
+                                                   PoseStack.Pose input, @Coerce Object mesh, float[] bones) {
+        YsmMotorcycleFrame frame = astral$bindRider(mesh);
+        return frame == null || bones == null ? pose : frame.transform(pose, bones.length);
+    }
+
+    @ModifyVariable(method = DRAW, at = @At("HEAD"), argsOnly = true, index = 3, require = 0, remap = false)
+    private static float[] astral$bikePose(float[] bones, VertexConsumer consumer,
+                                           PoseStack.Pose input, @Coerce Object mesh) {
+        YsmMotorcycleFrame frame = astral$bindRider(mesh);
+        return frame == null || bones == null ? bones : frame.apply(bones);
+    }
+}

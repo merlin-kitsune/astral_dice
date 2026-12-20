@@ -50,7 +50,9 @@ public final class CardReturnHelper {
     private static ItemStack buildCard(Player player, AppliedStone stone) {
         ItemStack stack = CardRegistry.typeToItem(stone.type());
         if (stack.isEmpty()) return ItemStack.EMPTY;
-        stack.set(ModDataComponents.CARD_USES.get(), stone.uses());
+        if (!CardRegistry.DODGE_COUNTER_TYPE.equals(stone.type())) {
+            stack.set(ModDataComponents.CARD_USES.get(), stone.uses());
+        }
         if (stone.temporary()) {
             TemporaryCardUtil.mark(player, stack, stone.ownerId());
         }

@@ -1,50 +1,37 @@
-# docs/agent —— AGENTS.md 拆分后的规则库（2026-10-16 用户裁决）
+# docs/agent —— 多宿主规则库说明（2026-12-19 更新）
 
-## 一、为什么要拆（实测依据）
+本目录集中维护 Astral Dice 各宿主的规则文件、精简后的领域规范正本与自动化校验脚本。
 
-本仓 `AGENTS.md` 曾达 **531,806 字符 / 3,480 行 / 180 个标题**，而实测本仓会话的**首次请求总输入只有 24,096–36,548 tokens**
-（中位 36,548；同一批会话里主代理单请求输入中位数 18 万 tokens）。工具不可能把 53 万字符全量塞进上下文 ⇒
-**只有前缀真正生效**：按 token 反推可容纳约 2–3 万字符，前 20,000 字符只装得下 **18/180** 个标题，
-L532（字符偏移 67,555）以后的「必须遵守」条款（版本优先级与跨线移植纪律、平衡性红线、模组依赖规则、版本号递增、
-更新日志约定、包结构规范、立牌/效果牌命名规范、各流派规范、tooltip 规范……）**事实上从未进入过任何一次请求**。
-
-## 二、拆分后的四层
+## 一、文件结构
 
 | 文件 | 作用 | 是否自动进入上下文 |
 |---|---|---|
-| `AGENTS.md` | 代理协作契约 + **生效红线区**（原文 L1–L120 逐字）+ **区间索引** | ✅ 自动（约 1.7 万字符） |
-| `docs/agent/AGENTS-full.md` | **拆分前 AGENTS.md 的逐字快照**（3,480 行 / 531,806 字符），行号与索引一一对应 | ❌ 按需 `sed -n '<a>,<b>p'` |
-| `docs/agent/AGENTS-TOC.md` | 272 个标题 + 行号 + 字符偏移总表（查表用） | ❌ |
-| `docs/agent/verify-split.py` | 只读自检（2026-10-24 重写，四项）：快照保序包含 + 红线区（现落点在 `AGENTS-dsh.md`）逐字一致 / `AGENTS.md` 结构完整 / docs 引用有效（`--strict` 才致命）/ 体量 + 驻留规则 | ❌ 手动跑 |
+| `AGENTS.md`（仓库根） | 宿主分派表 + 11 条共同安全红线 + 按需索引 + 工具约定 | ✅ 自动 |
+| `docs/agent/AGENTS-codex.md` | Codex 宿主专属规则正本 | 按宿主 |
+| `docs/agent/AGENTS-gemini.md` | Gemini 宿主专属规则正本（第二开发者 / 测试与验证） | 按宿主 |
+| `docs/agent/AGENTS-kimi.md` | Kimi Code 宿主专属规则正本 | 按宿主 |
+| `docs/agent/AGENTS-dsh.md` | DSH Windows 原生宿主规则正本（含与 `AGENTS-full.md` L2–L71 同步的红线块） | 按宿主 |
+| `docs/agent/AGENTS-dsh-linux.md` | DSH Linux 原生宿主规则正本 | 按宿主 |
+| `docs/agent/AGENTS-full.md` | **现行领域规范正本**（2026-12-19 结构化精简，移除过时错误与历史批次堆叠） | ❌ 按需读取 |
+| `docs/agent/AGENTS-TOC.md` | 由 `tools/gen_agents_toc.py` 自动生成的标题→行号总表 | ❌ 查表 |
+| `docs/agent/verify-split.py` | 规则库只读自检（红线同步 / 宿主表 / 共同红线 / 引用有效性 / 体量） | ❌ 校验 |
+| `docs/agent/PROJECT-REFERENCE.md` | 各宿主共用的工程拓扑、各线基线与常用命令参考 | ❌ 按需 |
+| `docs/agent/AGENT-SPLIT.md` | 宿主分工说明与跨宿主冲突记录流程 | ❌ 按需 |
 
-## 三、结构完整性保证（"不破坏原有结构"）
-
-1. **原文零改动**：快照与拆分前文件**逐字节一致**，由 `verify-split.py` 用 md5 校验（`9065ff9653fc…`）。
-2. **顺序与标题不变**：索引按原行号连续覆盖 L121–L3480，**无空洞、无重叠**；所有标题文字未改一个字。
-3. **引用仍可解析**：其它文件（`scripts/test/**`、`tools/**`、`README*.md`、`KNOWN-ISSUES.md`、`TESTING-SPEC.md` 等）
-   里写的「见 AGENTS.md〈X〉」，按标题名在 `AGENTS-full.md` 里检索即可（`grep -n '^#' docs/agent/AGENTS-full.md`）。
-4. **可回滚**：一条 `cp` 命令恢复原状（见第五节）。
-
-## 四、怎么用（派活时必带）
-
-```bash
-sed -n '614,657p' docs/agent/AGENTS-full.md     # 例：模组依赖添加规则（统一口径）
-sed -n '2309,2909p' docs/agent/AGENTS-full.md   # 例：自动化测试流程
-```
-
-子代理 brief 里必须写明区间（取 `AGENTS.md` 索引表的「行号区间」列）；**读规则由子代理执行**，
-不要把大段规则原文贴进主代理会话（每条规则 ≈ 数千字符，主代理每请求重复计费）。
-
-## 五、回滚
+## 二、按需查阅方式
 
 ```bash
-cp AGENTS.md.bak-slim-20261016-184259 AGENTS.md    # 拆分前（含协作契约块）
-cp AGENTS.md.bak-a-plan-183829       AGENTS.md    # 拆分前（不含契约块 = 原始文件）
+python -B tools/gen_agents_toc.py --check         # 校验 TOC 是否与 AGENTS-full.md 同步
+sed -n '<a>,<b>p' docs/agent/AGENTS-full.md       # 按 TOC 行号只读目标章节
 ```
 
-## 六、维护约定
+## 三、维护约定
 
-1. 「每次必读」的红线 → 写进 `AGENTS.md` 红线区，并同步 `AGENTS-full.md` 对应章节（两边保持一致）。
-2. 情境规则 / 知识 / 历史记录 → **追加到 `AGENTS-full.md`**，并更新 `AGENTS.md` 的索引区间行与 `AGENTS-TOC.md`。
-3. 每次改动后跑 `python3 docs/agent/verify-split.py`（应全 [OK]）。
-4. **硬上限：`AGENTS.md` ≤ 32K 字符**——超出部分不会进入上下文（这正是本次拆分的原因）。
+1. 公共红线或宿主分派改动：更新根 `AGENTS.md`，如影响 `AGENTS-full.md` L2–L71 则同步更新 `AGENTS-dsh.md` 对应红线块（必要时更新 `verify-split.py` 的切片行号）。
+2. 修改 `docs/agent/AGENTS-full.md` 后同步红线并更新索引。已完成批次通过 Git 查询。
+3. 每次改动 `AGENTS-full.md` 后运行：
+   ```bash
+   python -B tools/gen_agents_toc.py --write
+   python -B docs/agent/verify-split.py --strict
+   ```
+4. 根 `AGENTS.md` 硬上限为 `< 32K` 字符；所有 `docs/**/*.md` 均使用 UTF-8 无 BOM + **LF** 行尾。

@@ -5,13 +5,12 @@ These notes cover the player-facing changes since **1.5.1**.
 - **New block** — the Astral Anvil upgrades dice with Star Coins and experience.
 - **New equipment** — 5 new signs and 3 new chips bring the totals from 31 to 36 signs and from 67 to 70 chips.
 - **Combat and interface** — Counter and damage resolution have changed, and the card screen and combat HUD agree on attack and defense.
-- **Compatibility and integrations** — adds a Fabric 1.21.1 build and expands support for creatures in dice battles, wallets, and modpack scripts.
+- **Compatibility and integrations** — expands support for creatures in dice battles, wallets, and modpack scripts.
 
 ## Installation and requirements (read first)
 
 - **Install StarEngine separately.** When upgrading from 1.5.1, replace the old library with **StarEngine 1.2.1** for your loader. This release accepts 1.2.1 and later versions below 2.0.0. StarEngine includes the GeckoLib components Astral Dice uses.
 - **Forge 1.20.1** requires Forge 47.1.47 or later, Curios 5.x, and either **Mixin Booster ≥0.1.3 or Sinytra Connector**. **NeoForge** requires Curios 9 or later on 1.21.1 and Curios 15 or later on 26.1.2.
-- **Fabric** requires Fabric API. The minimum Fabric Loader version is 0.19.5 on Minecraft 1.20.1 and 0.20.1 on Minecraft 1.21.1. Both Fabric builds are available on CurseForge and GitHub Releases.
 - **Multiplayer** now uses protocol **1.6**. Clients and servers running 1.5.x need to upgrade together.
 - **Modpack compatibility** — Magic Coins and SG-Economy are incompatible even when the Star Coin wallet is disabled. Remove them from the pack before launching.
 
@@ -57,7 +56,7 @@ These notes cover the player-facing changes since **1.5.1**.
 
 ### Counter and dodge
 
-- **Counter** — Forge 1.20.1 and both NeoForge builds spend 1 stack to open a **10-second** Counter window. Each qualifying melee hit triggers a counter during that window without refreshing its duration. Both Fabric builds spend stacks per counter.
+- **Counter** — Forge 1.20.1 and both NeoForge builds spend 1 stack to open a **10-second** Counter window. Each qualifying melee hit triggers a counter during that window without refreshing its duration.
 - **Forge and NeoForge Counter eligibility** — projectiles, explosions, magic, skill damage, and card damage do not trigger counters. Friendly characters do not trigger them either. Souri and Z3000 can use their own Counter stacks, and Souri can gain Golden Scale when Counter activates.
 - **Adrenaline chips** — each grants **20%** dodge while its low-health bonus is active, or **40%** together. This applies to hostile mob melee attacks.
 
@@ -96,13 +95,12 @@ These notes cover the player-facing changes since **1.5.1**.
 - **Coin payouts** account for the amount actually delivered, including partial delivery and coins received in the offhand.
 - **Bonnie** draws from the public battle-card pool when killing a qualifying marked hostile. Rewards can include defense cards, Meito, Charge, and Shadow Strike.
 - **Shops** skip invalid cards instead of stocking them, and chip shop refresh grants stop at the cap.
-- **Chests and vaults** — restored chest loot injection on Forge 1.20.1. Buried treasure chests reserve space for **1 Blank Chip** even when the loot overflows. The Blank Chip chance rises from **3%** to **6%** in common and End City chests. The common Star Plate chance is **1%**. Fabric also gains the missing Trial Chamber chest and ominous vault injections.
+- **Chests and vaults** — restored chest loot injection on Forge 1.20.1. Buried treasure chests reserve space for **1 Blank Chip** even when the loot overflows. The Blank Chip chance rises from **3%** to **6%** in common and End City chests. The common Star Plate chance is **1%**.
 
 ### Skills, crafting, and platform fixes
 
 - **Abyss Tentacles and Shadowgates** — the tentacle attack animation plays once. Hostiles can now target tentacles on NeoForge 26.1.2. Cross-chunk and cross-dimension Shadowgate placement works again, with rendering fixes for gates and drink models.
 - **Anvil shift-clicking** — fixed equipped cards being returned a second time or shop refreshes being skipped when taking the result. Taking the Astral Anvil output plays the anvil sound, and item tooltips are restored on NeoForge 1.21.1.
-- **Fabric** — restored the Extra Battery tooltip and fixed Magic Quiver, Undercover Investigation, repulsion fields, barricades, and spell damage handling. Rat Shield absorption works on Fabric 1.21.1, and the chip recipe toggle works on 1.20.1.
 - **NeoForge 26.1.2** — Member Recommendation counts offhand cards correctly, and Undercover Investigation rejects a target that is already under investigation.
 
 ## Optional Integrations

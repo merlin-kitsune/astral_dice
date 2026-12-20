@@ -24,7 +24,7 @@ public class YouHaveIHaveCardItem extends BaseEffectCardItem {
     public static final String ACTION_ID = "you_have_i_have";
 
     /**
-     * 锁定范围（格）：「你有我有」的初始射程（2026-10-08 用户裁决）。
+     * 锁定范围（格）：「你有我有」的初始射程。
      *
      * <p>该值同时决定客户端准星的射线长度、半径高亮圆与服务端确认允许的最大距离（距离一律
      * 按三维计算，含垂直高度差）。声明值上限 32 格；玩家侧加成（探天卫星筹码 / 书页射程）经

@@ -8,8 +8,6 @@
   1.21.1        -> neoforge-1.21.1   (neoforge)
   1.20.1        -> forge-1.20.1      (forge)
   26.1.2        -> neoforge-26.1.2   (neoforge)
-  fabric-1.20.1 -> fabric-1.20.1     (fabric)
-  fabric-1.21.1 -> fabric-1.21.1     (fabric；2026-11-05 并入，第五条线)
 
 产物定位口径（与旧编排器的打包条目枚举逐条对齐）：
   · 只在 <repo>/<subproject>/build/libs 下找，不做版本目录拼接
@@ -24,31 +22,19 @@ import os
 import re
 import zipfile
 
-VERSIONS = ("1.21.1", "1.20.1", "26.1.2", "fabric-1.20.1", "fabric-1.21.1")
-# ⚠️ 顺序陷阱：字符串 "1.21.1" 是 "fabric-1.21.1" 的子串。任何按子串/前缀匹配版本的代码
-# 必须先判 fabric-* 再判裸版本号（本文件用精确等值，不依赖顺序；mt_ps._MARKER_ORDER 靠顺序）。
+VERSIONS = ("1.21.1", "1.20.1", "26.1.2")
 SUBPROJECT = {
     "1.21.1": "neoforge-1.21.1",
     "1.20.1": "forge-1.20.1",
     "26.1.2": "neoforge-26.1.2",
-    "fabric-1.20.1": "fabric-1.20.1",
-    "fabric-1.21.1": "fabric-1.21.1",
 }
-LOADER = {"1.21.1": "neoforge", "1.20.1": "forge", "26.1.2": "neoforge",
-          "fabric-1.20.1": "fabric", "fabric-1.21.1": "fabric"}
-FABRIC_VERSIONS = ("fabric-1.20.1", "fabric-1.21.1")
-
-
-def is_fabric(version: str) -> bool:
-    """fabric 车道判定：按前缀，不按等值（第五线起两条 fabric）。"""
-    return str(version or "").strip().startswith("fabric-")
+LOADER = {"1.21.1": "neoforge", "1.20.1": "forge", "26.1.2": "neoforge"}
 JAR_GLOB = "astral_dice-*.jar"
 JAR_EXCLUDE = re.compile(r"-(sources|dev|slim)\.jar$")
 
-# jar_stats 口径（旧编排器统计 + bash fabric.sh mt_fab_cases_run 的 recipes 修正）
+# 离线 JAR 统计
 MODELS_PREFIX = "assets/astral_dice/models/item/"
 RECIPES_PREFIXES = ("data/astral_dice/recipes/", "data/astral_dice/recipe/")
-TRINKETS_PREFIX = "data/trinkets/"
 BOUNTIFUL_PREFIX = "data/bountiful/"
 EMBED_PREFIX = "META-INF/jars/"
 SIGN_RE = re.compile(r"item/sign/[A-Za-z]+SignItem\.class$")
@@ -113,9 +99,8 @@ def jar_stats(version: str, root: str | None = None) -> dict:
         "jar": os.path.basename(path),
         "entries": len(names),
         "models": _count(names, MODELS_PREFIX, ".json"),
-        # 1.20.1(Forge) 用 recipes/，1.21+(NeoForge/Fabric) 用 recipe/ —— 两个都数，否则 neo 线恒为 0
+        # 1.20.1(Forge) 用 recipes/，1.21+(NeoForge) 用 recipe/ —— 两个都数，否则 neo 线恒为 0
         "recipes": _count(names, RECIPES_PREFIXES, ".json"),
-        "trinkets": _count(names, TRINKETS_PREFIX, ".json"),
         "bountiful": _count(names, BOUNTIFUL_PREFIX, ".json"),
         "embed": _count(names, EMBED_PREFIX, ".jar"),
         "signs": sum(1 for n in names if SIGN_RE.search(n)),
@@ -123,22 +108,11 @@ def jar_stats(version: str, root: str | None = None) -> dict:
 
 
 def run_dir(version: str, side: str | None = None, root: str | None = None) -> str:
-    """run 根：fabric 双 run 目录 <sub>/run/<side>；另三线 run/<子项目名>。
-
-    2026-11-12 起仓库根 run 目录改用带加载器的完整名（run/neoforge-1.21.1、
-    run/forge-1.20.1、run/neoforge-26.1.2），不再拼裸版本号；目录名与子项目名一致。
-    """
+    """各子项目使用仓库根目录下的 run/<子项目名>。"""
     base = root or repo_root()
     sub = subproject(version)
-    if is_fabric(version):
-        return os.path.join(base, sub, "run", (side or "server").strip() or "server")
     return os.path.join(base, "run", sub)
 
 
 def mods_dir(version: str, side: str | None = None, root: str | None = None) -> str:
     return os.path.join(run_dir(version, side, root), "mods")
-
-
-def fabric_injected_flag(version: str, side: str | None = None, root: str | None = None) -> str:
-    """fabric 线「本次启动是否注入了 AutoJS」的标记文件（AutoJS jar 永不进 mods/）。"""
-    return os.path.join(run_dir(version, side, root), ".mt_autojs_injected")

@@ -14,7 +14,7 @@ import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * 星愿铁砧（2026-11-15）。
+ * 星愿铁砧。
  *
  * <p>继承 {@link AnvilBlock}：重力下落、铁砧音效、落地砸伤与四朝向全部照原版；
  * 但**没有耐久** —— 本方块永不调用 {@link AnvilBlock#damage(BlockState)}，也不进

@@ -1,5 +1,7 @@
 package com.merlinkitsune.astral_dice.shop;
 
+import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
+import com.merlinkitsune.astral_dice.item.sign.SignSkillUpgrade;
 import com.merlinkitsune.starengine.combat.PartyRelations;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.item.ModItems;
@@ -21,24 +23,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 卡牌商店「货架存档」（任务O §1.3；2026-10-09 用户裁决「重新进商店不得刷新卡牌」）。
- *
- * <p><b>为什么单独存一份</b>：改造前货架内容只活在 {@link CardShopMenu} 的字段里，菜单随界面关闭而销毁，
- * 开店时 initShelf() 又无条件重抽 ⇒「关店再开店 = 换一批卡」。用户裁决的唯一不变量是
- * 「卡牌只在计时器（沙漏）刚好归 0 的那一刻更换」，因此货架必须存到**不随界面关闭而消失**的地方：
- * 本记录落在玩家附件 {@link ModAttachments#SHOP_SHELF}（随玩家存档持久化），由服务端 tick 驱动重抽
- * （见 {@link CardShopCycleTicker}），开店只读。
- *
- * <p><b>多人口径</b>：每名玩家各持一份货架存档（抽架按玩家自己的骰子星级 / 团队立牌 / 会员推荐信），
- * 同一方块被多人使用互不影响；每人的 60 秒周期也各自独立（真值 = 附件 shop_transfer_cooldown_end）。
- *
- * <p><b>字段</b>：items = 最多 {@value CardShopMenu#SHELF_SIZE} 个卡牌物品注册名（顺序 = 货架格序）；
- * prices = 每格当时售价；discounted / sold = 降价位与已售位。售价随存档冻结，重开界面不会因装备变化而
- * 改写（只在重抽那一刻按当时口径重算）——与「同一批卡」的语义一致。
- *
- * <p><b>任务U′（2026-10-10 用户裁决）</b>：货架还会在「装备经商立牌 / 大酬宾窗口内」时**只增不减地补差额牌**
- * （{@link #topUp}）—— 已有格子的卡与价一律不动、60 秒计时器也不动；立牌取下 / 窗口过期**不缩架**，
- * 要等下一次重抽（沙漏归 0）才按当时口径重排。
+ * 玩家持久货架。各列表按卡位索引对应物品、售价、折扣与售出标记。
+ * 进店奖励标记在本批货架内共享，补差不会重置。
  */
 public record CardShopShelf(List<ResourceLocation> items, List<Integer> prices, List<Boolean> discounted,
                            List<Boolean> sold, boolean enterRewardPaid) {
@@ -55,7 +41,7 @@ public record CardShopShelf(List<ResourceLocation> items, List<Integer> prices, 
             Codec.INT.listOf().optionalFieldOf("prices", List.of()).forGetter(CardShopShelf::prices),
             Codec.BOOL.listOf().optionalFieldOf("discounted", List.of()).forGetter(CardShopShelf::discounted),
             Codec.BOOL.listOf().optionalFieldOf("sold", List.of()).forGetter(CardShopShelf::sold),
-            // 任务Q §14：经商立牌「进店 +1 星币」是否已经在**本批卡**上发过。
+            // 经商立牌「进店 +1 星币」是否已经在**本批卡**上发过。
             //   optionalFieldOf 默认 false ⇒ 旧存档（没有这个键）等同于「本批还没发过」，
             //   即升级后第一次进店仍能正常拿到 1 星币。
             Codec.BOOL.optionalFieldOf("enter_reward_paid", false).forGetter(CardShopShelf::enterRewardPaid)
@@ -71,16 +57,12 @@ public record CardShopShelf(List<ResourceLocation> items, List<Integer> prices, 
         return items.size();
     }
 
-    /**
-     * 任务Q §14 取证用：**本批卡的稳定标识**（内容摘要：卡牌注册名 + 售价）。
-     * <p>同批卡任意次读到的值相同，重抽后通常不同 ⇒ 机器行里可直接用它区分「同一批反复进店」
-     * 与「沙漏归 0 换了新一批」。
-     */
+    /** 由货架物品与售价生成的诊断标识。 */
     public int batchId() {
         return 31 * items.hashCode() + prices.hashCode();
     }
 
-    /** 第 index 格卡牌（注册名未知 ⇒ 空，避免旧存档引用已被移除的物品时建出空气卡） */
+    /** 取得卡位对应的物品。空位或越界时返回空物品栈。 */
     public ItemStack stackAt(int index) {
         if (index < 0 || index >= items.size()) {
             return ItemStack.EMPTY;
@@ -140,11 +122,11 @@ public record CardShopShelf(List<ResourceLocation> items, List<Integer> prices, 
         if (index < 0 || index >= items.size()) {
             return this;
         }
-        // 任务V §1.3-D3：先对齐四张列表再 set，畸形存档不再 IOOBE（对齐结果一并落进新记录）
+        // 写入前对齐各卡位列表，兼容长度不一致的旧货架。
         CardShopShelf aligned = ensureLengths();
         List<Boolean> next = new ArrayList<>(aligned.sold);
         next.set(index, Boolean.TRUE);
-        // 任务Q §14：买牌只改 sold 位，**本批的进店奖励状态原样带过去**（wither 不得把已发标记清掉）
+        // 买牌只改 sold 位，**本批的进店奖励状态原样带过去**（wither 不得把已发标记清掉）
         return new CardShopShelf(aligned.items, aligned.prices, aligned.discounted, List.copyOf(next),
                 aligned.enterRewardPaid);
     }
@@ -154,7 +136,6 @@ public record CardShopShelf(List<ResourceLocation> items, List<Integer> prices, 
         if (index < 0 || index >= items.size()) {
             return this;
         }
-        // 任务V §1.3-D3：同上 —— 统一先对齐（原先只对 newPrices 补短，discounted 短时 set 会 IOOBE）
         CardShopShelf aligned = ensureLengths();
         List<Boolean> flags = new ArrayList<>(aligned.discounted);
         flags.set(index, Boolean.TRUE);
@@ -164,11 +145,7 @@ public record CardShopShelf(List<ResourceLocation> items, List<Integer> prices, 
                 aligned.enterRewardPaid);
     }
 
-    /**
-     * 任务Q §14：把「本批卡的进店奖励已发」标记写进存档（记录不可变 ⇒ 返回新记录）。
-     * <p>与 {@link #roll} 造的**新批次**配合构成完整的封堵：同一批卡期间该位恒为 true ⇒ 反复进出商店
-     * 不会再触发返现；新一轮重抽造出的新记录该位为 false ⇒ 才允许再发 1 枚。
-     */
+    /** 返回更新进店奖励标记后的货架数据。 */
     public CardShopShelf withEnterRewardPaid(boolean paid) {
         if (paid == this.enterRewardPaid) {
             return this;
@@ -196,10 +173,11 @@ public record CardShopShelf(List<ResourceLocation> items, List<Integer> prices, 
     public static CardShopShelf roll(Player player) {
         RandomSource random = player.getRandom();
         int starLevel = currentStarLevel(player);
-        boolean teamBonus = teamHasParunan(player);
+        int discountPercent = teamDiscountPercent(player);
+        boolean teamBonus = discountPercent > 0;
         long promotionUntil = ModAttachments.getShopPromotionUntil(player);
         boolean promotion = player.level().getGameTime() < promotionUntil;
-        // 会员推荐信筹码(2026-10-08 追加能力,仅装备者本人的商店):所有卡牌价格恒 -1(非随机;与降价叠加,最低 0)
+        // 会员推荐信的减价与货架折扣叠加。
         int memberReduction = MemberRecommendationChipItem.shopPriceReduction(player);
 
         List<Item> rolled = CardShopCatalog.rollShelf(random, starLevel, teamBonus, promotion);
@@ -209,21 +187,17 @@ public record CardShopShelf(List<ResourceLocation> items, List<Integer> prices, 
         List<Boolean> sold = new ArrayList<>(rolled.size());
         for (Item item : rolled) {
             // 降价只在「团队内有经商立牌玩家」时才有可能（用户追加口径）
-            boolean discount = teamBonus && CardShopCatalog.rollDiscount(random);
+            boolean discount = CardShopCatalog.rollDiscount(random, discountPercent);
             ids.add(BuiltInRegistries.ITEM.getKey(item));
             prices.add(priceOf(discount, memberReduction));
             discounts.add(discount);
             sold.add(Boolean.FALSE);
         }
-        // 任务Q §14：重抽 = **新一批卡** ⇒ 进店奖励标记一并归 false（沙漏归 0 / 大酬宾重抽后可再得 1 星币）
+        // 重抽 = **新一批卡** ⇒ 进店奖励标记一并归 false（沙漏归 0 / 大酬宾重抽后可再得 1 星币）
         return new CardShopShelf(List.copyOf(ids), List.copyOf(prices), List.copyOf(discounts), List.copyOf(sold), false);
     }
 
-    /**
-     * 当前口径下**应有**的货架格数（任务U′）：基础 {@value CardShopCatalog#BASE_SLOTS} 格 + 大酬宾窗口内
-     * {@value CardShopCatalog#PROMOTION_BONUS_SLOTS} 格 + 团队内有经商立牌玩家 {@value CardShopCatalog#TEAM_BONUS_SLOTS} 格
-     * —— 与 {@link CardShopCatalog#rollShelf} 的抽架口径同源（同一套判定：促销窗口附件 / 团队立牌）。
-     */
+    /** 按当前促销条件和经商立牌计算目标卡位数。 */
     public static int targetSize(Player player) {
         int slots = CardShopCatalog.BASE_SLOTS;
         if (player.level().getGameTime() < ModAttachments.getShopPromotionUntil(player)) {
@@ -256,11 +230,10 @@ public record CardShopShelf(List<ResourceLocation> items, List<Integer> prices, 
         if (!shelf.initialized()) {
             return shelf;
         }
-        // 任务V §1.3-D3/D4：并行列表统一走 ensureLengths —— **短则补齐、长则裁到 items.size()**。
-        // 旧实现只在追加前补短、不裁长（审计 D4）：列表比 items 长的畸形存档会被原样固化进新记录。
-        // 无缺口分支要把它交回调用方（正常存档时 aligned == shelf 同一实例 ⇒ 不落盘）。
+        // 先对齐现有货架的列表，再追加新卡位。
         CardShopShelf aligned = shelf.ensureLengths();
-        boolean teamBonus = teamHasParunan(player);
+        int discountPercent = teamDiscountPercent(player);
+        boolean teamBonus = discountPercent > 0;
         boolean promotion = player.level().getGameTime() < ModAttachments.getShopPromotionUntil(player);
         // 已有格数 − 基础格数 = 已存在的加成分段数：1 格 = 团队格、2 格 = 促销两格、3 格 = 两者都有
         // （促销恒为 2 格、团队恒为 1 格 ⇒ 分段与格数一一对应，不会出现「1 格促销」这种中间态）
@@ -282,21 +255,21 @@ public record CardShopShelf(List<ResourceLocation> items, List<Integer> prices, 
         List<Integer> prices = new ArrayList<>(aligned.prices());
         List<Boolean> discounts = new ArrayList<>(aligned.discounted());
         List<Boolean> sold = new ArrayList<>(aligned.sold());
-        appendSlots(random, starLevel, teamBonus, memberReduction, false, promotionMissing, ids, prices, discounts, sold);
-        appendSlots(random, starLevel, teamBonus, memberReduction, true, teamMissing, ids, prices, discounts, sold);
+        appendSlots(random, starLevel, discountPercent, memberReduction, false, promotionMissing, ids, prices, discounts, sold);
+        appendSlots(random, starLevel, discountPercent, memberReduction, true, teamMissing, ids, prices, discounts, sold);
         return new CardShopShelf(List.copyOf(ids), List.copyOf(prices), List.copyOf(discounts), List.copyOf(sold),
                 aligned.enterRewardPaid());
     }
 
     /** 把新抽的格子追加到四张并行列表末尾（售价 / 降价口径与 {@link #roll} 完全一致；新格一律未售出） */
-    private static void appendSlots(RandomSource random, int starLevel, boolean teamBonus, int memberReduction,
+    private static void appendSlots(RandomSource random, int starLevel, int discountPercent, int memberReduction,
                                     boolean combatOnly, int count, List<ResourceLocation> ids, List<Integer> prices,
                                     List<Boolean> discounts, List<Boolean> sold) {
         if (count <= 0) {
             return;
         }
         for (Item item : CardShopCatalog.drawAdditional(random, starLevel, combatOnly, count, ids)) {
-            boolean discount = teamBonus && CardShopCatalog.rollDiscount(random);
+            boolean discount = CardShopCatalog.rollDiscount(random, discountPercent);
             ids.add(BuiltInRegistries.ITEM.getKey(item));
             prices.add(priceOf(discount, memberReduction));
             discounts.add(discount);
@@ -325,22 +298,31 @@ public record CardShopShelf(List<ResourceLocation> items, List<Integer> prices, 
      * 无队伍 ⇒ 只可能命中自己（isSameTeam(a, a) == true）。
      */
     static boolean teamHasParunan(Player player) {
-        if (hasParunan(player)) {
-            return true;
-        }
-        if (player.getServer() == null) {
-            return false;
-        }
-        for (ServerPlayer other : player.getServer().getPlayerList().getPlayers()) {
-            if (other != player && hasParunan(other) && PartyRelations.isSameTeam(player, other)) {
-                return true;
-            }
-        }
-        return false;
+        return teamDiscountPercent(player) > 0;
     }
 
-    static boolean hasParunan(Player player) {
+    static int teamDiscountPercent(Player player) {
+        int chance = ownDiscountPercent(player);
+        if (chance > CardShopCatalog.DEFAULT_DISCOUNT_PERCENT || player.getServer() == null) {
+            return chance;
+        }
+        for (ServerPlayer other : player.getServer().getPlayerList().getPlayers()) {
+            if (other == player) continue;
+            int otherChance = ownDiscountPercent(other);
+            if (otherChance <= chance || !PartyRelations.isSameTeam(player, other)) continue;
+            chance = otherChance;
+            if (chance > CardShopCatalog.DEFAULT_DISCOUNT_PERCENT) break;
+        }
+        return chance;
+    }
+
+    private static int ownDiscountPercent(Player player) {
         var curios = CuriosCompat.getCuriosInventory(player);
-        return curios.isPresent() && curios.get().findFirstCurio(s -> s.is(ModItems.PARUNAN_SIGN.get())).isPresent();
+        if (curios.isEmpty()) return 0;
+        return curios.get().findFirstCurio(stack -> stack.is(ModItems.PARUNAN_SIGN.get()))
+                .map(slot -> CurioSlotUtil.hasDiceEquipped(player)
+                        ? SignSkillUpgrade.PARUNAN_DISCOUNT.value(slot.stack(), CardShopCatalog.DEFAULT_DISCOUNT_PERCENT)
+                        : CardShopCatalog.DEFAULT_DISCOUNT_PERCENT)
+                .orElse(0);
     }
 }

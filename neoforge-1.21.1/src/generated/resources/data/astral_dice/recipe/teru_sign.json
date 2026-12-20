@@ -15,7 +15,7 @@
       "item": "minecraft:glowstone"
     },
     "P": {
-      "item": "astral_dice:golden_star_plate"
+      "item": "astral_dice:star_plate"
     },
     "Z": {
       "item": "astral_dice:diamond_dice"
@@ -24,7 +24,7 @@
   "pattern": [
     "GCG",
     "LEL",
-    "ZPZ"
+    "PZP"
   ],
   "result": {
     "count": 1,

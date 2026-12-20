@@ -311,8 +311,8 @@ def test_mod_source_file(project: str, path: str, enforce: bool) -> None:
                 VIOLATIONS.append(
                     f'{project}:{line_no} R2 未知来源坐标 "{coord}"'
                     "（模组必须用 curse.maven: / maven.modrinth:；"
-                    f"确为库则在 {SCRIPT_REF} 的 $LibraryGroups 登记，"
-                    "确为官方 maven 模组则在 $ModExceptions 登记）"
+                    f"确为库则在 {SCRIPT_REF} 的 LIBRARY_GROUPS 登记，"
+                    "确为官方 maven 模组则在 MOD_EXCEPTIONS 登记）"
                 )
         # none / library 无需处理
 

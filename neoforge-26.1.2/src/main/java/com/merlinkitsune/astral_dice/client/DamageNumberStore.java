@@ -45,7 +45,7 @@ public final class DamageNumberStore {
     /**
      * 收到一条服务端跳数字。
      *
-     * @param entityId 受击者实体 id(仅用作分槽键)
+     * @param entityId 受击者实体 id，用于分槽和识别本地玩家
      * @param damage   该组别本 tick 的总值
      * @param color    组别颜色(同时是第二分槽键)
      * @param x        命中那一刻冻结的世界坐标
@@ -53,7 +53,7 @@ public final class DamageNumberStore {
     public static void add(int entityId, int damage, int color, double x, double y, double z) {
         if (damage <= 0) return;
         ACTIVE.put(key(entityId, color),
-                new Entry(damage, color, x, y, z, randomSpreadRadians(), DURATION));
+                new Entry(entityId, damage, color, x, y, z, randomSpreadRadians(), DURATION));
     }
 
     /** 当前在显的数字(渲染顺序不重要,每条自带扩散角与冻结坐标)。 */
@@ -93,6 +93,7 @@ public final class DamageNumberStore {
 
     /** 一条正在漂浮的伤害数字。字段全部 final(除剩余 tick)⇒ 坐标与扩散角在生成后不再变化。 */
     public static final class Entry {
+        public final int entityId;
         public final int damage;
         public final int color;
         /** 冻结的世界坐标(命中那一刻的目标眼部下移 0.5 格)。 */
@@ -103,7 +104,8 @@ public final class DamageNumberStore {
         public final float spreadRadians;
         public int remaining;
 
-        Entry(int damage, int color, double x, double y, double z, float spreadRadians, int remaining) {
+        Entry(int entityId, int damage, int color, double x, double y, double z, float spreadRadians, int remaining) {
+            this.entityId = entityId;
             this.damage = damage;
             this.color = color;
             this.x = x;

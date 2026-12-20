@@ -1,11 +1,14 @@
 package com.merlinkitsune.astral_dice.event;
 
+import com.merlinkitsune.astral_dice.shop.ChipShopMenu;
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.starengine.component.GameplayConstants;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.item.sign.SignActiveLockMachine;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
 import com.merlinkitsune.astral_dice.item.dice.DiceCurioItem;
+import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
+import com.merlinkitsune.astral_dice.item.sign.BaseSignItem;
 import com.merlinkitsune.astral_dice.item.HealingManager;
 import com.merlinkitsune.astral_dice.item.ChargeManager;
 import net.minecraft.resources.ResourceLocation;
@@ -29,7 +32,7 @@ import com.merlinkitsune.starengine.event.ModEffectRemoval;
 @EventBusSubscriber(modid = com.merlinkitsune.astral_dice.AstralDiceMod.MODID)
 public class PlayerLifecycleHandler {
     // 玩家死亡:移除全部治愈(清零点数并结束"治愈"效果)与骰神赐福效果,防止死亡残留
-    // 优先级必须为 LOWEST(2026-09-15 裁决):保命方(末影骰子/安全气囊)在 NORMAL 取消死亡,
+    // 优先级必须为 LOWEST:保命方(末影骰子/安全气囊)在 NORMAL 取消死亡,
     // 本清理必须晚于它们执行,否则同优先级顺序反转时被救回的玩家仍被按死亡清理(玻璃骰销毁、计数清空)
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onPlayerDeathClearEffects(LivingDeathEvent event) {
@@ -37,13 +40,16 @@ public class PlayerLifecycleHandler {
         if (player.level().isClientSide()) return;
         // 不死图腾等取消死亡:不视为死亡,不执行任何清理
         if (event.isCanceled()) return;
+        if (player instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
+            com.merlinkitsune.astral_dice.item.sign.HiroSignItem.captureDeath(serverPlayer);
+        }
         SignActiveLockMachine.onPlayerDeath(player);
         // 充能流派:死亡不丢失充能层数,先暂存等待重生恢复
         ChargeManager.preserveOnDeath(player);
         // 调查员/忍者立牌累计加成:死亡暂存(默认 gamerule 下立牌会因死亡掉落被 Curios 判定"已卸下",
         // 其 clearSignData 会在克隆之前清零这两个键,故必须在此先存下——见 DeathPreservedBonuses)
         com.merlinkitsune.astral_dice.component.DeathPreservedBonuses.preserveOnDeath(player);
-        // 完美树枝:死亡扣除 1 层超强精力(重生时若仍装备则恢复)
+        // 完美的树枝:死亡扣除 1 层超强精力(重生时若仍装备则恢复)
         com.merlinkitsune.astral_dice.item.chip.PerfectBranchChipItem.preserveOnDeath(player);
         // 玻璃骰子死亡惩罚:丢失玻璃骰子本体及其已装备的全部卡牌(同时收缩筹码栏)
         DiceCurioItem.removeGlassDiceOnDeath(player);
@@ -58,16 +64,15 @@ public class PlayerLifecycleHandler {
         // 附件默认值)全部删除;下面保留下来的调用都带有附件之外的真实副作用(静态暂存表 / 物品数据 /
         // 移除 MobEffect / 阻止效果被重新施加)。
         player.removeEffect(net.minecraft.world.effect.MobEffects.INVISIBILITY);
-        // 隐匿(秘密侦探调查阶段;2026-09-28 起取代原版隐身):与原「隐身」同口径 —— 死亡即移除,
-        // 避免重生后仍处于"不可被索敌"状态(调查阶段进度本身仍保留,见下方注释)。
+        // 死亡移除隐匿，保留个人调查进度。
         player.removeEffect(com.merlinkitsune.astral_dice.effect.ModEffects.CONCEALMENT);
+        com.merlinkitsune.astral_dice.effect.ConcealmentEffect.clearAggroBroken(player);
         player.removeEffect(ModEffects.NANCY_LU_HACK);
         player.removeEffect(ModEffects.BLUE_CURSE);
-        // 秘密侦探:死亡保留调查阶段进度(仅卸牌时清除)
         // 效果牌出牌轮状态(出牌数/冷却/一次性加成/可口糖果/探天卫星/活体书页本周期累计)、忍者与
         // 魔法秘典计数器、骰咒倍率同样无需在此清理:它们都是附件且不在 copyOnDeath 集合内。
         // 效果牌伤害加成(忍者立牌 KomachiDamageBonus/调查员立牌 RinPages)死亡保留,不清除
-        // 护法立牌:死亡**保留**"剑气"层数(2026-10-24 用户裁决)——本处不再主动清 MISAKI_SIGN_STACKS;
+        // 护法立牌:死亡**保留**"剑气"层数——本处不再主动清 MISAKI_SIGN_STACKS;
         // 层数留在立牌物品的数据组件上,卸下立牌时 {@code MisakiSignItem#clearSignData} 的清零语义保留。
         top.theillusivec4.curios.api.CuriosApi.getCuriosInventory(player).ifPresent(handler -> {
             // 上班族立牌:攻防/移动累计值写在**立牌物品数据组件**上,
@@ -146,6 +151,8 @@ public class PlayerLifecycleHandler {
         if (!(event.getEntity() instanceof Player player)) return;
         if (player.level().isClientSide()) return;
         ModAttachments.migrateSignStateFromLegacy(player);
+        SignActiveLockMachine.clearLegacyMamushiLock(player);
+        ModAttachments.clearLegacySignLockInterruption(player);
     }
 
     // 玩家退出/重新登录:清除骰神赐福效果(防止退出后重进仍保留战斗状态)
@@ -160,12 +167,16 @@ public class PlayerLifecycleHandler {
         ModEffectRemoval.remove(player, ModEffects.DICE_BLESSING);
         // 风水师立牌「白泽赐福」(规格 §4.7):与骰神赐福同口径"不跨会话残留" —— 移除效果实例 + 复位
         // active/prev(防止重登被误判为一次赐福结束)+ 回收溢出治疗转化的攻击力(否则无赐福仍吃加成)。
+        com.merlinkitsune.astral_dice.item.sign.NancyLuSignItem.restoreSavedInvisibility(player);
         com.merlinkitsune.astral_dice.item.sign.ZhaoSignItem.onOwnerRelogin(player);
         // 教主立牌「降神」(规格 A2):目标重登 ⇒ 降神不跨会话残留(与白泽赐福同口径);
         // 施法者重登 ⇒ 降神**保留**,就地重建"我 → 目标"指针与攻击加成镜像缓存(目标记录是唯一真值)。
         com.merlinkitsune.astral_dice.item.sign.TeruSignItem.onOwnerRelogin(player);
         // 首次加入世界赠送《恋的规则书》(开关见 common 配置)
         giveGuideBookOnFirstJoin(player);
+        if (player instanceof ServerPlayer serverPlayer) {
+            com.merlinkitsune.astral_dice.item.sign.HiroSignItem.onRespawn(serverPlayer);
+        }
     }
 
     // 死亡重生后，为仍装备的治愈筹码回填基础层数。
@@ -174,12 +185,17 @@ public class PlayerLifecycleHandler {
             net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerRespawnEvent event) {
         if (!(event.getEntity() instanceof Player player)) return;
         if (player.level().isClientSide()) return;
+        BaseSignItem.refreshUpgradeAttributes(player, CurioSlotUtil.hasDiceEquipped(player));
         if (!event.isEndConquered()) HealingManager.replenishAfterDeath(player);
         // 充能流派:死亡不丢失充能层数,重生后恢复
         ChargeManager.restoreAfterDeath(player);
         // 调查员/忍者立牌累计加成:重生后再兜底恢复(克隆已恢复过则此处空操作)
         com.merlinkitsune.astral_dice.component.DeathPreservedBonuses.restoreAfterDeath(player);
         com.merlinkitsune.astral_dice.item.chip.PerfectBranchChipItem.restoreAfterDeath(player);
+        if (player instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
+            com.merlinkitsune.astral_dice.item.sign.HiroSignItem.restoreMark(serverPlayer);
+            if (!event.isEndConquered()) com.merlinkitsune.astral_dice.item.sign.HiroSignItem.onRespawn(serverPlayer);
+        }
     }
 
     @SubscribeEvent
@@ -190,7 +206,7 @@ public class PlayerLifecycleHandler {
         }
     }
 
-    // 筹码栏位对账(2026-09-17):登录 / 数据包同步 / 复活克隆后按当前佩戴的骰子重算尺寸。
+    // 筹码栏位对账:登录 / 数据包同步 / 复活克隆后按当前佩戴的骰子重算尺寸。
     // 背景:Curios 的 onEquip 第 2 参是 prevStack(普通装备时为空栈),旧实现把它当骰子 ⇒ 目标恒为 0,
     // 「装备即加筹码栏」整条路径是空操作,只能靠 curioTick 每 20 tick 兜底;而尺寸是存档里的修饰符,
     // 一旦漂移(/curios reset 清掉修饰符、同步包丢失、旧存档残值)不会自愈,故必须主动对账。
@@ -202,7 +218,7 @@ public class PlayerLifecycleHandler {
         // 兜底复位（需求）：重生 / 重新进入时**仍未佩戴骰子** ⇒ 强制恢复无筹码栏的初始状态，
         // 并把占位的筹码退回物品栏。与上面那条防御式对账互补（它绝不缩掉占用中的槽位）。
         DiceCurioItem.enforceNoDiceState(player);
-        com.merlinkitsune.astral_dice.item.sign.NancyLuSignItem.restoreSavedInvisibility(player);
+        BaseSignItem.refreshUpgradeAttributes(player, CurioSlotUtil.hasDiceEquipped(player));
         HealingManager.resumeOnLogin(player);
         // 临时牌到期刻对齐:效果时长只在玩家在线时流逝,而到期刻是绝对 gameTime
         // (多人服务器离线期间照走)⇒ 重登时按效果剩余重写一次,避免把仍然有效的牌判成过期。
@@ -224,6 +240,7 @@ public class PlayerLifecycleHandler {
         }
         for (ServerPlayer player : event.getPlayerList().getPlayers()) {
             DiceCurioItem.refreshChipSlotCount(player);
+            if (player.containerMenu instanceof ChipShopMenu menu) menu.refreshResearch();
         }
     }
 
@@ -237,6 +254,10 @@ public class PlayerLifecycleHandler {
         // 兜底复位（需求）：重生 / 重新进入时**仍未佩戴骰子** ⇒ 强制恢复无筹码栏的初始状态，
         // 并把占位的筹码退回物品栏。与上面那条防御式对账互补（它绝不缩掉占用中的槽位）。
         DiceCurioItem.enforceNoDiceState(player);
+        if (!event.isWasDeath() && BaseSignItem.refreshUpgradeAttributes(player)) {
+            float health = Math.min(event.getOriginal().getHealth(), player.getMaxHealth());
+            if (health > player.getHealth()) player.setHealth(health);
+        }
     }
 
     // 首次加入世界:若配置开启且玩家尚未领过,赠送《恋的规则书》(每个玩家在每个世界只发一次)

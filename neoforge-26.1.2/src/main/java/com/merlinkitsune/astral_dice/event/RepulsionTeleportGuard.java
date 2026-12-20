@@ -11,7 +11,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.EntityTeleportEvent;
 
 /**
- * 强化拒止 · 末影人 / 潜影贝「闪现」拦截（2026-10-21 用户裁决）。
+ * 强化拒止 · 末影人 / 潜影贝「闪现」拦截。
  *
  * <p><b>为什么需要事件层</b>：{@code RepulsionEntity#controlTarget} 的「单 tick 位移 &gt; 2 格 ⇒ 拉回」
  * 只能**事后纠正** —— 实体若在力场 tick 之后才闪现，客户端会先看到一帧闪动。本类在传送**发生前**

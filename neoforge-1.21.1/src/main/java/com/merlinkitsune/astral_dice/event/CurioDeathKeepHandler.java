@@ -21,7 +21,7 @@ import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 
 /**
- * 本模组饰品（骰子 / 筹码 / 立牌）**死亡不掉落**（2026-10-21 用户裁决）。
+ * 本模组饰品（骰子 / 筹码 / 立牌）**死亡不掉落**。
  *
  * <p>做法：死亡掉落事件里把「玩家当前装备在饰品槽里的物品」按数量从掉落物中摘出来暂存，
  * 重生克隆时放回新玩家物品栏。比全局 keepInventory 更窄：只保本模组饰品，不影响背包其它物品；

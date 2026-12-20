@@ -4,9 +4,9 @@
 
 ## 为什么需要它
 
-四线测试台的光影包（`ComplementaryReimagined_r5.9.3.zip`）此前只存在于各线 run 目录里
+三线测试台的光影包（`ComplementaryReimagined_r5.9.3.zip`）此前只存在于各线 run 目录里
 （`run/1.21.1/shaderpacks/`、`run/1.20.1/`、`run/26.1.2/`），而 `run/` 被 .gitignore 忽略
-⇒ 换机器 / 清理缓存后 fabric 线（以及任何新 run 目录）拿不到光影包，`iris.properties` 里
+⇒ 换机器或清理缓存后，新 run 目录需要重新取得光影包，`iris.properties` 里
 `shaderPack=` 指向的文件不存在，Iris 静默回落到内置管线 —— 看上去"光影打开了"，实际没生效。
 
 本脚本按 **Modrinth 官方 CDN** 下载指定光影包，落到 `<run-dir>/shaderpacks/`，
@@ -14,8 +14,8 @@
 
 ## 用法
 
-    python tools/fetch_shaderpacks.py --run-dir fabric-1.20.1/run/client
-    python tools/fetch_shaderpacks.py --all-lines              # 四条线一次补齐
+    python tools/fetch_shaderpacks.py --run-dir forge-1.20.1/run/client
+    python tools/fetch_shaderpacks.py --all-lines              # 三条线一次补齐
     python tools/fetch_shaderpacks.py --run-dir ... --dry-run  # 只报告
 
 退出码：0 = 已就绪 / 已下载；1 = 下载或校验失败；2 = 参数错误。
@@ -41,8 +41,6 @@ RUN_DIRS = [
     "run/1.21.1",
     "run/1.20.1",
     "run/26.1.2",
-    "fabric-1.20.1/run/client",
-    "fabric-1.21.1/run/client",
 ]
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -103,7 +101,7 @@ def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(add_help=True)
     ap.add_argument("--run-dir", action="append", default=None,
                     help="run 目录（可重复）；相对路径按仓库根解析")
-    ap.add_argument("--all-lines", action="store_true", help="四条线一次补齐")
+    ap.add_argument("--all-lines", action="store_true", help="三条线一次补齐")
     ap.add_argument("--pack", default=DEFAULT_PACK)
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args(argv[1:])

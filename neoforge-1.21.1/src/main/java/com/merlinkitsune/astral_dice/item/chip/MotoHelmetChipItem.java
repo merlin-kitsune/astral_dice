@@ -11,7 +11,7 @@ import net.minecraft.world.item.ItemStack;
 import top.theillusivec4.curios.api.SlotContext;
 
 /**
- * 摩托头盔筹码(一般/中级/高级):**防御力** +2/+4/+8;盔甲韧性 +2 仅高级拥有(属性修饰器,装备期间生效)。
+ * 摩托头盔筹码(一般/中级/高级):**防御力** +2/+4/+6;盔甲韧性 +2 仅高级拥有(属性修饰器,装备期间生效)。
  *
  * <p><b>防御力口径</b>:本 mod 文案一律使用「防御力」,由代码层按 {@link #ARMOR_PER_DEFENSE}
  * (1 防御力 = 1 ÷ 玩家护甲系数 ≈ 3.33 护甲值)折算为原版护甲值(`Attributes.ARMOR`)后落到属性修饰器上,
@@ -26,7 +26,7 @@ public class MotoHelmetChipItem extends BaseChipItem {
     /** 摩托头盔-中级 防御力加成 */
     public static final int DEFENSE_MEDIUM = 4;
     /** 摩托头盔-高级 防御力加成 */
-    public static final int DEFENSE_HIGH = 8;
+    public static final int DEFENSE_HIGH = 6;
     /** 摩托头盔-高级盔甲韧性加成(一般/中级无韧性加成) */
     public static final int TOUGHNESS_BONUS = 0;
 

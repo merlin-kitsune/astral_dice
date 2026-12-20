@@ -1,5 +1,8 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
+import com.merlinkitsune.astral_dice.advancement.Attempt;
+
+import com.merlinkitsune.astral_dice.item.CounterStateManager;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
 import com.merlinkitsune.astral_dice.entity.SouriDrinkEntity;
 import com.merlinkitsune.astral_dice.item.ModItems;
@@ -17,8 +20,7 @@ import top.theillusivec4.curios.api.SlotContext;
  *
  * <h2>主动「把酒言欢」</h2>
  * 在准星指定的地块上方放置一个【葫芦饮】；若自身已获得【金鲤化龙】，改放【仙酿】。
- * 并使自身 +1 层【反击】。主动为瞬时型，冷却 {@link #ACTIVE_COOLDOWN_TICKS}
- * （1:00，与其它立牌同档；无锁定态）。
+ * 并使自身 +1 层【反击】。施放成功后立即开始冷却。
  *
  * <h2>被动「不醉不归」</h2>
  * <ul>
@@ -40,11 +42,8 @@ import top.theillusivec4.curios.api.SlotContext;
  */
 public class SouriSignItem extends BaseSignItem {
 
-    /** 立牌物品注册 id */
     public static final String SIGN_ID = SouriSignManager.SIGN_ID;
 
-    /** 主动冷却 1:00 */
-    public static final int ACTIVE_COOLDOWN_TICKS = 1200;
 
     /** 放置射程（格） */
     public static final double PLACE_RANGE = 8.0D;
@@ -53,7 +52,6 @@ public class SouriSignItem extends BaseSignItem {
         super(properties);
     }
 
-    /** 玩家是否佩戴金鲤立牌 */
     public static boolean isEquipped(Player player) {
         return SignEquipCheck.isEquipped(player, ModItems.SOURI_SIGN.get());
     }
@@ -64,25 +62,21 @@ public class SouriSignItem extends BaseSignItem {
     }
 
     @Override
-    protected int activeCooldownBaseTicks(Player player) {
-        return ACTIVE_COOLDOWN_TICKS;
-    }
-
-    @Override
     protected InteractionResult handleUse(Level level, Player player, ItemStack stack) {
         if (level.isClientSide()) return InteractionResult.SUCCESS;
         BlockPos target = resolvePlacePos(player);
         if (target == null) {
-            sendSignActionBar(player, "msg.astral_dice.souri_no_ground");
+            sendSignActionBarColored(player, SignActionBar.DENY_COLOR, "msg.astral_dice.souri_no_ground");
             return InteractionResult.FAIL;
         }
         boolean dragon = hasDragon(player);
         SouriDrinkEntity drink = new SouriDrinkEntity(level, player.getUUID(),
                 dragon ? SouriDrinkEntity.Variant.BREW : SouriDrinkEntity.Variant.GOURD);
         drink.setPos(target.getX() + 0.5D, target.getY() + 0.25D, target.getZ() + 0.5D);
+        Attempt.begin(player, "carp").forTicks(2);
         level.addFreshEntity(drink);
 
-        SouriSignManager.addCounter(player, 1);
+        CounterStateManager.grant(player, 1);
         sendSignActionBar(player, dragon
                 ? "msg.astral_dice.souri_place_brew"
                 : "msg.astral_dice.souri_place_gourd");
@@ -115,7 +109,7 @@ public class SouriSignItem extends BaseSignItem {
         }
     }
 
-    /** 2026-11-11 P1 补齐：在自身前方放置饮品并 +1 次反击可激活次数（玩家 owner 仍走玩家分支）。 */
+    /** 2026-11-11 P1 补齐：在自身前方放置饮品并获得 1 层反击（玩家 owner 仍走玩家分支）。 */
     @Override
     protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
         if (owner == null || owner.level().isClientSide()) return false;
@@ -129,7 +123,7 @@ public class SouriSignItem extends BaseSignItem {
                 owner.getZ() + owner.getLookAngle().z * 1.5D);
         owner.level().addFreshEntity(drink);
         if (owner instanceof net.minecraft.world.entity.player.Player player) {
-            SouriSignManager.addCounter(player, 1);
+            CounterStateManager.grant(player, 1);
         }
         return true;
     }

@@ -1,13 +1,17 @@
 package com.merlinkitsune.astral_dice.platform;
 
 
+import com.merlinkitsune.astral_dice.combat.CardRegistry;
+import com.merlinkitsune.astral_dice.component.AppliedStone;
+import java.util.List;
+import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.screen.ModMenuTypes;
+import com.merlinkitsune.astral_dice.shop.ChipShopState;
 import net.minecraft.server.level.ServerPlayer;
 import com.merlinkitsune.starengine.api.astral.combat.AttackPowerModifier;
 import com.merlinkitsune.starengine.api.astral.combat.DefensePowerModifier;
 import com.merlinkitsune.starengine.api.astral.combat.DiceCombatFactor;
 import com.merlinkitsune.starengine.api.astral.combat.ExtraDamageModifier;
-import com.merlinkitsune.starengine.api.astral.combat.SpellDamageMatcher;
 import com.merlinkitsune.starengine.api.astral.combat.SpellDamageModifier;
 import com.merlinkitsune.starengine.api.astral.combat.VictimDamageModifier;
 import com.merlinkitsune.starengine.api.astral.playerlike.PlayerLikeHandler;
@@ -23,18 +27,28 @@ import com.merlinkitsune.astral_dice.event.AstralEventRegistry;
 import com.merlinkitsune.starengine.api.astral.event.AstralEvent;
 import com.merlinkitsune.starengine.api.astral.event.AstralEventTrigger;
 import com.merlinkitsune.astral_dice.item.sign.BaseSignItem;
+import com.merlinkitsune.astral_dice.item.sign.SignLevelUpgrade;
+import com.merlinkitsune.astral_dice.component.ModAttachments;
+import com.merlinkitsune.astral_dice.component.ModDataComponents;
 import com.merlinkitsune.astral_dice.target.PlayerLikeTargets;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.LivingEntity;
+import com.merlinkitsune.starengine.api.astral.data.SignProgressView;
 import net.minecraft.world.item.ItemStack;
 import java.util.LinkedHashSet;
 import java.util.Set;
+import java.util.function.Predicate;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.player.Player;
 
 /** forge 平台实现（2026-11-18 门面桥接：类玩家注册 / 立牌激活 / 骰子祝福）。 */
 public final class ForgeAstralDicePlatform implements AstralDicePlatform {
+    @Override
+    public float outgoingFlatDamage(LivingEntity attacker, LivingEntity target) {
+        return com.merlinkitsune.astral_dice.item.sign.EmaSignItem.giftDamageBonus(attacker)
+                + com.merlinkitsune.astral_dice.item.sign.HiroSignItem.markedDamageBonus(attacker, target);
+    }
 
     @Override
     public String id() {
@@ -57,9 +71,78 @@ public final class ForgeAstralDicePlatform implements AstralDicePlatform {
         return BaseSignItem.activateFor(holder);
     }
 
+    public static SignProgressView signProgress(ItemStack stack) {
+        int level = SignLevelUpgrade.level(stack);
+        if (level < 0) return null;
+        SignLevelUpgrade.Cost cost = SignLevelUpgrade.nextCost(level);
+        SignProgressView.UpgradeCost next = cost == null ? null : new SignProgressView.UpgradeCost(
+                cost.experienceLevels(), cost.starCoins(), cost.catalystId(), cost.catalystCount());
+        return new SignProgressView(level, SignLevelUpgrade.MAX_LEVEL, next);
+    }
+
+    @Override
+    public int signLevel(ItemStack stack) {
+        return ModDataComponents.SIGN_LEVEL.getOrDefault(stack, 0);
+    }
+
+    @Override
+    public void setSignLevel(ItemStack stack, int level) {
+        ModDataComponents.SIGN_LEVEL.set(stack, level);
+    }
+
+    @Override
+    public boolean signShopRefreshPending(ItemStack stack) {
+        return ModDataComponents.SIGN_SHOP_REFRESH_PENDING.getOrDefault(stack, false);
+    }
+
+    @Override
+    public void setSignShopRefreshPending(ItemStack stack, boolean pending) {
+        if (pending) {
+            ModDataComponents.SIGN_SHOP_REFRESH_PENDING.set(stack, true);
+        } else {
+            ModDataComponents.SIGN_SHOP_REFRESH_PENDING.remove(stack);
+        }
+    }
+
+    @Override
+    public boolean signAwakened(ItemStack stack) {
+        return ModDataComponents.SIGN_AWAKENED.getOrDefault(stack, false);
+    }
+
+    @Override
+    public void markSignAwakened(ItemStack stack) {
+        ModDataComponents.SIGN_AWAKENED.set(stack, true);
+    }
+
+    @Override
+    public List<String> unlockedSignPotentials(Player player) {
+        return ModAttachments.UNLOCKED_SIGN_POTENTIALS.get(player);
+    }
+
+    @Override
+    public void setUnlockedSignPotentials(Player player, List<String> signs) {
+        ModAttachments.UNLOCKED_SIGN_POTENTIALS.set(player, signs);
+    }
+
+    @Override
+    public boolean isTaggedDiceCombatant(LivingEntity entity) {
+        return com.merlinkitsune.astral_dice.combat.DiceCombatEvents.isTaggedDiceCombatant(entity);
+    }
+
+    @Override
+    public ItemStack findActiveSign(Player player, Predicate<ItemStack> matches) {
+        return CurioSlotUtil.hasDiceEquipped(player)
+                ? CurioSlotUtil.findFirstCurioMatching(player, matches) : ItemStack.EMPTY;
+    }
+
     @Override
     public boolean hasDiceBlessing(LivingEntity entity) {
         return entity != null && entity.hasEffect(ModEffects.DICE_BLESSING.get());
+    }
+
+    @Override
+    public AppliedStone prepareCardForEquipment(Player owner, AppliedStone card) {
+        return card.onEquipment(!CardRegistry.isDefense(card.type()) && hasDiceBlessing(owner));
     }
 
     // ------------------------------------------------------ B2 战斗注册口
@@ -87,11 +170,6 @@ public final class ForgeAstralDicePlatform implements AstralDicePlatform {
     @Override
     public void registerDiceCombatFactor(DiceCombatFactor modifier) {
         CombatApiAdapters.registerDiceCombatFactor(modifier);
-    }
-
-    @Override
-    public void registerSpellDamageMatcher(SpellDamageMatcher modifier) {
-        CombatApiAdapters.registerSpellDamageMatcher(modifier);
     }
 
     @Override
@@ -187,6 +265,14 @@ public final class ForgeAstralDicePlatform implements AstralDicePlatform {
     }
 
     @Override
+    public void grantSignUpgradeShopRefreshes(Player player, int count) {
+        if (player instanceof ServerPlayer serverPlayer) {
+            ChipShopState state = ChipShopState.get(serverPlayer);
+            ChipShopState.store(serverPlayer, state.withUpgradeRefreshesGranted(count));
+        }
+    }
+
+    @Override
     public boolean walletFeatureEnabled() {
         return StarCoinCurrency.isWalletEnabled();
     }
@@ -194,11 +280,6 @@ public final class ForgeAstralDicePlatform implements AstralDicePlatform {
     @Override
     public boolean autoDepositOnObtain() {
         return StarCoinCurrency.isAutoDepositEnabled();
-    }
-
-    @Override
-    public boolean firearmDamageAllowed() {
-        return ModCommonConfig.ALLOW_FIREARM_DAMAGE.get();
     }
 
     @Override
@@ -218,3 +299,4 @@ public final class ForgeAstralDicePlatform implements AstralDicePlatform {
         return ModMenuTypes.openCardInventory(player);
     }
 }
+

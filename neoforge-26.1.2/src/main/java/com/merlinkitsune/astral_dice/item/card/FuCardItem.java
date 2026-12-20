@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.item.card;
 
+import com.merlinkitsune.astral_dice.item.sign.EmaSignItem;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.chip.VitaminPillChipItem;
 import com.merlinkitsune.starengine.api.target.TargetType;
@@ -29,11 +30,10 @@ import net.minecraft.world.level.Level;
  * <p>图标 = {@code images/符卡-福.png}(实装路径 {@code textures/item/fu_card.png})。
  */
 public class FuCardItem extends BaseEffectCardItem {
-    /** 目标选择器动作 id（注册表键） */
     public static final String ACTION_ID = "fu_card";
 
     /**
-     * 锁定范围（格）：「符卡-福」的初始射程（2026-10-08 用户裁决）。
+     * 锁定范围（格）：「符卡-福」的初始射程。
      *
      * <p>该值同时决定客户端准星的射线长度、半径高亮圆与服务端确认允许的最大距离（距离一律
      * 按三维计算，含垂直高度差）。声明值上限 32 格；玩家侧加成（探天卫星筹码 / 书页射程）经
@@ -74,16 +74,9 @@ public class FuCardItem extends BaseEffectCardItem {
     protected void applyEffect(Level level, Player user, LivingEntity applyTo, ItemStack stack) {
         // 1. 目标获得 2 点治疗(目标可能是使用者自身)
         if (applyTo != null) {
-            applyTo.heal(HEAL_AMOUNT);
+            com.merlinkitsune.astral_dice.item.sign.Permissions.heal(user, applyTo, HEAL_AMOUNT + EmaSignItem.cardHealingBonus(user, applyTo));
         }
-        // 2. 出牌数 +1:**单一入口** EffectCardPeriod#grantFuCardBonusPlay
-        //    (当前口径 = 裁决 B「每张各 +1」:本周期专属计数器 fu_card_cycle_bonus 按次累加,
-        //     计入 getMaxAllowed 的 extra 并受全局 min(9, 1+extra) 封顶;与忍者立牌主动的一次性
-        //     槽位 effect_card_bonus_plays 彻底解耦 ⇒ 两者可叠加)。
-        //    ⚠️ **顺序不可颠倒**:本调用必须留在 applyEffect 之内、**早于** BaseEffectCardItem#tryUseCard
-        //    随后的 EffectCardPeriod#registerPlay —— registerPlay 会用 getMaxAllowed() 判
-        //    「count >= 上限」;若先登记本次出牌而本轮上限还没把这份 +1 算进去,会立即起 30 秒冷却,
-        //    「消耗 1 / 返回 1」的净 0 就不成立。
+        // 2. 本轮出牌上限增加 1 次，公共冷却仍由基类在出牌成功后重置。
         EffectCardPeriod.grantFuCardBonusPlay(user);
         // 3. 专属牌:无所有者时绑定获得者(发放路径已绑定;此处只兜底)
         ExclusiveCardUtil.bindIfAbsent(stack, user);

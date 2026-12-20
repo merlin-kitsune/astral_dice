@@ -6,7 +6,7 @@ import net.minecraft.world.effect.MobEffectCategory;
 /**
  * 筹码「就绪 / 生效中」指示器（标记类，仅用于 HUD 图标）。
  *
- * <p>2026-10-01 用户裁决：**伤害增加型筹码**的状态提示一律以「可生效即常驻」为口径 ——
+ * <p>**伤害增加型筹码**的状态提示一律以「可生效即常驻」为口径 ——
  * 图标只表达「加成正在生效」，不承担倒计时语义，故时长一律 {@code MobEffectInstance.INFINITE_DURATION}；
  * 存在与否由 {@code PlayerTickEvents#updateChipBonusIndicators} 每 tick 按各自条件维护。
  *

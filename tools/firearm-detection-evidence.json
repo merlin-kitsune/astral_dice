@@ -1,7 +1,7 @@
 {
-  "_note": "枪弹/枪械判定证据表 —— 每一条都取自对应模组的**实物 jar**（解包 + javap + data/<ns>/damage_type/*.json + lang 物品表），不使用反射、不做类名猜测。改这里必须同时改四线 Java 常量；tools/verify_firearm_detection.py 会拦截漂移。 2026-10-03 追加:激光武器与爆炸类伤害(卓越前线)。",
-  "probedAt": "2026-10-03",
-  "probeHost": "astral_dice 开发机（Windows / Zulu 21 javap）",
+  "_note": "按各样本的伤害类型 ID 和 message_id 逐包核对。默认归 GUN，爆炸项单独标为 EXPLOSION。下载地址与 SHA-512 对应 Modrinth 项目文件。",
+  "probedAt": "2026-12-16",
+  "probeHost": "Windows，离线核对三线源码与原始 JAR（含内嵌 JAR）",
   "mods": [
     {
       "label": "永恒枪械工坊：零 (Timeless and Classics Zero)",
@@ -27,11 +27,16 @@
         }
       ],
       "projectileClasses": [],
-      "note": "命中判定为**射线(hitscan)**：jar 内无任何弹丸实体类（只有方块实体与 API 接口），故直接伤害实体不是弹丸。关键词法(msgId 含 bullet)可命中。"
+      "note": "直接按 tacz 命名空间和 4 个注册的伤害类型判定。EntityKineticBullet 无需加入弹丸包名前缀。",
+      "relatedProjectileClasses": [
+        "com.tacz.guns.entity.EntityKineticBullet"
+      ],
+      "url": "https://cdn.modrinth.com/data/SzzJttH8/versions/AzCBJlex/tacz-1.20.1-1.1.8-hotfix2.jar",
+      "sha512": "fa8b4bd4a7a0835092bccbb28a18461642d4e7a2f6fdb762ac4978d4dbc31d1f0f61c685343a61607dce3d1cd89f4314b61a9f8811960b9d0604692ac3fff96d"
     },
     {
-      "label": "TaCZ 1.21.1 NeoForge Port UNOFFICIAL",
-      "artifact": "tacz-neoforge-1.21.1-1.1.8-hotfix-r7.jar",
+      "label": "TaCZ 官方 NeoForge 1.21.1（1.2.0）",
+      "artifact": "tacz-neoforge-1.21.1-1.2.0.jar",
       "modId": "tacz",
       "namespace": "tacz",
       "damageTypes": [
@@ -53,7 +58,12 @@
         }
       ],
       "projectileClasses": [],
-      "note": "与正式版共用同一个 modId `tacz` 与同一套伤害类型；同样为射线判定。"
+      "note": "直接按 tacz 命名空间和 4 个注册的伤害类型判定。EntityKineticBullet 无需加入弹丸包名前缀。",
+      "relatedProjectileClasses": [
+        "com.tacz.guns.entity.EntityKineticBullet"
+      ],
+      "url": "https://cdn.modrinth.com/data/SzzJttH8/versions/O2Pfsh6w/tacz-neoforge-1.21.1-1.2.0.jar",
+      "sha512": "8f54d0b620040cd4451329ee62fa2b2ede153220d85a8722ef9ffe6e31b9aaeff9f3a55a9bc92df29f1769ea751a50d36110139eacc809a84d5ca4186fdcc461"
     },
     {
       "label": "方块前线 (BlockFront)",
@@ -67,7 +77,9 @@
         }
       ],
       "projectileClasses": [],
-      "note": "★ 关键：唯一伤害类型的 message_id 是 **`generic`**，与「枪/弹」毫无字面关系 ⇒ 关键词法必然漏判。全部 1690 个类被混淆为 `a`/`b`/`A`… 且无任何弹丸实体类（射线判定）⇒ **只能**按伤害类型 key 与其命名空间识别。"
+      "note": "★ 关键：唯一伤害类型的 message_id 是 **`generic`**，与「枪/弹」毫无字面关系 ⇒ 关键词法必然漏判。全部 1690 个类被混淆为 `a`/`b`/`A`… 且无任何弹丸实体类（射线判定）⇒ **只能**按伤害类型 key 与其命名空间识别。",
+      "url": "https://cdn.modrinth.com/data/hTexWmdS/versions/CtLMbpKZ/BlockFront-1.21.1-0.9.0.38b-RELEASE.jar",
+      "sha512": "cec77de1d97c601002c820311a4cfd853e0ce82189679a0ded0582a6fe2289ecafe215cc61c92210ce9facecf4c538d1f0afde0b1d77114fe754903d5d2903fc"
     },
     {
       "label": "Iron's Arms 'n Artifice",
@@ -83,7 +95,9 @@
       "projectileClasses": [
         "io.redspace.irons_artifice.entity.Bullet (extends net.minecraft.world.entity.projectile.Projectile)"
       ],
-      "note": "弹丸 `Bullet extends Projectile`（**不**继承 AbstractArrow / ThrowableProjectile）⇒ 本就不会命中法伤白名单 matcher #1；msgId 含 `bullet`，关键词法可命中。"
+      "note": "弹丸 `Bullet extends Projectile`（**不**继承 AbstractArrow / ThrowableProjectile）⇒ 本就不会命中法伤白名单 matcher #1；msgId 含 `bullet`，关键词法可命中。",
+      "url": "https://cdn.modrinth.com/data/yOy4oSzi/versions/Fe6s54C4/irons_artifice-1.21.1-1.0.1.1.jar",
+      "sha512": "e7bb3ce38821995b7e9792ca4040a09b1de6eceb31227773939dee0666e2067ef7613800efd051160f0bb0d03930deef499c9dcf3bfd31114b4b666bbecdcbdf"
     },
     {
       "label": "沉浸工程 (Immersive Engineering)",
@@ -171,7 +185,9 @@
         "blusunrize.immersiveengineering.common.entities.WolfpackShotEntity (extends RevolvershotHomingEntity extends RevolvershotEntity extends IEProjectileEntity)",
         "blusunrize.immersiveengineering.common.entities.ChemthrowerShotEntity (extends IEProjectileEntity)"
       ],
-      "note": "★★ 最严重的一处漏判：弹丸 `IEProjectileEntity` **继承 `AbstractArrow`** ⇒ 命中法伤白名单 matcher #1；而左轮全家族 18 个伤害类型的 message_id 是 `ieRevolver_*`，**不含 `gun`/`bullet` 子串**（`ieRailgun*` 含 `gun` 故侥幸命中）⇒ 左轮子弹此前被**当成法伤**吃满加成。\\n不登记（非枪弹/属陷阱或法术）：`acid` `crushed` `razor_shock` `razor_wire` `sawblade(_turret)` `sawmill` `tesla` `tesla_primary` `wire_shock`。"
+      "note": "★★ 最严重的一处漏判：弹丸 `IEProjectileEntity` **继承 `AbstractArrow`** ⇒ 命中法伤白名单 matcher #1；而左轮全家族 18 个伤害类型的 message_id 是 `ieRevolver_*`，**不含 `gun`/`bullet` 子串**（`ieRailgun*` 含 `gun` 故侥幸命中）⇒ 左轮子弹此前被**当成法伤**吃满加成。\\n不登记（非枪弹/属陷阱或法术）：`acid` `crushed` `razor_shock` `razor_wire` `sawblade(_turret)` `sawmill` `tesla` `tesla_primary` `wire_shock`。",
+      "url": "https://cdn.modrinth.com/data/tIm2nV03/versions/uNRARSH2/ImmersiveEngineering-1.21.1-12.4.2-194.jar",
+      "sha512": "862523e84747a8b7eaa65f9b3c337fa832ef9efd0545c27f68e350e01f482c7a1242d0e4bdc2caff3d7eb033508b43a353fcd7150c9b544d0c05765ca2a551b3"
     },
     {
       "label": "气动工艺：重压 (PneumaticCraft: Repressurized)",
@@ -191,7 +207,9 @@
       "projectileClasses": [
         "me.desht.pneumaticcraft.common.entity.projectile.MicromissileEntity (extends net.minecraft.world.entity.projectile.ThrowableProjectile)"
       ],
-      "note": "转轮机枪为射线判定（`Minigun` 直接结算，`DamageTypes.MINIGUN` / `MINIGUN_AP` 两个 key，message_id 均为 `pnc_minigun`）；`MicromissileEntity` 虽继承 `ThrowableProjectile`，但属导弹而非枪弹，未登记其伤害类型（由上方包名前缀兜底覆盖）。不登记：`etching_acid` `plastic_block` `pressure` `security_station`。"
+      "note": "转轮机枪为射线判定（`Minigun` 直接结算，`DamageTypes.MINIGUN` / `MINIGUN_AP` 两个 key，message_id 均为 `pnc_minigun`）；`MicromissileEntity` 虽继承 `ThrowableProjectile`，但属导弹而非枪弹，未登记其伤害类型（由上方包名前缀兜底覆盖）。不登记：`etching_acid` `plastic_block` `pressure` `security_station`。",
+      "url": "https://cdn.modrinth.com/data/ncAcdgk7/versions/TNzeuLH3/pneumaticcraft-repressurized-8.2.23%2Bmc1.21.1.jar",
+      "sha512": "1863243c4e76ecdef60c541e332808df48f50e01d7f75f5b1bd52e38f086925aa715a199775cf885746e3869cfc78ee5ac463fd33a1ac55cccab5394d19e2bfa"
     },
     {
       "label": "卓越前线 (Superb Warfare)",
@@ -245,34 +263,41 @@
         {
           "key": "superbwarfare:projectile_explosion",
           "messageId": "projectile_explosion",
-          "_why": "2026-10-03 用户要求补入(激光武器/爆炸类):弹丸爆炸"
+          "_why": "2026-10-03 用户要求补入(激光武器/爆炸类):弹丸爆炸",
+          "category": "EXPLOSION"
         },
         {
           "key": "superbwarfare:custom_explosion",
           "messageId": "projectile_explosion",
-          "_why": "2026-10-03 用户要求补入(激光武器/爆炸类):自定义爆炸(与 projectile_explosion 共用 message_id)"
+          "_why": "2026-10-03 用户要求补入(激光武器/爆炸类):自定义爆炸(与 projectile_explosion 共用 message_id)",
+          "category": "EXPLOSION"
         },
         {
           "key": "superbwarfare:vehicle_explosion",
           "messageId": "vehicle_explosion",
-          "_why": "2026-10-03 用户要求补入(激光武器/爆炸类):载具爆炸"
+          "_why": "2026-10-03 用户要求补入(激光武器/爆炸类):载具爆炸",
+          "category": "EXPLOSION"
         },
         {
           "key": "superbwarfare:mine",
           "messageId": "mine",
-          "_why": "2026-10-03 用户要求补入(激光武器/爆炸类):地雷"
+          "_why": "2026-10-03 用户要求补入(激光武器/爆炸类):地雷",
+          "category": "EXPLOSION"
         },
         {
           "key": "superbwarfare:lunge_mine",
           "messageId": "lunge_mine",
-          "_why": "2026-10-03 用户要求补入(激光武器/爆炸类):跳雷"
+          "_why": "2026-10-03 用户要求补入(激光武器/爆炸类):跳雷",
+          "category": "EXPLOSION"
         }
       ],
       "projectileClasses": [
         "com.atsuishio.superbwarfare.entity.projectile.FastThrowableProjectile (extends net.minecraft.world.entity.projectile.ThrowableItemProjectile)",
         "com.atsuishio.superbwarfare.entity.projectile.GrapeshotEntity (extends FastThrowableProjectile)"
       ],
-      "note": "★ 第二处真实漏判:枪械本体为射线(`gunfire*`,message_id 含 `gun` 故关键词法侥幸命中),但**霰弹**走实体 `GrapeshotEntity extends FastThrowableProjectile extends ThrowableItemProjectile` ⇒ 命中白名单 matcher #1,而其 message_id 是 `grapeshot_hit`(**无关键词**)⇒ 此前被当成法伤。\\n2026-10-03 用户追加要求「增加激光武器和爆炸类伤害」⇒ 补入 3 个激光类型 + 5 个爆炸类类型(合计 8 个)。爆炸类的弹丸/装置同样落在 matcher #1 范围内(`FastThrowableProjectile` 家族),不排除就会被当成法伤。\\n不登记(非军火):`air_crash` `ammo_consumption` `beast` `burn` `drone_hit` `phosphorus_fire` `repair_tool` `shock` `super_star_hit` `super_star_slash` `vehicle_strike`(多为载具/近战/维修通道,非枪弹、非激光、非爆炸)。"
+      "note": "★ 第二处真实漏判:枪械本体为射线(`gunfire*`,message_id 含 `gun` 故关键词法侥幸命中),但**霰弹**走实体 `GrapeshotEntity extends FastThrowableProjectile extends ThrowableItemProjectile` ⇒ 命中白名单 matcher #1,而其 message_id 是 `grapeshot_hit`(**无关键词**)⇒ 此前被当成法伤。\\n2026-10-03 用户追加要求「增加激光武器和爆炸类伤害」⇒ 补入 3 个激光类型 + 5 个爆炸类类型(合计 8 个)。爆炸类的弹丸/装置同样落在 matcher #1 范围内(`FastThrowableProjectile` 家族),不排除就会被当成法伤。\\n不登记(非军火):`air_crash` `ammo_consumption` `beast` `burn` `drone_hit` `phosphorus_fire` `repair_tool` `shock` `super_star_hit` `super_star_slash` `vehicle_strike`(多为载具/近战/维修通道,非枪弹、非激光、非爆炸)。",
+      "url": "https://cdn.modrinth.com/data/Cd3DYqzn/versions/bl7W8fjU/superbwarfare-0.8.9.2-mc1.21.1-c22d98c2.jar",
+      "sha512": "fb035d68d6ee30c17e8eade8de6e2019ccf9f3e517fa467be59441a397553c81bd29778f92fa0406f1ac3aa73f68ad522aed5d65825336c36686714c900877a5"
     },
     {
       "label": "汇流来世 (Confluence: Otherworld)",
@@ -304,7 +329,9 @@
         "org.confluence.mod.common.entity.projectile.StarCannonBulletEntity (extends terra_guns CustomBulletEntity)",
         "org.confluence.mod.common.entity.projectile.mana.BeeGunBullet (extends terra_curio BeeProjectile extends Projectile)"
       ],
-      "_relatedNote": "下列类**不**构成弹丸包名前缀(它们在**外层** `org.confluence.mod.*` 包,而外层包里同时有箭矢 `BaseArrowEntity extends AbstractArrow` —— 那**会**命中法伤白名单,不能整包当军火)。它们本就**不在**白名单 matcher #1 内(`extends Projectile`,非 AbstractArrow/ThrowableProjectile),且其伤害走 `terra_guns:bullet_damage`(已在类型表中)⇒ 无需包名兜底,仅作证据记录。"
+      "_relatedNote": "下列类**不**构成弹丸包名前缀(它们在**外层** `org.confluence.mod.*` 包,而外层包里同时有箭矢 `BaseArrowEntity extends AbstractArrow` —— 那**会**命中法伤白名单,不能整包当军火)。它们本就**不在**白名单 matcher #1 内(`extends Projectile`,非 AbstractArrow/ThrowableProjectile),且其伤害走 `terra_guns:bullet_damage`(已在类型表中)⇒ 无需包名兜底,仅作证据记录。",
+      "url": "https://cdn.modrinth.com/data/9kp7blvl/versions/SvvNcTJh/ConfluenceOtherworld-1.2.4-260226.jar",
+      "sha512": "ddf98a71a894a0fd5c60767496e1d863499142f631078c12cae80419b094cc169caced5d426fd29d7c2d8d7d22afbef55f0758f7b5b8834fcf0315eff6af8ca4"
     }
   ],
   "namespaceWideExclusion": [
@@ -334,21 +361,27 @@
       "artifact": "supplementaries-1.21.1-3.9.9-neoforge.jar",
       "itemId": "supplementaries:slingshot",
       "classChain": "net.mehvahdjukaar.supplementaries.common.items.SlingshotItem extends net.minecraft.world.item.ProjectileWeaponItem",
-      "verdict": "已被 ProjectileWeaponItem 分支排除 —— 无需额外代码"
+      "verdict": "已被 ProjectileWeaponItem 分支排除 —— 无需额外代码",
+      "url": "https://cdn.modrinth.com/data/fFEIiSDQ/versions/WrZWfRjP/supplementaries-1.21.1-3.9.9-neoforge.jar",
+      "sha512": "f341d0971e644255c063f0cb363bb93e312f4f005304f8af76d7249c3cbc0c258f415cf6e7bddcdf02115ade9ba9a205ec6d062e2626b414afaef5725667f079"
     },
     {
       "mod": "铁砧工艺 (AnvilCraft)",
       "artifact": "anvilcraft-neoforge-1.21.1-1.6.0+snapshot.2393.jar",
       "itemId": "anvilcraft:spectral_slingshot",
       "classChain": "dev.dubhe.anvilcraft.item.SpectralSlingshotItem extends net.minecraft.world.item.ProjectileWeaponItem；子类 dev.dubhe.anvilcraft.item.weapon.SpectralWeaponLauncherItem 继承之",
-      "verdict": "已被 ProjectileWeaponItem 分支排除 —— 无需额外代码"
+      "verdict": "已被 ProjectileWeaponItem 分支排除 —— 无需额外代码",
+      "url": "https://cdn.modrinth.com/data/vuISAWPc/versions/O2rXwQ9Y/anvilcraft-neoforge-1.21.1-1.6.0%2Bsnapshot.2393.jar",
+      "sha512": "49a5b3a8ea1034b4f12b4561ac66c4242616d60c99da5810e6e912bed4c080389a13f4513672a4383663963a355c6879ecdf858d2b66b4ada006d30741b978d5"
     },
     {
       "mod": "夸克 (Quark)",
       "artifact": "Quark-4.1-486.jar",
       "itemId": null,
       "classChain": "无弹弓类（lang 全表无 sling 条目）；只有 pickarang / flamerang —— 属「工具+武器」双模，按裁决**不排除**",
-      "verdict": "该模组无弹弓；其回旋镐属双模武器，保留为近战"
+      "verdict": "该模组无弹弓；其回旋镐属双模武器，保留为近战",
+      "url": "https://cdn.modrinth.com/data/qnQsVE2z/versions/k4NCrqRq/Quark-4.1-486.jar",
+      "sha512": "234742b1fc633e2ca85fc7e141a2d3728177c88ef7ddef9bb1888a606c2e1eb54cd8d5915d63619bbafd0226d893fa043cbb16915caaca210e8dc3ad8bafc105"
     }
   ]
 }

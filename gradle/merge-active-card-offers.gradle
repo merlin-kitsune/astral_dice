@@ -1,0 +1,23 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+import org.gradle.language.jvm.tasks.ProcessResources
+
+// Use the original resource path so datapacks can replace the whole catalog.
+def offersPath = 'data/astral_dice/astral_dice/shop/offers.json'
+def sharedOffers = rootProject.file('common/src/main/resources/' + offersPath)
+def activeCardOffers = rootProject.file('common/src/main/active-shop/cards.json')
+
+tasks.named('processResources', ProcessResources) {
+    inputs.file(activeCardOffers).withPathSensitivity(PathSensitivity.RELATIVE)
+    doLast { ProcessResources resourceTask ->
+        def parser = new JsonSlurper()
+        def defaults = parser.parse(sharedOffers, 'UTF-8')
+        def active = parser.parse(activeCardOffers, 'UTF-8')
+        def changes = active.cards.collectEntries { card -> [(card.item): card] }
+        defaults.cards = defaults.cards.collect { card -> changes.remove(card.item) ?: card }
+        defaults.cards.addAll(changes.values())
+
+        def destination = new File(resourceTask.destinationDir, offersPath)
+        destination.setText(JsonOutput.prettyPrint(JsonOutput.toJson(defaults)) + '\n', 'UTF-8')
+    }
+}

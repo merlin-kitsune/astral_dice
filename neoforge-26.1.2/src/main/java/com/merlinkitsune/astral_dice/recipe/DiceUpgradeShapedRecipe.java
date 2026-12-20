@@ -11,6 +11,7 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.crafting.CraftingBookCategory;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.RecipeSerializer;
@@ -26,20 +27,18 @@ import net.minecraft.world.item.crafting.ShapedRecipePattern;
 public class DiceUpgradeShapedRecipe extends ShapedRecipe {
     private final String group;
     private final CraftingBookCategory category;
-    private final ItemStack output;
+    private final ItemStackTemplate output;
     private final boolean showNotification;
 
-    /**
-     * <p><b>26.1.2 迁移说明</b>:{@code ShapedRecipe} 的构造器改为
-     * {@code (Recipe.CommonInfo, CraftingRecipe.CraftingBookInfo, ShapedRecipePattern, ItemStackTemplate)},
-     * 即「通知开关」与「分组/分类」被拆成两个记录入参,且结果改用 {@code ItemStackTemplate}。
-     * 本类因此自己保留 group/category/output/showNotification 供 codec 使用。
-     */
     public DiceUpgradeShapedRecipe(String group, CraftingBookCategory category, ShapedRecipePattern pattern, ItemStack result, boolean showNotification) {
+        this(group, category, pattern, ItemStackTemplate.fromNonEmptyStack(result), showNotification);
+    }
+
+    private DiceUpgradeShapedRecipe(String group, CraftingBookCategory category, ShapedRecipePattern pattern,
+                                    ItemStackTemplate result, boolean showNotification) {
         super(new net.minecraft.world.item.crafting.Recipe.CommonInfo(showNotification),
                 new net.minecraft.world.item.crafting.CraftingRecipe.CraftingBookInfo(category, group),
-                pattern,
-                net.minecraft.world.item.ItemStackTemplate.fromNonEmptyStack(result));
+                pattern, result);
         this.group = group;
         this.category = category;
         this.output = result;
@@ -47,7 +46,7 @@ public class DiceUpgradeShapedRecipe extends ShapedRecipe {
     }
 
     public ItemStack output() {
-        return output;
+        return output.create();
     }
 
     private String astralGroup() {
@@ -107,7 +106,8 @@ public class DiceUpgradeShapedRecipe extends ShapedRecipe {
                         Codec.STRING.optionalFieldOf("group", "").forGetter(DiceUpgradeShapedRecipe::astralGroup),
                         CraftingBookCategory.CODEC.fieldOf("category").orElse(CraftingBookCategory.MISC).forGetter(DiceUpgradeShapedRecipe::astralCategory),
                         ShapedRecipePattern.MAP_CODEC.forGetter(recipe -> recipe.pattern),
-                        ItemStack.CODEC.fieldOf("result").forGetter(DiceUpgradeShapedRecipe::output),
+                        // Recipe reload can run before item components are bound.
+                        ItemStackTemplate.CODEC.fieldOf("result").forGetter(recipe -> recipe.output),
                         Codec.BOOL.optionalFieldOf("show_notification", true).forGetter(DiceUpgradeShapedRecipe::astralShowNotification)
                 ).apply(instance, DiceUpgradeShapedRecipe::new));
 
@@ -118,7 +118,7 @@ public class DiceUpgradeShapedRecipe extends ShapedRecipe {
             String group = buffer.readUtf();
             CraftingBookCategory category = buffer.readEnum(CraftingBookCategory.class);
             ShapedRecipePattern pattern = ShapedRecipePattern.STREAM_CODEC.decode(buffer);
-            ItemStack result = ItemStack.STREAM_CODEC.decode(buffer);
+            ItemStackTemplate result = ItemStackTemplate.STREAM_CODEC.decode(buffer);
             boolean showNotification = buffer.readBoolean();
             return new DiceUpgradeShapedRecipe(group, category, pattern, result, showNotification);
         }
@@ -127,7 +127,7 @@ public class DiceUpgradeShapedRecipe extends ShapedRecipe {
             buffer.writeUtf(recipe.astralGroup());
             buffer.writeEnum(recipe.astralCategory());
             ShapedRecipePattern.STREAM_CODEC.encode(buffer, recipe.pattern);
-            ItemStack.STREAM_CODEC.encode(buffer, recipe.output());
+            ItemStackTemplate.STREAM_CODEC.encode(buffer, recipe.output);
             buffer.writeBoolean(recipe.astralShowNotification());
         }
     }

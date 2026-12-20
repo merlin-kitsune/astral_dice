@@ -1,6 +1,15 @@
 package com.merlinkitsune.astral_dice.item.card;
+
+import com.merlinkitsune.astral_dice.advancement.CardGoals;
+import com.merlinkitsune.astral_dice.item.chip.BattleChipItem;
+import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
+import com.merlinkitsune.astral_dice.item.sign.LinglingSignManager;
+import java.util.function.ObjIntConsumer;
+import java.util.function.ToIntFunction;
+import com.merlinkitsune.astral_dice.item.sign.SignSkillUpgrade;
 import com.merlinkitsune.starengine.item.CuriosCompat;
 
+import com.merlinkitsune.astral_dice.item.sign.EmaSignItem;
 import com.merlinkitsune.astral_dice.component.AstralGameplayConstants;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
@@ -9,7 +18,6 @@ import com.merlinkitsune.astral_dice.item.chip.InfiniteGridChipItem;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.Holder;
 import net.minecraft.world.effect.MobEffect;
-import net.minecraft.world.effect.MobEffectInstance;
 
 
 import java.util.ArrayList;
@@ -17,51 +25,24 @@ import java.util.List;
 import com.merlinkitsune.astral_dice.item.ModItems;
 
 /**
- * 效果牌出牌冷却(窗口)核心逻辑。
+ * 管理效果牌的出牌轮次。每次成功出牌都按当时的充能状态重新计时，
+ * 无充能时为 {@value #COOLDOWN_SECONDS} 秒，有充能时上限为 {@value #CHARGE_COOLDOWN_CAP_SECONDS} 秒。
+ * 冷却到期后重置本轮计数和逐轮奖励，牌面效果的持续时间独立计算。
  *
- * 规则(冷却与效果判定分离):
- * - 基础出牌数固定为 1(游戏设计决定,不可配置)。
- * - 固定出牌数加成(佩戴即提供,不卸载一直有效):大背包 +1、忍术飞镖 +1。
- * - 临时出牌数加成(仅当前出牌周期有效,周期归零时清除):活体书页**命中前已有 ≥3 层标记**的目标时
- *   累计 +1(可叠加,非"效果存在即 +1"的开关式;补记入口 {@link #grantLivingPageCycleBonus})、
- *   命运的指引效果存在即 +1(覆盖式,不累计)、可口糖果满血触发 +1
- *   (每周期一次)、探天卫星轨道炮触发 +1(每 1:00 一次)、
- *   立牌主动技能一次性 +1({@link #grantBonusPlay},同样只作用于当前出牌轮)。
- * - 出牌数上限:min(1 + 固定 + 临时, {@link AstralGameplayConstants#MAX_EFFECT_CARD_PLAYS})
- *   实时计算,加成来源可叠加,但单轮总出牌数固定封顶 9 张(固定常量,非配置文件项)。
- * - **冷却与效果时长彻底分离(2026-09-30 用户裁决)**:只要出牌即启动冷却,且**同一轮内每次出牌都把它
- *   重置**为 {@link #COOLDOWN_SECONDS} 秒(30 → 45);出牌数打满不再单独判定,同样由该次出牌重置。
- *   冷却归零时出牌数归零(该周期结束)。
- *   效果牌自身的「效果时长」不再锁住出牌 —— 冷却归零后即便效果仍在生效,也可以立即开新一轮;
- *   出牌锁只看出牌数(见 {@link #isBlocked})。
- * - 效果牌轮次(出牌周期)定义:指当前出牌周期——不论出牌数是否已达上限——只要出牌冷却未结束,
- *   周期即未结束;冷却走完(出牌数归零)即周期结束。周期边界用于"每轮一次"类计数清理
- *   与新一轮开牌锁判定。
- *   ⚠️ 2026-09-30 起周期**不再**等待"效果牌自身的效果结束"。
- * - 冷却期间允许继续出牌累积出牌数(上限内);但**每次出牌都会把冷却重置**
- *   (2026-09-30 用户裁决)。
- * - 出牌数来源与上限全部实时计算(不缓存),卸载大背包/忍术飞镖立即生效,
- *   更换立牌/骰子无法刷新出牌锁。
- * - 出牌数/冷却/忍者临时出牌附件均已 .sync() 到客户端,客户端可执行与
- *   服务端一致的 isBlocked 预检(BaseEffectCardItem 在 use/interactLivingEntity
- *   中先做客户端预检,被阻止时不消耗卡片)。
- * - 冷却倒计时归 0 但 tick 尚未清零(每 20 tick 清理一次)的窗口内,旧计数
- *   视为新窗口(见 {@link #isBurstFull}),不会误锁新一轮。
- * - 效果待定判定通过 {@link #registerEffectPendingSource} 注册表统一提供(替代硬编码效果列表),
- *   新增效果牌时注册其"效果是否在生效"的判定即可。
+ * <p>冷却期间仍可用完本轮剩余次数。{@link #getMaxAllowed} 实时汇总基础次数、
+ * 装备和临时加成，单轮最多 {@value AstralGameplayConstants#MAX_EFFECT_CARD_PLAYS} 张。
+ * 客户端预检与服务端确认共用 {@link #isBlocked}。
  */
 public final class EffectCardPeriod {
     private EffectCardPeriod() {
     }
 
-    // === 冷却时长(模组侧口径,2026-09-30 用户裁决) ===
-    // ⚠️ 刻意**不**复用库 AstralGameplayConstants 的 30/20 秒:库的工作树(next, 2.0.0-SNAPSHOT)与
-    //    消费方引用的稳定线(1.0.5)存在版本落差,改库要跨分支 bump + 重发 + 三线 refresh;
-    //    故本模块自行持值,并由 EffectCardPeriod / ChargeManager / ModTooltipHandler 三处共源。
-    /** 效果牌冷却基础时长(秒):30 → 45(2026-09-30 用户裁决) */
+    /** 效果牌公共冷却的基础时长，单位为秒。 */
     public static final int COOLDOWN_SECONDS = 45;
-    /** 拥有「充能」时效果牌冷却的封顶秒数:20 → 30(2026-09-30 用户裁决) */
+    /** 至少有 1 层充能时的公共冷却上限，单位为秒。 */
     public static final int CHARGE_COOLDOWN_CAP_SECONDS = 30;
+    public static final int BASE_PLAYS = 1;
+
     // === 出牌数来源(可扩展) ===
     @FunctionalInterface
     public interface ExtraPlaySource {
@@ -78,7 +59,7 @@ public final class EffectCardPeriod {
     public interface EffectPendingSource {
         boolean isActive(Player player);
 
-        // 该待定来源对应的效果(用于计算剩余被锁时长;纯逻辑判定可返回 null 不参与时长计算)
+        // 供调试命令列出或清除效果。纯逻辑来源可返回 null。
         default MobEffect effect() {
             return null;
         }
@@ -103,7 +84,7 @@ public final class EffectCardPeriod {
         EFFECT_PENDING_SOURCES.add(source);
     }
 
-    // 注册"某效果生效期间出牌被锁"的来源(效果驱动,自动提供剩余被锁时长)
+    // 将可查询和清除的牌面效果登记到调试列表。
     public static void registerEffectPendingSource(MobEffect effect) {
         registerEffectPendingSource(new EffectPendingSource() {
             @Override
@@ -118,15 +99,7 @@ public final class EffectCardPeriod {
         });
     }
 
-    /**
-     * 「效果牌施加的效果」的权威清单(只读、去重、已剔除 {@code null})——供调试命令
-     * {@code /astralparty clearcardeffect} 使用。
-     *
-     * <p>与 {@link #EFFECT_PENDING_SOURCES} **同源**(逐条取 {@code effect()} 去重),因此
-     * 新增效果牌注册后自动纳入,不存在清单漂移;返回 {@link List#copyOf} 的不可变副本,
-     * 调用方无法改动注册表。注意本清单的语义是「效果牌留下的、会锁住出牌的效果」
-     * (= 出牌锁三条判据里的第 ③ 条),**不含**立牌主动效果与不参与出牌锁的展示类效果。
-     */
+    /** 供 clearcardeffect 使用的已注册效果列表，去重并跳过没有对应效果的来源。 */
     public static List<MobEffect> effectPendingEffects() {
         List<MobEffect> effects = new ArrayList<>();
         for (EffectPendingSource source : EFFECT_PENDING_SOURCES) {
@@ -188,23 +161,22 @@ public final class EffectCardPeriod {
     }
 
     static {
-        // 固定来源：大背包、忍术飞镖、装备骰子时的无线输电杆，各 +1。
+        // 装备提供的额外出牌次数。
         registerFixedSource(p -> hasCurio(p, ModItems.BIG_BACKPACK_CHIP.get()));
         registerFixedSource(p -> hasCurio(p, ModItems.NINJA_STAR_CHIP.get()));
         registerFixedSource(InfiniteGridChipItem::isEquipped);
-        // 临时来源(仅当前出牌周期有效,周期归零时清除):
-        // 活体书页已改为"每次使用累计 +1"的本周期计数(见 getMaxAllowed 的 LIVING_PAGE_CYCLE_BONUS),
-        // 不再注册为"效果存在即 +1"的开关式临时来源(否则会与累计计数重复计算);
-        // 2026-09-19 起该牌为纯即时伤害、不给玩家任何效果 ⇒ 也不再作为"效果待定"来源(见下方注释)。
+        registerFixedSource(new ExtraPlaySource() {
+            public boolean isActive(Player p) { return BattleChipItem.equipped(p, ModItems.ANCIENT_STAFF_CHIP); }
+            public int amount() { return BattleChipItem.STAFF_PLAYS; }
+        });
+        // 临时加成按当前效果和本轮标记计算。
         registerTemporarySource(p -> p.hasEffect(ModEffects.FATE_GUIDANCE.get()));     // 命运的指引效果(存在即 +1,覆盖式,不累计)
         registerTemporarySource(p -> ModAttachments.isCandyChipPlayBonusActive(p)); // 可口糖果:满血使用效果牌触发(每轮一次)
         registerTemporarySource(p -> ModAttachments.isSatellitePlayBonusActive(p)); // 探天卫星:使用轨道炮后触发(每 1:00 一次)
         // 立牌主动技能的一次性 +1 不再注册为"来源"(它是一次性授予、不是可由谓词反复判定的状态),
         // 直接由 EffectCardPeriod 的出牌轮自有字段承载,见 getMaxAllowed 的 EFFECT_CARD_BONUS_PLAYS。
 
-        // 效果待定来源(全部效果牌统一注册;新增效果牌在此追加或调用 registerEffectPendingSource)
-        // ⚠️ 活体书页**不在此列**(2026-09-19 用户裁决「移除所有原本效果器」):它已改为纯即时伤害、
-        //    不给玩家任何效果,出牌轮只由出牌数/冷却推进,不存在"等它的效果结束"这一步。
+        // 调试命令单独查询这些效果，出牌轮次由公共冷却决定。
         registerEffectPendingSource(ModEffects.MONSTER_LASER.get());
         registerEffectPendingSource(ModEffects.MONSTER_BRICK.get());
         registerEffectPendingSource(ModEffects.ORBITAL_STRIKE.get());
@@ -215,9 +187,25 @@ public final class EffectCardPeriod {
         registerEffectPendingSource(ModEffects.UNWAVERING.get());
     }
 
+    /** 下次出牌启动的公共冷却时长，单位为 tick。 */
+    public static long cooldownTicks(Player player) {
+        return ChargeManager.effectCardCooldownTicks(player, COOLDOWN_SECONDS * 20L);
+    }
+
     // 当前出牌数上限 = min(基础 1 + 固定 + 临时 + 本周期一次性追加, MAX_EFFECT_CARD_PLAYS)(实时计算)
     public static int getMaxAllowed(Player player) {
-        int extra = 0;
+        int permit = player instanceof net.minecraft.server.level.ServerPlayer server
+                ? com.merlinkitsune.astral_dice.item.sign.Permissions.plays(server)
+                : com.merlinkitsune.astral_dice.party.AiSignals.extra(player);
+        return Math.min(AstralGameplayConstants.MAX_EFFECT_CARD_PLAYS, ordinaryPlays(player) + permit);
+    }
+
+    static int ordinaryPlays(Player player) {
+        return Math.min(AstralGameplayConstants.MAX_EFFECT_CARD_PLAYS, uncappedPlays(player));
+    }
+
+    public static int uncappedPlays(Player player) {
+        int extra = SignSkillUpgrade.KOMACHI_EXTRA_PLAYS.value(player, 0);
         for (ExtraPlaySource source : FIXED_SOURCES) {
             if (source.isActive(player)) extra += source.amount();
         }
@@ -227,15 +215,20 @@ public final class EffectCardPeriod {
         // 活体书页:命中(前)已有 ≥3 层标记的目标时在本周期内累计 +1(仅当前周期,周期归零时清除;
         // 可叠加,非"效果存在即 +1"的开关式;补记入口 = grantLivingPageCycleBonus,且该入口自身封顶 9)
         extra += ModAttachments.getLivingPageCycleBonus(player);
-        // 符卡-福:每打出一次在本周期内累计 +1(方案 B;同样可叠加、同样受 min(9, 1+extra) 封顶)
+        // 符卡-福随本轮出牌累加，强化拒止的立牌奖励另计。
         extra += ModAttachments.getFuCardCycleBonus(player);
+        extra += EmaSignItem.extraPlaysThisRound(player);
         // 立牌主动技能一次性追加(仅当前出牌轮有效,周期结束由 clearRoundBonuses 清除)
-        extra += getBonusPlays(player);
+        if (CurioSlotUtil.hasDiceEquipped(player)) {
+            extra += getBonusPlays(player);
+            int repulsionPlays = ModAttachments.getRepulsionCycleBonus(player);
+            if (repulsionPlays > 0 && LinglingSignManager.isEquipped(player)) extra += repulsionPlays;
+        }
         // 防御性下界:附件被写成负值(异常/溢出)时不得让上限退化为 0 或负数——
         // 否则 count >= max 恒成立,出牌会被永久判定为"已打满"
         if (extra < 0) extra = 0;
         // 单轮出牌数固定封顶(常量 9,不写入配置文件)
-        return Math.min(AstralGameplayConstants.MAX_EFFECT_CARD_PLAYS, 1 + extra);
+        return BASE_PLAYS + extra;
     }
 
     /**
@@ -262,29 +255,41 @@ public final class EffectCardPeriod {
     }
 
     /**
-     * 「符卡-福」的「出牌数 +1」——**单点入口**(2026-09-26 用户终裁 = **方案 B:每张各 +1**)。
-     *
-     * <p>两个调用点约束(顺序不可颠倒):
-     * <ol>
-     *   <li>调用点只有**一处** = {@code FuCardItem#applyEffect};</li>
-     *   <li>它发生在 {@code BaseEffectCardItem#tryUseCard} 的 {@code applyEffect} 之内,
-     *       **早于** {@link #registerPlay} —— 否则 registerPlay 的 {@code count >= getMaxAllowed}
-     *       会以上限的旧值成立,该次出牌被当"已打满"而立即进入 30 秒冷却,
-     *       净效果「消耗 1 张 / 返还 1 次出牌」不成立。</li>
-     * </ol>
-     *
-     * <p><b>方案 B 的口径</b>(照 {@link #grantLivingPageCycleBonus} 先例):
-     * 每次打出**都**给本周期计数器 {@link ModAttachments#FU_CARD_CYCLE_BONUS} +1(不做"每轮一次"的
-     * 拒绝判断、**不**走 {@link #grantBonusPlay} 的二进制槽位 ⇒ 与忍者立牌主动 +1 **彻底解耦**,
-     * 两者可叠加);该计数器计入 {@link #getMaxAllowed} 的 extra,并受
-     * {@link AstralGameplayConstants#MAX_EFFECT_CARD_PLAYS} 全局封顶(单轮最多 9 张);
-     * 周期归零时由 {@link #clearRoundBonuses} 与活体书页计数器同址清零。
+     * 符卡-福每次成功使用都给本轮增加 1 次出牌机会，与忍者的额外次数叠加。
+     * 加成计入 {@link #getMaxAllowed}，本次出牌仍照常重置冷却。
      */
     public static boolean grantFuCardBonusPlay(Player player) {
-        if (player == null) return false;
-        int current = ModAttachments.getFuCardCycleBonus(player);
-        if (current >= AstralGameplayConstants.MAX_EFFECT_CARD_PLAYS) return false;
-        ModAttachments.setFuCardCycleBonus(player, current + 1);
+        return grantCycleBonusPlays(player, 1);
+    }
+
+    /** Cumulative extra plays granted by a card in the current round, under the shared play cap. */
+    public static boolean grantCycleBonusPlays(Player player, int plays) {
+        return grantCycleBonusPlays(player, plays, ModAttachments::getFuCardCycleBonus, ModAttachments::setFuCardCycleBonus);
+    }
+
+    public static void grantEmaCycleBonus(Player player) {
+        grantCycleBonusPlays(player, EmaSignItem.EXTRA_EFFECT_CARD_PLAYS, ModAttachments::getEmaCycleBonus,
+                (owner, plays) -> {
+                    if (plays == EmaSignItem.EXTRA_EFFECT_CARD_PLAYS) ModAttachments.setEmaCycleBonus(owner, plays);
+                });
+    }
+
+    public static boolean grantRepulsionCycleBonus(Player player, int plays) {
+        return grantCycleBonusPlays(player, plays, ModAttachments::getRepulsionCycleBonus, ModAttachments::setRepulsionCycleBonus);
+    }
+
+    private static boolean grantCycleBonusPlays(Player player, int plays, ToIntFunction<Player> getBonus,
+                                               ObjIntConsumer<Player> setBonus) {
+        if (player == null || plays <= 0) return false;
+        long cooldown = ModAttachments.getEffectCardCooldownEnd(player);
+        // 计时已结束时，先清除旧回合再计入这张牌的奖励。
+        if (cooldown > 0 && player.level().getGameTime() >= cooldown) {
+            finishRound(player);
+        }
+        int current = getBonus.applyAsInt(player);
+        int cap = AstralGameplayConstants.MAX_EFFECT_CARD_PLAYS;
+        if (current >= cap) return false;
+        setBonus.accept(player, current + Math.min(plays, cap - current));
         return true;
     }
 
@@ -295,10 +300,7 @@ public final class EffectCardPeriod {
      * 「单轮出牌数封顶 {@link AstralGameplayConstants#MAX_EFFECT_CARD_PLAYS}」的全局规则。
      * 判定用的层数由调用方({@code combat/LivingPageImpact#resolve})在**施加本次 1 层标记之前**读取。
      *
-     * <p><b>跨轮保护</b>:本方法在**命中时**才被调用(飞行结束),与出牌不在同一 tick;
-     * 若该出牌轮已归零(忍者宽限强重置等),不得把这次补记漏记到新一轮里 ⇒ 以
-     * {@link #getPlayCount} > 0(本轮仍存活)为前提。正常路径下飞行期间活体书页效果仍在生效
-     * ({@link #registerEffectPendingSource}),出牌轮不可能归零。
+     * <p>命中可能晚于出牌。若出牌计数已清零，跳过这次补记。
      *
      * <p>与 {@link #grantBonusPlay} 的区别:后者是立牌主动技能的**一次性**授予(同一轮只成功一次),
      * 本方法每次满足条件的命中都可累加,但累加值本身也封顶
@@ -317,33 +319,34 @@ public final class EffectCardPeriod {
 
     /**
      * 出牌轮归零:清除全部"仅当前出牌轮有效"的出牌数加成与标记。
-     * <b>唯一入口</b> —— 仅由 {@link #registerPlay} 的周期边界、{@link #tick} 的周期结束(情形 1)
-     * 与 {@link #forceResetRound}(忍者宽限期满的强重置)调用
+     * {@link #forceResetRound} 统一清理到期回合和忍者宽限期满的强制重置
      * (玩家死亡清理自 2026-09-15「S4-C6 清理无效项」裁决后不再调用:这些键不是随死亡复制,
      * 新实体上本就是默认值),禁止在别处各自列一遍
      * (历史上分散清理曾导致状态残留与"上限中途下降"的永久锁死 BUG)。
      *
-     * <p>⚠️ 2026-10-05:本方法原有一行 {@code ElectricGloveChipItem.disarmAoe(player)}
+     * <p>⚠️ 本方法原有一行 {@code ElectricGloveChipItem.disarmAoe(player)}
      * (解除电击手套的「周期武装」)随「周期溅伤 → 该牌本次扩散」改造**一并移除** ——
      * 新版电击手套不再持有任何玩家级武装状态,自然没有「周期归零时要清」的东西。
      * (旧注释里那条 {@code forceResetRound} 与 {@code tick} 清理口径不等价的教训仍有效:
      * 本方法仍是"两条轮次完全重置路径共用同一套清理口径"的唯一落点。)
      */
     public static void clearRoundBonuses(Player player) {
+        CardGoals.reset(player);
+        com.merlinkitsune.astral_dice.item.sign.DragonSkill.newRound(player);
         ModAttachments.setEffectCardBonusPlays(player, 0);
         ModAttachments.setCandyChipPlayBonusActive(player, false);
         ModAttachments.setSatellitePlayBonusActive(player, false);
         ModAttachments.setLivingPageCycleBonus(player, 0);
-        // 符卡-福本周期累计(方案 B):与活体书页计数器同址清零
+        // 清除出牌带来的累计追加次数。
         ModAttachments.setFuCardCycleBonus(player, 0);
-        // ⚠️ 2026-10-05:原有的 ElectricGloveChipItem.disarmAoe(player) 已随电击手套改造移除
+        ModAttachments.setRepulsionCycleBonus(player, 0);
+        ModAttachments.setEmaCycleBonus(player, 0);
+        // ⚠️ 原有的 ElectricGloveChipItem.disarmAoe(player) 已随电击手套改造移除
         //    (新版不再持有任何玩家级武装状态)。
     }
 
     /**
-     * 出牌轮"完全重置"回调(第二批「立牌主动技能三态化」第 4 条):**只**在本方法的两个调用点触发——
-     * {@link #tick} 的情形 1(冷却到期后计数归零)与 {@link #registerPlay} 的周期边界块;
-     * 情形 2/3(未打满的收尾冷却、不变量违例修复)**不构成"完全重置"**,不得调用。
+     * 回合完成后通知立牌主动技能。已有冷却尚未结束或仅修复冷却计时的回合仍在进行。
      *
      * <p>用途:忍者立牌主动"忍术连击"的锁定跟随出牌周期,其主动冷却从"该轮出牌状态完全重置那一刻"开始
      * (见 {@code BaseSignItem#onEffectCardRoundReset})。
@@ -355,7 +358,7 @@ public final class EffectCardPeriod {
     /**
      * 强制重置当前出牌轮(忍者主动"宽限 1:00 内未出任何效果牌"的保险,见
      * {@code BaseSignItem#tickSignActiveLock}):出牌数、出牌冷却与全部"每轮一次"标记一并归零
-     * (与 {@link #tick} 情形 1 / {@link #registerPlay} 周期边界同一套写法,不另列清理项)。
+     * (与 {@link #tick} 和 {@link #registerPlay} 处理轮次到期时共用清理逻辑)。
      *
      * <p>**不**回调 {@link #onRoundFullyReset}:调用方自行决定后续迁移
      * (忍者在此之后立即让自己的主动技能进入冷却)。
@@ -366,15 +369,17 @@ public final class EffectCardPeriod {
         clearRoundBonuses(player);
     }
 
+    private static void finishRound(Player player) {
+        forceResetRound(player);
+        onRoundFullyReset(player);
+    }
+
     // 本轮已出牌数
     public static int getPlayCount(Player player) {
         return ModAttachments.getEffectCardPlayCount(player);
     }
 
-    // 周期是否已满(出牌数达到上限)
-    // 注意:冷却倒计时已归 0 但 tick 尚未清零(每 20 tick 才清理一次)时,旧计数不再视为"满"——
-    // 视为新窗口,避免冷却结束瞬间误锁新一轮(registerPlay 内部有同样的 stale 处理)。
-    // 本方法保持只读,客户端(附件已同步)可安全调用做预检。
+    /** 到期即进入新一轮，即使清理计数的 tick 尚未执行也可出牌。 */
     public static boolean isBurstFull(Player player) {
         long cdEnd = ModAttachments.getEffectCardCooldownEnd(player);
         if (cdEnd > 0 && player.level().getGameTime() >= cdEnd) return false;
@@ -389,8 +394,7 @@ public final class EffectCardPeriod {
         return cdEnd > 0 && player.level().getGameTime() < cdEnd;
     }
 
-    // 是否仍有效果牌效果在生效(单个轮询内所有已出效果牌的效果结束后才可重新出牌)
-    // 通过 EffectPendingSource 注册表统一判定,新增效果牌注册后自动生效
+    /** 供调试命令查询仍在生效的牌面效果。该结果不参与出牌判定。 */
     public static boolean isEffectPending(Player player) {
         for (EffectPendingSource source : EFFECT_PENDING_SOURCES) {
             if (source.isActive(player)) {
@@ -400,45 +404,25 @@ public final class EffectCardPeriod {
         return false;
     }
 
-    // 剩余被锁 tick:取“全局冷却结束时间”与“所有效果牌效果中最长的结束时间”的较大值
-    // (遍历 EFFECT_PENDING_SOURCES,由各来源的 effect() 推导剩余时长,与出牌锁判定保持单一注册源)
+    /** 公共冷却剩余的游戏刻数。 */
     public static long getRemainingBlockTicks(Player player) {
-        // 2026-09-30:只反映**出牌冷却**剩余(效果牌自身的效果时长不再计入出牌锁)
         long now = player.level().getGameTime();
         return Math.max(0, ModAttachments.getEffectCardCooldownEnd(player) - now);
     }
 
-    // 剩余被锁秒数(向上取整)
+    // 公共冷却剩余秒数，向上取整。
     public static int getRemainingBlockSeconds(Player player) {
         return (int) Math.ceil(getRemainingBlockTicks(player) / 20.0);
     }
 
-    private static int remainingEffectTicks(Player player, MobEffect effect) {
-        MobEffectInstance instance = player.getEffect(effect);
-        return instance != null ? instance.getDuration() : 0;
-    }
-
-
-    /**
-     * 出牌锁判定:**只看本轮出牌数是否已达上限**。
-     *
-     * <p>2026-09-30 用户裁决后:冷却进行中<b>不</b>拦(玩家可继续用掉本轮剩余出牌数);
-     * 「效果待定」(效果牌留下的效果仍在生效)<b>不再</b>锁住出牌 —— 出牌锁与效果时长彻底分离。
-     */
+    /** 本轮出牌次数用尽时才拦截出牌。 */
     public static boolean isBlocked(Player player) {
-        // 2026-09-30 用户裁决:出牌锁只看出牌数 —— 「效果待定」不再锁牌(冷却与效果时长彻底分离);
-        // 冷却进行中同样不拦(玩家仍可用掉本轮剩余的出牌数)。
         return isBurstFull(player);
     }
 
     /**
-     * 出牌登记:出牌数 +1(调用前需通过 {@link #isBlocked} 校验)。
-     *
-     * <p><b>冷却在每次出牌时启动/重置(2026-09-30 用户裁决)</b>:不再要求"打满上限"才进冷却 ——
-     * 出任何一张牌都会把冷却到期时刻写成 {@code now + EffectCardPeriod.COOLDOWN_SECONDS}(45 秒),
-     * 同一轮内连续出牌会不断把到期时刻推后(最后一次出牌之后 45 秒冷却结束);
-     * 冷却归零后由 {@link #tick} 清空出牌数占用。任何增加出牌数的手段(固定/临时来源、立牌主动的一次性 +1)
-     * 都只能提高上限,不能绕过 {@link AstralGameplayConstants#MAX_EFFECT_CARD_PLAYS} 这一最高优先级封顶。
+     * 通过 {@link #isBlocked} 检查并成功使用效果牌后，登记本次出牌。
+     * 每次登记都按 {@link #cooldownTicks} 计算到期时刻。两次出牌之间的充能变化不会改写已有倒计时。
      */
     public static void registerPlay(Player player) {
         // 忍者主动"锁定(生效中)"期的出牌佐证(第二批「三态化」第 4 条):期内**出过任何效果牌**即置真。
@@ -451,55 +435,18 @@ public final class EffectCardPeriod {
         long now = player.level().getGameTime();
         long cooldown = ModAttachments.getEffectCardCooldownEnd(player);
         int played = ModAttachments.getEffectCardPlayCount(player);
-        // 周期边界(任一成立即开新周期:先归零再登记,避免跨窗口残留计数):
-        //   ① 冷却倒计时已归 0 但 tick 尚未清理;
-        //   ② 不变量违例 —— 出牌数已达当轮上限却**没有**冷却在跑(只可能来自"上限在周期中途下降",
-        //      见 tick 的 2026-09-14 严重 BUG 说明)。此处把它当新周期处理,保证无论调用方如何,
-        //      registerPlay 自身不会留下"count >= max 且无冷却"的死状态。
+        // 先清理已到期的轮次，或缺少冷却记录且次数已用尽的旧计数。
         if ((cooldown > 0 && now >= cooldown)
                 || (cooldown <= 0 && played > 0 && played >= getMaxAllowed(player))) {
-            ModAttachments.setEffectCardCooldownEnd(player, 0);
-            ModAttachments.setEffectCardPlayCount(player, 0);
-            // 周期归零:一次性出牌数加成 / 可口糖果 / 探天卫星 / 活体书页累计 统一清除
-            clearRoundBonuses(player);
-            // 出牌轮完全重置:通知立牌主动(忍者在此刻起主动技能冷却)
-            onRoundFullyReset(player);
-            cooldown = 0;
+            finishRound(player);
         }
         int count = ModAttachments.getEffectCardPlayCount(player) + 1;
         ModAttachments.setEffectCardPlayCount(player, count);
-        // 仅当本次出牌打满当前上限时才进入冷却(未打满不开始倒计时)。
-        // 2026-09-15(D-1 配套):一轮冷却**已在跑**时不得被"冷却期间的补牌"重启或延长——
-        // 未打满的一轮在计时器结束后已开始冷却(见 tick),此时 count 尚未达上限,玩家仍可补完
-        // 剩余出牌数(上限内);若补牌打满时重开 30 秒,会把该轮冷却从"计时器结束时刻"拖到
-        // "最后一次补牌时刻"(补得越晚冷却越长,持续出牌时周期永不结束)。
-        // 判据用"是否仍在进行中"(cooldown > 0 && now < cooldown):仍在进行中 ⇒ 保持原到期时刻
-        // 不变(什么都不写);仅当没有冷却在跑(为 0 或已到期)时才写入 now + cooldownTicks。
-        // 正常打满路径(无冷却在跑)与改动前逐字等价。
-        // 2026-09-30 用户裁决:冷却与「效果牌自身的效果时长」彻底分离 —— **每次出牌都启动/重置**冷却。
-        // 同一轮内连续出牌会不断把到期时刻推后(最后一张牌之后 COOLDOWN_SECONDS 秒冷却结束);
-        // 打满上限时同样走这一行(不再单独判「已打满」)。
-        long cooldownTicks = ChargeManager.effectCardCooldownTicks(player, COOLDOWN_SECONDS * 20L);
+        long cooldownTicks = cooldownTicks(player);
         ModAttachments.setEffectCardCooldownEnd(player, now + cooldownTicks);
     }
 
-    /**
-     * 每 tick 调用(实际每 20 tick 一次,见 {@code PlayerTickEvents#onPlayerTick})。
-     *
-     * <p>三种情形:
-     * <ol>
-     *   <li><b>冷却已到期</b>:出牌数与全部"每轮一次"标记归零,周期结束(原有行为);</li>
-     *   <li><b>不变量违例的修复(2026-09-14 严重 BUG)</b>:出牌数已达当轮上限、却<b>没有</b>冷却在跑。
-     *       该状态只可能来自「上限在周期中途下降」——卸下大背包/忍术飞镖(固定 +1)、
-     *       卸下可口糖果/探天卫星筹码、命运的指引效果到期等,
-     *       都会让 {@link #getMaxAllowed} 实时变小,而 {@link #registerPlay} 当初是按<b>当时的</b>上限
-     *       判定"未打满、不进入冷却"的,于是计数留存下来。旧实现此处 {@code if (cooldown <= 0) return;}
-     *       直接返回 ⇒ 计数永远清不掉、{@link #isBurstFull} 永远为真 ⇒ <b>效果牌永久不可用</b>,
-     *       界面停在「本轮出牌数已用完!剩余冷却 0 秒」,且摘掉任何筹码/立牌都无法恢复
-     *       (计数是玩家附件,与物品无关)。这里按既定口径「打满上限即进入冷却」补上这一轮冷却,
-     *       使其在一轮冷却后走情形 1 正常清除。</li>
-     * </ol>
-     */
+    /** 公共冷却到期时结算本轮。若旧计数已达上限且缺少到期时间，补记一次冷却以便恢复。 */
     public static void tick(Player player) {
         long now = player.level().getGameTime();
         long cooldown = ModAttachments.getEffectCardCooldownEnd(player);
@@ -507,20 +454,12 @@ public final class EffectCardPeriod {
         if (cooldown > 0 && now < cooldown) return;          // 冷却进行中:不动
         if (cooldown <= 0) {
             if (played <= 0) return;                          // 无残留(不凭空开冷却)
-            // 不变量违例:出牌数已达当轮上限、却**没有**冷却在跑(只可能来自"上限在周期中途下降",
-            // 见 2026-09-14 的说明)⇒ 按「打满即进入冷却」补上这一轮,使其在一轮冷却后正常清除。
             if (played < getMaxAllowed(player)) return;
-            long recoverTicks = ChargeManager.effectCardCooldownTicks(player, COOLDOWN_SECONDS * 20L);
+            long recoverTicks = cooldownTicks(player);
             ModAttachments.setEffectCardCooldownEnd(player, now + recoverTicks);
             return;
         }
-        ModAttachments.setEffectCardCooldownEnd(player, 0);
-        ModAttachments.setEffectCardPlayCount(player, 0);
-        // 周期归零:一次性出牌数加成(立牌主动) / 可口糖果(每轮一次) / 探天卫星(每 1:00 一次) /
-        // 活体书页本周期累计 / 电击手套本周期武装,统一清除(唯一入口,避免各处各列一遍导致残留)
-        clearRoundBonuses(player);
-        // 出牌轮完全重置:通知立牌主动(忍者在此刻起主动技能冷却)
-        onRoundFullyReset(player);
+        finishRound(player);
     }
 
     private static boolean hasCurio(Player player, net.minecraft.world.item.Item item) {

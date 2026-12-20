@@ -1,5 +1,7 @@
 package com.merlinkitsune.astral_dice.item.card;
 
+import com.merlinkitsune.astral_dice.screen.CardInventoryMenu;
+import com.merlinkitsune.astral_dice.combat.RadiusTargets;
 import com.merlinkitsune.astral_dice.component.AppliedStone;
 import com.merlinkitsune.astral_dice.component.ModDataComponents;
 import com.merlinkitsune.astral_dice.component.WeaponEnhancement;
@@ -23,39 +25,9 @@ import java.util.UUID;
 import java.util.function.Predicate;
 
 /**
- * 「临时牌」统一工具类(绿洲女王立牌 nardis 主动「女王特权」)。
- *
- * <h2>临时牌的语义</h2>
- * 带 {@link ModDataComponents#TEMPORARY_CARD} 组件的卡牌 = 临时牌:有效期 3:00(真值 = 原生效果实例
- * {@link ModEffects#NARDIS_PRIVILEGE}),期间**不可丢弃**、**不可移入其它容器**、带附魔光效;
- * 效果结束(自然到期 / 被外力移除 / 死亡 / 重登自检)即**整体清空**(含已装配到骰子里的那些);
- * 同时持有的张数**上限** = {@link #MAX_TEMPORARY_CARDS}(= 9,叠加补给的上限,2026-09-27 用户裁决⑦)。
- *
- * <h2>为什么「只有物品标记」不够</h2>
- * 装备卡牌会**销毁**物品栈、卸除时按 {@code (type, uses)} 重建全新栈 —— 见
- * {@code screen/CardInventoryMenu#saveToDice} 内既有注释。故临时性在「已装配」状态下由
- * {@link AppliedStone#temporary()} 承载,本类清理时两者一起处理。
- *
- * <h2>落点</h2>
- * <ul>
- *   <li>发放:{@link #grantNardisPrivilege(Player)}(= 2 张战斗牌 + 1 张效果牌,2026-09-27 用户裁决①)
- *       与通用的 {@link #grantRandom(Player, RandomCardHandler.CardCategory, int)}
- *       (两者都走 {@link VitaminPillChipItem#giveCard} 发牌漏斗,保证「获得卡牌」类触发器全部生效);</li>
- *   <li>清理:{@link #purgeAll(Player)}(幂等,调用点 = 释放路径之外的**死亡**、**卸下绿洲女王立牌**
- *       (2026-09-27 用户裁决「卸除即清理」,见 {@code NardisSignItem#clearSignData})与到期清牌)
- *       与玩家级 tick 自检
- *       {@link #tick(Player)}(收口条件只有一条:**无效果 ⇒ 清牌**;
- *       上一版的「无牌 ⇒ 移除效果」反向分支已按 2026-09-27 用户裁决删除 —— 牌被用光**不再**提前结束效果);</li>
- *   <li>保护:不可丢弃见 {@link CardItem#onDroppedByPlayer} 与
- *       {@code event/TemporaryCardEvents};不可移入容器与附魔光效见
- *       {@link #isPlacementBlocked(ItemStack, boolean)}(槽位面:两个 mixin)、
- *       {@link #fitsInsideContainer(ItemStack, boolean)} 与 {@link #glint(ItemStack, boolean)}
- *       (物品面:**两个牌根类** {@link CardItem} 与 {@link BaseEffectCardItem} 各覆写一次,
- *       判据只有这一份)。</li>
- * </ul>
- *
- * <p>全类不新增任何玩家附件:计数与清理都是**读时现算**,清理动作全程 try/catch(Throwable) 只记日志,
- * 绝不让 tick / 死亡流程崩。
+ * 临时牌绑定获得者。物品组件记录临时性，装配到骰子后由 {@link AppliedStone#temporary()} 保存标记。
+ * 技能结束时清理物品栏、菜单和装配数据。丢弃与容器写入共享临时牌判据。
+ * 发牌走通用发放入口，使获得卡牌的联动照常结算。
  */
 public final class TemporaryCardUtil {
     private static final Logger LOGGER = LoggerFactory.getLogger(TemporaryCardUtil.class);
@@ -100,9 +72,7 @@ public final class TemporaryCardUtil {
     private TemporaryCardUtil() {
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  标记读写
-    // ══════════════════════════════════════════════════════════════════════════
 
     /** 该物品栈是否为临时牌(唯一的物品侧判据;光效/丢弃/容器拦截全部走这里) */
     public static boolean isTemporary(ItemStack stack) {
@@ -165,7 +135,7 @@ public final class TemporaryCardUtil {
     /**
      * 打上标记,到期刻对齐「现在 + 效果剩余」,并写入**指定**获得者。
      *
-     * <p>装配回环专用:卡牌栏卸下时由 {@code screen/CardInventoryMenu#loadFromDice} 重建物品栈,
+     * <p>装配回环专用:卡牌栏卸下时由 {@code screen/CardInventoryMenu#syncFromDice} 重建物品栈,
      * 那份获得者真值在 {@link AppliedStone#owner()} 里 —— 若这里沿用「当前玩家」,把骰子转手给
      * 别人再卸下就能把别人的牌洗成自己的(2026-10-27 用户裁决要堵的正是这条路)。
      */
@@ -207,7 +177,7 @@ public final class TemporaryCardUtil {
     /**
      * 是否**非法持有**:是临时牌,但不是本玩家的(他人发放 / 他人经第三方存储转手 / 老存档无主牌)。
      *
-     * <p>2026-10-27 用户裁决:临时牌只能由**获得者**持有与使用 —— 其他玩家即使自己也处于女王特权
+     * <p>临时牌只能由**获得者**持有与使用 —— 其他玩家即使自己也处于女王特权
      * 状态,拿到别人的临时牌也一律到手即清除。全部「持有 / 使用」闸门(物品栏巡查 / 卡牌栏槽位 /
      * 效果牌出牌 / 骰子装配巡查)都收敛到本判据。
      */
@@ -302,6 +272,7 @@ public final class TemporaryCardUtil {
             var menu = player.containerMenu;
             if (menu != null) {
                 for (Slot slot : menu.slots) {
+                    if (menu instanceof CardInventoryMenu cards && slot.index < cards.getCardSlots()) continue;
                     if (slot.container == null) continue;         // 无容器槽位无法安全写入,跳过
                     ItemStack stack = slot.getItem();
                     if (!isTemporary(stack)) continue;
@@ -320,8 +291,7 @@ public final class TemporaryCardUtil {
         }
         try {
             var level = player.level();
-            var box = player.getBoundingBox().inflate(DROP_SWEEP_RADIUS);
-            for (ItemEntity entity : level.getEntitiesOfClass(ItemEntity.class, box)) {
+            for (ItemEntity entity : RadiusTargets.find(level, ItemEntity.class, player.position(), DROP_SWEEP_RADIUS, e -> true)) {
                 ItemStack stack = entity.getItem();
                 if (!isTemporary(stack)) continue;
                 removed += stack.getCount();
@@ -337,9 +307,7 @@ public final class TemporaryCardUtil {
         return removed;
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  物品级覆写判据(普通牌 CardItem 与效果牌 BaseEffectCardItem 共用同一份实现)
-    // ══════════════════════════════════════════════════════════════════════════
 
     /**
      * 「附魔光效」判据(唯一实现):临时牌常亮,其余原样交回原版判定。
@@ -391,9 +359,7 @@ public final class TemporaryCardUtil {
         return !isTemporary(stack) && vanillaAllows;
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  发放(主动技能与探针共用)
-    // ══════════════════════════════════════════════════════════════════════════
 
     /**
      * 女王特权主动的发放(2026-09-27 用户裁决①;上限口径见裁决⑦):**先 2 张战斗牌,再 1 张效果牌**
@@ -422,6 +388,10 @@ public final class TemporaryCardUtil {
      * <p>⚠️ 本方法**不清空**任何既有临时牌(2026-09-27 用户裁决:叠加补给,取消「先清空再发」)。
      */
     public static int grantNardisPrivilege(Player player) {
+        return grantNardisPrivilege(player, 0);
+    }
+
+    public static int grantNardisPrivilege(Player player, int extraBattleCards) {
         if (player == null || player.level().isClientSide()) return 0;
         int budget = MAX_TEMPORARY_CARDS - countTemporaryTotal(player);
         if (budget <= 0) return 0;                    // 已达上限:一张都不发(与 handleUse 的拒绝同一判据)
@@ -429,7 +399,8 @@ public final class TemporaryCardUtil {
                 Math.min(GRANT_BATTLE_COUNT, budget));
         int effectBudget = Math.min(GRANT_EFFECT_COUNT, Math.max(0, budget - granted));
         granted += grantRandom(player, RandomCardHandler.CardCategory.EFFECT, effectBudget);
-        return granted;
+        return granted + grantRandom(player, RandomCardHandler.CardCategory.BATTLE,
+                Math.min(extraBattleCards, budget - granted));
     }
 
     /**
@@ -482,9 +453,7 @@ public final class TemporaryCardUtil {
         return free;
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  计数(读时现算,不落附件)
-    // ══════════════════════════════════════════════════════════════════════════
 
     /** 当前玩家**身上**(主物品栏 0..35 + 副手;主手是物品栏中的一格)带临时标记的卡牌总张数 */
     public static int countTemporary(Player player) {
@@ -531,9 +500,7 @@ public final class TemporaryCardUtil {
         return result.isPresent() ? result.get().stack() : ItemStack.EMPTY;
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  容器拦截(两个 mixin 与探针共用的唯一判据)
-    // ══════════════════════════════════════════════════════════════════════════
 
     /**
      * 放置拦截判据(唯一实现):临时牌 **且** 目标槽不是「玩家自己的槽 / 本模组卡牌栏槽」⇒ 拦截。
@@ -576,9 +543,7 @@ public final class TemporaryCardUtil {
         return true;
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  清理
-    // ══════════════════════════════════════════════════════════════════════════
 
     /**
      * 清空该玩家的**全部**临时牌(幂等),返回移除的总张数。
@@ -606,44 +571,21 @@ public final class TemporaryCardUtil {
             LOGGER.error("[Astral Dice][TemporaryCard] 清空骰子装配栏临时牌失败", t);
         }
         try {
-            removed += purgeOpenMenuAndCursor(player);
+            removed += purgeCursor(player);
         } catch (Throwable t) {
             LOGGER.error("[Astral Dice][TemporaryCard] 清空打开的容器/光标临时牌失败", t);
         }
         return removed;
     }
 
-    /**
-     * 玩家**当前打开的容器**里挂着的临时牌 + **鼠标光标**上那一张(2026-09-24 补,死亡清理范围)。
-     *
-     * <p>为什么必须补(两条「跨死亡存活」的路径):
-     * <ol>
-     *   <li>本模组卡牌栏菜单({@code screen/CardInventoryMenu})把自己那份 {@code cardContainer}
-     *       当作「骰子卡牌栏的真值」,而**牌进了这个容器就不在物品栏里** ⇒ {@link #purgeInventory}
-     *       扫不到;更糟的是该菜单关闭时({@code removed()})会把容器内容**写回骰子**
-     *       ({@code saveToDice()} 会透传 {@code temporary} 标记)。死亡流程里 {@code purgeAll} 跑在
-     *       {@code dropAllDeathLoot} **之前**(见 {@code event/PlayerLifecycleHandler} 的时序注释),
-     *       而容器内容根本不在掉落清单里 ⇒ 死亡时若卡牌栏还开着,这些临时牌会**跨死亡存活**
-     *       并借「关闭菜单」回到骰子里 —— 正是「死亡应强制清空全部临时牌」的反例;</li>
-     *   <li>光标栈({@code containerMenu#getCarried()})既不在物品栏也不在骰子里 ⇒ 同样扫不到;
-     *       容器关闭时原版会把光标栈退回物品栏 ⇒ 又是一条存活路径
-     *       (AGENTS 里登记的 F4 早已指出「光标不计入也不被 purgeAll 清理」)。</li>
-     * </ol>
-     * 卡牌栏容器的清理委托给它自己的 {@code purgeTemporaryCards()}(判据同源);
-     * 光标只清空**临时牌**那一栈,不影响任何其它物品。
-     */
-    private static int purgeOpenMenuAndCursor(Player player) {
+    /** 清理光标上的临时牌，避免关界面时返回物品栏。装配中的牌已由骰子记录清理。 */
+    private static int purgeCursor(Player player) {
         var menu = player.containerMenu;
         if (menu == null) return 0;
-        int removed = 0;
-        if (menu instanceof com.merlinkitsune.astral_dice.screen.CardInventoryMenu cardMenu) {
-            removed += cardMenu.purgeTemporaryCards();
-        }
         ItemStack carried = menu.getCarried();
-        if (isTemporary(carried)) {
-            removed += carried.getCount();
-            menu.setCarried(net.minecraft.world.item.ItemStack.EMPTY);
-        }
+        if (!isTemporary(carried)) return 0;
+        int removed = carried.getCount();
+        menu.setCarried(ItemStack.EMPTY);
         return removed;
     }
 
@@ -767,9 +709,6 @@ public final class TemporaryCardUtil {
             }
             var menu = player.containerMenu;
             if (menu != null) {
-                if (menu instanceof com.merlinkitsune.astral_dice.screen.CardInventoryMenu cardMenu) {
-                    removed += cardMenu.purgeIllegalCards();
-                }
                 ItemStack carried = menu.getCarried();
                 if (isIllegalHold(carried, player)) {
                     removed += carried.getCount();
@@ -799,7 +738,7 @@ public final class TemporaryCardUtil {
      *       获得者本人的牌毫发无损(2026-10-27 用户裁决:临时牌只能由获得者持有与使用)。</li>
      * </ol>
      *
-     * <p>⚠️ **反向分支已删除(2026-09-27 用户裁决)**:上一版为配合「冻结(使用中)」态加的
+     * <p>⚠️ **反向分支已删除**:上一版为配合「冻结(使用中)」态加的
      * 「效果还在、但一张临时牌都没有 ⇒ 立刻移除效果」(连同其"施加当拍"防抖)已全部删除 ——
      * 牌被用光**不再**提前结束效果;效果只由 3:00 自然到期 / 外力移除 / 玩家死亡结束,
      * 届时本方法的第 1 条清空剩余临时牌。

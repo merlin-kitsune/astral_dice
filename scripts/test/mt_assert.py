@@ -4,9 +4,9 @@
 本文件是旧编排器断言器（1537 行）的 python 等价物，子命令、参数名、机器行、
 退出码逐字对齐；ps1 侧即将物理删除，手动「读一条增量日志 / 判一条断言」的能力必须由它承接。
 
-子命令：snapshot / log / absent / crash / kubejs / mixin / eval / state
+子命令：snapshot / log / absent / crash / mixin / eval / state
 机器行：MT_SNAPSHOT: / MT_ASSERT_LOG: / MT_ASSERT_ABSENT: / MT_ASSERT_CRASH: /
-        MT_ASSERT_KUBEJS: / MT_ASSERT_MIXIN: / MT_ASSERT_EVAL: / MT_ASSERT_STATE:
+        MT_ASSERT_MIXIN: / MT_ASSERT_EVAL: / MT_ASSERT_STATE:
 退出码：PASS 0 / FAIL 1 / ERROR 2 / BLOCKED 11（端点不可用）；INCONCLUSIVE 一律 0 且不记 FAIL。
 
 与 ps1 的唯一刻意差异：多了 --help / -h（ps1 把 --help 当未知参数报 MT_ERROR + 2）。
@@ -45,10 +45,7 @@ AUTOJS_RECORD_FILE = os.path.join(TEST_DIR, "cases", ".mt_autojs.json")
 
 # latest —— 客户端游戏日志（探针标记的权威通道）
 # debug  —— 客户端调试日志（Mixin 应用 / 渲染栈加载证据）
-# kubejs_client —— KubeJS **客户端**脚本日志（客户端侧状态只能从这里读）
-# 已移除的 probe 通道（run/<版本>/astral_probe.log）不再接回：该文件从未生成，
-# 接回只会把「服务端通道不存在」伪装成「断言通过」。
-LOG_SOURCES = {"latest": "latest_log", "debug": "debug_log", "kubejs_client": "kubejs_client_log"}
+LOG_SOURCES = {"latest": "latest_log", "debug": "debug_log"}
 
 EXPECT_OPERATORS = ("min", "max", "gte", "lte", "regex", "set", "contains")
 EXPECT_ECHO_MAX = 400
@@ -174,31 +171,22 @@ def log_missing(source, log_path):
 # ── 强证据口径（S1/S2）─────────────────────────────────────────────────────
 # 判据一（neo/forge）：行首 [时间戳] + [线程/LEVEL] + 可选 [来源] + 冒号
 PLATFORM_RX_NEO = re.compile(r"^\ufeff?\[[^\]]+\]\s*\[[^\]]+/[A-Za-z]+\](\s*\[[^\]]*\])?\s*:")
-# 判据二（fabric）：行首 [时间戳] + [线程/LEVEL] + 圆括号来源（无冒号也认）
-PLATFORM_RX_FABRIC = re.compile(r"^\ufeff?\[[^\]]+\]\s*\[[^\]]+/[A-Za-z]+\]\s*\([^)]+\)")
-# 判据三（FabricLoader 模组清单纯数据续行）：<TAB>- <modid> <version>
-PLATFORM_RX_MODLIST = re.compile(r"^\t- [A-Za-z0-9_.\-]+ \S+\s*$")
 
 ECHO_RX_NEO = re.compile(r"\[AutoJS/Eval/\]\s*:.*JSON\.stringify\(\(")
-ECHO_RX_FABRIC = re.compile(r"\(AutoJS/Eval/?\)")
 
 
 def is_platform_line(line):
     """平台输出行 = SLF4J/日志框架真的写出来的那一行（回显行/续行/栈帧都不是）。"""
     if not line:
         return False
-    if PLATFORM_RX_NEO.search(line):
-        return True
-    if PLATFORM_RX_FABRIC.search(line):
-        return True
-    return bool(PLATFORM_RX_MODLIST.search(line))
+    return bool(PLATFORM_RX_NEO.search(line))
 
 
 def is_eval_source_echo(line):
     """平台行形状但载荷是 eval 源码（AutoJS-Mcp 的 [AutoJS/Eval/] 回显通道）。"""
     if not line:
         return False
-    return bool(ECHO_RX_NEO.search(line) or ECHO_RX_FABRIC.search(line))
+    return bool(ECHO_RX_NEO.search(line))
 
 
 def show_hit_lines(hits, limit=10):
@@ -247,7 +235,7 @@ def invoke_snapshot(version, window):
 
     offsets = {}
     anchors = {}
-    for log in (paths.latest_log, paths.debug_log, paths.kubejs_log, paths.probe_log):
+    for log in (paths.latest_log, paths.debug_log):
         name = os.path.basename(log)
         try:
             size = os.path.getsize(log) if os.path.isfile(log) else 0
@@ -308,14 +296,13 @@ def invoke_snapshot(version, window):
 
     anchor_count = sum(1 for value in anchors.values() if value is not None)
     write_mt_line(
-        "MT_SNAPSHOT: OK — %s run=%s window=%s latest=%dB debug=%dB probe=%dB anchors=%d"
+        "MT_SNAPSHOT: OK — %s run=%s window=%s latest=%dB debug=%dB anchors=%d"
         % (
             version,
             run_id,
             window,
             int(offsets.get("latest.log") or 0),
             int(offsets.get("debug.log") or 0),
-            int(offsets.get("astral_probe.log") or 0),
             anchor_count,
         )
     )
@@ -445,30 +432,6 @@ def invoke_crash(version):
         write_mt_line("MT_ASSERT_CRASH: FAIL — 新增崩溃报告 " + ", ".join(new))
         return MT_EXIT_FAIL
     write_mt_line("MT_ASSERT_CRASH: PASS — 本次运行无新增崩溃报告（基线 %d 个）" % len(baseline))
-    return MT_EXIT_PASS
-
-
-def invoke_kubejs(version):
-    paths = get_paths(version)
-    if not os.path.isfile(paths.kubejs_log):
-        write_mt_line("MT_ASSERT_KUBEJS: BLOCKED — 未找到 KubeJS server.log（KubeJS 未加载或尚未进入世界）")
-        return MT_EXIT_BLOCKED
-    with open(paths.kubejs_log, "r", encoding="utf-8", errors="replace") as handle:
-        text = universal_newlines(handle.read())
-    errs = []
-    for raw in text.split("\n"):
-        line = raw.rstrip("\r")
-        if re.search(r"\bERROR\b|\bException\b", line):
-            errs.append(line)
-    if errs:
-        write_mt_line("MT_ASSERT_KUBEJS: FAIL — server.log 含 %d 条 error" % len(errs))
-        for line in errs[:5]:
-            text_out = str(line).strip()
-            if len(text_out) > 160:
-                text_out = text_out[:160]
-            write_mt_line("    " + text_out)
-        return MT_EXIT_FAIL
-    write_mt_line("MT_ASSERT_KUBEJS: PASS — server.log 0 errors")
     return MT_EXIT_PASS
 
 
@@ -827,11 +790,10 @@ def invoke_eval(version, kind, value_json, from_file, code, side, expect_json, l
 # ── 入口 ──────────────────────────────────────────────────────────────────
 USAGE = """用法：
   mt_assert.py snapshot --version <ver> [--window launch|case|whole]
-  mt_assert.py log      --version <ver> --pattern <正则> [--source latest|debug|kubejs_client]
+  mt_assert.py log      --version <ver> --pattern <正则> [--source latest|debug]
                         [--window case|launch|whole] [--since-snapshot] [--no-snapshot]
   mt_assert.py absent   --version <ver> --pattern <正则> [--source ...] [--window ...]
   mt_assert.py crash    --version <ver>
-  mt_assert.py kubejs   --version <ver>
   mt_assert.py mixin    --version <ver> [--window launch|case|whole]
   mt_assert.py eval     --version <ver> [--value-json <json> | --from-file <path> | --code <js>]
                         [--side auto|server|client] [--expect <json>] [--label <文本>]
@@ -900,8 +862,8 @@ def main(argv=None):
     args = parse_args(argv)
     cmd = args["cmd"]
 
-    if cmd not in ("snapshot", "log", "absent", "crash", "kubejs", "mixin", "eval", "state"):
-        write_mt_error_line("必须指定子命令 snapshot / log / absent / crash / kubejs / mixin / eval / state")
+    if cmd not in ("snapshot", "log", "absent", "crash", "mixin", "eval", "state"):
+        write_mt_error_line("必须指定子命令 snapshot / log / absent / crash / mixin / eval / state")
         return MT_EXIT_ERROR
     if cmd in ("eval", "state") and args["side"] not in ("auto", "server", "client"):
         write_mt_error_line("--side 只接受 auto / server / client（收到 %s）" % args["side"])
@@ -931,8 +893,6 @@ def main(argv=None):
         return invoke_absent(version, args["pattern"], args["source"], window or "case")
     if cmd == "crash":
         return invoke_crash(version)
-    if cmd == "kubejs":
-        return invoke_kubejs(version)
     if cmd == "mixin":
         return invoke_mixin(version, window or "launch")
     return invoke_eval(

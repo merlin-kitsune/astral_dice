@@ -1,52 +1,34 @@
 # Astral Dice
 
-**English** | [中文](README_ZH.md)
+**English** · [中文](README_ZH.md)
 
-Astral Dice is a Minecraft survival expansion built around dice combat. Equip a die, build an attack and defense loadout, and trigger Dice Blessing with melee attacks. Signs give you active and passive abilities, and chips let you build around healing, starlight, marks, or charge.
+Equip a die and a character stand, load attack and defense cards, and use the anvil to upgrade your stand. Collect flash drives from loot chests and complete assignments at the terminal to unlock chip schools and advanced chips. Parties, shared events and challenges support multiplayer.
 
-## What's new in 1.6.0
+## Getting started
 
-### New block
+Equip a die and a stand in Curios. Check Controls for your card and skill keys. With Patchouli installed, use the introductory rulebook first and the illustrated reference for recipes, upgrades and combat rules. See the [research guide](docs/features/chip-research.md), [shop catalog](docs/chip-shop-logic-plan.md) and [party guide](docs/features/party-system.md) in Chinese.
 
-The **Astral Anvil** upgrades dice from zero to three stars using Star Coins and experience. Upgrades preserve the installed cards and their remaining durability.
+## Development targets
 
-### Equipment, combat, and loot
+| Project | Loader | Java |
+| --- | --- | --- |
+| [Forge 1.20.1](forge-1.20.1/gradle.properties) | 47.1.47 | 17 |
+| [NeoForge 1.21.1](neoforge-1.21.1/gradle.properties) | 21.1.268 | 21 |
+| [NeoForge 26.1.2](neoforge-26.1.2/gradle.properties) | 26.1.2.130 | 25 |
 
-- Five new signs and three new chips expand the roster to 36 signs and the chip pool to 70.
-- The card menu and combat HUD share their attack and defense calculation. Each copy of a card keeps its own durability, and a new card goes into an empty slot if the cost limit allows.
-- Bonnie can draw Shadow Strike from the battle-card pool. Mimi's reward counts the battle cards actually delivered and reports the Star Coins received.
-- Buried treasure reserves one Blank Chip even when loot overflows. Common and End City loot chests roll a Blank Chip at 6%.
-- The optional KubeJS add-on exposes content, wallet, damage, and combat-stat hooks for server scripts on Forge 1.20.1 and NeoForge 1.21.1.
+Build StarEngine first. The 2.0.0-pre.1 build uses StarEngine 2.0.0-pre.1. Keep pre and rc builds local unless explicitly authorized. On a matching tag, manual release_apply and cf_apply control GitHub and CurseForge independently. Both default to off.
 
-[Full player changelog since 1.5.1](release/1.6.0/PLAYER_CHANGELOG.md) · [Version history](CHANGELOG.md)
+Install matching builds of StarEngine and Curios API. Forge 1.20.1 also requires either Mixin Booster or Sinytra Connector. Each loader project defines the required versions in `gradle.properties`. StarEngine supplies the GeckoLib components. Both NeoForge targets support FFAPI compatibility. Optional integrations vary by platform.
 
-## Downloads and installation
-
-| Minecraft | Loader | Java | Astral Dice 1.6.0 |
-|---|---|---:|---|
-| 1.21.1 | NeoForge | 21 | GitHub Releases and CurseForge |
-| 1.20.1 | Forge 47.1.47 or newer | 17 | GitHub Releases and CurseForge |
-| 26.1.2 | NeoForge | 25 | GitHub Releases and CurseForge |
-| 1.20.1 | Fabric Loader 0.19.5 or newer | 17 | GitHub Releases and CurseForge |
-| 1.21.1 | Fabric Loader 0.20.1 or newer | 21 | GitHub Releases and CurseForge |
-
-Install **StarEngine 1.2.1** for the same Minecraft version and loader alongside Astral Dice in your `mods` folder. Astral Dice accepts StarEngine 1.2.1 or later below 2.0.0. StarEngine bundles the GeckoLib components used by this release. [Astral Dice on CurseForge](https://www.curseforge.com/minecraft/mc-mods/astral-dice/files) · [StarEngine on CurseForge](https://www.curseforge.com/minecraft/mc-mods/starengine/files) · [GitHub Releases](https://github.com/merlin-kitsune/astral_dice/releases)
-
-- **Forge 1.20.1** requires Curios 5.x and either Mixin Booster 0.1.3 or newer or Sinytra Connector.
-- **NeoForge** requires Curios 9 or newer on 1.21.1 and Curios 15 or newer on 26.1.2.
-- **Fabric** requires Fabric API with Fabric Data Attachment API and an equipment-slot provider supported by the build. Use Fabric API 0.92.12 or later for Minecraft 1.20.1. Fabric 1.20.1 supports Trinkets or Accessories for manual installs. CurseForge installs Trinkets. Fabric 1.21.1 uses Trinkets and declares Accessories incompatible.
-- **Multiplayer** uses protocol 1.6. Upgrade the server and clients together when moving from 1.5.x. Remove Magic Coins and SG-Economy before launching a pack with 1.6.0.
-- **Optional** integrations include Patchouli for the in-game handbook and Jade for defense and supported block information. Bountiful support depends on the loader.
+[Development changelog](CHANGELOG.md) · [Repository layout](docs/multiloader-layout.md) · [Release checklist in Chinese](KNOWN-ISSUES.md) · [Published releases](https://github.com/merlin-kitsune/astral_dice/releases)
 
 ## Build
 
 ```bash
-./gradlew build                      # every subproject
-./gradlew :neoforge-1.21.1:build     # 1.21.1 NeoForge
-./gradlew :forge-1.20.1:build        # 1.20.1 Forge
-./gradlew :neoforge-26.1.2:build     # 26.1.2 NeoForge
-./gradlew :fabric-1.20.1:build       # 1.20.1 Fabric
-./gradlew :fabric-1.21.1:build       # Fabric 1.21.1
+./gradlew assemble
+./gradlew :forge-1.20.1:pushToRootBuild
+./gradlew :neoforge-1.21.1:pushToRootBuild
+./gradlew :neoforge-26.1.2:pushToRootBuild
 ```
 
 - Third-party mods (front-ends included) come only from **Curse Maven** (`curse.maven:`) or **Modrinth Maven** (`maven.modrinth:`). `exclusiveContent` in `build.gradle` enforces this during resolution, and `tools/check_mod_sources.py` checks it statically. Details in `AGENTS.md`. Mod jars are never committed.
@@ -63,7 +45,7 @@ Install **StarEngine 1.2.1** for the same Minecraft version and loader alongside
 
 ## Third-party assets
 
-- **Iron Elden Ring Pixel Particle Library**: 179 hand-drawn 32x32 particle sprites by shuimo0413 ([repository](https://github.com/shuimo0413/Iron-Elden-Ring-Particle-library), MIT licence). They ship on all four lines under `assets/astral_dice/textures/particle/ier/` and are enumerated by the generated `assets/astral_dice/particles/particle_library.json`. The full licence text and the attribution live in [docs/third-party/Iron-Elden-Ring-Particle-library-LICENSE.txt](docs/third-party/Iron-Elden-Ring-Particle-library-LICENSE.txt).
+- **Iron Elden Ring Pixel Particle Library**: 179 hand-drawn 32x32 particle sprites by shuimo0413 ([repository](https://github.com/shuimo0413/Iron-Elden-Ring-Particle-library), MIT licence). They ship on all three platforms under `assets/astral_dice/textures/particle/ier/` and are enumerated by the generated `assets/astral_dice/particles/particle_library.json`. The full licence text and the attribution live in [docs/third-party/Iron-Elden-Ring-Particle-library-LICENSE.txt](docs/third-party/Iron-Elden-Ring-Particle-library-LICENSE.txt).
 - In game the sprites are exposed as the particle type `astral_dice:particle_library` with the options `variant`, `scale` and `rgb`:
   - 1.21.1 and 26.1.2: `/particle astral_dice:particle_library{variant:12,scale:1.5,rgb:16755200}`
   - 1.20.1 takes positional arguments, all three required: `/particle astral_dice:particle_library 12 1.5 16755200`

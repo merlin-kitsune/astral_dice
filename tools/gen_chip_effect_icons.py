@@ -35,9 +35,9 @@ textures/mob_effect/  ⇒ 效果 HUD 仍是带边框的旧图。本脚本补上�
     python tools/gen_chip_effect_icons.py                 # dry-run：列清单 + 差异
     python tools/gen_chip_effect_icons.py --apply         # 覆盖（幂等）+ 刷新清单
     python tools/gen_chip_effect_icons.py --check         # 守门：全部对齐才 0
-    python tools/gen_chip_effect_icons.py --line fabric-1.20.1 --line neoforge-26.1.2
+    python tools/gen_chip_effect_icons.py --line forge-1.20.1 --line neoforge-26.1.2
 
-默认检查五条线。lines 记录已纳入校验的平台。发现新的物品图复用时，--apply 补入对应平台。
+默认检查三条开发线，可用 --line 指定平台。lines 记录已纳入校验的平台。
 
 退出码：0 = 无差异 / 已全部对齐；1 = 有 MISS 或（--check 下）有偏差。
 """
@@ -72,7 +72,7 @@ _astral_heal_stdio()
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MANIFEST_PATH = os.path.join(ROOT, "tools", "chip_effect_icon_map.json")
 
-LINES = ["neoforge-1.21.1", "forge-1.20.1", "neoforge-26.1.2", "fabric-1.20.1", "fabric-1.21.1"]
+LINES = ["neoforge-1.21.1", "forge-1.20.1", "neoforge-26.1.2"]
 
 UNBORD_DIR = os.path.join(ROOT, "images", "shop", "unbord_chips")
 CHIP_SUFFIX = "_chip"

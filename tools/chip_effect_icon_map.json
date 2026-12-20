@@ -48,23 +48,9 @@
       "zh": "魔法秘典"
     },
     {
-      "effect": "railgun_ready",
-      "chip": "railgun_chip",
-      "zh": "电磁炮",
-      "lines": [
-        "neoforge-26.1.2"
-      ]
-    },
-    {
       "effect": "revenge_halberd",
       "chip": "revenge_halberd_chip",
       "zh": "复仇之戟"
-    },
-    {
-      "effect": "whetstone_guard_cd",
-      "chip": "whetstone_chip",
-      "zh": "磨刀石",
-      "source": "tools/assets/chip_effect_icons/whetstone_guard_cd.png"
     },
     {
       "effect": "whetstone_ready",

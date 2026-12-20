@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "astral_dice:card_spell",
+    "astral_dice:chip_spell",
+    "astral_dice:skill_damage",
+    "astral_dice:railgun_lightning"
+  ]
+}

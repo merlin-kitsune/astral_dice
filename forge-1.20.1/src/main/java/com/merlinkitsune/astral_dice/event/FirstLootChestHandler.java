@@ -1,7 +1,10 @@
 package com.merlinkitsune.astral_dice.event;
 
 import com.merlinkitsune.astral_dice.AstralDiceMod;
+import com.merlinkitsune.astral_dice.compat.LootrCompat;
 import com.merlinkitsune.astral_dice.loot.FirstLootChestGift;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.Container;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -27,7 +30,7 @@ import net.minecraftforge.fml.common.Mod;
 import java.util.Set;
 
 /**
- * 「进入一个新世界后，玩家开的第一个战利品箱子必定包含 1 个基础骰子」（2026-09-27 用户需求）。
+ * 「进入一个新世界后，玩家开的第一个战利品箱子必定包含 1 个基础骰子」。
  *
  * <p>本类与 {@code neoforge-1.21.1} 的同名类**功能逐字等价**，只差平台 API（逐条见下），
  * 且与 {@code neoforge-26.1.2} 同名类亦为同一语义。完整设计理由（为什么不做成战利品池、
@@ -81,6 +84,8 @@ public final class FirstLootChestHandler {
         BlockPos pos = event.getPos();
         BlockEntity be = level.getBlockEntity(pos);
         if (!(be instanceof RandomizableContainerBlockEntity self)) return;
+        // Lootr containers have a no-op unpackLootTable on the backing BE; grant inside LootTable.fill instead.
+        if (LootrCompat.isLootrContainer(be)) return;
         // 箱子被方块压住 / 猫坐在箱子上 ⇒ 原版不会打开（ChestBlock#isChestBlockedAt），别抢先消费标记
         if (be instanceof ChestBlockEntity && ChestBlock.isChestBlockedAt(level, pos)) return;
 
@@ -92,7 +97,8 @@ public final class FirstLootChestHandler {
 
         boolean keepBlankChip = BuiltInLootTables.BURIED_TREASURE.equals(target == self ? selfTable : lootTableOf(target));
         target.unpackLootTable(player);
-        if (FirstLootChestGift.placeDice(target, level.getRandom(), keepBlankChip)) markDone(player);
+        if (FirstLootChestGift.grantDice(target, player, level.getRandom(), keepBlankChip)) markDone(player);
+        LootInjectionHandler.recordQuestChestAfterGift(player, target);
     }
 
     /** 实体容器（运输矿车）：原版同样在 createMenu 里补货，这里提前到右键时刻。 */
@@ -103,12 +109,14 @@ public final class FirstLootChestHandler {
         if (player.isSpectator()) return;
         if (isDone(player)) return;
         if (!(event.getTarget() instanceof ContainerEntity vehicle)) return;
+        if (LootrCompat.isLootrContainer(event.getTarget())) return;
         ResourceLocation table = vehicle.getLootTable();
         if (!isChestLootTable(table)) return;
 
         boolean keepBlankChip = BuiltInLootTables.BURIED_TREASURE.equals(table);
         vehicle.unpackChestVehicleLootTable(player);
-        if (FirstLootChestGift.placeDice(vehicle, event.getLevel().getRandom(), keepBlankChip)) markDone(player);
+        if (FirstLootChestGift.grantDice(vehicle, player, event.getLevel().getRandom(), keepBlankChip)) markDone(player);
+        LootInjectionHandler.recordQuestChestAfterGift(player, vehicle);
     }
 
     /**
@@ -134,6 +142,7 @@ public final class FirstLootChestHandler {
             if (!(state.getBlock() instanceof ChestBlock)) continue;
             if (state.getValue(ChestBlock.TYPE) == ChestType.SINGLE) continue;
             if (level.getBlockEntity(neighbour) instanceof RandomizableContainerBlockEntity partner
+                    && !LootrCompat.isLootrContainer(partner)
                     && isChestLootTable(lootTableOf(partner))) {
                 return partner;
             }
@@ -161,6 +170,12 @@ public final class FirstLootChestHandler {
         // 8 = NBT 字符串标签（CompoundTag.TAG_STRING）
         if (!tag.contains("LootTable", 8)) return null;
         return ResourceLocation.tryParse(tag.getString("LootTable"));
+    }
+
+    static void grantForLootrFill(ServerPlayer player, Container container, ResourceLocation table, RandomSource random) {
+        if (isDone(player) || !isChestLootTable(table)) return;
+        boolean keepBlankChip = BuiltInLootTables.BURIED_TREASURE.equals(table);
+        if (FirstLootChestGift.grantDice(container, player, random, keepBlankChip)) markDone(player);
     }
 
     /** 判据：战利品表 id 在 {@code chests/} 下，且不是被排除的发射器表。 */

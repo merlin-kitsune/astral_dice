@@ -53,9 +53,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * public void submit(EntityRenderState,       PoseStack, SubmitNodeCollector, CameraRenderState);  // 桥
  * </pre>
  * 只写 {@code "submit"} 会同时命中两个候选 ⇒ 必须带完整描述符定位到前者。
- * 注解里的字符串**不受编译器保护**，故配 {@code require = 1, expect = 1}：
- * 注入点 0 处（描述符失配）或 ≥2 处（原版新增 popPose）都会在**加载期硬失败**并点名字符串，
- * 配合 {@code astral_dice.mixins.json} 的 {@code "required": true}，**绝不静默退化**。
+ * {@code require = 1} 保证至少一次命中。{@code expect = 1} 是调试模式下的最小值，不能限制上限。
  *
  * <p><b>实体身份不在这里反查</b>：由 {@code RegisterRenderStateModifiersEvent} 在渲染状态提取阶段
  * 写入 {@code EntityRenderState} 的自定义槽位（见

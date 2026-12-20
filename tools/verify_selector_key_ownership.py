@@ -10,10 +10,10 @@
 
 检查项（全部只读源码/资源；0 = 通过）
 ------------------------------------
-K1 四线 `client/KeyBindingSetup.java` 的 `ACTIVATE_SIGN_KEY.consumeClick()` 语句块内**不得**出现
+K1 三线 `client/KeyBindingSetup.java` 的 `ACTIVATE_SIGN_KEY.consumeClick()` 语句块内**不得**出现
    `TargetSelectionClient`（即按键不再按会话状态分流）。
-K2 四线源码全仓**不得**再出现「按键 = 取消选择」的**调用形态**（`logPrompt("j", …)` / `cancel("key")`）。
-K3 四线三语 `msg.astral_dice.target_select.prompt.hold.*` 四键的值**不得**含 `J`（「按 J 收起」措辞已移除）。
+K2 三线源码全仓**不得**再出现「按键 = 取消选择」的**调用形态**（`logPrompt("j", …)` / `cancel("key")`）。
+K3 三线四语 `msg.astral_dice.target_select.prompt.hold.*` 四键的值**不得**含 `J`（「按 J 收起」措辞已移除）。
 
 用法
 ----
@@ -49,8 +49,8 @@ def _astral_heal_stdio() -> None:  # pragma: no cover - 环境适配
 _astral_heal_stdio()
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LINES = ["neoforge-1.21.1", "forge-1.20.1", "neoforge-26.1.2", "fabric-1.20.1"]
-LANGS = ["zh_cn", "en_us", "ja_jp"]
+LINES = ["neoforge-1.21.1", "forge-1.20.1", "neoforge-26.1.2"]
+LANGS = ["zh_cn", "zh_tw", "en_us", "ja_jp"]
 HOLD_KEYS = ["no_target", "no_target_self", "rejected", "valid"]
 
 
@@ -156,7 +156,7 @@ def main():
             print("  [FAIL]", f)
         print(f"\nGATE: FAIL ({len(fails)} 项)")
         return 1
-    print("\nGATE: PASS（K1 按键分流 / K2 DEBUG 行 / K3 lang 措辞，四线全通过）")
+    print("\nGATE: PASS（K1 按键分流 / K2 DEBUG 行 / K3 lang 措辞，三线全通过）")
     return 0
 
 

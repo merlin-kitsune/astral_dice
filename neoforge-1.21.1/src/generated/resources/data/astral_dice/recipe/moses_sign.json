@@ -2,6 +2,9 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "key": {
+    "A": {
+      "item": "astral_dice:golden_star_plate"
+    },
     "C": {
       "item": "astral_dice:blank_sign"
     },
@@ -21,7 +24,7 @@
   "pattern": [
     "GPG",
     "TCT",
-    "PZP"
+    "AZA"
   ],
   "result": {
     "count": 1,

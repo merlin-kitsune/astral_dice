@@ -13,12 +13,12 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Predicate;
 
 /**
- * 「非玩家持有者的骰子能力」注册表（2026-10-28）。
+ * 「非玩家持有者的骰子能力」注册表。
  *
  * <p>用途：mob 侧骰战里，非玩家持有者掷骰时按<b>所持骰子</b>执行其能力 —— 内置诡异骰
  * （低点数权重 ×3）、绯红骰（高点数权重 ×3，掷出 1 自伤 6 点），以及第三方模组注册的自有骰子能力。
  *
- * <p><b>作用域</b>：只在 {@code DiceCombatEvents#resolveMobMeleeAttack} 的非玩家掷骰处调用
+ * <p><b>作用域</b>：只在 {@code DiceCombatEvents} 的非玩家掷骰处调用
  * （攻守两侧）；<b>玩家路径完全不经过本表</b>（玩家仍走 {@code rollCombatDie} 的既有偏置链），
  * 避免同一能力被应用两次。
  *
@@ -49,15 +49,27 @@ public final class DiceCombatAbilities {
         public final int sides;
         /** 注册表未改写时本应采用的均匀掷点。 */
         public final int defaultRoll;
+        private final java.util.function.Consumer<Runnable> rollEffects;
 
         public RollContext(LivingEntity holder, ItemStack die, LivingEntity opponent,
                            boolean attackerSide, int sides, int defaultRoll) {
+            this(holder, die, opponent, attackerSide, sides, defaultRoll, Runnable::run);
+        }
+
+        RollContext(LivingEntity holder, ItemStack die, LivingEntity opponent, boolean attackerSide,
+                    int sides, int defaultRoll, java.util.function.Consumer<Runnable> rollEffects) {
             this.holder = holder;
             this.die = die;
             this.opponent = opponent;
             this.attackerSide = attackerSide;
             this.sides = sides;
             this.defaultRoll = defaultRoll;
+            this.rollEffects = rollEffects;
+        }
+
+        /** Defer a roll's side effect until the hit deals damage or is dodged. */
+        public void deferEffect(Runnable effect) {
+            rollEffects.accept(effect);
         }
     }
 
@@ -85,7 +97,7 @@ public final class DiceCombatAbilities {
             new Entry(stack -> stack.is(ModItems.WEIRD_DICE.get()), context -> WeirdDiceHandler.rollWeightedD6()),
             new Entry(stack -> stack.is(ModItems.CRIMSON_DICE.get()), context -> {
                 int roll = CrimsonDiceHandler.rollWeightedHighFaceD6();
-                CrimsonDiceHandler.applySelfDamageIfOne(context.holder, roll);
+                if (roll == 1) context.deferEffect(() -> CrimsonDiceHandler.applySelfDamageIfOne(context.holder, roll));
                 return roll;
             }));
 

@@ -1,0 +1,33 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": {
+      "item": "minecraft:book"
+    },
+    "D": {
+      "item": "astral_dice:amethyst_dice"
+    },
+    "F": {
+      "item": "minecraft:oxeye_daisy"
+    },
+    "G": {
+      "item": "astral_dice:golden_star_plate"
+    },
+    "O": {
+      "item": "minecraft:orange_dye"
+    },
+    "S": {
+      "item": "astral_dice:blank_sign"
+    }
+  },
+  "pattern": [
+    "OBF",
+    "BSB",
+    "GDG"
+  ],
+  "result": {
+    "item": "astral_dice:claude_sign"
+  },
+  "show_notification": true
+}

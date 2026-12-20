@@ -24,6 +24,9 @@ import com.merlinkitsune.astral_dice.item.sign.MisakiSignItem;
  * 注意:护法立牌(misaki)的名刀费用折扣由 {@link #cost(String, Player)} 统一处理。
  */
 public final class CardRegistry {
+    public static final String DODGE_COUNTER_TYPE = "defense_dodge_counter";
+    public static final double DODGE_COUNTER_BONUS = 20.0D;
+    public static final int DODGE_COUNTER_COST = 3;
 
     /** 卡牌类型定义 */
     public record CardType(String typeId, boolean isDefense, int defaultUses, int cost,
@@ -43,6 +46,12 @@ public final class CardRegistry {
 
     public static void register(CardType type) {
         BY_ID.put(type.typeId(), type);
+    }
+
+    /** One fresh stack for each item registered for use in a dice card slot. */
+    public static java.util.List<ItemStack> registeredItems() {
+        return BY_ID.values().stream().map(CardType::item).filter(java.util.Objects::nonNull)
+                .distinct().map(ItemStack::new).toList();
     }
 
     public static CardType get(String typeId) {
@@ -66,10 +75,11 @@ public final class CardRegistry {
             case "medium", "large", "epic", "shadow_strike" -> 10;
             // 防御牌:2026-09-26 用户裁决由 10 提升至 150,配合「每次受骰战攻击时装备的所有防御牌各扣 1 点」
             case "defense_medium", "defense_large", "defense_epic" -> 150;
+            case DODGE_COUNTER_TYPE -> Integer.MAX_VALUE;
             case "meito" -> 5;
             case "charge" -> 1;
             case "full_power" -> 5;
-            // 蛟龙立牌专属战斗牌(2026-09-27):撕咬 1 次 / 龙之咆哮 5 次
+            // 蛟龙立牌专属战斗牌:撕咬 1 次 / 龙之咆哮 5 次
             // ⚠️ 必须在此显式列出:ModItems 静态初始化早于 CardRegistry.init(),
             //    否则两张专属牌会静默回退为默认耐久 10。
             case "bite" -> 1;
@@ -143,24 +153,17 @@ public final class CardRegistry {
         };
     }
 
-    /** 卡牌点数下限(固定伤害牌返回其固定值,随机骰牌返回 1) */
+    /** 卡牌基础点数下限，固定值牌返回其固定值。 */
     public static int minRoll(String typeId) {
         return switch (typeId) {
             case "shadow_strike", "bite", "dragon_roar" -> 3;
             case "charge" -> 5;
             case "full_power" -> 6;
+            case "large", "defense_large" -> 2;
+            case "epic", "defense_epic" -> 3;
+            case "meito" -> 4;
+            case DODGE_COUNTER_TYPE -> 0;
             default -> 1;
-        };
-    }
-
-    /** 名刀点数下限。护法爆发的下限按骰子实际星级提高。 */
-    static int meitoMinRoll(boolean misakiBurst, int starLevel) {
-        if (!misakiBurst) return minRoll("meito");
-        return minRoll("meito") + switch (starLevel) {
-            case 1 -> 2;
-            case 2 -> 3;
-            case 3 -> 5;
-            default -> 0;
         };
     }
 
@@ -188,17 +191,13 @@ public final class CardRegistry {
         return fallback != null && fallback.item() != null ? new ItemStack(fallback.item()) : ItemStack.EMPTY;
     }
 
-    // === 内置战斗牌掷骰:单次随机 + 点数越高命中率越低(2026-09-26 用户裁决) ===
+    // === 内置战斗牌掷骰:单次随机 + 点数越高命中率越低 ===
     // 权重 w(j) = (2n-1) - j(n = 上限-下限+1,j 为 0 基偏移);抽样实现见 DiceCombatModifiers.rollDiceDescending。
     // ⚠️ 旧口径「掷 2 次取最大值」已**删除**:该口径下满值命中率 = (2n-1)/n²(1~3 时 55.6%、1~10 时 19%),
     //    且中位数被抬到区间 67%~100% 处 —— 正是「战斗牌提供的伤害非常可观」的主因。
     // ⚠️ 本方法**不**参与玻璃骰子/上班族「取最大值」:那条路走 maxRoll()(见 roll 的 maxMode 分支)。
-    private static int rollCard(int max) {
-        return DiceCombatModifiers.rollDiceDescending(1, max);
-    }
-
-    private static int rollCard(int min, int max) {
-        return DiceCombatModifiers.rollDiceDescending(min, max);
+    private static int rollCard(String typeId) {
+        return DiceCombatModifiers.rollDiceDescending(minRoll(typeId), maxRoll(typeId));
     }
 
     // 注册全部内置战斗牌
@@ -206,13 +205,13 @@ public final class CardRegistry {
         // 攻击牌
         register(new CardType("medium", false, 10, 1,
                 com.merlinkitsune.astral_dice.item.ModItems.ATTACK_CARD_MEDIUM.get(),
-                ctx -> rollCard(3)));
+                ctx -> rollCard("medium")));
         register(new CardType("large", false, 10, 2,
                 com.merlinkitsune.astral_dice.item.ModItems.ATTACK_CARD_LARGE.get(),
-                ctx -> rollCard(6)));
+                ctx -> rollCard("large")));
         register(new CardType("epic", false, 10, 3,
                 com.merlinkitsune.astral_dice.item.ModItems.ATTACK_CARD_EPIC.get(),
-                ctx -> rollCard(10)));
+                ctx -> rollCard("epic")));
         register(new CardType("shadow_strike", false, 10, 2,
                 com.merlinkitsune.astral_dice.item.ModItems.ATTACK_CARD_SHADOW_STRIKE.get(),
                 ctx -> {
@@ -221,7 +220,7 @@ public final class CardRegistry {
                 }));
         register(new CardType("meito", false, 5, 4,
                 com.merlinkitsune.astral_dice.item.ModItems.ATTACK_CARD_MEITO.get(),
-                ctx -> rollCard(meitoMinRoll(ctx.misakiBurst, ctx.misakiStar), 20)));
+                ctx -> rollCard("meito")));
         register(new CardType("charge", false, 1, 5,
                 com.merlinkitsune.astral_dice.item.ModItems.ATTACK_CARD_CHARGE.get(),
                 ctx -> 5));
@@ -233,7 +232,7 @@ public final class CardRegistry {
                     return 6;
                 }));
 
-        // 蛟龙立牌(mamushi)专属战斗牌(2026-09-27):定值 +3(撕咬对齐暗影突袭的定值 3)。
+        // 蛟龙立牌(mamushi)专属战斗牌:定值 +3(撕咬对齐暗影突袭的定值 3)。
         // 两张牌**不参与任何随机池**(专属牌,见 RandomCardHandler.registerExclusiveCard);
         // 无配方,只能由真龙形态的蛟龙立牌佩戴者经主动技发放 / 牌转换获得。
         register(new CardType("bite", false, 1, 2,
@@ -246,12 +245,14 @@ public final class CardRegistry {
         // 防御牌
         register(new CardType("defense_medium", true, 150, 1,
                 com.merlinkitsune.astral_dice.item.ModItems.DEFENSE_CARD_MEDIUM.get(),
-                ctx -> rollCard(3)));
+                ctx -> rollCard("defense_medium")));
         register(new CardType("defense_large", true, 150, 2,
                 com.merlinkitsune.astral_dice.item.ModItems.DEFENSE_CARD_LARGE.get(),
-                ctx -> rollCard(6)));
+                ctx -> rollCard("defense_large")));
         register(new CardType("defense_epic", true, 150, 3,
                 com.merlinkitsune.astral_dice.item.ModItems.DEFENSE_CARD_EPIC.get(),
-                ctx -> rollCard(10)));
+                ctx -> rollCard("defense_epic")));
+        register(new CardType(DODGE_COUNTER_TYPE, true, defaultUses(DODGE_COUNTER_TYPE), DODGE_COUNTER_COST,
+                ModItems.DEFENSE_CARD_DODGE_COUNTER.get(), ctx -> 0));
     }
 }

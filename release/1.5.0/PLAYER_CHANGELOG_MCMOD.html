@@ -1,6 +1,6 @@
 [h1=星之骰戏 (Astral Dice) 1.5.0 玩家更新日志]
 
-<p>本版覆盖自 1.3.7 以来的全部改动，并在 1.5.0-rc.7 之后完成定版；四条平台线（NeoForge 1.21.1 / Forge 1.20.1 / NeoForge 26.1.2 / Fabric 1.20.1）同时正式发布，四个 jar 同属一个 Release。要点：</p>
+<p>1.5.0 正式版汇总了 1.3.7 以来的变化，以下记录涵盖 Forge 1.20.1、NeoForge 1.21.1 和 NeoForge 26.1.2。</p>
 <ul>
 <li><b>商店体系</b>：方块「卡牌商店」与「筹码商店」、村民职业「卡牌交易员」与「筹码商人」、方块「抽奖盒」；</li>
 <li><b>事件体系</b>：12 个事件 + 事件卡动画 + 大侦探的「事件选择界面」；</li>
@@ -11,21 +11,19 @@
 <li><b>许可</b>：源代码改为 GPL-3.0-only。</li>
 <li><b>修复</b>：法伤加成的重复结算、1.20.1 的护盾 / 黄心口径、事件牌惩罚伤害等一批战斗与结算问题；筹码手册条目改为「获取途径」说明；事件动画期间大侦探技能卡死与 ESC 无法取消已修。</li>
 </ul>
-<p><b>本版同时发布四个构建</b>：astral_dice-1.5.0+neoforge_1.21.1.jar（Minecraft 1.21.1 / NeoForge）、astral_dice-1.5.0+forge_1.20.1.jar（Minecraft 1.20.1 / Forge）、astral_dice-1.5.0+neoforge_26.1.2.jar（Minecraft 26.1.2 / NeoForge）与 astral_dice-1.5.0+fabric_1.20.1.jar（Minecraft 1.20.1 / Fabric）。四条线同属一个 Release，tag 为 1.5.0。</p>
+<p>Forge 1.20.1、NeoForge 1.21.1 和 NeoForge 26.1.2 的构建可在 1.5.0 正式版附件中找到。</p>
 
 [h2=一、本版（1.5.0 正式版）相对 1.5.0-rc.7 的改动]
-<p>定版前的工作集中在四件事上：修掉一个必现崩服、把筹码「深渊试剂」的名称在四条线统一、补齐两条线各自的零星缺口。下文各章节是自 1.3.7 以来的全量内容，本节只列 rc.7 之后新增的部分。</p>
+<p>定版前修复了服务端崩溃，并统一了深渊试剂的名称。</p>
 <ul>
-<li><b>修复一个必现崩服</b>：生物属性表里没有 attack_damage 时，它的近战命中玩家会让服务端整段崩溃（日志表现为 Ticking entity）。四条线现在都先判该属性是否存在，缺失时按 0 处理，不再崩。</li>
+<li><b>修复一个必现崩服</b>：生物属性表里没有 attack_damage 时，它的近战命中玩家会让服务端整段崩溃（日志表现为 Ticking entity）。三条线现在都先判该属性是否存在，缺失时按 0 处理，不再崩。</li>
 <li><b>筹码「深渊试剂」名称统一</b>：物品显示名、提示框、图鉴与手册条目里的引用全部对齐，英 / 日分别为 Abyss Reagent / 深淵試薬。</li>
-<li><b>Fabric 1.20.1 补齐 6 张立牌的配方书解锁条目</b>（alana / ame / dorothy / jill / kangel / lingling）：此前这 6 张立牌在配方书里查不到，只能在 JEI 与手册里看到，现在配方书里能查到。</li>
-<li><b>Fabric 1.20.1 修正 misaki 立牌的配方材料</b>：材料由 golden_star_plate 更正为 star_plate，与另外三条线一致。</li>
 <li><b>NeoForge 26.1.2 创造栏补齐 2 张蛟龙立牌专属战斗牌</b>（「撕咬」attack_card_bite 与「龙之咆哮」attack_card_dragon_roar）：此前这两张牌只能由蛟龙立牌的技能发放，创造栏里没有条目。</li>
 </ul>
 
 [h2=二、安装与前置（必读）]
 <ul>
-<li><b>本版起 StarEngine 不再内嵌（四条线全部适用）</b>：四个发货 jar 里都已删除内嵌库 —— NeoForge 26.1.2 的 jarJar 与 Fabric 1.20.1 的 Loom include 一并撤除，jar 内不再含 META-INF/jarjar/ 或 META-INF/jars/，StarEngine（modId starengine，<b>1.1.0</b>）在四条线上都改为<b>独立前置</b>。请按自己那条线把对应的库 jar 放进 mods：NeoForge 1.21.1 用 starengine-neoforge-1.21.1-1.1.0.jar、Forge 1.20.1 用 starengine-forge-1.20.1-1.1.0.jar、NeoForge 26.1.2 用 starengine-neoforge-26.1.2-1.1.0.jar、Fabric 1.20.1 用 starengine-fabric-1.20.1-1.1.0.jar（下载源：CurseForge 的 StarEngine 项目，id 1755415）。<b>一直用旧版内嵌库的玩家不用做任何事</b> —— 旧版本自带库、照旧能进游戏；只有从 1.5.0 起才必须把库 jar 单独放进 mods。版本区间：NeoForge 两线 [1.1.0,2.0.0)、Fabric 线 &gt;=1.1.0 &lt;2.0.0（与前者等价）；缺库或版本越界会以「Missing or unsupported mandatory dependencies」拒绝启动 —— 看到这句话先检查库 jar 是否漏装、版本是否落在区间内。</li>
+<li>StarEngine 1.1.0 需要单独安装。请将对应平台的 starengine-&lt;子项目&gt;-1.1.0.jar 放入 mods。三线使用 [1.1.0,2.0.0)，缺库或版本越界会导致启动失败。下载来源为 CurseForge 的 StarEngine 项目。</li>
 <li>1.20.1 的 Mixin 运行时：<b>Mixin Booster ≥0.1.3</b> 或 <b>Sinytra Connector</b>，<b>二选一</b>即可。</li>
 <li><b>卡牌不再能合成</b>：22 条卡牌合成配方已移除，卡牌改为通过卡牌商店 / 卡牌交易员 / 骰子与立牌等方式获得。</li>
 <li>1.3.7 及以前的存档可以直接升级；商店、事件、村民等新内容都是新增内容，不会改写旧存档里的物品。</li>
@@ -292,7 +290,6 @@
 
 [h2=六、BUG 修复]
 <ul>
-<li><b>1.20.1 Fabric 新立牌提示框空白</b>：fabric 线的提示框处理只匹配 25 张立牌，其余三线匹配 32 张，因此后加的 alana / ame / deepseek / dorothy / jill / kangel / lingling 七张立牌此前只显示物品名，没有主动技能、被动技能与任何数值。现已全部补齐（含 KAngel 的粉丝计数与 Ame 的爱意层数计数），七张立牌的提示框均已恢复完整显示。</li>
 <li><b>1.20.1 启动直接失败（Forge）</b>：本体的 StarEngine 版本区间原先写成了星号，Maven 把它解析成空区间 ⇒containsVersion() 恒为 false、所有 1.20.1 玩家必现「Missing or unsupported mandatory dependencies」，现已改为显式区间。</li>
 <li><b>1.20.1 上 Jade 联动导致崩服</b>：Jade 的 mixin 处理器在 1.20.1 的 Mixin 0.8.5 下不能是 static（校验直接抛异常），已改回实例方法。</li>
 <li><b>Architectury tooltip 常量注入冲突崩溃</b>：改掉常量注入点，改为包裹绘制调用，装配工具链不再互相打架。</li>
@@ -340,21 +337,18 @@
 </ul>
 
 <ul>
-<li><b>NeoForge 26.1.2 上「跃迁引擎 × Waystone（传送石碑）」的联动已正常启用</b>（2026-11-02）：用传送石碑传送会照常被当作「Waystone 传送」结算 —— 同维度传送照常给跃迁引擎充能与迅捷，跨维度传送照常按 Waystone 传送处理；NeoForge 1.21.1 / Forge 1.20.1 / Fabric 1.20.1 三线行为与之一致，四条线没有差异。</li>
+<li><b>NeoForge 26.1.2 上「跃迁引擎 × Waystone（传送石碑）」的联动已正常启用</b>（2026-11-02）：用传送石碑传送会照常被当作「Waystone 传送」结算 —— 同维度传送照常给跃迁引擎充能与迅捷，跨维度传送照常按 Waystone 传送处理。</li>
 </ul>
 
 [h2=七、平台差异（如实说明）]
-<p>四条线的核心玩法与数值一致，但有四处行为因平台机制不同而不同。这不是遗漏，读之前先确认自己那条线的情况。</p>
+<p>三个版本的核心玩法与数值一致。以下为配方兼容说明。</p>
 <ul>
-<li><b>筹码配方总开关只在三条线上生效</b>：配置项 enable_chip_recipes 关闭时，NeoForge 1.21.1、Forge 1.20.1 与 NeoForge 26.1.2 会在配方加载期整批去掉筹码的合成配方。<b>Fabric 1.20.1 没有「配方加载期条件」这一机制</b>，所以即使开关关闭，Fabric 上筹码配方依然存在、依然能合成（要彻底禁用只能用数据包覆盖或删掉配方文件）。</li>
-<li><b>「材料带 NBT 要求」的配方实现不同</b>：Fabric 线用自定义配方类型 astral_dice:nbt_shaped，另外三条线用 partial_nbt / 组件（components）。玩家看到的结果一样，差异只在数据文件层，不影响物品能否合成。</li>
-<li><b>图鉴（帕秋莉手册）在 Fabric 上多一道存在性门</b>：Fabric 线生成图鉴的配方条目时会先检查 Patchouli 是否存在，没装 Patchouli 就不生成这批条目；另外三条线的表现是条目存在、但书本身打不开。</li>
-<li><b>1.20.1 两条线用铁砧代替重锤</b>：star_coin_hammer_chip（星币锤）在 1.20.1 上用<b>铁砧</b>作为合成材料，1.21 及以后用<b>重锤</b>。1.20.1 没有重锤这件物品，这是版本必需。</li>
+<li>关闭 enable_chip_recipes 时，本版本会在加载配方时移除筹码合成。</li>
+<li><b>Forge 1.20.1 用铁砧代替重锤</b>：star_coin_hammer_chip（星币锤）在 1.20.1 上用<b>铁砧</b>作为合成材料，1.21 及以后用<b>重锤</b>。1.20.1 没有重锤这件物品，这是版本必需。</li>
 </ul>
 
 [h2=八、已知问题与设计说明]
 <ul>
-<li>本版覆盖全部四条平台线（NeoForge 1.21.1 / Forge 1.20.1 / NeoForge 26.1.2 / Fabric 1.20.1）；四条线之间的机制差异只有上文「平台差异」一节列出的四点。</li>
 <li>通用选卡界面已接逻辑、<b>尚未接入具体技能</b>，所以游戏内暂时看不到。</li>
 <li>6 枚新筹码的合成配方受 enable_chip_recipes 控制（默认关闭），想用合成获取请先在配置里打开。（2026-10-28 更新：这 6 枚里「手电筒-爆闪 / 财运签 / 深渊试剂 / 无线输电杆 / 感测装置」5 枚此前没有合成表，现已补齐；是否可合成仍由该开关决定。）</li>
 <li>「强化拒止」是<b>专属牌</b>：不进随机池、无配方、不进赏金池，只由特定途径获得；物品形态也故意不在创造栏 / JEI 里列出。（2026-10-27 更新：强化拒止还与「怪力乱神」立牌绑定，见上文「新效果牌」。）</li>

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""verify_tag_parity.py -- 跨加载器物品标签对等守门（四条加载器线）。
+"""verify_tag_parity.py -- 跨加载器物品标签对等守门（三条加载器线）。
 
 判定口径
 --------
-* 事实源（P0）= neoforge-1.21.1（n21）为主，n21 缺该标签文件时退回
+* 事实源（基准线）= neoforge-1.21.1（n21）为主，n21 缺该标签文件时退回
   forge-1.20.1（forge）。
-* 判定面（P1）= neoforge-26.1.2（n26）、fabric-1.20.1（fabric）。
+* 对照平台为 NeoForge 26.1.2。
 * 标签路径归一化：ns/tags/item 与 ns/tags/items 一律归一为
   ns/tags/item/<rest>（1.20.1 两线是 tags/items 复数，1.21+ 是 tags/item
   单数，二者视为同一标签）。
@@ -15,24 +15,20 @@
 
 致命项
 ------
-  MISSING        P1 缺条：P0 有、该线没有（含整份文件缺失）。
-  EXTRA          P1 多条：该线有、P0 没有（据此把对齐方向定死）。
-  BASE_CONFLICT  P0 内部 n21 与 forge 的 values 集合互相不一致 ——
+  MISSING        对照线 缺条：基准线 有、该线没有（含整份文件缺失）。
+  EXTRA          对照线 多条：该线有、基准线 没有（据此把对齐方向定死）。
+  BASE_CONFLICT  基准线 内部 n21 与 forge 的 values 集合互相不一致 ——
                  事实源自身冲突，必须人工裁决，不允许静默选边。
 
 非致命项（不改变退出码）
 ------------------------
-  TAGPARITY_WARN: FILE_ABSENT <line> <tagpath>
-      fabric 整份文件缺失（该线平台不参与该标签）而 P0 两线都有。
-      注意：文件在、条不在，仍然算致命 MISSING。
   TAGPARITY_NOTE: ...（--verbose 下打印）
-      平台专用命名空间跳过、P0 文件存在性不对称、重复条目、replace 差异。
+      平台专用命名空间跳过、基准线 文件存在性不对称、重复条目、replace 差异。
 
 判定面（命名空间范围）
 ----------------------
-默认只判定两条 P0 线都声明过的命名空间（本仓为 astral_dice、curios）。
-平台自有命名空间（forge 线的 forge/tags、fabric 线的 c/tags 与
-trinkets/tags）没有跨加载器对应物，纳入判定只会制造假阳性，因此默认跳过
+默认只判定两条 基准线 线都声明过的命名空间（本仓为 astral_dice、curios）。
+平台自有命名空间没有跨加载器对应物，默认跳过。
 并计数；需要强制纳入时用 --namespaces 显式列出，范围始终可审计。
 
 契约（机器可读，勿改格式）
@@ -50,7 +46,7 @@ trinkets/tags）没有跨加载器对应物，纳入判定只会制造假阳性�
   2  无法判定：根目录结构不符 / 扫到 0 个标签文件 / 判定面为空 / JSON 解析失败
 
 checked = 实际判定过的标签数（判定面内的 key 数）；
-files   = 四线扫描到的标签 JSON 文件数（已排除 generated 目录）。
+files   = 三线扫描到的标签 JSON 文件数（已排除 generated 目录）。
 """
 
 from __future__ import annotations
@@ -61,12 +57,11 @@ import os
 import sys
 from pathlib import Path
 
-LINES = ("neoforge-1.21.1", "forge-1.20.1", "neoforge-26.1.2", "fabric-1.20.1")
-P0_LINES = ("neoforge-1.21.1", "forge-1.20.1")
-P1_LINES = ("neoforge-26.1.2", "fabric-1.20.1")
-PRIMARY_P0 = "neoforge-1.21.1"
-SECOND_P0 = "forge-1.20.1"
-FABRIC_LINE = "fabric-1.20.1"
+LINES = ("neoforge-1.21.1", "forge-1.20.1", "neoforge-26.1.2")
+BASE_LINES = ("neoforge-1.21.1", "forge-1.20.1")
+COMPARISON_LINES = ("neoforge-26.1.2",)
+PRIMARY_基准线 = "neoforge-1.21.1"
+SECOND_基准线 = "forge-1.20.1"
 
 REL_DATA = Path("src") / "main" / "resources" / "data"
 SKIP_DIR_NAMES = frozenset({"generated"})
@@ -151,24 +146,24 @@ def build_parser():
     parser = argparse.ArgumentParser(
         prog="verify_tag_parity.py",
         add_help=True,
-        description="跨加载器物品标签对等守门：P1 相对 P0 的缺条 / 多条 / 事实源内部冲突。",
+        description="跨加载器物品标签对等守门：对照线 相对 基准线 的缺条 / 多条 / 事实源内部冲突。",
         epilog="退出码 0=OK 1=有致命项 2=无法判定。完整口径见文件头注释。",
     )
     parser.add_argument(
         "--root",
         default=None,
-        help="仓库根（含四条加载器线目录）。缺省按脚本位置上溯两级推导，与 cwd 解耦。",
+        help="仓库根（含三条加载器线目录）。缺省按脚本位置上溯两级推导，与 cwd 解耦。",
     )
     parser.add_argument(
         "--namespaces",
         default=None,
-        help="强制指定判定面命名空间（逗号分隔）。缺省 = 两条 P0 线都声明过的命名空间。",
+        help="强制指定判定面命名空间（逗号分隔）。缺省 = 两条 基准线 线都声明过的命名空间。",
     )
     parser.add_argument(
         "--verbose",
         "-v",
         action="store_true",
-        help="打印全部 NOTE（平台命名空间、P0 不对称、重复条目、replace 差异）。",
+        help="打印全部 NOTE（平台命名空间、基准线 不对称、重复条目、replace 差异）。",
     )
     return parser
 
@@ -189,7 +184,7 @@ def main(argv=None):
         for d in missing_dirs:
             print("TAGPARITY_ERROR: MISSING_DIR {0}".format(d))
         print("TAG_PARITY: {0} reason=root-structure".format(UNDECIDABLE))
-        print("  {0}：给出的 --root 下找不到四线 data 目录。".format(UNDECIDABLE))
+        print("  {0}：给出的 --root 下找不到三线 data 目录。".format(UNDECIDABLE))
         return 2
 
     files = {}
@@ -225,7 +220,7 @@ def main(argv=None):
         print("  扫到 0 个标签文件，拒绝 vacuous PASS。")
         return 2
 
-    p0_ns = [set(namespace_of(k) for k in files[l]) for l in P0_LINES]
+    p0_ns = [set(namespace_of(k) for k in files[l]) for l in BASE_LINES]
     default_ns = p0_ns[0] & p0_ns[1]
     if args.namespaces:
         scope_ns = set(x.strip() for x in args.namespaces.split(",") if x.strip())
@@ -258,7 +253,7 @@ def main(argv=None):
                 if not in_scope(key):
                     print(
                         "TAGPARITY_NOTE: OUT_OF_SCOPE {0} {1} :: "
-                        "namespace not declared by both P0 lines".format(line, key)
+                        "namespace not declared by both 基准线 lines".format(line, key)
                     )
 
     keys = set()
@@ -273,16 +268,15 @@ def main(argv=None):
         return 2
 
     issues = []
-    warns = []
 
     for key in sorted(keys):
-        n21_rec = files[PRIMARY_P0].get(key)
-        forge_rec = files[SECOND_P0].get(key)
+        n21_rec = files[PRIMARY_基准线].get(key)
+        forge_rec = files[SECOND_基准线].get(key)
         if n21_rec is not None:
-            base_line = PRIMARY_P0
+            base_line = PRIMARY_基准线
             base_set = n21_rec["set"]
         elif forge_rec is not None:
-            base_line = SECOND_P0
+            base_line = SECOND_基准线
             base_set = forge_rec["set"]
         else:
             base_line = None
@@ -294,31 +288,28 @@ def main(argv=None):
                 issues.append(
                     (
                         "BASE_CONFLICT",
-                        "{0}|{1}".format(PRIMARY_P0, SECOND_P0),
+                        "{0}|{1}".format(PRIMARY_基准线, SECOND_基准线),
                         key,
                         diff,
                     )
                 )
         elif args.verbose and (n21_rec is None) != (forge_rec is None):
-            present = PRIMARY_P0 if n21_rec is not None else SECOND_P0
+            present = PRIMARY_基准线 if n21_rec is not None else SECOND_基准线
             print(
                 "TAGPARITY_NOTE: BASE_FILE_ASYMMETRY {0} :: only {1} has it "
                 "(baseline falls back)".format(key, present)
             )
 
         if base_set is None:
-            for line in P1_LINES:
+            for line in COMPARISON_LINES:
                 if key in files[line]:
                     issues.append(("EXTRA", line, key, sorted(files[line][key]["set"])))
             continue
 
-        for line in P1_LINES:
+        for line in COMPARISON_LINES:
             rec = files[line].get(key)
             if rec is None:
-                if line == FABRIC_LINE and n21_rec is not None and forge_rec is not None:
-                    warns.append(("FILE_ABSENT", line, key, sorted(base_set)))
-                else:
-                    issues.append(("MISSING", line, key, sorted(base_set)))
+                issues.append(("MISSING", line, key, sorted(base_set)))
                 continue
             missing = sorted(base_set - rec["set"])
             extra = sorted(rec["set"] - base_set)
@@ -349,8 +340,6 @@ def main(argv=None):
 
     for kind, who, key, ids in issues:
         print("TAGPARITY: {0} {1} {2} {3}".format(kind, who, key, ",".join(ids)))
-    for kind, who, key, ids in warns:
-        print("TAGPARITY_WARN: {0} {1} {2} {3}".format(kind, who, key, ",".join(ids)))
 
     checked = len(keys)
     if issues:

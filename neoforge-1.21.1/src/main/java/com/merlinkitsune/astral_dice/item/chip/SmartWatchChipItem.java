@@ -30,9 +30,7 @@ public class SmartWatchChipItem extends BaseChipItem {
         super(properties);
     }
 
-    // 玩家是否佩戴本筹码
     public static boolean isEquipped(net.minecraft.world.entity.LivingEntity player) {
-        // 总闸门(骰子装备和卸除调整):未佩戴骰子 ⇒ 本件功能一律不生效(数值保留)
         if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
         if (player == null) return false;
         var curios = CuriosApi.getCuriosInventory(player);
@@ -54,8 +52,6 @@ public class SmartWatchChipItem extends BaseChipItem {
         // 先取击杀者再判定敌对:视者 = 击杀者(全局敌对玩家规则)
         if (!(event.getSource().getEntity() instanceof Player killer)) return;
         if (!PartyRelations.isHostileTo(killer, event.getEntity())) return;
-        // 同一次死亡的第二次派发不再重复结算：法伤加成 / 额外加伤都以**嵌套 hurt** 结算，致死时
-        // 内层 die() 与外层 die() 会各派发一次 LivingDeathEvent（平台把该事件挂在 !dead 守卫之前）。
         if (!com.merlinkitsune.astral_dice.combat.DeathTriggerGuard.claim(event.getEntity(), "smart_watch")) return;
         onHostileKilled(killer);
     }

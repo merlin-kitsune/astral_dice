@@ -4,12 +4,12 @@ import com.merlinkitsune.starengine.event.ModEffectRemoval;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.effect.MobEffectInstance;
-import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.LivingEntity;
 
 /**
  * 「白泽赐福」(风水师立牌 zhao 主动):无层数、无属性修饰符的**状态载体**。
  *
- * <p><b>时长模型(2026-09-27 用户裁决重写)</b>:不再绑定「骰神赐福」,改为**固定 2:00 倒计时**,
+ * <p><b>时长模型</b>:不再绑定「骰神赐福」,改为**固定 2:00 倒计时**,
  * 且倒计时必须等**被施加者首次实施合格近战攻击**后才启动 —— 施加瞬间效果**立即生效**。
  * 两态用一个常量区分(见 {@code item/sign/ZhaoSignItem#tickBlessing} 的状态机):
  * <ul>
@@ -47,12 +47,12 @@ public class ZhaoBlessingEffect extends MobEffect {
     }
 
     /** 是否已获得「白泽赐福」(唯一判据:效果实例是否存在) */
-    public static boolean has(Player player) {
+    public static boolean has(LivingEntity player) {
         return player != null && player.hasEffect(ModEffects.ZHAO_BLESSING.get());
     }
 
     /** 施加「白泽赐福」(已存在时不重复施加);时长 = 未启动占位值,由状态机在首次攻击时改写 */
-    public static void apply(Player player) {
+    public static void apply(LivingEntity player) {
         if (player == null || player.level().isClientSide()) return;
         if (player.hasEffect(ModEffects.ZHAO_BLESSING.get())) return;
         // 六参构造:ambient=false, visible=false, showIcon=true ⇒ HUD 效果栏可见(与本模组其它状态效果一致)
@@ -73,7 +73,7 @@ public class ZhaoBlessingEffect extends MobEffect {
      * 「无限 ⇒ 有限」这条路径拿不到任何分支命中,时长**原封不动留在 -1**,倒计时永远不启动
      * (三平台 `update` 实现一致,已逐条核对源码)。
      */
-    public static void startTimer(Player player) {
+    public static void startTimer(LivingEntity player) {
         if (player == null || player.level().isClientSide()) return;
         ModEffectRemoval.remove(player, ModEffects.ZHAO_BLESSING.get());
         player.addEffect(new MobEffectInstance(ModEffects.ZHAO_BLESSING.get(),
@@ -88,7 +88,7 @@ public class ZhaoBlessingEffect extends MobEffect {
      *
      * @param timerStarted 倒计时是否已启动(决定补齐时写入哪种时长)
      */
-    public static void refresh(Player player, boolean timerStarted) {
+    public static void refresh(LivingEntity player, boolean timerStarted) {
         if (player == null || player.level().isClientSide()) return;
         if (player.hasEffect(ModEffects.ZHAO_BLESSING.get())) return;
         player.addEffect(new MobEffectInstance(ModEffects.ZHAO_BLESSING.get(),
@@ -96,7 +96,7 @@ public class ZhaoBlessingEffect extends MobEffect {
     }
 
     /** 移除「白泽赐福」(走本模组统一移除通道,保证 {@code MobEffectEvent.Remove} 的回收逻辑照常触发) */
-    public static void remove(Player player) {
+    public static void remove(LivingEntity player) {
         if (player == null || player.level().isClientSide()) return;
         ModEffectRemoval.remove(player, ModEffects.ZHAO_BLESSING.get());
     }

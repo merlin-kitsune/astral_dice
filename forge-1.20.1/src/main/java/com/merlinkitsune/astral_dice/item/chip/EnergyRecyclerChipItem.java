@@ -17,7 +17,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * 能量回收器筹码:每移动 150 米获得 1 点充能;充能不少于 5 点时移动速度 +5%。
+ * 能量回收器筹码:每移动 200 米获得 1 点充能;充能不少于 5 点时移动速度 +5%。
  *
  * <p>按**三维位移(含垂直)**累计移动距离(与扫地机立牌 jasmine 的移动累计一致);
  * 传送等单 tick 大幅位移不会计入移动距离。
@@ -29,7 +29,7 @@ import java.util.UUID;
  */
 public class EnergyRecyclerChipItem extends BaseChipItem {
     /** 每获得 1 点充能所需移动距离(米/方块) */
-    public static final float DISTANCE_THRESHOLD = 150f;
+    public static final float DISTANCE_THRESHOLD = 200f;
     /** 单 tick 位移超过该值视为传送/维度跳转,不累计为移动(避免传送刷充能) */
     private static final float MAX_MOVE_PER_TICK = 10f;
     /** 触发移动速度加成所需的充能层数门槛 */
@@ -47,7 +47,6 @@ public class EnergyRecyclerChipItem extends BaseChipItem {
     }
 
     public static boolean isEquipped(net.minecraft.world.entity.LivingEntity player) {
-        // 总闸门(骰子装备和卸除调整):未佩戴骰子 ⇒ 本件功能一律不生效(数值保留)
         if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
         if (player == null) return false;
         var curios = CuriosCompat.getCuriosInventory(player);

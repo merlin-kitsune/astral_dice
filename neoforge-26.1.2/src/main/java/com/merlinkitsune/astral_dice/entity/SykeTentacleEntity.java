@@ -1,5 +1,11 @@
 package com.merlinkitsune.astral_dice.entity;
 
+import com.merlinkitsune.astral_dice.advancement.Adv;
+
+import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
+import net.minecraft.world.entity.player.Player;
+import com.merlinkitsune.astral_dice.item.sign.SykesSignItem;
+import com.merlinkitsune.astral_dice.combat.RadiusTargets;
 import com.merlinkitsune.astral_dice.block.ModBlocks;
 import com.merlinkitsune.astral_dice.damage.ModDamageTypes;
 import com.merlinkitsune.astral_dice.item.AbyssMarkManager;
@@ -29,7 +35,7 @@ import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
-import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -44,7 +50,7 @@ import java.util.UUID;
  * <p><b>它是什么</b>：{@code extends LivingEntity} 但不带 Mob AI —— 位置、仇恨、攻击、寿命全部由本类自己驱动，
  * 行为规格（用户 2026-11-06 裁决，原 P0 两线已实机验证，本线逐条等价移植；2026-11-11 起本线归 P0）：
  * <ul>
- *   <li><b>魔渊区域</b> = 以触须所在格中心为原点、x/z 各 ±{@link #ZONE_HALF} 格的 <b>5×5 地表</b>（含四角）；</li>
+ *   <li>魔渊区域以触须为中心，半径为 2.5 格。</li>
  *   <li>每 {@link #ATTACK_INTERVAL_TICKS} tick 抽打一次区域内的<b>全部</b>敌对目标：
  *       {@link #STRIKE_DAMAGE} 点技能伤害 + 每层「渊蚀印记」+1 + 缓慢 II（{@link #SLOW_TICKS}）+ 玩家近战同款击退；</li>
  *   <li>动画起手 {@link #ATTACK_HIT_DELAY_TICKS} tick 后才结算伤害（「抽到身上才算」）；
@@ -86,17 +92,16 @@ public class SykeTentacleEntity extends LivingEntity implements GeoEntity {
 
     /** 攻击间隔：6 秒。 */
     public static final int ATTACK_INTERVAL_TICKS = 120;
+    private static final String TAG_ATTACK_INTERVAL = "AbyssAttackInterval";
+    private static final String TAG_AGGRO_RADIUS = "AbyssAggroRadius";
     /** 动画起手到真正抽到的延迟（tick）：与 {@code animation.tentacleattack} 的挥击帧对齐。 */
     public static final int ATTACK_HIT_DELAY_TICKS = 12;
     /** 消失动画时长（tick）：播完才移除实体与占格方块。 */
     public static final int HIDE_TICKS = 24;
     /** 存活时长：10 分钟。 */
     public static final int LIFETIME_TICKS = 12000;
-    /**
-     * 「魔渊区域」半边长（格）：以触须所在格中心为原点，x/z 各 ±2.5 格 ⇒ 恰好覆盖完整的 5×5 地表
-     * （含四角；用户 2026-11-06 裁决：区域就是 5×5，触手居中、能打到其它每一格）。
-     */
-    public static final double ZONE_HALF = 2.5D;
+    /** Radius of the Abyss Zone in blocks. */
+    public static final double ZONE_RADIUS = 2.5D;
     /** 吸引仇恨的半径（格）。 */
     public static final double AGGRO_RADIUS = 4.0D;
     /** 单次抽打的基础技能伤害（点）。 */
@@ -113,11 +118,14 @@ public class SykeTentacleEntity extends LivingEntity implements GeoEntity {
     private BlockPos anchor = BlockPos.ZERO;
     private long birthTick = 0L;
     private long nextAttackTick = 0L;
+    private int attackInterval = ATTACK_INTERVAL_TICKS;
+    private int aggroRadius = (int) AGGRO_RADIUS;
     private long strikeTick = -1L;
     private long hideStartTick = -1L;
     private UUID ownerId;
 
     /** 已因「进入区域」加过层、当前仍在区域内的目标（离开后移除，便于再次进入再加）。 */
+    private final java.util.Set<java.util.UUID> newMarks = new java.util.HashSet<>();
     private final java.util.Set<java.util.UUID> zoneOccupants = new java.util.HashSet<>();
 
     public SykeTentacleEntity(EntityType<? extends SykeTentacleEntity> type, Level level) {
@@ -137,10 +145,20 @@ public class SykeTentacleEntity extends LivingEntity implements GeoEntity {
 
     /** 由立牌主动技能调用：绑定锚点（占格坐标）与召唤者。 */
     public void bindTo(BlockPos anchorPos, UUID owner) {
+        bindTo(anchorPos, owner, ATTACK_INTERVAL_TICKS);
+    }
+
+    public void bindTo(BlockPos anchorPos, UUID owner, int interval) {
+        bindTo(anchorPos, owner, interval, (int) AGGRO_RADIUS);
+    }
+
+    public void bindTo(BlockPos anchorPos, UUID owner, int interval, int aggroRadius) {
+        this.aggroRadius = Math.max(1, aggroRadius);
+        this.attackInterval = interval;
         this.anchor = anchorPos.immutable();
         this.ownerId = owner;
         this.birthTick = level().getGameTime();
-        this.nextAttackTick = this.birthTick + ATTACK_INTERVAL_TICKS;
+        this.nextAttackTick = this.birthTick + attackInterval;
         setPos(anchorPos.getX() + 0.5D, anchorPos.getY(), anchorPos.getZ() + 0.5D);
     }
 
@@ -185,7 +203,7 @@ public class SykeTentacleEntity extends LivingEntity implements GeoEntity {
 
         if (birthTick <= 0L) {
             birthTick = level().getGameTime();
-            nextAttackTick = birthTick + ATTACK_INTERVAL_TICKS;
+            nextAttackTick = birthTick + attackInterval;
         }
         lockPosition();
         removeAllEffects();
@@ -193,7 +211,7 @@ public class SykeTentacleEntity extends LivingEntity implements GeoEntity {
 
         long now = level().getGameTime();
 
-        if (hideStartTick < 0L && now - birthTick >= LIFETIME_TICKS) {
+        if (hideStartTick < 0L && (now - birthTick >= LIFETIME_TICKS || ownerLostDice())) {
             startHide(now);
         }
         if (hideStartTick >= 0L) {
@@ -217,6 +235,12 @@ public class SykeTentacleEntity extends LivingEntity implements GeoEntity {
         }
     }
 
+    private boolean ownerLostDice() {
+        if (ownerId == null || !(level() instanceof ServerLevel serverLevel)) return false;
+        Player owner = serverLevel.getServer().getPlayerList().getPlayer(ownerId);
+        return owner != null && !CurioSlotUtil.hasDiceEquipped(owner);
+    }
+
     /** 钉死位置 / 朝向：不受重力、爆炸、活塞、实体挤压与传送影响。 */
     private void lockPosition() {
         setDeltaMovement(0.0D, 0.0D, 0.0D);
@@ -238,11 +262,11 @@ public class SykeTentacleEntity extends LivingEntity implements GeoEntity {
                 SoundSource.HOSTILE, 1.0F, 0.6F);
     }
 
-    /** 吸引 4 格内敌对生物的仇恨（已有更高优先级目标时不抢）。 */
+    /** 吸引范围内敌对生物的仇恨（已有更高优先级目标时不抢）。 */
     private void aggroNearbyEnemies() {
-        AABB box = new AABB(anchor).inflate(AGGRO_RADIUS);
-        for (LivingEntity mob : level().getEntitiesOfClass(LivingEntity.class, box)) {
-            if (!(mob instanceof Mob attacker) || !isEnemyTarget(mob)) continue;
+        for (LivingEntity mob : RadiusTargets.find(level(), LivingEntity.class,
+                Vec3.atBottomCenterOf(anchor), aggroRadius, this::isEnemyTarget)) {
+            if (!(mob instanceof Mob attacker)) continue;
             LivingEntity current = attacker.getTarget();
             if (current == null || !current.isAlive() || current == this) {
                 attacker.setTarget(this);
@@ -250,35 +274,21 @@ public class SykeTentacleEntity extends LivingEntity implements GeoEntity {
         }
     }
 
-    /** 「魔渊区域」的地面暗紫粒子（纯视觉，覆盖 5×5 格）。 */
+    /** 「魔渊区域」的地面暗紫粒子（纯视觉，半径 2.5 格）。 */
     private void emitZoneParticles() {
         if (!(level() instanceof ServerLevel serverLevel)) return;
         for (int i = 0; i < 4; i++) {
-            double x = anchor.getX() + 0.5D + (random.nextDouble() * 2.0D - 1.0D) * ZONE_HALF;
-            double z = anchor.getZ() + 0.5D + (random.nextDouble() * 2.0D - 1.0D) * ZONE_HALF;
+            double angle = random.nextDouble() * Math.PI * 2.0D;
+            double distance = Math.sqrt(random.nextDouble()) * ZONE_RADIUS;
+            double x = anchor.getX() + 0.5D + Math.cos(angle) * distance;
+            double z = anchor.getZ() + 0.5D + Math.sin(angle) * distance;
             serverLevel.sendParticles(ParticleTypes.SCULK_SOUL, x, anchor.getY() + 0.15D, z,
                     1, 0.0D, 0.02D, 0.0D, 0.0D);
         }
     }
 
     private boolean isEnemyTarget(LivingEntity candidate) {
-        if (candidate == this || !candidate.isAlive() || candidate.isSpectator() || !(candidate instanceof Enemy)) {
-            return false;
-        }
-        // 5×5 地表判定：以触须所在格中心为原点，x/z 各 ±2.5 格（四角也算在区域内），纵向 -1..+3 格
-        double dx = Math.abs(candidate.getX() - (anchor.getX() + 0.5D));
-        double dz = Math.abs(candidate.getZ() - (anchor.getZ() + 0.5D));
-        double dy = candidate.getY() - anchor.getY();
-        return dx <= ZONE_HALF && dz <= ZONE_HALF && dy >= -1.0D && dy <= 3.0D;
-    }
-
-    private List<LivingEntity> targetsInZone() {
-        AABB box = new AABB(anchor).inflate(ZONE_HALF, 3.0D, ZONE_HALF);
-        List<LivingEntity> out = new ArrayList<>();
-        for (LivingEntity candidate : level().getEntitiesOfClass(LivingEntity.class, box)) {
-            if (isEnemyTarget(candidate)) out.add(candidate);
-        }
-        return out;
+        return candidate != this && candidate.isAlive() && !candidate.isSpectator() && candidate instanceof Enemy;
     }
 
     /** 区域内有敌对目标 ⇒ 抢一个抽打时间片并起手（同步只播动画，12 tick 后才结算）。 */
@@ -289,24 +299,23 @@ public class SykeTentacleEntity extends LivingEntity implements GeoEntity {
         for (LivingEntity victim : zoneTargets()) {
             present.add(victim.getUUID());
             if (zoneOccupants.add(victim.getUUID())) {
+                boolean fresh = AbyssMarkManager.getOwner(victim) == null && AbyssMarkManager.getStacks(victim) == 0;
                 AbyssMarkManager.apply(victim, ownerId);
+                if (fresh && ownerId.equals(AbyssMarkManager.getOwner(victim))) newMarks.add(victim.getUUID());
             }
         }
+        newMarks.retainAll(present);
         zoneOccupants.retainAll(present);
     }
 
     /** 当前在「魔渊区域」内的全部敌对目标。 */
-    private java.util.List<LivingEntity> zoneTargets() {
-        AABB box = new AABB(anchor).inflate(ZONE_HALF, 3.0D, ZONE_HALF);
-        java.util.List<LivingEntity> out = new java.util.ArrayList<>();
-        for (LivingEntity candidate : level().getEntitiesOfClass(LivingEntity.class, box)) {
-            if (isEnemyTarget(candidate)) out.add(candidate);
-        }
-        return out;
+    private List<LivingEntity> zoneTargets() {
+        return RadiusTargets.find(level(), LivingEntity.class, Vec3.atBottomCenterOf(anchor),
+                ZONE_RADIUS, this::isEnemyTarget);
     }
 
     private void tryStartAttack(long now) {
-        if (targetsInZone().isEmpty()) {
+        if (zoneTargets().isEmpty()) {
             nextAttackTick = now + 20L;
             return;
         }
@@ -318,16 +327,21 @@ public class SykeTentacleEntity extends LivingEntity implements GeoEntity {
         STRIKE_BUSY_UNTIL.put(level().dimension(), now + STRIKE_SLOT_TICKS);
         triggerAnim(CONTROLLER_ACTION, TRIGGER_ATTACK);
         strikeTick = now + ATTACK_HIT_DELAY_TICKS;
-        nextAttackTick = now + ATTACK_INTERVAL_TICKS;
+        nextAttackTick = now + attackInterval;
     }
 
-    /** 真正的抽打：命中区域内（5×5 地表）全部敌对目标 —— 4 点技能伤害 + 每层印记 +1 + 缓慢 II + 玩家近战同款击退。 */
+    /** 真正的抽打：命中区域内全部敌对目标 —— 4 点技能伤害 + 每层印记 +1 + 缓慢 II + 玩家近战同款击退。 */
     private void performStrike() {
-        for (LivingEntity victim : targetsInZone()) {
+        int increased = 0;
+        for (LivingEntity victim : zoneTargets()) {
+            int before = AbyssMarkManager.getStacks(victim);
             float damage = STRIKE_DAMAGE + AbyssMarkManager.bonusDamage(victim);
-            victim.hurt(ModDamageTypes.skillDamage(level(), this), damage);
-            if (victim.isAlive() && ownerId != null) {
+            boolean hit = victim.hurtServer((ServerLevel) level(), ModDamageTypes.skillDamage(level(), this), damage);
+            if (hit && victim.isAlive() && ownerId != null) {
                 AbyssMarkManager.apply(victim, ownerId);
+                if (newMarks.contains(victim.getUUID()) && AbyssMarkManager.getStacks(victim) > before
+                        && ownerId.equals(AbyssMarkManager.getOwner(victim)) && ++increased == 3)
+                    Adv.award(Adv.online(this, ownerId), "h55");
             }
             victim.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, SLOW_TICKS, 1, false, true));
             double dx = victim.getX() - getX();
@@ -338,20 +352,19 @@ public class SykeTentacleEntity extends LivingEntity implements GeoEntity {
     }
 
     /**
-     * 精英/Boss 攻击触手：先施加/叠加印记，再把仇恨转给印记实际绑定者。
+     * 已有印记的精英/Boss 攻击触手时，将仇恨转给印记的施印者。
      * 普通敌对生物不走这里，继续由 {@link #aggroNearbyEnemies()} 保持对触手的仇恨。
      */
     private void redirectEliteAggro(ServerLevel level, LivingEntity attacker) {
         if (ownerId == null || !(attacker instanceof Mob mob) || !EliteTargets.isEliteOrBoss(mob)) {
             return;
         }
-        AbyssMarkManager.apply(attacker, ownerId);
         UUID markOwner = AbyssMarkManager.getOwner(attacker);
         if (markOwner == null) {
             return;
         }
         ServerPlayer player = level.getServer().getPlayerList().getPlayer(markOwner);
-        if (player == null || !player.isAlive() || !player.level().dimension().equals(level.dimension())) {
+        if (!SykesSignItem.wearsSign(player) || !player.isAlive() || !player.level().dimension().equals(level.dimension())) {
             return;
         }
         mob.setTarget(player);
@@ -431,6 +444,8 @@ public class SykeTentacleEntity extends LivingEntity implements GeoEntity {
         super.addAdditionalSaveData(output);
         output.putLong(TAG_ANCHOR, anchor.asLong());
         output.putLong(TAG_BIRTH, birthTick);
+        output.putInt(TAG_ATTACK_INTERVAL, attackInterval);
+        output.putInt(TAG_AGGRO_RADIUS, aggroRadius);
         if (ownerId != null) {
             output.putString(TAG_OWNER, ownerId.toString());
         }
@@ -441,6 +456,8 @@ public class SykeTentacleEntity extends LivingEntity implements GeoEntity {
         super.readAdditionalSaveData(input);
         Optional<Long> anchorRead = input.getLong(TAG_ANCHOR);
         anchorRead.ifPresent(value -> anchor = BlockPos.of(value));
+        attackInterval = Math.max(1, input.getIntOr(TAG_ATTACK_INTERVAL, ATTACK_INTERVAL_TICKS));
+        aggroRadius = Math.max(1, input.getIntOr(TAG_AGGRO_RADIUS, (int) AGGRO_RADIUS));
         Optional<Long> birthRead = input.getLong(TAG_BIRTH);
         birthRead.ifPresent(value -> birthTick = value);
         Optional<String> ownerRead = input.getString(TAG_OWNER);

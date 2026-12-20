@@ -10,10 +10,6 @@
   - jar: `scripts/test/resources/mods/autojs/AutoJS-forge-1.20.1-1.0.0.jar`（SHA256 `3fc90d40204d87aae097016a99cce3eb0f9a497a62c2f4113bd3e15dd3680987`）
   - 构建来源: `temp/AutoJS-src/targets/forge-1.20.1/build/libs/AutoJS-forge-1.20.1-1.0.0.jar`
   - 装载方式: ModDevGradle legacyforge: modRuntimeOnly 解析期 SRG->named
-- `cc.sighs.autojs:AutoJS-fabric-1.20.1:1.0.0`
-  - jar: `scripts/test/resources/mods/autojs/AutoJS-fabric-1.20.1-1.0.0.jar`（SHA256 `66fc361f4a030bc43bf152d29cbc24ca0860bb8d86d46ee71127fc83c661cda6`）
-  - 构建来源: `temp/AutoJS-src/targets/fabric-1.20.1/build/libs/AutoJS-fabric-1.20.1-1.0.0.jar`
-  - 装载方式: Fabric Loom: modRuntimeOnly 解析期 intermediary->named
 
 
 ### AutoJS vendor 记录（`scripts/test/win/mt.sh --phase env` 的手投放路线，2026-10-17 批次）
@@ -64,14 +60,6 @@
   - jar: `scripts/test/resources/mods/autojs/AutoJS-forge-1.20.1-1.0.0.jar`（SHA256 `3fc90d40204d87aae097016a99cce3eb0f9a497a62c2f4113bd3e15dd3680987`）
   - 构建来源: `temp/AutoJS-src/targets/forge-1.20.1/build/libs/AutoJS-forge-1.20.1-1.0.0.jar`
   - 装载方式: ModDevGradle legacyforge: modRuntimeOnly 解析期 SRG->named
-- `cc.sighs.autojs:AutoJS-fabric-1.20.1:1.0.0`
-  - jar: `scripts/test/resources/mods/autojs/AutoJS-fabric-1.20.1-1.0.0.jar`（SHA256 `66fc361f4a030bc43bf152d29cbc24ca0860bb8d86d46ee71127fc83c661cda6`）
-  - 构建来源: `temp/AutoJS-src/targets/fabric-1.20.1/build/libs/AutoJS-fabric-1.20.1-1.0.0.jar`
-  - 装载方式: Fabric Loom: modRuntimeOnly 解析期 intermediary->named
-- `cc.sighs.autojs:AutoJS-fabric-1.21.1:1.0.0`
-  - jar: `scripts/test/resources/mods/autojs/AutoJS-fabric-1.21.1-1.0.0.jar`（SHA256 `f498cf4a9d8df3a26554d09b09ce615eb2badba08120964460703677c4822fa3`）
-  - 构建来源: `D:\MCProject\AutoJS\targets\fabric-1.21.1\build\libs\AutoJS-fabric-1.21.1-1.0.0.jar`
-  - 装载方式: Fabric Loom: modRuntimeOnly 解析期 intermediary->named（依赖 rhino 2101 多加载器单 jar）
 
 
 ### AutoJS Maven 分发记录（publish_autojs_maven.py） `24a0b129752d592c`
@@ -82,14 +70,6 @@
   - jar: `scripts/test/resources/mods/autojs/AutoJS-forge-1.20.1-1.0.0.jar`（SHA256 `3fc2ee4e45dd4dc14aa7a5ebe1910fa87b118180b6946c3b6a7e4947838ac3e9`）
   - 构建来源: `D:\MCProject\AutoJS\targets\forge-1.20.1\build\libs\AutoJS-forge-1.20.1-1.0.0.jar`
   - 装载方式: ModDevGradle legacyforge: modRuntimeOnly 解析期 SRG->named
-- `cc.sighs.autojs:AutoJS-fabric-1.20.1:1.0.0`
-  - jar: `scripts/test/resources/mods/autojs/AutoJS-fabric-1.20.1-1.0.0.jar`（SHA256 `a44e8972691928a50b1fc68ce7e2693f5de60ded688f37577f2cf521fe135764`）
-  - 构建来源: `D:\MCProject\AutoJS\targets\fabric-1.20.1\build\libs\AutoJS-fabric-1.20.1-1.0.0.jar`
-  - 装载方式: Fabric Loom: modRuntimeOnly 解析期 intermediary->named
-- `cc.sighs.autojs:AutoJS-fabric-1.21.1:1.0.0`
-  - jar: `scripts/test/resources/mods/autojs/AutoJS-fabric-1.21.1-1.0.0.jar`（SHA256 `ed5ad56b9e32f270c333b03a0034a2e6479268ac884f80739755042931d8c4d1`）
-  - 构建来源: `D:\MCProject\AutoJS\targets\fabric-1.21.1\build\libs\AutoJS-fabric-1.21.1-1.0.0.jar`
-  - 装载方式: Fabric Loom: modRuntimeOnly 解析期 intermediary->named（依赖 rhino 2101 多加载器单 jar）
 - `cc.sighs.autojs:AutoJS-neoforge-1.21.1:1.0.0`
   - jar: `scripts/test/resources/mods/autojs/AutoJS-neoforge-1.21.1-1.0.0.jar`（SHA256 `841dc74c093b3566a442dc9fea8a10a3ce1660e6d8aa9c4965c28e94e203a79b`）
   - 构建来源: `D:\MCProject\AutoJS\targets\neoforge-1.21.1\build\libs\AutoJS-neoforge-1.21.1-1.0.0.jar`
@@ -99,7 +79,7 @@
   - 构建来源: `D:\MCProject\AutoJS\targets\neoforge-26.1\build\libs\AutoJS-neoforge-26.1-1.0.0.jar`
   - 装载方式: NeoForge 测试实例 mods 目录
 
- ### 2026-12-02 五线重编译
+### 2026-12-02 P0 三线更新
 
- - 上游基线 `MerrySnow404/AutoJS` 的 `main` 提交为 `7138d72cda5641c8393850f39fe1a832177842f0`。本地 checkout 为 `67b585e1a613af39323a415505130ff92bc78911`，含 Fabric 1.21.1 适配。
- - Forge 使用 `reobfJar`，Fabric 使用 `remapJar`，NeoForge 使用 `jar`。各线保留原有编译期依赖配置，游戏测试使用 AutoJS 和 Rhino。
+- 上游基线 `MerrySnow404/AutoJS` 的 `main` 提交为 `7138d72cda5641c8393850f39fe1a832177842f0`。本地 checkout 为 `67b585e1a613af39323a415505130ff92bc78911`。
+- Forge 使用 `reobfJar`，NeoForge 使用 `jar`。各线保留原有编译期依赖配置，游戏测试使用 AutoJS 和 Rhino。

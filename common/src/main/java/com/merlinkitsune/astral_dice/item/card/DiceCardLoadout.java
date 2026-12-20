@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.item.card;
 
+import com.merlinkitsune.astral_dice.platform.AstralDicePlatforms;
 import com.merlinkitsune.starengine.api.astral.AstralDiceApi;
 import com.merlinkitsune.starengine.api.astral.data.DiceLoadout;
 import com.merlinkitsune.starengine.api.astral.data.InstalledCard;
@@ -63,6 +64,18 @@ public final class DiceCardLoadout {
                 enh.usedCost(), enh.maxCost(), enh.usedDefenseCost(), enh.maxDefenseCost(), cards);
     }
 
+    /** 销毁骰子上装配的全部卡牌，不返还物品，保留骰子星级和费用上限。 */
+    public static int eraseAll(ItemStack dice) {
+        if (dice.isEmpty()) return 0;
+        WeaponEnhancement enh = DiceLoadoutAccess.enhancement(dice);
+        int erased = enh.appliedStones().size();
+        if (erased > 0) {
+            DiceLoadoutAccess.setEnhancement(dice, new WeaponEnhancement(
+                    0, enh.maxCost(), 0, enh.maxDefenseCost(), enh.starLevel(), List.of()));
+        }
+        return erased;
+    }
+
     /** 只做可行性判断，不写入骰子。 */
     public static boolean canEquip(ItemStack dice, ItemStack card, Player owner) {
         return equipInternal(dice, card, owner, true);
@@ -113,8 +126,7 @@ public final class DiceCardLoadout {
         }
         if (simulate) return true;
 
-        int uses = DiceLoadoutAccess.cardUses(card, AppliedStone.defaultUses(type));
-        stones.add(new AppliedStone(type, uses, TemporaryCardUtil.isTemporary(card), TemporaryCardUtil.ownerKeyOf(card)));
+        stones.add(createEquippedCard(owner, card, type));
 
         int usedAttack = enh.usedCost();
         int usedDefense = enh.usedDefenseCost();
@@ -159,7 +171,9 @@ public final class DiceCardLoadout {
                 if (stone == null) continue;
                 ItemStack stack = CardRegistry.typeToItem(stone.type());
                 if (stack.isEmpty()) continue;
-                DiceLoadoutAccess.setCardUses(stack, stone.uses());
+                if (!CardRegistry.DODGE_COUNTER_TYPE.equals(stone.type())) {
+                    DiceLoadoutAccess.setCardUses(stack, stone.uses());
+                }
                 if (!AstralDiceApi.giveItemTo(holder, stack)) {
                     DiceLoadoutAccess.drop(holder, stack);
                 }
@@ -180,8 +194,17 @@ public final class DiceCardLoadout {
         return cardType == null ? 1 : cardType.cost();
     }
 
-    /** 教主立牌「狐光」装备计层:与菜单关闭时同一钩子，历史水位去重由立牌自身负责。 */
-    private static void notifyAttackCardsEquipped(Player player, List<AppliedStone> stones) {
+    /** 从新装入的物品读取耐久和归属，并应用当前骰神赐福的装配规则。 */
+    public static AppliedStone createEquippedCard(Player owner, ItemStack stack, String type) {
+        int uses = DiceLoadoutAccess.cardUses(stack, AppliedStone.defaultUses(type));
+        AppliedStone card = new AppliedStone(type, uses, TemporaryCardUtil.isTemporary(stack),
+                TemporaryCardUtil.ownerKeyOf(stack));
+        var platform = AstralDicePlatforms.get();
+        return platform == null ? card : platform.prepareCardForEquipment(owner, card);
+    }
+
+    /** 教主立牌「狐光」的装备计层，历史水位去重由立牌自身负责。 */
+    public static void notifyAttackCardsEquipped(Player player, List<AppliedStone> stones) {
         Map<String, Integer> equipped = new LinkedHashMap<>();
         for (AppliedStone stone : stones) {
             if (stone == null || stone.type() == null || CardRegistry.isDefense(stone.type())) continue;

@@ -15,7 +15,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 /**
  * 「魔渊区域」的隐形占格方块（注册 id {@code astral_dice:abyss_tentacle_collision}，**没有 BlockItem**）。
  *
- * <p>用户裁决（2026-11-06）：「触须所在的格子具有碰撞箱，且不能在该格放置任何其它方块和实体」。
+ * <p>「触须所在的格子具有碰撞箱，且不能在该格放置任何其它方块和实体」。
  * 做法照 {@link BarricadeBlock} 的既有范式：一个满格碰撞箱的隐形方块，生命周期完全由
  * {@code entity/SykeTentacleEntity} 管理（放置 / 移除都在实体里），方块自身无状态、无 BlockEntity。
  *

@@ -2,18 +2,13 @@
 # -*- coding: utf-8 -*-
 """Audit the Patchouli handbook for **dangling translation-key references**.
 
-背景（2026-10-01）：`multi-main` 在取消「效果待定」机制时删掉了 lang 键
-`astral_dice.guide.entry.special_effects.6`，但手册条目
-`entries/getting_started/special_effects.json` 的第 6 页仍引用它 ⇒
-游戏内该页显示**原始键名**（玩家看到 `astral_dice.guide.entry.special_effects.6`），
-且在 lang 三语一致性守门里**查不出来**（`check_lang_sync` 只比三语之间的键集，
-不负责「手册引用 ⊆ lang」）。本脚本补的就是这条判据。
+校验两本书的引用及四语言包。语言包键集一致仍可能一起遗漏某个引用。
 
 判据
 ----
-遍历四线 `assets/astral_dice/patchouli_books/**/*.json` 的全部字符串值，
+遍历书籍数据和书页资源的全部 JSON 字符串值，
 取出形如 `astral_dice.<分段.分段...>` 的**翻译键**（用 `.` 分级；
-物品/类别 id 用 `:`，两者可据此区分），逐一核对同线三语 lang 是否都有该键。
+物品/类别 id 用 `:`，两者可据此区分），逐一核对同线四语 lang 是否都有该键。
 
 退出码
 ------
@@ -61,10 +56,13 @@ for _s in (sys.stdout, sys.stderr):
         pass
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
-LINES = ["neoforge-1.21.1", "forge-1.20.1", "neoforge-26.1.2", "fabric-1.20.1"]
-BOOK = "src/main/resources/assets/astral_dice/patchouli_books"
+LINES = ["neoforge-1.21.1", "forge-1.20.1", "neoforge-26.1.2"]
+BOOK_ROOTS = (
+    "src/main/resources/assets/astral_dice/patchouli_books",
+    "src/main/resources/data/astral_dice/patchouli_books",
+)
 LANG_DIR = "src/main/resources/assets/astral_dice/lang"
-LANGS = ["zh_cn", "en_us", "ja_jp"]
+LANGS = ["zh_cn", "zh_tw", "en_us", "ja_jp"]
 # 翻译键判定：`<前缀.>?astral_dice.<分段.分段...>`，全部由 `.` 分级、且**不含 `:`**
 #   ✅ astral_dice.guide.entry.teru_sign.3 / item.astral_dice.teru_sign / block.astral_dice.xxx
 #   ❌ astral_dice:teru_sign（物品 id，用 `:`）/ astral_dice:getting_started（类别 id）
@@ -84,9 +82,9 @@ def walk_strings(obj, path="$"):
 
 
 def audit_line(line, verbose):
-    root = REPO / line / BOOK
+    roots = [REPO / source / directory for source in (line, "common") for directory in BOOK_ROOTS]
     lang_ctx = REPO / line / LANG_DIR
-    if not root.is_dir():
+    if not any(root.is_dir() for root in roots):
         return [], [], f"{line}: 无手册目录（跳过）"
     lang_keys = {}
     for lg in LANGS:
@@ -96,7 +94,7 @@ def audit_line(line, verbose):
         lang_keys[lg] = set(json.loads(p.read_text(encoding="utf-8")).keys())
 
     refs = []   # (文件相对路径, JSON 路径, 键)
-    for f in sorted(root.rglob("*.json")):
+    for f in sorted(path for root in roots for path in root.rglob("*.json")):
         try:
             data = json.loads(f.read_text(encoding="utf-8"))
         except Exception as e:  # 让 JSON 语法错误显式暴露
@@ -135,13 +133,13 @@ def main():
                 print(f"  [MISS] {rel} {jpath}")
                 print(f"        键 {key} 在 lang/{lg}.json 中不存在")
         else:
-            print(f"   手册引用 {len(refs)} 处，全部命中三语 lang ✓")
+            print(f"   手册引用 {len(refs)} 处，全部命中四语 lang ✓")
 
     print("-" * 68)
     print(f"合计：引用 {total_refs} 处，悬空 {total_missing} 处")
     if total_missing:
         print("❌ 存在悬空引用（游戏内会显示原始键名）。修法：删掉该页/改键，"
-              "或补回 lang（三线 × 三语都要一致）。")
+              "或补回 lang（三线 × 四语都要一致）。")
         return 1
     print("✅ 无悬空引用。")
     return 0

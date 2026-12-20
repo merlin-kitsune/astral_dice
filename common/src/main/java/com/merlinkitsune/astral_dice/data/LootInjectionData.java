@@ -120,6 +120,14 @@ public final class LootInjectionData {
      * @return 命中的最高优先级规则；无命中 ⇒ {@code null}
      */
     public LootRule bestRule(String kind, String tableId, boolean monster) {
+        return bestRule(kind, tableId, monster, false);
+    }
+
+    public LootRule bestChestBonus(String tableId, boolean thirdPartyChest) {
+        return bestRule(LootRule.KIND_CHEST_BONUS, tableId, false, thirdPartyChest);
+    }
+
+    private LootRule bestRule(String kind, String tableId, boolean monster, boolean thirdPartyChest) {
         LootRule best = null;
         for (LootRule rule : this.rules) {
             if (!rule.targetKind().equals(kind) || !rule.matches(tableId)) {
@@ -130,7 +138,7 @@ public final class LootInjectionData {
             if (LootRule.KIND_MONSTER.equals(kind) && !monster) {
                 continue;
             }
-            if (rule.monsterOnly() && !monster) {
+            if ((rule.monsterOnly() && !monster) || (rule.thirdPartyOnly() && !thirdPartyChest)) {
                 continue;
             }
             if (best == null || rule.priority() > best.priority()) {

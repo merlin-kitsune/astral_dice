@@ -73,7 +73,7 @@ sound/
 .dsh/
 ### base-mod 本地 jar 目录(2026-09-17 用户要求排除):模组一律经 Curse Maven / Modrinth Maven 获取,
 ### 不再把第三方模组 jar 放进版本库(见 AGENTS.md「模组依赖添加规则(统一口径)」)。
-### 无斜杠前缀 ⇒ 四个子项目下的同名目录一并生效。
+### 无斜杠前缀 ⇒ 各子项目下的同名目录一并生效。
 base-mod-libs/
 base-mod-compile-libs/
 ### AGENTS.md 自 2026-09-15 起纳入版本库(用户要求),不再排除 ###
@@ -85,7 +85,7 @@ base-mod-compile-libs/
 ### Modrinth 发布链路已于 2026-10-23 永久移除(用户裁决);本地遗留目录仍不入库 ###
 .modrinth/
 
-### 移植参考源(fabric-1.20.1 第四线,2026-09-29 接入):Fabric/Forge/Trinkets/CCA 等参考仓克隆件,不入库
+### 本地模组参考仓库
 ref/
 
 ### 用户的美术/Hilo 设计工作区(2026-10-08 用户要求):**不入库** ###

@@ -82,7 +82,7 @@ public class RepulsionModel extends EntityModel<EntityRenderState> {
     private static final float BLADE_TWIST = (float) Math.toRadians(90.0D);
 
     /** bbmodel 的 +45°（绕 Z）⇒ 模型侧 −135°（比「取反」多 90°：叠加渲染期 scale(-1,-1,1) 后北面贴图才与 bbmodel 同向）。 */
-    private static final float HEAD_TWIST = (float) Math.toRadians(45.0D);   // 2026-10-21 修正：牌面绕自身中心转 180°（cube 偏移取 -12,-12，见 createBodyLayer）
+    private static final float HEAD_TWIST = (float) Math.toRadians(45.0D);   // 旋转围绕牌面中心，模型枢轴偏移见 createBodyLayer。
 
     public RepulsionModel(ModelPart root) {
         super(root);

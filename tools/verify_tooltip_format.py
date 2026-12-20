@@ -2,14 +2,14 @@
 # -*- coding: utf-8 -*-
 """Tooltip / 手册文案书写格式守门（docs/tooltip-color-rules.md 规则 5 的机器判据）。
 
-检查项（跨 5 线 × zh_cn / en_us / ja_jp）：
-  B1  专有名禁用【】，应改用「」（角色 / 物品 / 机制 / 状态效果 / 区域）
+检查三条构建线的 zh_cn、zh_tw、en_us 和 ja_jp 文本。
+  B1  禁用【】。P0 物品提示框也禁止「」
   B2  时长后缀必须半角括号，且括号前留一个空格：攻击力 §e+2§7 (§92:00§7)
   B3  半角 (M:SS) 前必须有空格（禁止 缓慢 II(0:30)）
   B4  罗马数字等级与中日文之间留一个空格：缓慢 II / 移動速度上昇 II
 
 用法：
-  python tools/verify_tooltip_format.py                 # 五线全查
+  python tools/verify_tooltip_format.py                 # 三线全查
   python tools/verify_tooltip_format.py --line 1.21.1   # 单线（可重复）
 退出码：0 = 无违规；1 = 有违规；2 = 参数 / 文件错误。
 """
@@ -27,14 +27,13 @@ LINES = [
     "neoforge-1.21.1",
     "forge-1.20.1",
     "neoforge-26.1.2",
-    "fabric-1.20.1",
-    "fabric-1.21.1",
 ]
-LANGS = [("zh_cn", ""), ("en_us", "_"), ("ja_jp", "_")]  # 仅用于报告
+LANGS = [("zh_cn", ""), ("zh_tw", "_"), ("en_us", "_"), ("ja_jp", "_")]  # 仅用于报告
 
 SCOPES = ("tooltip.", "effect.", "astral_dice.guide.entry.")
 
 RE_FAN = re.compile(r"[【】]")
+RE_CORNER_QUOTES = re.compile(r"[「」]")
 RE_FULLWIDTH_TIME = re.compile(r"（\s*(?:§[0-9a-f])?[0-9]{1,2}:[0-9]{2}(?:§[0-9a-f])?\s*）")
 RE_ASCII_TIME = re.compile(r"(?P<pre>.)\((?:§[0-9a-f])?[0-9]{1,2}:[0-9]{2}(?:§[0-9a-f])?\)")
 RE_ROMAN = re.compile(r"(?<=[\u3040-\u9fff])(?:II|III|IV)(?![A-Za-z])")
@@ -45,11 +44,13 @@ def lang_files(line: str):
     return sorted(base.glob("*.json"))
 
 
-def scan_value(text: str):
+def scan_value(text: str, *, p0_tooltip: bool = False):
     """返回 [(rule, detail), ...]。"""
     hits = []
-    for m in RE_FAN.finditer(text):
-        hits.append(("B1", "全角方头括号 %r（应改用「」）" % m.group(0)))
+    forbidden = (RE_FAN, RE_CORNER_QUOTES) if p0_tooltip else (RE_FAN,)
+    for pattern in forbidden:
+        for match in pattern.finditer(text):
+            hits.append(("B1", "多余的专有名括号 %r" % match.group(0)))
     for m in RE_FULLWIDTH_TIME.finditer(text):
         hits.append(("B2", "全角括号时长 %s（应写成半角且括号前留空格）" % m.group(0)))
     for m in RE_ASCII_TIME.finditer(text):
@@ -101,7 +102,8 @@ def main() -> int:
                 if not isinstance(value, str) or not key.startswith(SCOPES):
                     continue
                 checked_values += 1
-                for rule, detail in scan_value(value):
+                p0_tooltip = key.startswith("tooltip.")
+                for rule, detail in scan_value(value, p0_tooltip=p0_tooltip):
                     violations.append({
                         "line": line,
                         "file": str(path.relative_to(ROOT)).replace("\\", "/"),

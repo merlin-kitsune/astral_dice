@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-r"""Start-SelfTest —— dev 工作树（multi-dev-next）自测启用脚本的 Python 移植。
+r"""Start-SelfTest —— 当前工作树自测工具。
 
-等价旧编排器的自测工具。一条命令完成「用户自行测试」所需的三件事：
+按选定平台完成以下操作：
   1) 构建所选平台（缺省 1.21.1）；
-  2) 部署到目标 mods 目录（先删后拷；部署契约按「该线产物是否仍 JarJar 内嵌库」区分）；
+  2) 部署本模组与配套 StarEngine 到目标 mods 目录；
   3) 可选启动 dev 客户端（--launch，缺省关闭；人工测试路径）。
 
 参数面（同时接受 argparse 长选项与单破折号写法）：
@@ -19,7 +19,7 @@ r"""Start-SelfTest —— dev 工作树（multi-dev-next）自测启用脚本的
   -BuildTimeoutSec / --build-timeout
                                 Gradle 看门狗超时（秒，缺省 180）
   -LibRepoPath / --lib-repo-path
-                                库仓库磁盘路径（缺省 = <repo 父目录>\starengine_next）
+                                指定库仓路径，默认按当前分支选择配套工作树
 
 退出码：0 成功（含 --dry-run）；1 任一 Fail 断言失败（构建失败 / 产物缺失或形态不对 /
 部署后计数不对）。未知参数或参数取值非法 ⇒ 2（argparse 行为，与旧工具参数绑定失败同义）。
@@ -94,7 +94,8 @@ def sorted_names(names) -> list:
 # ---------------------------------------------------------------------------
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
-REPO_PARENT = os.path.dirname(REPO_ROOT)
+sys.path.insert(0, os.path.join(REPO_ROOT, "tools"))
+from starengine_path import starengine_root
 M2_REPO_ROOT = os.path.join(os.path.expanduser("~"), ".m2", "repository", LIB_GROUP_PATH)
 
 
@@ -441,7 +442,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--build-timeout", "-BuildTimeoutSec", "--buildtimeoutsec", dest="build_timeout_sec",
                    type=int, default=180, help="Gradle 看门狗超时（秒，缺省 180）")
     p.add_argument("--lib-repo-path", "-LibRepoPath", "--librepopath", dest="lib_repo_path", default=None,
-                   help="库仓库磁盘路径（缺省 = <repo 父目录>\\starengine_next）")
+                   help="库仓库磁盘路径，默认按当前分支选择配套工作树")
     return p
 
 
@@ -460,7 +461,7 @@ def main(argv=None) -> int:
 
     repo_root = REPO_ROOT
     if not lib_repo_path:
-        lib_repo_path = os.path.join(REPO_PARENT, "starengine_next")
+        lib_repo_path = starengine_root(repo_root)
 
     if len(KEEP_MOD_JARS) == 0:
         try:
@@ -536,14 +537,6 @@ def _run(args, repo_root, line, sub, props_path, version, lib_repo_path,
         lib_jar = lib_jar_m2
         lib_jar_form = "生产/常规（mavenLocal）"
 
-    # 独立库 jar 是否随本次部署落地：dev 目标恒需要；prod 目标取决于该线产物是否仍 JarJar 内嵌。
-    build_gradle_path = os.path.join(repo_root, sub, "build.gradle")
-    embeds_lib_jar = False
-    if os.path.isfile(build_gradle_path):
-        with open(build_gradle_path, "r", encoding="utf-8", errors="replace", newline="") as fh:
-            embeds_lib_jar = re.search(r"(?m)^\s*jarJar\s*\(", fh.read()) is not None
-    deploy_lib_jar = is_dev_target or (not embeds_lib_jar)
-
     # -----------------------------------------------------------------------
     # 2. 打印计划
     # -----------------------------------------------------------------------
@@ -557,14 +550,9 @@ def _run(args, repo_root, line, sub, props_path, version, lib_repo_path,
     write_info("本模组 mod_version              : %s" % mod_version)
     write_info("库坐标                          : %s:%s:%s"
                % (props.get("starengine_group"), line["Artifact"], lib_version))
-    if deploy_lib_jar:
-        write_info("独立库 jar 部署                 : 是（库为独立前置，必须成对）· 形态来源 %s" % lib_jar_form)
-    else:
-        write_info("独立库 jar 部署                 : 否（该线产物仍 JarJar 内嵌：%s\\build.gradle 有 jarJar 声明）" % sub)
+    write_info("独立库 jar 部署                 : 是（库为独立前置，必须成对）· 形态来源 %s" % lib_jar_form)
     write_info("本模组 jar                      : %s" % (mod_jar if mod_jar else "<未找到: %s>" % " | ".join(mod_jar_candidates)))
-    if not deploy_lib_jar:
-        lib_desc = "<不部署（该线产物仍内嵌）>"
-    elif os.path.isfile(lib_jar):
+    if os.path.isfile(lib_jar):
         lib_desc = lib_jar
     else:
         lib_desc = "<缺失: %s>" % lib_jar
@@ -586,11 +574,10 @@ def _run(args, repo_root, line, sub, props_path, version, lib_repo_path,
         write_step("DryRun 计划明细")
         write_info("1) %s" % ("(跳过构建)" if skip_build
                              else "后台构建：%s\\gradlew.bat %s:build" % (repo_root, line["GradlePath"])))
-        write_info("2) %s：%s" % ("成对部署到" if deploy_lib_jar else "部署（仅本模组 jar）到", target_dir))
+        write_info("2) 成对部署到：%s" % target_dir)
         write_info("   · 先删除：astral_dice-*.jar、starengine-*.jar")
         write_info("   · 再拷贝：%s" % os.path.basename(mod_jar_candidates[0]))
-        write_info("   · 再拷贝：%s" % (os.path.basename(lib_jar) if deploy_lib_jar
-                                      else "(不拷贝库 jar：该线产物仍内嵌)"))
+        write_info("   · 再拷贝：%s" % os.path.basename(lib_jar))
         write_info("3) %s" % ("清理旧版 jar -> temp\\old-jars-<时间戳>\\" if clean_old_jars
                              else "(不清理旧版 jar)"))
         write_info("4) %s" % ("后台启动 dev 客户端（人工路径）" if launch else "(不启动客户端)"))
@@ -663,8 +650,7 @@ def _run(args, repo_root, line, sub, props_path, version, lib_repo_path,
     # -----------------------------------------------------------------------
     # 5. 部署（核心）
     # -----------------------------------------------------------------------
-    write_step("成对部署（本模组 jar + 库 jar）" if deploy_lib_jar
-               else "部署（仅本模组 jar；该线产物仍 JarJar 内嵌）")
+    write_step("成对部署（本模组 jar + 库 jar）")
 
     mod_jar = next((p for p in mod_jar_candidates if os.path.isfile(p)), None)
     if not mod_jar:
@@ -712,43 +698,40 @@ def _run(args, repo_root, line, sub, props_path, version, lib_repo_path,
             "需要 dev 形态请在 run 目录（或 -TargetKind dev）下测试",
         ])
 
-    lib_jar_name = os.path.basename(lib_jar) if deploy_lib_jar else os.path.basename(lib_jar)
-    if deploy_lib_jar:
-        if not os.path.isfile(lib_jar):
-            fail("配套库 jar 不存在：%s" % lib_jar, [
-                "dev 目标（人手启动路径）只认 mods 目录：缺库会被 FML 拒绝（Currently, starengine is not installed）",
-                "1.21.1/26.1.2：在库仓库执行 \x60./gradlew publishToMavenLocal\x60（或指定版本）后重试",
-                "1.20.1 dev 目标需要库仓库的 dev jar：cd %s && ./gradlew :forge-1.20.1:build"
-                "（产出 build\\devlibs\\starengine-forge-1.20.1-%s.jar）" % (lib_repo_path, lib_version),
-                "1.20.1 prod 目标（整合包等）用 mavenLocal 的 reobf 产物：cd %s && ./gradlew publishToMavenLocal" % lib_repo_path,
-                "库版本必须与 %s\\gradle.properties 的 starengine_version=%s 一致" % (sub, lib_version),
-                "（P0 两线已取消 JarJar 内嵌：prod 目标同样必须放独立库 jar；仍保留 jarJar 的线（26.1.2）由产物承载）",
-            ])
-        lib_form = get_jar_form(lib_jar)
-        write_info("库 jar 形态：%s（SRG 命中 %d）" % (lib_form["Form"], lib_form["Hits"]))
-        if line["Kind"] == "forge" and form == "dev" and lib_form["Form"] != "dev/mojmap":
-            fail("dev 目标(1.20.1)下库 jar 不是 dev/Mojmap 形态：%s" % lib_jar, [
-                "SRG 形态的库 jar 放进 dev run 会以 NoSuchFieldError 崩",
-                "请用库仓库 devlibs 的 dev jar（重新执行库的 :forge-1.20.1:build）",
-            ])
-        if line["Kind"] == "forge" and form == "prod" and lib_form["Form"] != "reobf/srg":
-            fail("prod 目标(1.20.1)下库 jar 不是 reobf/SRG 形态：%s" % lib_jar, [
-                "外部实例/整合包必须放发货形态（reobf/SRG）的库 jar；dev/Mojmap 形态会被 Forge 以 SRG 名解析不到而报错",
-                "正确来源：%s\\%s\\%s\\%s-%s.jar（先 cd %s && ./gradlew publishToMavenLocal）"
-                % (M2_REPO_ROOT, line["Artifact"], lib_version, line["Artifact"], lib_version, lib_repo_path),
-                "需要 dev 形态请在 run 目录（或 -TargetKind dev）下测试",
-            ])
+    lib_jar_name = os.path.basename(lib_jar)
+    if not os.path.isfile(lib_jar):
+        fail("配套库 jar 不存在：%s" % lib_jar, [
+            "dev 目标（人手启动路径）只认 mods 目录：缺库会被 FML 拒绝（Currently, starengine is not installed）",
+            "1.21.1/26.1.2：在库仓库执行 \x60./gradlew publishToMavenLocal\x60（或指定版本）后重试",
+            "1.20.1 dev 目标需要库仓库的 dev jar：cd %s && ./gradlew :forge-1.20.1:build"
+            "（产出 build\\devlibs\\starengine-forge-1.20.1-%s.jar）" % (lib_repo_path, lib_version),
+            "1.20.1 prod 目标（整合包等）用 mavenLocal 的 reobf 产物：cd %s && ./gradlew publishToMavenLocal" % lib_repo_path,
+            "库版本必须与 %s\\gradle.properties 的 starengine_version=%s 一致" % (sub, lib_version),
+        ])
+    lib_form = get_jar_form(lib_jar)
+    write_info("库 jar 形态：%s（SRG 命中 %d）" % (lib_form["Form"], lib_form["Hits"]))
+    if line["Kind"] == "forge" and form == "dev" and lib_form["Form"] != "dev/mojmap":
+        fail("dev 目标(1.20.1)下库 jar 不是 dev/Mojmap 形态：%s" % lib_jar, [
+            "SRG 形态的库 jar 放进 dev run 会以 NoSuchFieldError 崩",
+            "请用库仓库 devlibs 的 dev jar（重新执行库的 :forge-1.20.1:build）",
+        ])
+    if line["Kind"] == "forge" and form == "prod" and lib_form["Form"] != "reobf/srg":
+        fail("prod 目标(1.20.1)下库 jar 不是 reobf/SRG 形态：%s" % lib_jar, [
+            "外部实例/整合包必须放发货形态（reobf/SRG）的库 jar；dev/Mojmap 形态会被 Forge 以 SRG 名解析不到而报错",
+            "正确来源：%s\\%s\\%s\\%s-%s.jar（先 cd %s && ./gradlew publishToMavenLocal）"
+            % (M2_REPO_ROOT, line["Artifact"], lib_version, line["Artifact"], lib_version, lib_repo_path),
+            "需要 dev 形态请在 run 目录（或 -TargetKind dev）下测试",
+        ])
 
     # 版本一致性（从文件名解析）
     if os.path.basename(mod_jar) != mod_jar_name:
         fail("本模组 jar 名与 gradle.properties 的 mod_version 不一致（期望 %s）" % mod_jar_name,
              ["实际：%s" % os.path.basename(mod_jar)])
-    if deploy_lib_jar:
-        expected_lib_name = "%s-%s.jar" % (line["Artifact"], lib_version)
-        if lib_jar_name != expected_lib_name:
-            fail("库 jar 名与 starengine_version=%s 不一致（期望 %s）：%s"
-                 % (lib_version, expected_lib_name, lib_jar_name),
-                 ["先同步消费方 gradle.properties 或重发库 jar"])
+    expected_lib_name = "%s-%s.jar" % (line["Artifact"], lib_version)
+    if lib_jar_name != expected_lib_name:
+        fail("库 jar 名与 starengine_version=%s 不一致（期望 %s）：%s"
+             % (lib_version, expected_lib_name, lib_jar_name),
+             ["先同步消费方 gradle.properties 或重发库 jar"])
 
     # 先删后拷
     if not os.path.isdir(target_dir):
@@ -761,35 +744,27 @@ def _run(args, repo_root, line, sub, props_path, version, lib_repo_path,
 
     shutil.copyfile(mod_jar, os.path.join(target_dir, mod_jar_name))
     write_ok("已拷贝：%s" % mod_jar_name)
-    if deploy_lib_jar:
-        shutil.copyfile(lib_jar, os.path.join(target_dir, lib_jar_name))
-        write_ok("已拷贝：%s" % lib_jar_name)
+    shutil.copyfile(lib_jar, os.path.join(target_dir, lib_jar_name))
+    write_ok("已拷贝：%s" % lib_jar_name)
 
     # 部署后校验
     after = [f for f in _list_files(target_dir, "*.jar")]
     mods = [f for f in after if _like(os.path.basename(f), "astral_dice-*.jar")]
     libs = [f for f in after if _like(os.path.basename(f), "starengine-*.jar")]
-    want_libs = 1 if deploy_lib_jar else 0
-    if len(mods) != 1 or len(libs) != want_libs:
-        expect = ("各恰一份" if deploy_lib_jar
-                  else "astral_dice 恰 1 份、starengine 恰 0 份（该线产物仍 JarJar 内嵌，独立 jar 会盖掉内嵌副本）")
+    if len(mods) != 1 or len(libs) != 1:
+        expect = "各恰一份"
         fail("部署后目标目录内 astral_dice-*.jar=%d 份、starengine-*.jar=%d 份（应：%s）"
              % (len(mods), len(libs), expect),
              ["目录：%s" % target_dir,
-              "库为独立前置的线（P0）prod 目标也必须成对部署；仍内嵌的线（26.1.2）prod 由产物承载；"
-              "dev 目标（run 目录 / Start-<版本>.bat）恒须成对"])
-    if deploy_lib_jar and len(libs) == 1 and os.path.basename(libs[0]) != lib_jar_name:
+              "三个平台的开发和生产环境均须安装对应的独立 StarEngine。"])
+    if os.path.basename(libs[0]) != lib_jar_name:
         fail("部署后库 jar 名与 starengine_version=%s 不一致：%s（期望 %s）"
              % (lib_version, os.path.basename(libs[0]), lib_jar_name),
              ["目录：%s" % target_dir,
               "先删后拷应已清掉旧库；若仍不符，检查库 jar 来源与 starengine_version"])
-    if deploy_lib_jar:
-        write_ok("成对校验：%s + %s（库为独立前置；sha256 前 12 位 %s / %s）"
-                 % (os.path.basename(mods[0]), os.path.basename(libs[0]),
-                    get_sha256(mods[0])[:12], get_sha256(libs[0])[:12]))
-    else:
-        write_ok("内嵌校验：%s 单独部署（该线产物仍经 META-INF/jarjar/ 内嵌库；sha256 前 12 位 %s）"
-                 % (os.path.basename(mods[0]), get_sha256(mods[0])[:12]))
+    write_ok("成对校验：%s + %s（库为独立前置；sha256 前 12 位 %s / %s）"
+             % (os.path.basename(mods[0]), os.path.basename(libs[0]),
+                get_sha256(mods[0])[:12], get_sha256(libs[0])[:12]))
 
     # -----------------------------------------------------------------------
     # 6. 可选启动（人工测试路径）
@@ -816,10 +791,7 @@ def _run(args, repo_root, line, sub, props_path, version, lib_repo_path,
         write_info("未启动客户端（缺省）。需要人工测试时由用户显式加 -Launch。")
 
     out("")
-    write_ok("完成：%s 已构建并部署到 %s（%s）"
-             % (version, target_dir,
-                "本模组 jar + 独立库 jar 成对（库为独立前置）" if deploy_lib_jar
-                else "仅本模组 jar（该线产物仍 JarJar 内嵌）"))
+    write_ok("完成：%s 已成对部署到 %s" % (version, target_dir))
     write_info('用户在游戏内自测时请确认：日志里 starengine 与 astral_dice 都已加载，'
                '且无 "Missing or unsupported mandatory dependencies"。')
     return 0

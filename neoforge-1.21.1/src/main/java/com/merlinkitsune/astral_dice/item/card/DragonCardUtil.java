@@ -40,9 +40,7 @@ public final class DragonCardUtil {
     private DragonCardUtil() {
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  发放
-    // ══════════════════════════════════════════════════════════════════════════
 
     /**
      * 发放 {@code count} 张专属战斗牌:物品按 {@code roar} 取「龙之咆哮 / 撕咬」。
@@ -62,9 +60,7 @@ public final class DragonCardUtil {
         VitaminPillChipItem.giveCard(giver, receiver, stack);
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  计数 / 持有判据
-    // ══════════════════════════════════════════════════════════════════════════
 
     /**
      * 玩家**骰子卡牌栏**中指定 typeId 的装配张数(读 {@code weapon_enhancement.appliedStones})。
@@ -82,7 +78,7 @@ public final class DragonCardUtil {
         if (stones == null || stones.isEmpty()) return 0;
         int count = 0;
         for (AppliedStone stone : stones) {
-            if (stone != null && typeId.equals(stone.type())) count++;
+            if (stone != null && !stone.deferred() && typeId.equals(stone.type())) count++;
         }
         return count;
     }
@@ -118,9 +114,7 @@ public final class DragonCardUtil {
         return false;
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  撕咬 → 龙之咆哮(真龙形态的牌转换,§2.3)
-    // ══════════════════════════════════════════════════════════════════════════
 
     /**
      * 把该玩家手里的**全部**撕咬转换为等张数的龙之咆哮(幂等:没有撕咬即空操作,返回 0)。
@@ -226,7 +220,8 @@ public final class DragonCardUtil {
             // 耐久口径(两线统一):转换为龙之咆哮的**满耐久** ROAR_USES ——
             // 骰子侧原先"保留剩余耐久"(撕咬 leftover=1)会与背包侧口径不一致(背包侧新牌来自
             // 物品自带的 CARD_USES=5,即满耐久)。临时牌标记仍原样保留。
-            kept.add(new AppliedStone(TYPE_DRAGON_ROAR, MamushiSignItem.ROAR_USES, stone.temporary(), stone.owner()));
+            kept.add(new AppliedStone(TYPE_DRAGON_ROAR, MamushiSignItem.ROAR_USES, stone.temporary(),
+                    stone.owner(), stone.blessingState(), stone.mountId()));
             converted++;
         }
         if (converted <= 0 && dropped <= 0) return 0;

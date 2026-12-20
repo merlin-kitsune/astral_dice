@@ -13,7 +13,7 @@ import net.minecraft.world.entity.player.Player;
  * 时间结束后扣除4层"爱",并使"爱"层数上限+1(最多32层)」。三段语义的落点:
  * <ul>
  *   <li><b>恢复 爱×2 生命</b> —— {@code AmeSignItem#handleUse} 里的 {@code heal()}(不超过最大生命);</li>
- *   <li><b>移动速度 +20%</b> —— 本类的 {@code MOVEMENT_SPEED} 修饰器
+ *   <li><b>移动速度 +10%</b> —— 本类的 {@code MOVEMENT_SPEED} 修饰器
  *       ({@code MULTIPLY_TOTAL} 0.2,固定值、非按层;裁决 #1,照 {@link HannaFloatEffect} 同款);</li>
  *   <li><b>到期结算(爱 -4、上限 +1,最高 32)</b> —— <b>仅</b>由 {@code MobEffectEvent.Expired}
  *       (自然到期)触发,见 {@code AmeSignItem#onOverdoseExpired};奶/命令清除属外力移除,
@@ -37,7 +37,7 @@ public class AmeOverdoseEffect extends MobEffect {
     /** 效果时长:1:00 = 1200 tick(技能原文「持续1:00」) */
     public static final int DURATION_TICKS = 1200;
     /** 移速加成(固定 +20%;裁决 #1) */
-    public static final double MOVEMENT_SPEED_BONUS = 0.2D;
+    public static final double MOVEMENT_SPEED_BONUS = 0.1D;
 
     public AmeOverdoseEffect() {
         super(MobEffectCategory.BENEFICIAL, 0xD81B60);

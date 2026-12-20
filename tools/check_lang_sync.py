@@ -3,7 +3,7 @@
 
 与 tools/check_lang_sync.py **同判定能力、同退出码**，逐条对齐 ps1 语义：
 
-1. **键集**：en_us.json 与 zh_cn.json 双向一致；ja_jp.json（存在即校验）
+1. **键集**：en_us.json 与 zh_cn.json 双向一致；zh_tw.json / ja_jp.json（存在即校验）
    以 **zh_cn 为基线**一致（ps1 :456-470）。
 2. **未转义字面百分号**：值里出现单个 %（既不是 %%，也不是 %[sdbfxoeg]
    或 %<数字>$[sdbfxoeg]）⇒ [FAIL] + 退出码 1（ps1 :490-519）。
@@ -23,9 +23,8 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LINES = ["neoforge-1.21.1", "forge-1.20.1", "neoforge-26.1.2", "fabric-1.20.1",
-         "fabric-1.21.1"]
-LANGS = ["zh_cn", "en_us", "ja_jp"]
+LINES = ["neoforge-1.21.1", "forge-1.20.1", "neoforge-26.1.2"]
+LANGS = ["zh_cn", "zh_tw", "en_us", "ja_jp"]
 LANG_REL = os.path.join("src", "main", "resources", "assets", "astral_dice", "lang")
 
 # ps1 :116 —— 结构标记用的占位符抽取（刻意不含 %<数字>$x 形式，与 ps1 逐字一致）
@@ -150,19 +149,23 @@ def check_lang_dir(lang_dir, label):
 
     percent_errors = 0
     warn_count = 0
+    # ps1 :472-535 —— 逐键：先百分号（zh/en；zh_tw/ja 若存在且含该键），再结构标记（zh vs en、zh vs zh_tw、zh vs ja）
     zh = present.get("zh_cn")
+    zh_tw = present.get("zh_tw")
     en = present.get("en_us")
     ja = present.get("ja_jp")
     if isinstance(zh, dict) and isinstance(en, dict):
-        # ps1 :472-535 —— 逐键：先百分号（zh/en；ja 若存在且含该键），再结构标记（zh vs en、zh vs ja）
         for key in sorted(set(zh) & set(en)):
             zh_val = zh[key]
             en_val = en[key]
             # ps1 :486-488 —— 任一侧非字符串则整键跳过（百分号与结构标记都不判）
             if not isinstance(zh_val, str) or not isinstance(en_val, str):
                 continue
+            zh_tw_val = zh_tw.get(key) if isinstance(zh_tw, dict) else None
             ja_val = ja.get(key) if isinstance(ja, dict) else None
             pairs = [("zh", "zh_cn", zh_val), ("en", "en_us", en_val)]
+            if isinstance(zh_tw_val, str):
+                pairs.append(("zh_tw", "zh_tw", zh_tw_val))
             if isinstance(ja_val, str):
                 pairs.append(("ja", "ja_jp", ja_val))
             for name, lang_name, text in pairs:
@@ -180,6 +183,11 @@ def check_lang_dir(lang_dir, label):
             if zh_marker != en_marker:
                 warn_count += 1
                 out("[WARN] %s: 结构标记不一致(占位符/换行/颜色码) zh=%s en=%s" % (key, zh_marker, en_marker))
+            if isinstance(zh_tw_val, str):
+                zh_tw_marker = structure_marker(zh_tw_val)
+                if zh_marker != zh_tw_marker:
+                    warn_count += 1
+                    out("[WARN] %s: 结构标记不一致(占位符/换行/颜色码) zh=%s zh_tw=%s" % (key, zh_marker, zh_tw_marker))
             if isinstance(ja_val, str):
                 ja_marker = structure_marker(ja_val)
                 if zh_marker != ja_marker:
@@ -213,7 +221,7 @@ def main(argv=None):
         action="append",
         default=None,
         metavar="LINE",
-        help="只检查指定子项目线（可重复）；缺省检查四条线全部",
+        help="只检查指定子项目线（可重复）；缺省检查三条线全部",
     )
     args = parser.parse_args(argv)
     failed = False

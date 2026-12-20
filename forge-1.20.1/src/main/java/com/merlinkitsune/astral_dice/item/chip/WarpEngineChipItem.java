@@ -39,12 +39,13 @@ public class WarpEngineChipItem extends BaseChipItem {
     /** 传送门/Waystone 触发的共享冷却时长(3:00;2026-10-15 用户裁决:5:00 → 3:00) */
     public static final int PORTAL_WAYSTONE_COOLDOWN_TICKS = 20 * 60 * 3;
 
+    private static final ThreadLocal<Player> SKILL_TRAVEL = new ThreadLocal<>();
+
     public WarpEngineChipItem(Properties properties) {
         super(properties);
     }
 
     public static boolean isEquipped(net.minecraft.world.entity.LivingEntity player) {
-        // 总闸门(骰子装备和卸除调整):未佩戴骰子 ⇒ 本件功能一律不生效(数值保留)
         if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
         if (player == null) return false;
         var curios = CuriosCompat.getCuriosInventory(player);
@@ -56,6 +57,22 @@ public class WarpEngineChipItem extends BaseChipItem {
         if (player == null || player.level().isClientSide()) return;
         if (!isEquipped(player)) return;
         grantTeleportReward(player);
+    }
+
+    /** A dimension change during a skill belongs to that skill, not to a portal. */
+    public static void duringSkillTeleport(Player player, Runnable teleport) {
+        Player previous = SKILL_TRAVEL.get();
+        SKILL_TRAVEL.set(player);
+        try {
+            teleport.run();
+        } finally {
+            if (previous == null) SKILL_TRAVEL.remove();
+            else SKILL_TRAVEL.set(previous);
+        }
+    }
+
+    public static void onSkillTeleport(Player player, boolean equippedAtStart) {
+        if (equippedAtStart) grantTeleportReward(player);
     }
 
     /** 传送门/Waystone 专属结算:共享 3:00 冷却 */
@@ -86,6 +103,7 @@ public class WarpEngineChipItem extends BaseChipItem {
     public static void onDimensionTravel(EntityTravelToDimensionEvent event) {
         if (event.isCanceled()) return;
         if (event.getEntity() instanceof Player player) {
+            if (SKILL_TRAVEL.get() == player) return;
             // Waystone 跨维度传送也会经过此事件;Pre 标记后这里只消费标记,不重复给充能,
             // 由 WaystoneTeleportEntityEvent.Post 在实际传送成功后统一结算。
             if (WaystoneWarpCompat.isPendingAndClear(player)) return;

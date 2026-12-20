@@ -16,7 +16,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 完美树枝：触发骰神赐福时获得 1 层「超强精力」（最多 10 层），死亡时扣除 1 层。
+ * 完美的树枝：触发骰神赐福时获得 1 层「超强精力」（最多 10 层），死亡时扣除 1 层。
  * 每层攻击力 +2、防御力 +1；卸下筹码清空层数。
  */
 public class PerfectBranchChipItem extends BaseChipItem {

@@ -1,6 +1,9 @@
 package com.merlinkitsune.astral_dice.mixin;
 
+import com.merlinkitsune.astral_dice.advancement.WitherChallenge;
+
 import com.merlinkitsune.astral_dice.event.DorothyWarmthHealContext;
+import com.merlinkitsune.astral_dice.item.chip.FriendshipBadgeChipItem;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
@@ -29,6 +32,7 @@ public abstract class HealOrHarmMobEffectMixin {
                                                   LivingEntity target, int amplifier, double health,
                                                   CallbackInfo ci) {
         if ((Object) this != MobEffects.HEAL) return;
+        WitherChallenge.instant(target, true, indirectSource);
         DorothyWarmthHealContext.push(DorothyWarmthHealContext.Kind.INSTANT, amplifier + 1);
     }
 
@@ -37,6 +41,11 @@ public abstract class HealOrHarmMobEffectMixin {
                                                  LivingEntity target, int amplifier, double health,
                                                  CallbackInfo ci) {
         if ((Object) this != MobEffects.HEAL) return;
+        WitherChallenge.instant(target, false, indirectSource);
         DorothyWarmthHealContext.pop();
+        // 喷溅和滞留的瞬间治疗直接结算，不经过 MobEffectEvent.Added。
+        if (!target.isInvertedHealAndHarm()) {
+            FriendshipBadgeChipItem.onHealingEffect(indirectSource != null ? indirectSource : source, target);
+        }
     }
 }

@@ -9,6 +9,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraftforge.network.NetworkEvent;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.simple.SimpleChannel;
@@ -34,11 +35,28 @@ public final class ModNetwork {
             new net.minecraft.resources.ResourceLocation(AstralDiceMod.MODID, "main"),
             () -> PROTOCOL_VERSION, VersionGate::accepts, VersionGate::accepts);
 
+    private static final String SELECTOR_ELIGIBILITY_VERSION = "1";
+    private static final SimpleChannel SELECTOR_ELIGIBILITY = NetworkRegistry.newSimpleChannel(
+            new ResourceLocation(AstralDiceMod.MODID, "target_select_eligibility"),
+            () -> SELECTOR_ELIGIBILITY_VERSION,
+            NetworkRegistry.acceptMissingOr(SELECTOR_ELIGIBILITY_VERSION::equals),
+            NetworkRegistry.acceptMissingOr(SELECTOR_ELIGIBILITY_VERSION::equals));
+
+    public static boolean supportsSelectorEligibility(ServerPlayer player) {
+        return player.connection != null && SELECTOR_ELIGIBILITY.isRemotePresent(player.connection.connection);
+    }
+
+    public static void sendSelectorEligibility(ServerPlayer player, int token, int[] entityIds) {
+        SELECTOR_ELIGIBILITY.send(PacketDistributor.PLAYER.with(() -> player),
+                new TargetSelectEligibilityMessage(token, entityIds));
+    }
+
     private ModNetwork() {
     }
 
     /** 在 FMLCommonSetupEvent.enqueueWork 中调用。 */
     public static void register() {
+        com.merlinkitsune.astral_dice.party.PartyWire.register();
         int id = 0;
         CHANNEL.registerMessage(id++, DamageNumberMessage.class,
                 DamageNumberMessage::encode, DamageNumberMessage::decode, DamageNumberMessage::handle);
@@ -100,16 +118,15 @@ public final class ModNetwork {
                 ChipShopRefreshPayload::encode, ChipShopRefreshPayload::decode, ChipShopRefreshPayload::handle);
         CHANNEL.registerMessage(id++, ChipShopDenyPayload.class,
                 ChipShopDenyPayload::encode, ChipShopDenyPayload::decode, ChipShopDenyPayload::handle);
-        // 通用选卡界面(2026-10-17):id 24 = C→S 确认(只带会话 token)、id 25 = S→C token 作用域关闭。
+        // 通用选卡界面:id 24 = C→S 确认(只带会话 token)、id 25 = S→C token 作用域关闭。
         // 同样**只能追加在末尾**:顺序即协议,插队会让旧客户端错包。
         CHANNEL.registerMessage(id++, CardChoiceConfirmMessage.class,
                 CardChoiceConfirmMessage::encode, CardChoiceConfirmMessage::decode, CardChoiceConfirmMessage::handle);
         CHANNEL.registerMessage(id++, CardChoiceCloseMessage.class,
                 CardChoiceCloseMessage::encode, CardChoiceCloseMessage::decode, CardChoiceCloseMessage::handle);
-        // 光束 FX（激光 / 轨道炮，1.20.1 移植，2026-10-21）：id 26 = S→C 一条已冻结两端点的光线。
         // **只能追加在末尾**：顺序即协议，插队会让旧客户端错包。
-        CHANNEL.registerMessage(id++, BeamFxPayload.class,
-                BeamFxPayload::encode, BeamFxPayload::decode, BeamFxPayload::handle);
+        CHANNEL.registerMessage(id++, AttackFxPayload.class,
+                AttackFxPayload::encode, AttackFxPayload::decode, AttackFxPayload::handle);
         // 事件选择界面取消（2026-10-29 用户裁决 D2）：id 27 = C→S 只带会话 token（ESC 关闭即取消）。
         // **只能追加在末尾**：顺序即协议，插队会让旧客户端错包。
         CHANNEL.registerMessage(id++, EventChoiceCancelMessage.class,
@@ -118,6 +135,15 @@ public final class ModNetwork {
         // 客户端 token 匹配才退出选择模式。**只能追加在末尾**：顺序即协议，插队会让旧客户端错包。
         CHANNEL.registerMessage(id++, TargetSelectCloseMessage.class,
                 TargetSelectCloseMessage::encode, TargetSelectCloseMessage::decode, TargetSelectCloseMessage::handle);
+        // id 29 仍接收旧服务端在主通道发送的目标资格名单；新服务端只在协商成功的可选通道发送。
+        CHANNEL.registerMessage(id++, TargetSelectEligibilityMessage.class,
+                TargetSelectEligibilityMessage::encode, TargetSelectEligibilityMessage::decode,
+                TargetSelectEligibilityMessage::handle,
+                java.util.Optional.of(net.minecraftforge.network.NetworkDirection.PLAY_TO_CLIENT));
+        SELECTOR_ELIGIBILITY.registerMessage(0, TargetSelectEligibilityMessage.class,
+                TargetSelectEligibilityMessage::encode, TargetSelectEligibilityMessage::decode,
+                TargetSelectEligibilityMessage::handle,
+                java.util.Optional.of(net.minecraftforge.network.NetworkDirection.PLAY_TO_CLIENT));
     }
 
     // === 发送助手(对应 1.21 PacketDistributor 静态方法) ===
@@ -353,6 +379,25 @@ public final class ModNetwork {
     // === 目标选择器(S→C 会话开始 / C→S 确认 / C→S 取消) ===
 
     /** 服务端下发目标选择会话开始(S→C):由 TargetSelectionManager.start 调用,客户端进入选择模式。 */
+    /** Server-authoritative non-player candidates for an active selector. */
+    public record TargetSelectEligibilityMessage(int token, int[] entityIds) {
+        private static void encode(TargetSelectEligibilityMessage message, FriendlyByteBuf buffer) {
+            buffer.writeVarInt(message.token());
+            buffer.writeVarIntArray(message.entityIds());
+        }
+
+        private static TargetSelectEligibilityMessage decode(FriendlyByteBuf buffer) {
+            return new TargetSelectEligibilityMessage(buffer.readVarInt(), buffer.readVarIntArray());
+        }
+
+        private static void handle(TargetSelectEligibilityMessage message, Supplier<NetworkEvent.Context> supplier) {
+            NetworkEvent.Context context = supplier.get();
+            context.enqueueWork(() -> com.merlinkitsune.astral_dice.client.TargetSelectionClient
+                    .updateEligibleTargets(message.token(), message.entityIds()));
+            context.setPacketHandled(true);
+        }
+    }
+
     public static class TargetSelectStartMessage {
         private final int token;
         private final int targetType;
@@ -649,25 +694,9 @@ public final class ModNetwork {
 
     // === 卡牌商店(S→C 候选名单 / C→S 确认转账) ===
 
-    /**
-     * S→C:卡牌商店「二级转账界面」的候选玩家名单(索引即转账目标索引)。
-     *
-     * <p>每项 = UUID + 玩家名 + 星币余额(2026-10-08 增补二 §3):UUID 供头像取真实皮肤,
-     * 名字供搜索过滤,余额画在列表右列。
-     *
-     * <p>编码方式与 1.21.1 的
-     * {@code StreamCodec.composite(UUIDUtil.STREAM_CODEC, ..., STRING_UTF8, ..., VAR_LONG, ...)} 逐字节等价:
-     * UUID(16 字节) + UTF 字符串 + VarLong,外层 {@code writeCollection}/{@code readList}
-     * (= VarInt 数量 + 每项)。
-     * 客户端收下后写入 {@code client/CardShopClientState}(刻意不做任何队伍过滤)。
-     */
+    /** 发送除本人之外的在线玩家名单，队友排在前面。 */
     public static class CardShopTransferListMessage {
-        /**
-         * 名单条目。对应 1.21.1 的 {@code network/CardShopTransferListPayload.Entry} record;
-         * 1.20.1 无独立载荷类,故内嵌于此消息类(record ⇒ 访问器同名 id()/name()/balance(),
-         * 与 1.21.1 侧调用点逐字一致)。
-         */
-        public record Entry(UUID id, String name, long balance) {
+        public record Entry(UUID id, String name, long balance, boolean teammate) {
         }
 
         private final List<Entry> entries;
@@ -681,12 +710,13 @@ public final class ModNetwork {
                 buf1.writeUUID(entry.id());
                 buf1.writeUtf(entry.name());
                 buf1.writeVarLong(entry.balance());
+                buf1.writeBoolean(entry.teammate());
             });
         }
 
         public static CardShopTransferListMessage decode(FriendlyByteBuf buf) {
             return new CardShopTransferListMessage(buf.readList(
-                    buf1 -> new Entry(buf1.readUUID(), buf1.readUtf(), buf1.readVarLong())));
+                    buf1 -> new Entry(buf1.readUUID(), buf1.readUtf(), buf1.readVarLong(), buf1.readBoolean())));
         }
 
         public static void handle(CardShopTransferListMessage msg, Supplier<NetworkEvent.Context> ctx) {
@@ -700,37 +730,35 @@ public final class ModNetwork {
         }
     }
 
-    /**
-     * C→S:「确认转账」(索引取 {@link CardShopTransferListMessage} 的同序名单)。
-     *
-     * <p>金额只允许 5..20(4 档 5/10/15/20 + 自定义);服务端在
-     * {@code shop/CardShopMenu#handleTransfer} 内二次校验(含菜单归属、60 秒玩家级冷却、目标有效性与余额),
-     * 本包不做任何结算、也不信任客户端传来的数值。
-     */
+    /** 将指定在线玩家的 UUID 和金额提交给当前卡牌商店菜单。 */
     public static class CardShopTransferMessage {
-        private final int targetIndex;
+        private final int containerId;
+        private final UUID targetId;
         private final int amount;
 
-        public CardShopTransferMessage(int targetIndex, int amount) {
-            this.targetIndex = targetIndex;
+        public CardShopTransferMessage(int containerId, UUID targetId, int amount) {
+            this.containerId = containerId;
+            this.targetId = targetId;
             this.amount = amount;
         }
 
         public static void encode(CardShopTransferMessage msg, FriendlyByteBuf buf) {
-            buf.writeVarInt(msg.targetIndex);
+            buf.writeVarInt(msg.containerId);
+            buf.writeUUID(msg.targetId);
             buf.writeVarInt(msg.amount);
         }
 
         public static CardShopTransferMessage decode(FriendlyByteBuf buf) {
-            return new CardShopTransferMessage(buf.readVarInt(), buf.readVarInt());
+            return new CardShopTransferMessage(buf.readVarInt(), buf.readUUID(), buf.readVarInt());
         }
 
         public static void handle(CardShopTransferMessage msg, Supplier<NetworkEvent.Context> ctx) {
             ctx.get().enqueueWork(() -> {
                 ServerPlayer serverPlayer = ctx.get().getSender();
                 if (serverPlayer != null
-                        && serverPlayer.containerMenu instanceof com.merlinkitsune.astral_dice.shop.CardShopMenu menu) {
-                    menu.handleTransfer(serverPlayer, msg.targetIndex, msg.amount);
+                        && serverPlayer.containerMenu instanceof com.merlinkitsune.astral_dice.shop.CardShopMenu menu
+                        && menu.containerId == msg.containerId) {
+                    menu.handleTransfer(serverPlayer, msg.targetId, msg.amount);
                 }
             });
             ctx.get().setPacketHandled(true);

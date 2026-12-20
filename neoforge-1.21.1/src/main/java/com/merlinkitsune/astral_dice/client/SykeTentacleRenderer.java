@@ -5,7 +5,6 @@ import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import com.merlinkitsune.starengine.geckolib.renderer.GeoEntityRenderer;
 
 /**
- * Syke 触手渲染器（2026-10-29）：{@link GeoEntityRenderer} 的标准装配 ——
  * 几何 / 贴图 / 动画全部由 {@link SykeTentacleModel} 提供，本类不再注册任何原版模型层。
  *
  * <p>动画由实体的两条控制器驱动（{@code idle} 循环 + {@code action} 触发式），

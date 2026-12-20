@@ -1,14 +1,11 @@
 package com.merlinkitsune.astral_dice.shop;
 
-import com.merlinkitsune.astral_dice.network.ActionBarPayload;
-import com.merlinkitsune.starengine.component.GameplayConstants;
-import net.minecraft.ChatFormatting;
+import com.merlinkitsune.astral_dice.network.ActionBars;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.neoforged.neoforge.network.PacketDistributor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -23,7 +20,7 @@ import org.slf4j.LoggerFactory;
  * （从未抽过 / 候选含已拥有 / 候选引用了未知 id）才掷一批并落盘。**免费**、且**与界面开关无关地幂等** ——
  * 因此「未购买退出再进店」候选逐字不变（用户裁决 Q9/R16）。
  *
- * <p><b>类玩家生物</b>（2026-11-09）：附属注册的生物没有 GUI，走 {@link #openFor(LivingEntity)}：
+ * <p><b>类玩家生物</b>：附属注册的生物没有 GUI，走 {@link #openFor(LivingEntity)}：
  * 同样做三项前置 + 进店补抽，但只把候选准备好并打 {@code CHIP_SHOP_READY} 机器行，
  * 不打开菜单；购买由 {@link ChipShopService#purchase(LivingEntity, int)} 完成。
  */
@@ -98,6 +95,7 @@ public final class ChipShopOpener {
     public static void ensureOffers(LivingEntity holder) {
         ChipShopState state = ChipShopState.get(holder);
         if (!state.needsReroll(holder)) {
+            ChipShopRoller.repairLockedOffers(holder, state);
             return;
         }
         ChipShopState next = state.withOffers(ChipShopRoller.roll(holder, state.lastCategory().orElse(null)),
@@ -123,9 +121,7 @@ public final class ChipShopOpener {
     /** 开店拒绝：actionbar 红字（玩家）+ 机器行（实机取证时一眼可见「为什么没开店」） */
     private static void deny(LivingEntity holder, String reasonTag, String key) {
         if (holder instanceof ServerPlayer serverPlayer) {
-            PacketDistributor.sendToPlayer(serverPlayer, new ActionBarPayload(
-                    Component.translatable(key).withStyle(ChatFormatting.RED),
-                    GameplayConstants.ACTIONBAR_DURATION_TICKS));
+            ActionBars.deny(serverPlayer, key);
         }
         LOGGER.info("[astral_dice] CHIP_SHOP_OPEN_DENIED holder={} reason={}",
                 holder.getName().getString(), reasonTag);

@@ -1,10 +1,16 @@
 package com.merlinkitsune.astral_dice.shop;
 
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
+import com.merlinkitsune.starengine.api.astral.AstralDiceApi;
+import com.merlinkitsune.starengine.api.astral.shop.ChipShopRollSettings;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import com.merlinkitsune.astral_dice.item.ModItems;
+import com.merlinkitsune.astral_dice.item.chip.RecurrenceChipItem;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
@@ -14,12 +20,13 @@ import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
  * 筹码候选抽取器（判据正本 = {@code docs/chip-shop-logic-plan.md} §2）。
  *
- * <p><b>算法</b>：先按「已拥有」过滤出可用池，再逐格（slot 0 → 1 → 2）独立掷品质档、
+ * <p><b>算法</b>：先过滤未解锁、已持有和流派超限的筹码，再逐格（slot 0 → 1 → 2）独立掷品质档、
  * 在「本档仍有候选」的档位上按比例重分配概率，最后按 {@code 同流派权重 × 类别权重} 加权抽一枚；
  * 抽中的筹码**立即从池中移除**（三格天然去重）；池空即 {@code break}
  * （缺口只会出现在尾部：先缺第 3 格、再缺第 2 格）。
@@ -56,44 +63,46 @@ public final class ChipShopRoller {
     /** 可注入随机源的版本（测试 / 复算用；生产走 {@link #roll(Player, ChipShopCatalog.Category)}） */
     public static List<ChipShopCatalog.Entry> roll(LivingEntity holder, RandomSource random,
                                                    @Nullable ChipShopCatalog.Category lastPick) {
-        List<ChipShopCatalog.Entry> pool = availablePool(holder);
-        Map<ChipShopCatalog.School, Integer> equippedSchools = equippedSchoolCounts(holder);
-        int star = starLevel(holder);
-        double[] qualityProb = ChipShopCatalog.QUALITY_PROB[star];
-
-        List<ChipShopCatalog.Entry> picked = new ArrayList<>(ChipShopCatalog.OFFER_COUNT);
-        for (int slot = 0; slot < ChipShopCatalog.OFFER_COUNT; slot++) {
-            if (pool.isEmpty()) {
-                break;
-            }
-            int tier = pickTier(pool, qualityProb, random);
-            if (tier <= 0) {
-                break;
-            }
-            ChipShopCatalog.Entry chosen = pickWeighted(pool, tier, slot, lastPick, equippedSchools, random);
-            if (chosen == null) {
-                break;
-            }
-            picked.add(chosen);
-            pool.remove(chosen);
-        }
-        return picked;
+        return fill(holder, random, lastPick, List.of()).stream().flatMap(Optional::stream).toList();
     }
 
-    /** 可用池 = 全池 − 已拥有（顺序保持 {@link ChipShopCatalog#entries()} 的注册顺序，便于复算） */
+    static void repairLockedOffers(LivingEntity holder, ChipShopState state) {
+        var retained = ChipSchoolRules.retainedOffers(state.offers(), ChipResearch.permissions(holder));
+        if (retained.stream().allMatch(Optional::isPresent)) return;
+        var page = fill(holder, holder.getRandom(), state.lastCategory().orElse(null), retained);
+        List<String> ids = page.stream().map(offer -> offer.map(ChipShopCatalog.Entry::id).orElse("")).toList();
+        if (!ids.equals(state.offers())) ChipShopState.store(holder, state.withOfferIds(ids, state.rolledDiceKey()));
+    }
+
+    private static List<Optional<ChipShopCatalog.Entry>> fill(LivingEntity holder, RandomSource random,
+                                                              @Nullable ChipShopCatalog.Category lastPick,
+                                                              List<Optional<ChipShopCatalog.Entry>> retained) {
+        var equipped = equippedSchoolCounts(holder);
+        ChipShopRollSettings settings = AstralDiceApi.chipShopRollSettings();
+        var weights = settings.qualityByStar().get(starLevel(holder));
+        return ChipSchoolRules.fillPage(availablePool(holder), retained, (pool, slot) -> {
+            int tier = pickTier(pool, weights, random);
+            return tier <= 0 ? null : pickWeighted(pool, tier, slot, lastPick, equipped, settings, random);
+        });
+    }
+
+    /** 按注册顺序保留已解锁、未持有且不超出流派限制的筹码。 */
     public static List<ChipShopCatalog.Entry> availablePool(LivingEntity holder) {
-        Set<Item> owned = ownedChipItems(holder);
+        Set<ChipShopCatalog.School> worn = CurioSlotUtil.equippedChipSchools(holder);
+        int permissions = ChipResearch.permissions(holder);
+        Set<Item> owned = unavailableChipItems(holder);
         List<ChipShopCatalog.Entry> all = ChipShopCatalog.entries();
         List<ChipShopCatalog.Entry> pool = new ArrayList<>(all.size());
         for (ChipShopCatalog.Entry entry : all) {
             if (!owned.contains(entry.item())) {
-                pool.add(entry);
+                var candidate = ChipSchoolRules.permitted(entry, permissions);
+                if (candidate != null && ChipSchoolRules.allows(worn, candidate.school())) pool.add(candidate);
             }
         }
         return pool;
     }
 
-    /** 玩家是否已拥有全部筹码（R6：全拥有 ⇒ 不开店 + actionbar 红字） */
+    /** 当前没有可购买的筹码时不开店。 */
     public static boolean ownsEverything(LivingEntity holder) {
         return availablePool(holder).isEmpty();
     }
@@ -102,7 +111,7 @@ public final class ChipShopRoller {
      * 当前骰子签名 = {@code <物品 id>|<星阶>}（**仅诊断留痕**，不参与 {@link ChipShopState#needsReroll} 判定）。
      *
      * <p>用物品 id 而不只是星阶：同为 2★ 的「绿宝石骰子 → 黑曜石骰子」也能在日志 / 取证里区分。
-     * 2026-10-24 用户裁决：换骰子 / 换装备**不再触发免费重抽**（原「换骰或升星都必须重抽」的口径已作废）；
+     * 换骰子 / 换装备**不再触发免费重抽**（原「换骰或升星都必须重抽」的口径已作废）；
      * 真实铁砧升星改为在**取走成品**时授予 1 次刷新。未装备骰子时返回 {@code "none"}。
      */
     public static String diceKey(LivingEntity holder) {
@@ -127,32 +136,35 @@ public final class ChipShopRoller {
      * 掷品质档：只在「池中仍有该档候选」的档位上归一化概率 —— 某档无候选时把它那份概率
      * **按比例重分配**给其它档（R4），避免出现空格。返回 0 表示无档可选（池已空）。
      */
-    private static int pickTier(List<ChipShopCatalog.Entry> pool, double[] qualityProb, RandomSource random) {
+    private static int pickTier(List<ChipShopCatalog.Entry> pool,
+                                ChipShopRollSettings.QualityWeights qualityWeights, RandomSource random) {
         // 容量按「品质档数」定容（下标 = tier-1）；不可借用 OFFER_COUNT（那是货位数，语义不同，曾被复核指为维度错配）
         int[] available = new int[ChipShopCatalog.TIER_LEGENDARY + 1];
         double total = 0.0;
         for (int tier = ChipShopCatalog.TIER_RARE; tier <= ChipShopCatalog.TIER_LEGENDARY; tier++) {
             available[tier - 1] = countTier(pool, tier);
             if (available[tier - 1] > 0) {
-                total += qualityProb[tier - 1];
+                total += qualityWeights.weight(tier);
             }
         }
         if (total <= 0.0) {
             return 0;
         }
-        double roll = random.nextDouble() * total;
+        // Scale subnormal totals before the draw to retain the relative weights.
+        double scale = total < Double.MIN_NORMAL ? total : 1.0;
+        double roll = random.nextDouble() * (total / scale);
         for (int tier = ChipShopCatalog.TIER_RARE; tier <= ChipShopCatalog.TIER_LEGENDARY; tier++) {
-            if (available[tier - 1] <= 0) {
+            if (available[tier - 1] <= 0 || qualityWeights.weight(tier) == 0) {
                 continue;
             }
-            roll -= qualityProb[tier - 1];
+            roll -= qualityWeights.weight(tier) / scale;
             if (roll < 0.0) {
                 return tier;
             }
         }
-        // 浮点残差兜底：返回最高可用档
+        // 浮点残差兜底：只回退到仍可抽取的品质档。
         for (int tier = ChipShopCatalog.TIER_LEGENDARY; tier >= ChipShopCatalog.TIER_RARE; tier--) {
-            if (available[tier - 1] > 0) {
+            if (available[tier - 1] > 0 && qualityWeights.weight(tier) > 0) {
                 return tier;
             }
         }
@@ -173,25 +185,27 @@ public final class ChipShopRoller {
     private static ChipShopCatalog.Entry pickWeighted(List<ChipShopCatalog.Entry> pool, int tier, int slot,
                                                       @Nullable ChipShopCatalog.Category lastPick,
                                                       Map<ChipShopCatalog.School, Integer> equippedSchools,
-                                                      RandomSource random) {
+                                                      ChipShopRollSettings settings, RandomSource random) {
         double total = 0.0;
         for (ChipShopCatalog.Entry entry : pool) {
             if (entry.tier() != tier) {
                 continue;
             }
-            total += weightOf(entry, slot, lastPick, equippedSchools);
+            total += weightOf(entry, slot, lastPick, equippedSchools, settings);
         }
         if (total <= 0.0) {
             return null;
         }
-        double roll = random.nextDouble() * total;
+        // Scale subnormal totals before the draw to retain the relative weights.
+        double scale = total < Double.MIN_NORMAL ? total : 1.0;
+        double roll = random.nextDouble() * (total / scale);
         ChipShopCatalog.Entry fallback = null;
         for (ChipShopCatalog.Entry entry : pool) {
             if (entry.tier() != tier) {
                 continue;
             }
             fallback = entry;
-            roll -= weightOf(entry, slot, lastPick, equippedSchools);
+            roll -= weightOf(entry, slot, lastPick, equippedSchools, settings) / scale;
             if (roll < 0.0) {
                 return entry;
             }
@@ -201,10 +215,11 @@ public final class ChipShopRoller {
 
     private static double weightOf(ChipShopCatalog.Entry entry, int slot,
                                    @Nullable ChipShopCatalog.Category lastPick,
-                                   Map<ChipShopCatalog.School, Integer> equippedSchools) {
+                                   Map<ChipShopCatalog.School, Integer> equippedSchools,
+                                   ChipShopRollSettings settings) {
         int sameSchool = equippedSchools.getOrDefault(entry.school(), 0);
-        return ChipShopCatalog.schoolWeight(sameSchool)
-                * ChipShopCatalog.categoryWeight(slot, entry.category(), lastPick);
+        return settings.schoolWeight(sameSchool)
+                * settings.categoryWeight(slot, entry.category() == lastPick);
     }
 
     /** 该筹码是否已被玩家拥有（R5/Q11 口径：chip 饰品槽 ∪ 物品栏 36 格，不含副手） */
@@ -214,18 +229,50 @@ public final class ChipShopRoller {
 
     /** 「已拥有」物品集合 = chip 饰品槽 ∪ 物品栏 36 格（不含副手） */
     public static Set<Item> ownedChipItems(LivingEntity holder) {
+        RecurrenceProgress progress = ChipShopState.get(holder).recurrence();
         Set<Item> owned = new HashSet<>();
-        CurioSlotUtil.forEachCurioStack(holder, CHIP_SLOT_ID, stack -> owned.add(stack.getItem()));
+        CurioSlotUtil.forEachCurioStack(holder, CHIP_SLOT_ID, stack -> addOwnedChip(owned, holder, stack, progress));
         if (holder instanceof Player player) {
+            if (RecurrenceChipItem.isAuthorized(player, player.getOffhandItem(), progress)
+                    || RecurrenceChipItem.isAuthorized(player, player.containerMenu.getCarried(), progress)) {
+                owned.add(ModItems.RECURRENCE_CHIP.get());
+            }
             Inventory inventory = player.getInventory();
             for (int i = 0; i < INVENTORY_SLOTS; i++) {
                 ItemStack stack = inventory.getItem(i);
-                if (!stack.isEmpty()) {
-                    owned.add(stack.getItem());
-                }
+                addOwnedChip(owned, holder, stack, progress);
             }
         }
         return owned;
+    }
+
+    static Set<Item> unavailableChipItems(LivingEntity holder) {
+        Set<Item> owned = ownedChipItems(holder);
+        RecurrenceProgress progress = ChipShopState.get(holder).recurrence();
+        if (!(holder instanceof Player player) || progress.redeemed() || hasLiveShopDrop(player, progress)) {
+            owned.add(ModItems.RECURRENCE_CHIP.get());
+        }
+        return owned;
+    }
+
+    private static boolean hasLiveShopDrop(Player player, RecurrenceProgress progress) {
+        if (progress.shopDrop().isEmpty() || !(player.level() instanceof ServerLevel currentLevel)) return false;
+        var entityId = progress.shopDrop().get();
+        for (ServerLevel level : currentLevel.getServer().getAllLevels()) {
+            if (level.getEntity(entityId) instanceof ItemEntity drop && !drop.isRemoved()
+                    && RecurrenceChipItem.isAuthorized(player, drop.getItem(), progress)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void addOwnedChip(Set<Item> owned, LivingEntity holder, ItemStack stack, RecurrenceProgress progress) {
+        if (stack.isEmpty()) return;
+        if (!(stack.getItem() instanceof RecurrenceChipItem)
+                || (holder instanceof Player player && RecurrenceChipItem.isAuthorized(player, stack, progress))) {
+            owned.add(stack.getItem());
+        }
     }
 
     /** 已装备筹码的**流派计数**（只算 chip 饰品槽；用于同流派权重） */

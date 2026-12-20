@@ -112,13 +112,28 @@ public final class ModEntityTypes {
                     .clientTrackingRange(10)
                     .build("inkshadow_portal"));
 
-    /** Z3000 立牌主动技能「过来把你」的抓钩实体（2026-11-13）。 */
     public static final RegistryObject<EntityType<GrapplingHookEntity>> GRAPPLING_HOOK =
             ENTITY_TYPES.register("grappling_hook", () -> EntityType.Builder
                     .<GrapplingHookEntity>of(GrapplingHookEntity::new, MobCategory.MISC)
                     .sized(0.5F, 0.5F)
                     .clientTrackingRange(10)
                     .build("grappling_hook"));
+
+    public static final RegistryObject<EntityType<MotorcycleEntity>> MOTORCYCLE =
+            ENTITY_TYPES.register("motorcycle", () -> EntityType.Builder
+                    .of(MotorcycleEntity::new, MobCategory.MISC)
+                    .sized(1.1F, 1.25F)
+                    .clientTrackingRange(10)
+                    .updateInterval(1)
+                    .build("motorcycle"));
+
+    public static final RegistryObject<EntityType<LittleSlimeEntity>> LITTLE_SLIME =
+            ENTITY_TYPES.register("littleslime", () -> EntityType.Builder
+                    .of(LittleSlimeEntity::new, MobCategory.MISC)
+                    .sized(0.88F, 0.4F)
+                    .clientTrackingRange(6)
+                    .noSummon()
+                    .build("littleslime"));
 
     private ModEntityTypes() {
     }

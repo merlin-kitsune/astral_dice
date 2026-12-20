@@ -131,21 +131,11 @@ config="${mod_id}.jade.mixins.json"
     ordering="AFTER"
     side="BOTH"
 
-# StarEngine Lib(**独立前置**,必须由玩家/整合包单独安装):效果/事件/目标选择/通用组件的共享实现所在库。
-# 本模组绝大多数共享逻辑已下沉至该库,缺失将导致 NoClassDefFoundError,故为 required。
-# ⚠️ 2026-10-21 起恢复**版本下限** `[<starengine_version>,)`:库**不内置**(内嵌件已于 2026-10-20 移除),
-#   玩家必须自行把 `starengine-neoforge-1.21.1-<版本>.jar` 放进 mods。下限由 gradle.properties 的
-#   starengine_version **一个量**表达(本文件经模板展开,升版只改那一处,不会与库坐标漂移)。
-#   ✅ dev-next 线的库版本方案是 <year>.<quarter>-SNAPSHOT.<n>(引脚在 gradle.properties,当前
-#      26.4-SNAPSHOT.1),本行实际展开为 `[26.4-SNAPSHOT.1,27.0.0)`。旧主线正式版口径(`1.1.0`)的
-#      预发布限定符说明保留以存档:Maven 的 ComparableVersion 把**未知限定符**(pre 即是)排在正式版**之后**
-#      ⇒ 1.1.0-pre.2 > 1.1.0,那套区间会放过预发布件、却在下界判正式版不满足。
-#   也不要写 `*` —— 那等于不校验版本。**上界固定写 `27.0.0`**(2026-10-21 裁决):本线库号是年月号
-#      (26.4 > 2.0),照抄主线的 `2.0.0` 会让区间恒不满足;库发 27.x 正式版(可能二进制不兼容)时判不满足
-#      并拦在加载前,升到 27.x 需与本区间同一批改写(只改这一处的字面量)。
+# StarEngine 为必需的独立前置，显式下限与 Gradle 编译依赖一致。
+# Maven 按 rc、正式版、带平台后缀的正式版、pre 的顺序比较。prea 是 pre 之后的排他边界。
 [[dependencies.${mod_id}]]
     modId="starengine"
     type="required"
-    versionRange="[${starengine_version},2.0.0)"
+    versionRange="[2.0.0-rc,2.0.0-snapshot),[2.0.0],[2.0.0+neoforge_1.21.1],[${starengine_version},2.0.0-prea)"
     ordering="AFTER"
     side="BOTH"

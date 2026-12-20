@@ -2,8 +2,11 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "key": {
+    "A": {
+      "item": "astral_dice:golden_star_plate"
+    },
     "D": {
-      "item": "astral_dice:dice"
+      "item": "astral_dice:diamond_dice"
     },
     "E": {
       "item": "astral_dice:blank_sign"
@@ -17,8 +20,8 @@
   },
   "pattern": [
     "PSP",
-    "SES",
-    "PDP"
+    "PEP",
+    "ADA"
   ],
   "result": {
     "count": 1,

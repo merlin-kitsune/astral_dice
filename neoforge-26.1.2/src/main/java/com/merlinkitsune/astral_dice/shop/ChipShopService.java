@@ -1,16 +1,20 @@
 package com.merlinkitsune.astral_dice.shop;
 
+import com.merlinkitsune.astral_dice.advancement.ShopGoals;
+
 import com.merlinkitsune.astral_dice.compat.playerlike.PlayerLikeWallet;
 import com.merlinkitsune.astral_dice.compat.playerlike.PlayerLikeWallets;
+import com.merlinkitsune.astral_dice.item.chip.RecurrenceChipItem;
 import com.merlinkitsune.astral_dice.target.PlayerLikeTargets;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.List;
+import java.util.UUID;
 
 /**
  * 筹码商店的**无界面**服务面：给附属注册的类玩家生物（以及将来任何非 GUI 场景）提供
@@ -20,7 +24,7 @@ import java.util.List;
  * 两者的**价格口径与扣款口径同源**（{@link ChipShopDiscounts#effectivePrice} + {@link PlayerLikeWallet}）。
  *
  * <p>⚠️ 购买后**不**做「重抽候选」：那是 UI 生命周期（换一批 offer 需要 {@code ChipShopCatalog.rollOffers}）。
- * 服务面只推进「购买次数 +1」，调用方需要在合适的时机调
+ * 服务面只推进购买状态，调用方需要在合适的时机调
  * {@link ChipShopState#withOffers(List)} + {@code store} 完成换批。
  */
 public final class ChipShopService {
@@ -59,32 +63,36 @@ public final class ChipShopService {
         int price = ChipShopDiscounts.effectivePrice(holder, base);
         PlayerLikeWallet wallet = PlayerLikeWallets.resolve(holder);
         long balance = wallet == null ? 0L : wallet.balance(holder);
-        return new Quote(base, ChipShopDiscounts.remaining(holder), price, balance,
-                wallet != null && wallet.isAvailable(holder) && balance >= price);
+        return new Quote(base, base - price, price, balance,
+                price == 0 || (wallet != null && wallet.isAvailable(holder) && balance >= price));
     }
 
     /** 购买第 {@code offerIndex} 格候选。 */
     public static Result purchase(LivingEntity holder, int offerIndex) {
         if (holder == null || holder.level().isClientSide()) return Result.INVALID;
         ChipShopState state = ChipShopState.get(holder);
-        List<ChipShopCatalog.Entry> entries = state.entries();
-        if (offerIndex < 0 || offerIndex >= entries.size()) return Result.NO_OFFER;
-        ChipShopCatalog.Entry entry = entries.get(offerIndex);
-        PlayerLikeWallet wallet = PlayerLikeWallets.resolve(holder);
-        if (wallet == null) return Result.NO_WALLET;
-        if (!wallet.isAvailable(holder)) return Result.WALLET_UNAVAILABLE;
+        ChipShopCatalog.Entry entry = state.visibleOffer(holder, offerIndex).orElse(null);
+        if (entry == null) return Result.NO_OFFER;
+        Purchase purchase = preparePurchase(holder, state, entry);
+        if (purchase == null) return Result.NO_OFFER;
         int price = ChipShopDiscounts.effectivePrice(holder, state.price());
-        if (!wallet.withdraw(holder, price)) return Result.NO_COINS;
-        ItemStack bought = entry.stack().copy();
-        boolean delivered = deliver(holder, bought);
-        if (!delivered) {
+        PlayerLikeWallet wallet = null;
+        if (price > 0) {
+            wallet = PlayerLikeWallets.resolve(holder);
+            if (wallet == null) return Result.NO_WALLET;
+            if (!wallet.isAvailable(holder)) return Result.WALLET_UNAVAILABLE;
+            if (!wallet.withdraw(holder, price)) return Result.NO_COINS;
+        }
+        Delivery delivery = deliver(holder, purchase.stack(), price == 0);
+        if (!delivery.success()) {
             // 2026-11-09（TLMDice 汇报）：扣款与交付必须同生共死 —— 交付失败一律退款、且**不**推进购买次数。
-            boolean refunded = wallet.deposit(holder, price);
+            boolean refunded = wallet == null || wallet.deposit(holder, price);
             LOGGER.warn("AP_CHIP_SHOP_SERVICE: delivery_failed holder={}:index={}:price={}:refunded={}",
                     holder.getName().getString(), offerIndex, price, refunded);
             return Result.DELIVERY_FAILED;
         }
-        ChipShopState.store(holder, state.withPurchased(entry.category()));
+        ShopGoals.purchase(holder, state, price);
+        ChipShopState.store(holder, purchase.stateAfterDelivery(delivery));
         LOGGER.info("AP_CHIP_SHOP_SERVICE: holder={}:index={}:price={}:delivered=true",
                 holder.getName().getString(), offerIndex, price);
         return Result.OK;
@@ -114,14 +122,60 @@ public final class ChipShopService {
         ChipShopDiscounts.grant(holder, amount, durationTicks);
     }
 
-    /** 交付：玩家走物品栏（满则掉地）；注册生物先问 handler，再兜底掉地。 */
-    private static boolean deliver(LivingEntity holder, ItemStack stack) {
-        if (stack.isEmpty()) return true;
-        if (holder instanceof Player player) {
-            if (player.getInventory().add(stack)) return true;
-            return player.drop(stack, false) != null;
+    /** Issue an authenticated stack only as part of a shop purchase. */
+    static Purchase preparePurchase(LivingEntity holder, ChipShopState state, ChipShopCatalog.Entry entry) {
+        if (ChipResearch.locked(ChipResearch.permissions(holder), entry.item())) return null;
+        ItemStack stack = entry.stack();
+        ChipShopState next = state.withPurchased(entry.category());
+        if (stack.getItem() instanceof RecurrenceChipItem) {
+            if (!(holder instanceof Player player) || state.recurrence().redeemed()) return null;
+            RecurrenceProgress progress = state.recurrence();
+            if (progress.serial().isEmpty()) progress = progress.issue(UUID.randomUUID());
+            RecurrenceChipItem.bind(stack, player.getUUID(), progress.serial().orElseThrow());
+            next = next.withRecurrence(progress);
         }
-        if (PlayerLikeTargets.giveItem(holder, stack)) return true;
-        return holder.level() instanceof ServerLevel level && holder.spawnAtLocation(level, stack) != null;
+        return new Purchase(stack, next);
+    }
+
+    record Purchase(ItemStack stack, ChipShopState state) {
+        ChipShopState stateAfterDelivery(Delivery delivery) {
+            ItemEntity drop = delivery.drop();
+            if (drop == null || !(drop.getItem().getItem() instanceof RecurrenceChipItem)) return state;
+            return state.withRecurrence(state.recurrence().withShopDrop(drop.getUUID()));
+        }
+    }
+
+    public static void grantVouchers(LivingEntity holder, int count) {
+        if (holder == null || holder.level().isClientSide() || count <= 0) return;
+        ChipShopState.store(holder, ChipShopState.get(holder).withVouchersGranted(count));
+    }
+
+    record Delivery(boolean success, ItemEntity drop) {
+        private static final Delivery IN_INVENTORY = new Delivery(true, null);
+        private static final Delivery FAILED = new Delivery(false, null);
+    }
+
+    static Delivery deliverPlayer(Player player, ItemStack stack, boolean requireDelivery) {
+        if (!requireDelivery || !player.getAbilities().instabuild || player.getInventory().getFreeSlot() >= 0) {
+            if (player.getInventory().add(stack)) return Delivery.IN_INVENTORY;
+        }
+        return dropped(player, player.drop(stack, false), requireDelivery);
+    }
+
+    private static Delivery deliver(LivingEntity holder, ItemStack stack, boolean voucherPurchase) {
+        if (stack.isEmpty()) return Delivery.IN_INVENTORY;
+        if (holder instanceof Player player) {
+            return deliverPlayer(player, stack, voucherPurchase || stack.getItem() instanceof RecurrenceChipItem);
+        }
+        if (PlayerLikeTargets.giveItem(holder, stack)) return Delivery.IN_INVENTORY;
+        return dropped(holder, holder.level() instanceof ServerLevel level ? holder.spawnAtLocation(level, stack) : null, voucherPurchase);
+    }
+
+    private static Delivery dropped(LivingEntity holder, ItemEntity drop, boolean requireDelivery) {
+        // Forge can return an ItemEntity even when a mod vetoes adding it to the level.
+        if (drop == null || (requireDelivery && holder.level().getEntity(drop.getId()) != drop)) {
+            return Delivery.FAILED;
+        }
+        return new Delivery(true, drop);
     }
 }

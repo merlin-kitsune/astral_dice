@@ -29,10 +29,12 @@ public class DragonRoarBreakEffect extends MobEffect {
      */
     public static final double ARMOR_DELTA = -8.0;
 
+    public static final Identifier ARMOR_MODIFIER_ID = Identifier.fromNamespaceAndPath(AstralDiceMod.MODID, "dragon_roar_break_armor");
+
     public DragonRoarBreakEffect() {
         super(MobEffectCategory.HARMFUL, 0x8B0000);
         this.addAttributeModifier(Attributes.ARMOR,
-                Identifier.fromNamespaceAndPath(AstralDiceMod.MODID, "dragon_roar_break_armor"),
+                ARMOR_MODIFIER_ID,
                 AttributeModifier.Operation.ADD_VALUE,
                 amp -> ARMOR_DELTA);
     }

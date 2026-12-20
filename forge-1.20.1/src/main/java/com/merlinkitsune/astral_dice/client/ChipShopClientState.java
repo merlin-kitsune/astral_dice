@@ -109,15 +109,10 @@ public final class ChipShopClientState {
         cost = Math.max(0, value);
     }
 
-    /**
-     * 刷新次数读数（刷新按钮下方框内只显示 {@code 剩余} 次数；总次数不再显示）。
-     * 两者都夹到 &ge; 0；{@code total &gt; 0} 时再把 {@code remaining} 夹到 &le; total，
-     * 避免画出 {@code 7/5} 这种越界读数（{@code total == 0} = 总数未知，此时只保证非负）。
-     */
+    /** 记录实际刷新余额和普通发放上限。界面显示余额，包含可能超出上限的立牌奖励。 */
     public static void setRefreshes(int remaining, int total) {
         totalRefreshes = Math.max(0, total);
-        int rem = Math.max(0, remaining);
-        remainingRefreshes = totalRefreshes > 0 ? Math.min(rem, totalRefreshes) : rem;
+        remainingRefreshes = Math.max(0, remaining);
     }
 
     /** 选中筹码位（0..2）；越界一律记为「未选中」（-1），与规范 §6 的 selectedIndex 口径一致 */

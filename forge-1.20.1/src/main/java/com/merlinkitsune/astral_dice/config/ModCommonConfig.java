@@ -4,92 +4,34 @@ import com.merlinkitsune.starengine.component.GameplayConfigValues;
 import net.minecraftforge.common.ForgeConfigSpec;
 
 /**
- * 公共配置:仅保留少量仍允许玩家调整的选项。
- * 其余玩法数值已固定为库 {@code com.merlinkitsune.starengine.component.GameplayConstants}
- * 的常量,不再写入配置文件。
- *
- * <p>配置文件的读写与配置 GUI 全部留在本模组:Forge 的 {@link ForgeConfigSpec} 与 NeoForge 的
- * {@code ModConfigSpec} 不通用,无法下沉到共享库 starengine;库只提供平台无关的值快照
- * seam —— 本类把当前值打成 {@link GameplayConfigValues}(见 {@link #snapshot()}),
- * 由 {@code AstralDiceMod} 在配置加载完成后推给
- * {@code GameplayConstants.applyConfig(GameplayConfigValues)}。
- *
- * <b>配置版本号规则:只有修改了配置项(增/删/改)时才 +1</b>,`CONFIG_VERSION` 是旧配置自动备份的判据。
- * v2 已用于「移除事件范围与女仆开关」;本次「移除星光上限/标记上限/效果牌公共冷却/功能效果牌叠层上限/手持风扇-大范围
- * (全部回归 GameplayConstants 常量)」**按用户裁决不递增版本号**(当前版本不修改)。
- * v3 用于「新增 `allow_firearm_damage`(枪弹/炮弹类伤害是否计入法伤)」。
- * v4 用于「新增星币钱包 7 项配置(`enable_star_coin_wallet` / `deposit_star_coin_on_obtain` +
- * 钱包与两个兑换按钮的 x/y 偏移)」。
- * v5 用于「**移除 actionbar 两项配置**(`actionbar_duration_ticks` / `actionbar_fade_ticks`)—— 2026-10-03 用户裁决:
- * 这两项移出配置文件、改为固定常量,以让新值对**所有玩家强制生效**(已装的旧配置不会采纳新默认值)」。
- * v6 用于「新增 `modernui_tooltip_frame_compat`(Modern UI 提示框边框兼容层开关)—— 2026-10-04 用户裁决:
- * Modern UI 开启『现代提示框』时会自行绘制整个提示框并取消原版渲染(⇒ 本模组 `RenderTooltipEvent.Color` 永不派发),
- * 本模组按稀有度写入的边框色被整体丢弃,故新增本开关(**仅客户端渲染项,不影响服务端玩法**)。」。
- * v7 用于「新增 `enable_chip_recipes`(筹码合成配方总开关,默认 false —— 关闭时 61 枚筹码无法通过合成获得)」。
- * v8 用于「新增 `experimental_star_upgrade`(实验性升星总开关,默认 false —— 开关影响骰子升阶合成的重置/退卡/费用与铁砧分级经验;铁砧升星始终只 +1,从不重置;关闭时行为与改动前完全一致)」。
+ * 各加载器分别管理配置。配置加载或重载后，宿主通过 {@link #snapshot()} 更新共享常量。
+ * 修改配置文件结构时递增 {@link #CONFIG_VERSION}，以便迁移前备份。
  */
 public final class ModCommonConfig {
-    public static final int CONFIG_VERSION = 8;
+    public static final int CONFIG_VERSION = 11;
 
     public static final ForgeConfigSpec SPEC;
 
     public static final ForgeConfigSpec.BooleanValue GIVE_GUIDE_BOOK_ON_FIRST_JOIN;
-    public static final ForgeConfigSpec.BooleanValue ALLOW_FIREARM_DAMAGE;
-    /**
-     * Modern UI 提示框边框兼容层开关(**仅客户端渲染项**,实现见 {@code client/ModernUITooltipCompat})。
-     *
-     * <p>放在 COMMON 配置里而不是新建 CLIENT 配置:本仓此前没有客户端配置,为一个渲染开关引入新的配置文件与
-     * 注册流程收益不足;渲染发生在客户端,客户端读到的就是本机文件里的值,不存在「服务端与客户端不一致」问题。
-     * 系统属性 {@code -Dastral_dice.modernUITooltipCompat=false} 优先级更高,可绕过本配置整体停用。
-     */
+    public static final ForgeConfigSpec.BooleanValue GIVE_PARTY_TERMINAL_ON_FIRST_JOIN;
+    public static final ForgeConfigSpec.DoubleValue MYSTERY_FLASH_CHEST_CHANCE;
+    public static final ForgeConfigSpec.DoubleValue MYSTERY_FLASH_RARE_CHANCE;
+    public static final ForgeConfigSpec.ConfigValue<String> MYSTERY_FLASH_RARE_TABLES;
+    /** 客户端边框兼容。系统属性 {@code -Dastral_dice.modernUITooltipCompat=false} 优先。 */
     public static final ForgeConfigSpec.BooleanValue MODERNUI_TOOLTIP_FRAME_COMPAT;
 
-    /**
-     * 筹码合成配方总开关(**服务端玩法项**,默认 false)。
-     *
-     * <p>关闭(false)时:61 枚筹码的合成配方整体不加载(条件见 recipe.condition.ChipRecipesEnabledCondition),
-     * 且 4 种仅用于筹码合成的材料(再生试剂 / 导电丝 / 星币尘 / 标记涂料)不在创造模式物品栏显示;
-     * 空白筹码(blank_chip)与星盘 / 黄金星盘 / 星币仍照常可见、可合成。
-     *
-     * <p>⚠️ 本项**不进** {@link #snapshot()}:库 {@code GameplayConfigValues} 无对应字段,不得改动库契约。
-     */
-    public static final ForgeConfigSpec.BooleanValue ENABLE_CHIP_RECIPES;
     /** 实验性升星开关的**权威默认值**(与 {@link #EXPERIMENTAL_STAR_UPGRADE} 对应)。 */
     public static final boolean EXPERIMENTAL_STAR_UPGRADE_DEFAULT = false;
 
-    /**
-     * 实验性升星开关(**服务端玩法项**,默认 false —— 权威默认值见 {@link #EXPERIMENTAL_STAR_UPGRADE_DEFAULT})。
-     *
-     * <p>一个开关同时控制两件事(2026-11-15 用户裁决):
-     * <ol>
-     *   <li>升阶合成重置:开启后骰子升阶合成(普通→黄金→钻石等)的新骰子重置为 **0★**、清空已装配卡牌与已用费用,并归还母体骰子的卡牌(费用不退);铁砧升星始终只 +1,从不重置。</li>
-     *   <li>分级经验:开启后铁砧升星按输入骰子的分级标签(dice_t0..dice_t4)取 5 / 10 / 15 / 20 / 30 级(关闭时固定 10 级)。</li>
-     * </ol>
-     * 判定与数值集中在 {@code item.DiceStarUpgrade}(唯一事实源,勿另复制一套)。
-     *
-     * <p>⚠️ 本项**不进** {@link #snapshot()}:库 {@code GameplayConfigValues} 无对应字段,不得改动库契约。
-     */
+    /** 控制骰子升阶重置和升星分级经验，实际消耗见 DiceStarUpgrade。 */
     public static final ForgeConfigSpec.BooleanValue EXPERIMENTAL_STAR_UPGRADE;
-    public static final ForgeConfigSpec.BooleanValue EVENT_APPLY_MC_TEAM;
-    public static final ForgeConfigSpec.BooleanValue EVENT_APPLY_FTB_TEAM;
-    public static final ForgeConfigSpec.BooleanValue EVENT_APPLY_OPAC;
-    /**
-     * actionbar 消息显示总时长上限(tick)。
-     *
-     * <p>⚠️ 2026-10-03 起**已移出配置文件**(不再开放玩家调整):旧配置文件里的 `[actionbar]` 段会被
-     * NeoForge / Forge 在下次加载时自动清除(本类不再定义该键),**所有玩家强制使用此固定值**。
-     * 唯一权威值与说明见前置库 `GameplayConstants#ACTIONBAR_DURATION_TICKS`(同为 60);
-     * 此处只是把它显式注入 {@link #snapshot()},以维持库 `GameplayConfigValues` 的既有记录签名
-     * (1.x 契约不得删字段)。
-     */
+    public static final ForgeConfigSpec.BooleanValue PARTY_ALLOW_FTB_INVITES;
+    public static final ForgeConfigSpec.BooleanValue PARTY_ALLOW_OPAC_INVITES;
+    public static final ForgeConfigSpec.BooleanValue PARTY_ALLOW_VANILLA_INVITES;
+    /** 动作栏消息的显示时长，单位为 tick。 */
     public static final int ACTIONBAR_DURATION_TICKS = 60;
 
-    /**
-     * actionbar 消息最后淡出时长(tick)。
-     *
-     * <p>同上:已移出配置文件。2026-10-03 由 20(1 秒)**压缩为 10(0.5 秒)** —— 用户实报
-     * 「切出或使用后的淡出时间太长」。
-     */
+    /** 动作栏消息末尾的淡出时长，单位为 tick。 */
     public static final int ACTIONBAR_FADE_TICKS = 10;
     public static final ForgeConfigSpec.BooleanValue ENABLE_STAR_COIN_WALLET;
     public static final ForgeConfigSpec.BooleanValue DEPOSIT_STAR_COIN_ON_OBTAIN;
@@ -108,11 +50,14 @@ public final class ModCommonConfig {
         GIVE_GUIDE_BOOK_ON_FIRST_JOIN = builder.comment("是否在玩家第一次加入世界时给予《恋的规则书》(默认：true; 每个玩家每个世界只发放一次)")
                 .define("give_guide_book_on_first_join", true);
 
-        // 枪弹/炮弹类伤害是否计入法伤(默认 false 即维持既有行为:军火类伤害一律不计入法伤)。
-        ALLOW_FIREARM_DAMAGE = builder.comment("是否允许枪弹/炮弹类伤害计入法伤(默认：false)",
-                        "false = 屏蔽枪弹/炮弹等军火类伤害,不计入法伤(与既有行为一致);",
-                        "true = 允许伤害类型或弹丸类名关键词命中的军火类伤害进入法伤白名单判定")
-                .define("allow_firearm_damage", false);
+        GIVE_PARTY_TERMINAL_ON_FIRST_JOIN = builder.comment("首次进入存档时发放 1 台派对社区终端。关闭后仍可合成。")
+                .define("give_party_terminal_on_first_join", true);
+        MYSTERY_FLASH_CHEST_CHANCE = builder.comment("普通战利品箱生成 1 枚普通谜之闪存的概率。四种等权。")
+                .defineInRange("mystery_flash_chest_chance", 0.08D, 0.0D, 1.0D);
+        MYSTERY_FLASH_RARE_CHANCE = builder.comment("稀有战利品箱生成 1 枚谜之闪存的概率。命中后 10% 为霓虹，其余四种等权。")
+                .defineInRange("mystery_flash_rare_chest_chance", 0.15D, 0.0D, 1.0D);
+        MYSTERY_FLASH_RARE_TABLES = builder.comment("额外稀有箱战利品表，使用半角逗号分隔完整 ID。如 example:chests/treasure")
+                .define("mystery_flash_extra_rare_tables", "");
 
         // Modern UI 提示框边框兼容(仅客户端渲染,实现见 client/ModernUITooltipCompat)。
         // 背景:Modern UI 开启『现代提示框』后由它自己绘制整个提示框并在 RenderTooltipEvent.Pre 里取消原版渲染,
@@ -123,23 +68,19 @@ public final class ModCommonConfig {
                         "多个第三方提示框模组同时存在时,本项只对 Modern UI 生效")
                 .define("modernui_tooltip_frame_compat", true);
 
-        // 筹码合成配方总开关(默认 false;关闭时 61 枚筹码无法通过合成获得 —— 权威默认值见 ChipShopCatalog#CHIP_RECIPES_DEFAULT)。
-        ENABLE_CHIP_RECIPES = builder.comment("是否启用筹码合成配方(默认：false；关闭时 61 枚筹码无法通过合成获得)")
-                .define("enable_chip_recipes", false);
-
         // 实验性升星开关(默认 false;关闭时行为与改动前完全一致:升阶合成继承母体、铁砧固定 10 级、星级 +1 —— 权威默认值见 EXPERIMENTAL_STAR_UPGRADE_DEFAULT)。
         EXPERIMENTAL_STAR_UPGRADE = builder.comment("实验性升星(默认：false)",
                         "false = 升阶合成继承母体星阶/卡牌/费用,铁砧升星固定 10 级经验、星级 +1;",
                         "true = 升阶合成产物重置为 0★、清空卡牌与费用并归还母体卡牌(费用不退),铁砧经验按输入骰子的分级标签取 5 / 10 / 15 / 20 / 30 级")
                 .define("experimental_star_upgrade", false);
 
-        builder.push("event_system").comment("=== 事件系统 ===");
-        EVENT_APPLY_MC_TEAM = builder.comment("事件是否作用于 Minecraft 同队玩家")
-                .define("event_apply_mc_team", true);
-        EVENT_APPLY_FTB_TEAM = builder.comment("事件是否作用于 FTB Teams 队友(需安装 FTB Teams,API 不符时自动跳过)")
-                .define("event_apply_ftb_team", true);
-        EVENT_APPLY_OPAC = builder.comment("事件是否作用于 OPAC 队伍(需安装 Open Parties and Claims,API 不符时自动跳过)")
-                .define("event_apply_opac", true);
+        builder.push("party").comment("=== 星之骰戏队伍 ===");
+        PARTY_ALLOW_FTB_INVITES = builder.comment("允许队长批量邀请自己在 FTB Teams 的正式队员")
+                .define("allow_ftb_invites", true);
+        PARTY_ALLOW_OPAC_INVITES = builder.comment("允许队长批量邀请自己在 Open Parties and Claims 的正式队员")
+                .define("allow_opac_invites", true);
+        PARTY_ALLOW_VANILLA_INVITES = builder.comment("允许队长批量邀请自己所在的原版计分板队伍中的在线玩家")
+                .define("allow_vanilla_invites", true);
         builder.pop();
 
 
@@ -187,11 +128,7 @@ public final class ModCommonConfig {
     public static GameplayConfigValues snapshot() {
         return new GameplayConfigValues(
                 GIVE_GUIDE_BOOK_ON_FIRST_JOIN.get(),
-                EVENT_APPLY_MC_TEAM.get(),
-                EVENT_APPLY_FTB_TEAM.get(),
-                EVENT_APPLY_OPAC.get(),
                 ACTIONBAR_DURATION_TICKS,
-                ACTIONBAR_FADE_TICKS,
-                ALLOW_FIREARM_DAMAGE.get());
+                ACTIONBAR_FADE_TICKS);
     }
 }

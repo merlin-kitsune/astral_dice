@@ -1,6 +1,7 @@
 package com.merlinkitsune.astral_dice.mixin.client.ysm;
 
 import com.merlinkitsune.astral_dice.client.render.ysm.AlphaVertexConsumer;
+import com.merlinkitsune.astral_dice.client.YsmMotorcycleFrame;
 import com.merlinkitsune.astral_dice.client.render.ysm.YsmRenderContext;
 import com.merlinkitsune.astral_dice.client.render.AlphaContext;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -34,9 +35,16 @@ public abstract class YsmGeometryMixin {
         // 两套窗口取较小值：原版路径（SignTranslucencyMixin.AlphaContext）与 YSM 窗口互不叠加，
         // 因此 0.5×0.5=0.25 的二次相乘不会发生。
         float alpha = Math.min(YsmRenderContext.current(), AlphaContext.current());
-        if (alpha >= 1.0F || renderer == null) {
-            return renderer;
-        }
-        return (pose, vertexConsumer) -> renderer.render(pose, new AlphaVertexConsumer(vertexConsumer, alpha));
+        YsmMotorcycleFrame frame = YsmMotorcycleFrame.current();
+        if (renderer == null || (frame == null && alpha >= 1.0F)) return renderer;
+        return (pose, vertexConsumer) -> {
+            // Deferred draws can interleave different players, even with the same YSM mesh.
+            if (frame != null) YsmMotorcycleFrame.enter(renderer, frame);
+            try {
+                renderer.render(pose, alpha < 1.0F ? new AlphaVertexConsumer(vertexConsumer, alpha) : vertexConsumer);
+            } finally {
+                if (frame != null) YsmMotorcycleFrame.leave(renderer);
+            }
+        };
     }
 }

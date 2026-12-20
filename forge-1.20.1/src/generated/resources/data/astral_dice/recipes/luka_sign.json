@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "D": {
+      "item": "astral_dice:diamond_dice"
+    },
+    "I": {
+      "item": "minecraft:iron_ingot"
+    },
+    "P": {
+      "item": "astral_dice:star_plate"
+    },
+    "S": {
+      "item": "astral_dice:blank_sign"
+    },
+    "W": {
+      "item": "minecraft:black_wool"
+    }
+  },
+  "pattern": [
+    "PPP",
+    "ISI",
+    "WDW"
+  ],
+  "result": {
+    "item": "astral_dice:luka_sign"
+  },
+  "show_notification": true
+}

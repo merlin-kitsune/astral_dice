@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "D": "astral_dice:amethyst_dice",
+    "G": "astral_dice:golden_star_plate",
+    "L": "minecraft:azure_bluet",
+    "S": "astral_dice:blank_sign",
+    "Y": "minecraft:cherry_sapling"
+  },
+  "pattern": [
+    "LGL",
+    "YSY",
+    "GDG"
+  ],
+  "result": {
+    "id": "astral_dice:ema_sign"
+  }
+}

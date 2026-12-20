@@ -1,7 +1,10 @@
 package com.merlinkitsune.astral_dice.item;
 
+import com.merlinkitsune.astral_dice.network.ActionBars;
+import com.merlinkitsune.astral_dice.item.sign.SignDiceState;
+import java.util.Optional;
+import com.merlinkitsune.astral_dice.item.sign.SignSkillUpgrade;
 import com.merlinkitsune.astral_dice.AstralDiceMod;
-import com.merlinkitsune.starengine.component.GameplayConstants;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
 import com.merlinkitsune.starengine.event.EffectTimerGuard;
@@ -9,17 +12,13 @@ import com.merlinkitsune.astral_dice.item.sign.RenSignItem;
 import com.merlinkitsune.astral_dice.network.ModNetwork;
 import com.merlinkitsune.astral_dice.combat.RenShieldVisibility;
 import com.merlinkitsune.starengine.event.ModEffectRemoval;
-import net.minecraft.ChatFormatting;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.slf4j.Logger;
@@ -34,20 +33,14 @@ import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
  *
  * <h2>语义(逐条)</h2>
  * <ul>
- *   <li><b>护盾</b> = 5 黄心({@link #SHIELD_ABSORPTION} = 10 点吸收)+ 抗性提升 +
- *       1 层可激活次数({@link #MAX_COUNTER_CHARGES};佩戴金鲤时上限 4);由 {@link com.merlinkitsune.astral_dice.effect.RenShieldEffect}
+ *   <li><b>护盾</b> = 3 黄心({@link #SHIELD_ABSORPTION} = 6 点吸收)+ 抗性提升 +
+ *       1 层反击。由 {@link com.merlinkitsune.astral_dice.effect.RenShieldEffect}
  *       的效果实例作为「是否持有护盾」的唯一真值;</li>
- *   <li><b>授予不叠加</b>:再次获得时把**护盾自己的那份**黄心补满(基线 + 10),不累加;可激活次数上限 1(佩戴金鲤 4);</li>
- *   <li><b>护盾存续期间红心一滴不掉（2026-09-24 用户裁决）</b>：单次超过黄心的伤害同样被**完全吸收**
- *       —— 超出的部分被丢弃，只消耗掉剩余黄心：{@link #onRenShieldAbsorb} 在最终伤害阶段把伤害钳到
- *       {@link #remainingShieldAbsorption} 以内。⚠️ 原版吸收只吃「能吃的部分」，超出部分照常扣红心。</li>
- *   <li><b>黄心被打空即清空</b>:每 tick 轮询 {@code getAbsorptionAmount() <= 基线} ⇒ 最多 1 tick 内清空
- *       护盾效果与我们施加的抗性提升;10 秒反击状态由 {@code CounterStateManager} 独立维护,不随黄心清空。
- *       用轮询而不是伤害事件是因为
- *       {@code /effect clear}、牛奶、死亡、他模组直改吸收值等路径**都不派发伤害事件**;</li>
+ *   <li>护盾生命独立保存。再授予只补至上限，普通伤害吸收不为护盾续命。</li>
+ *   <li>破盾一击最多消耗护盾剩余生命。平台扣除黄心后立即结算，保留其他来源的吸收和已触发的反击。</li>
  *   <li><b>无时限</b>:{@link #SHIELD_EFFECT_DURATION_TICKS}(20:00)只是刷新窗口,
  *       剩余低于 {@link #SHIELD_REFRESH_THRESHOLD_TICKS}(5:00)时自动延长回 20:00 ⇒ HUD 上的倒计时
- *       **不代表护盾到期**(护盾只由「黄心打空 / 玩家死亡 / 效果被移除」结束);</li>
+ *       **不代表护盾到期**(护盾由自身生命耗尽、死亡或效果移除结束);</li>
  *   <li><b>被动「鼠鼠救我」只作用于佩戴者本人</b>:佩戴 ren 立牌且超过 {@link #PASSIVE_INTERVAL_TICKS}
  *       (5:00)没有护盾时自动获得 **1 张随机卡牌 + 鼠鼠护盾**(发奖在
  *       {@link RenSignItem#onPassiveTriggered},与主动同口径)。计时基准是**玩家级附件**(非同步 long)+
@@ -59,8 +52,7 @@ import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
  * </ul>
  *
  * <p>驱动:自带 {@code TickEvent.PlayerTickEvent} 订阅(不改动热点文件 {@code event/PlayerTickEvents};
- * 该事件每 tick 被 START/END 两个阶段各调用一次 ⇒ 本类全部逻辑幂等)。黄心判定每 tick 做(只读一次吸收值,
- * 极廉价),被动计时/效果刷新每 20 tick 做一次。
+ * 该事件每 tick 被 START/END 两个阶段各调用一次 ⇒ 本类全部逻辑幂等)。每 tick 兜底检查护盾生命,被动计时/效果刷新每 20 tick 做一次。
  *
  * <p><b>平台差异</b>:1.20.1 无 {@code MAX_ABSORPTION} 属性、{@code setAbsorptionAmount} 不钳制,
  * 故本类不涉及吸收上限修饰器(1.21.1 侧由效果类自带)。
@@ -69,8 +61,8 @@ import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
 public final class RenShieldManager {
     private static final Logger LOGGER = LoggerFactory.getLogger(RenShieldManager.class);
 
-    /** 护盾提供的吸收量:5 黄心 = 10 点 */
-    public static final float SHIELD_ABSORPTION = 10.0F;
+    /** 护盾提供的吸收量:3 黄心 = 6 点 */
+    public static final float SHIELD_ABSORPTION = RenShieldHealth.MAX;
     /** 护盾效果时长(仅作刷新窗口;护盾没有真实时限) */
     public static final int SHIELD_EFFECT_DURATION_TICKS = 20 * 60 * 20;
     /** 护盾效果剩余低于该值时延长回满 */
@@ -80,8 +72,6 @@ public final class RenShieldManager {
     public static final int RESISTANCE_REFRESH_THRESHOLD_TICKS = 20 * 60 * 5;
     /** 被动「鼠鼠救我」:超过 5 分钟没有护盾则自动补一个(仅佩戴者本人) */
     public static final int PASSIVE_INTERVAL_TICKS = 20 * 60 * 5;
-    /** 可激活次数上限(每次激活消耗 1 层) */
-    public static final int MAX_COUNTER_CHARGES = 1;
     /** 被动/刷新类检查的间隔(tick) */
     private static final int SLOW_INTERVAL_TICKS = 20;
 
@@ -93,17 +83,10 @@ public final class RenShieldManager {
         return player != null && player.hasEffect(ModEffects.REN_SHIELD.get());
     }
 
-    /**
-     * 护盾当前**还剩多少可用的黄心**（= 总吸收 − 基线；基线是授予时刻外部来源的快照，如金苹果）。
-     * 护盾不在、或黄心已打空（只剩基线）时返回 {@code 0}。
-     *
-     * <p>两个消费方：{@link #onRenShieldAbsorb} 拿它当「这一击的钳制上限」；
-     * {@code event/ChipDamageHandler} 拿它判断「这一击会被护盾完整吃掉 ⇒ 保命类不该介入」。
-     */
+    /** 护盾发放后独立结算，普通吸收不参与护盾额度。 */
     public static float remainingShieldAbsorption(Player player) {
         if (!isShielded(player)) return 0.0F;
-        float baseline = Math.max(0.0F, ModAttachments.getRenShieldBaselineAbsorption(player));
-        return Math.max(0.0F, player.getAbsorptionAmount() - baseline);
+        return RenShieldHealth.remaining(player);
     }
 
     public static void grantShield(Player player) {
@@ -111,41 +94,35 @@ public final class RenShieldManager {
     }
 
     /**
-     * 授予(或补满)鼠鼠护盾。被动与主动技能的唯一入口。
-     *
-     * <p>吸收算术:首次授予记下当时的吸收值作为**基线**(可能是金苹果/末影骰不死图腾带来的),
-     * 只在此基础上加我们那份 10 ⇒ 不会吞掉外部来源;重复授予时把总量拉回 {@code 基线 + 10}
-     * (即「把黄心补满到 5 心」),因而**不叠加**。
+     * 主动与被动共用同一份护盾。再授予时保留普通吸收，补满护盾。
      *
      * @param notify 是否给获得者发 actionbar「鼠鼠护盾已生效」提示(主动技能会另发一条汇总提示,
      *               故由调用方决定,避免同 tick 两条 actionbar 互相覆盖)
      */
     public static void grantShield(Player player, boolean notify) {
-        if (player == null || player.level().isClientSide() || !player.isAlive()) return;
-        boolean already = isShielded(player);
-        float baseline = already
-                ? ModAttachments.getRenShieldBaselineAbsorption(player)
-                : player.getAbsorptionAmount();
-        ModAttachments.setRenShieldBaselineAbsorption(player, baseline);
+        grantShield(player, player, notify);
+    }
 
-        // 先施加护盾效果再加吸收值(1.21.1 由效果提供 +10 的 MAX_ABSORPTION 上限,顺序在那边是硬要求;
+    public static void grantShield(Player player, Player caster, boolean notify) {
+        if (!CurioSlotUtil.hasDiceEquipped(caster)) return;
+        if (player == null || player.level().isClientSide() || !player.isAlive()) return;
+        SignDiceState.reconcile(caster, true);
+        boolean already = isShielded(player);
+        float ordinary = RenShieldHealth.ordinary(player);
+        ModAttachments.setRenShieldCaster(player, Optional.of(caster.getUUID()));
+
+        // 先施加护盾效果再加吸收值(1.21.1 由效果提供 +6 的 MAX_ABSORPTION 上限,顺序在那边是硬要求;
         // 本条在 1.20.1 同样是安全的正确顺序)。
         // 六参构造 = (效果, 时长, 等级, ambient, visible, showIcon) ⇒ 关粒子、**保留 HUD 图标**(模组强制口径)
         MobEffectInstance shield = shieldInstance();
         player.addEffect(shield);
-        player.setAbsorptionAmount(baseline + SHIELD_ABSORPTION);
+        RenShieldHealth.refill(player, ordinary);
         // 显式记一次计时守卫的结束刻(守卫按 max 取,延长语义不受影响)
         EffectTimerGuard.record(player, shield);
 
         applyOrRefreshResistance(player, true);
 
-        int counterCap = com.merlinkitsune.astral_dice.item.sign.SouriSignItem.isEquipped(player)
-                ? com.merlinkitsune.astral_dice.item.sign.SouriSignManager.COUNTER_MAX
-                : MAX_COUNTER_CHARGES;
-        int currentCharges = ModAttachments.getRenCounterCharges(player);
-        // 不把金鲤已经攒到的 4 层压回 1 层;只限制「继续增长」的上限。
-        ModAttachments.setRenCounterCharges(player,
-                Math.max(currentCharges, Math.min(counterCap, currentCharges + 1)));
+        CounterStateManager.grant(player, 1);
         ModAttachments.setRenShieldLastSeenTick(player, player.level().getGameTime());
 
         if (notify) {
@@ -153,8 +130,8 @@ public final class RenShieldManager {
         }
         // 护盾状态变化 ⇒ 广播可见性(原版不同步 mob effect 给他人,见 broadcastShieldStates)
         broadcastShieldStates(player);
-        LOGGER.debug("[Astral Dice][RenShield] granted player={} absorb={} baseline={} already={} notify={}",
-                player.getName().getString(), player.getAbsorptionAmount(), baseline, already, notify);
+        LOGGER.debug("[Astral Dice][RenShield] granted player={} absorb={} ordinary={} already={} notify={}",
+                player.getName().getString(), player.getAbsorptionAmount(), ordinary, already, notify);
     }
 
     /** 给获得者发 actionbar「鼠鼠护盾已生效」(主动技能对他人施放时由动作单独调用) */
@@ -163,48 +140,30 @@ public final class RenShieldManager {
     }
 
     /**
-     * 清空护盾(唯一清空入口):回收我们那份吸收、移除护盾效果与我们施加的抗性提升、清可激活次数。
+     * 清空护盾(唯一清空入口):回收我们那份吸收、移除护盾效果与我们施加的抗性提升。
      *
      * @param reason 仅用于日志(吸收打空 / 效果缺失清理等)
      */
     public static void voidShield(Player player, String reason) {
         if (player == null || player.level().isClientSide()) return;
         float before = player.getAbsorptionAmount();
-        // 只回收「我们那份」:外部来源(金苹果等)的剩余吸收原样保留
-        player.setAbsorptionAmount(Math.max(0.0F, before - SHIELD_ABSORPTION));
-        // 必须是库的内部移除通道:event/ModEffectEvents 会取消一切对 astral_dice:* 效果的外部移除
+        RenShieldHealth.release(player);
         if (player.hasEffect(ModEffects.REN_SHIELD.get())) {
             ModEffectRemoval.remove(player, ModEffects.REN_SHIELD.get());
         }
         removeOwnResistance(player);
-        // 金鲤立牌(souri):可激活次数可脱离鼠鼠护盾独立存在,护盾清空时保留
-        if (!com.merlinkitsune.astral_dice.item.sign.SouriSignItem.isEquipped(player)
-                && !com.merlinkitsune.astral_dice.item.sign.Z3000SignItem.isEquipped(player)) {
-            ModAttachments.setRenCounterCharges(player, 0);
-        }
-        ModAttachments.setRenShieldBaselineAbsorption(player, 0.0F);
+        ModAttachments.setRenShieldCaster(player, Optional.empty());
         // 护盾清空 ⇒ 广播可见性(重复广播同一状态幂等)
         broadcastShieldStates(player);
         LOGGER.debug("[Astral Dice][RenShield] voided player={} reason={} absorb={} -> {}",
                 player.getName().getString(), reason, before, player.getAbsorptionAmount());
     }
 
-    /**
-     * 效果被外部路径抹掉(或玩家离线期间异常)时的残留簿记清理:不重复移除效果,
-     * 但**要回收我们那份黄心** —— 否则 1.20.1 侧(无吸收上限钳制)会永久留下最多
-     * {@link #SHIELD_ABSORPTION} 点「无来源的隐形黄心」;回收量以基线为下界,外部来源不动。
-     */
-    private static void cleanupStale(Player player, boolean keepCounter) {
+    /** 效果已经消失时只收回未消耗的护盾，保留其他吸收。 */
+    private static void cleanupStale(Player player) {
         removeOwnResistance(player);
-        float baseline = Math.max(0.0F, ModAttachments.getRenShieldBaselineAbsorption(player));
-        float current = player.getAbsorptionAmount();
-        if (current > baseline) {
-            player.setAbsorptionAmount(Math.max(baseline, current - SHIELD_ABSORPTION));
-        }
-        if (!keepCounter) {
-            ModAttachments.setRenCounterCharges(player, 0);
-        }
-        ModAttachments.setRenShieldBaselineAbsorption(player, 0.0F);
+        RenShieldHealth.release(player);
+        ModAttachments.setRenShieldCaster(player, Optional.empty());
         // 效果被外部路径移除(/effect clear、牛奶、死亡等)时**不会**经过 voidShield
         // ⇒ 客户端镜像会残留「他有护盾」,故这里必须补一次广播。
         broadcastShieldStates(player);
@@ -254,6 +213,7 @@ public final class RenShieldManager {
     @SubscribeEvent
     public static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        CounterStateManager.migrate(player);
         MinecraftServer server = player.level().getServer();
         if (server == null) return;
         ModNetwork.sendToPlayer(player, collectShieldedMessage(server));
@@ -269,10 +229,10 @@ public final class RenShieldManager {
         if (player == null || player.level().isClientSide()) return;
         if (player.isSpectator() || !player.isAlive()) return;
 
+        CounterStateManager.reconcile(player);
         if (isShielded(player)) {
-            // ① 黄心被打空 ⇒ 立即清空(每 tick 判,最多 1 tick 延迟)
-            float baseline = Math.max(0.0F, ModAttachments.getRenShieldBaselineAbsorption(player));
-            if (player.getAbsorptionAmount() <= baseline) {
+            // 已耗尽的旧存档兜底，正常受击在当次结算中清盾。
+            if (RenShieldHealth.remaining(player) <= 0.0F) {
                 voidShield(player, "absorption_empty");
                 return;
             }
@@ -284,13 +244,11 @@ public final class RenShieldManager {
         }
 
         // 无护盾:清理残留簿记(效果被移除/离线期间异常等)+ 回收我们那份黄心
-        // 金鲤立牌(souri):可激活次数不依附鼠鼠护盾 —— 佩戴金鲤时保留层数,只回收护盾簿记
-        boolean keepCounter = com.merlinkitsune.astral_dice.item.sign.SouriSignItem.isEquipped(player)
-                || com.merlinkitsune.astral_dice.item.sign.Z3000SignItem.isEquipped(player);
         if (ModAttachments.isRenShieldOwnResistance(player)
-                || ModAttachments.getRenCounterCharges(player) != 0
+                || ModAttachments.getRenShieldCaster(player).isPresent()
+                || ModAttachments.getRenShieldHealth(player) > 0.0F
                 || ModAttachments.getRenShieldBaselineAbsorption(player) != 0.0F) {
-            cleanupStale(player, keepCounter);
+            cleanupStale(player);
         }
         if (player.tickCount % SLOW_INTERVAL_TICKS != 0) return;
         // ③ 被动「鼠鼠救我」:仅佩戴者本人;首次观察记为起点(装备后 5 分钟首次补盾)
@@ -301,8 +259,9 @@ public final class RenShieldManager {
             ModAttachments.setRenShieldLastSeenTick(player, now);
             return;
         }
-        if (now - last < PASSIVE_INTERVAL_TICKS) return;
-        // 2026-09-25 用户裁决:被动与主动口径一致 = 1 张随机卡牌 + 鼠鼠护盾
+        int waitTicks = SignSkillUpgrade.REN_SHIELD_WAIT_TICKS.value(player, PASSIVE_INTERVAL_TICKS);
+        if (now - last < waitTicks) return;
+        // 被动与主动口径一致 = 1 张随机卡牌 + 鼠鼠护盾
         RenSignItem.onPassiveTriggered(player);
     }
 
@@ -360,38 +319,8 @@ public final class RenShieldManager {
         ModAttachments.setRenShieldOwnResistance(player, false);
     }
 
-    /**
-     * 鼠鼠护盾的**吸收钳制**：只要还有黄心，就把这一击的伤害压到「剩余黄心」以内
-     * ⇒ 吸收阶段必然把它整份吃掉，**红心一滴不掉**。
-     *
-     * <p>口径（2026-09-24 用户裁决）：「护盾免疫单次超过黄心的伤害（不会影响红心）」——
-     * 超出的部分被**丢弃**（而不是漏到红心），黄心按这一击消耗；黄心打空后护盾由 {@link #tick} 轮询清空。
-     * 原版吸收只吃「能吃的部分」（5 黄心挡不住一发 200 伤害里的 190），故必须在这里钳制。
-     *
-     * <p><b>⚠️ 平台差异（锚点与 1.21.1 不同，原因是事件时序）</b>：1.21.1 用
-     * {@code LivingDamageEvent.Pre}（护甲之后、吸收之前）；本线**只能**用 {@code LivingHurtEvent} ——
-     * 它由 {@code ForgeHooks.onLivingHurt} 在 {@code LivingEntity#actuallyHurt}（forge-1.20.1-47.4.10
-     * 混淆名 {@code m_6475_}）的**最开头**派发，而吸收结算（{@code m_6103_}）在同一方法内、晚于它；
-     * 本线的 {@code LivingDamageEvent} 则派发在**吸收之后**（那时红心已经掉过，见
-     * {@code event/ChipDamageHandler} 的类注释），故不可用。
-     * 代价 = 钳制值还会被护甲再减一次 ⇒ **护盾这一击消耗得比 1.21.1 略少**（严格更保守，绝不漏血）。
-     * 优先级 {@link EventPriority#LOWEST}：本线同事件上只有 {@code EnderDiceHandler}（HIGH）。
-     */
-    @SubscribeEvent(priority = EventPriority.LOWEST)
-    public static void onRenShieldAbsorb(LivingHurtEvent event) {
-        if (!(event.getEntity() instanceof Player player)) return;
-        if (player.level().isClientSide()) return;
-        float remaining = remainingShieldAbsorption(player);
-        if (remaining <= 0.0F) return;
-        float damage = event.getAmount();
-        if (damage <= remaining) return;
-        event.setAmount(remaining);
-    }
-
     private static void sendActionBar(Player player, String langKey, Object... args) {
         if (!(player instanceof ServerPlayer serverPlayer)) return;
-        ModNetwork.sendToPlayer(serverPlayer, new ModNetwork.ActionBarMessage(
-                Component.translatable(langKey, args).withStyle(ChatFormatting.YELLOW),
-                GameplayConstants.ACTIONBAR_DURATION_TICKS));
+        ActionBars.notice(serverPlayer, langKey, args);
     }
 }

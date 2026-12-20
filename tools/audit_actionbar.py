@@ -1,204 +1,225 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""动作栏（ActionBar）守门审计 —— 三线只读。
-
-依据 `AGENTS.md`《动作栏（ActionBar）口径 — 必须遵守》。检查三类硬约束：
-
-  1. **值内禁 `§` 码**：`msg.*` / `hud.*` 前缀的 lang 值不得含任何 `§`。
-     外层统一 `.withStyle(...)` 着色 ⇒ 值内 `§e` 是空操作、`§7` 会造成「前半黄、后半灰」断层。
-  2. **键必须齐**：代码里引用的动作栏语言键，必须三线 × 三语都存在（缺 = 玩家看到裸键）。
-  3. **通道唯一**：新的动作栏消息只应出现在允许的通道里（见 ALLOWED 白名单），
-     裸 `displayClientMessage(…, true)` / `sendOverlayMessage(…)` 仅允许在双端类里（不得引用
-     客户端类 `ActionBarManager`），新增必须显式登记。
-
-退出码：0 = 通过；1 = 存在违规。用法：`python tools/audit_actionbar.py`
-"""
+"""逐处检查动作栏通道、静态语言键、红黄反馈和三线接线。无需构建或客户端。"""
+from collections import defaultdict
+import argparse
 import json
-import os
+from pathlib import Path
 import re
 import sys
-from collections import defaultdict
-# --- stdout/stderr 编码自愈（统一口径：python 侧强制 UTF-8；勿删）---
-# 背景：Windows 默认代码页 936 下 python 子进程的 sys.stdout.encoding 为 gbk，
-# 本脚本打印的 ⇒/⚠/✅/↔ 等符号 GBK 不可表示 ⇒ 直接 UnicodeEncodeError
-# 退出码 1（“门会红但红的原因是崩溃”）。此块使脚本不依赖调用者环境与宿主编码。
-# ⚠ 块内引用 sys ⇒ 必须位于**所有 import 之后**；也**不得**加 except-pass（会静默失效）。
-def _astral_heal_stdio() -> None:  # pragma: no cover - 环境适配
-    for _stream_name in ("stdout", "stderr"):
-        _stream = getattr(sys, _stream_name, None)
-        _reconf = getattr(_stream, "reconfigure", None)
-        if _reconf is None:
+
+from java_scan import ASSETS, JAVA, LANGS, LINES, arguments, calls, method_span, strip, utf8
+
+ROOT = Path(__file__).resolve().parents[1]
+KEY = re.compile(r'"((?:msg|hud|message|terminal)\.astral_dice\.[\w.]+)"(?!\s*\+)')
+CONST = re.compile(r'\bString\s+(\w+)\s*=\s*"([\w.]+\.astral_dice\.[\w.]+)"')
+CALL = re.compile(
+    r"\b(displayClientMessage|sendOverlayMessage|setOverlayMessage|sendSystemMessage|"
+    r"ActionBars\s*\.\s*(?:send|deny|notice|localNotice|localDeny|bindClient)|"
+    r"ActionBarTransport\s*\.\s*send|ActionBarManager\s*\.\s*show|"
+    r"sendSignActionBarColored|sendSignActionBar|notifyActionBar|sendActionBar|actionBar|showPrompt|"
+    r"new\s+(?:\w+\.)*ActionBar(?:Message|Payload))\s*\("
+)
+PROMPT = "msg.astral_dice.target_select.prompt"
+# 同一提示只允许一种语义。补充新键无需在这里登记，跨线检查还会比较调用方用色。
+DENIED = set("""need_dice repulsion_not_owner repulsion_need_sign repulsion_invalid
+    effect_card_barricade_invalid effect_card_repulsion_invalid blue_curse_blocked
+    inkshadow_no_ground inkshadow_no_start effect_card_max_level effect_card_burst_full
+    star_coin_wallet_nothing_to_deposit star_coin_wallet_withdraw_failed souri_no_ground abyss_no_ground z3000_too_far
+    sign_active_in_effect event_animating event_global_cooldown no_target no_pursuit""".split())
+NORMAL = set("""repulsion_hit repulsion_recovered repulsion_placed effect_card_barricade_placed
+    expired cancelled star_coin_wallet_deposited star_coin_wallet_withdrawn
+    effect_card_repulsion_placed inkshadow_place_end locked esc_warning""".split())
+
+
+def contract(sources, line):
+    """仅平台适配器可构造服务端包，客户端 HUD 注册同一个显示回调。"""
+    checks = []
+    shared = sources["network/ActionBars.java"]
+    compact = re.sub(r"\s+", "", strip(shared, True))
+    for expr in ("playerinstanceofServerPlayerrecipient&&recipient.connection!=null", "ActionBarTransport.send(recipient,message,GameplayConstants.ACTIONBAR_DURATION_TICKS)",
+                 "display.accept(message,GameplayConstants.ACTIONBAR_DURATION_TICKS)", "localDisplay=display;"):
+        if expr not in compact:
+            checks.append(f"ActionBars 缺少 {expr}")
+    if "ActionBarManager" in compact or "net.minecraft.client." in compact:
+        checks.append("共享入口直接加载客户端类")
+    sign = re.sub(r"\s+", "", strip(sources["item/sign/SignActionBar.java"], True))
+    for rule in ("DEFAULT_COLOR=ChatFormatting.YELLOW;", "DENY_COLOR=ChatFormatting.RED;",
+                 "ActionBars.notice(player,langKey,args);"):
+        if rule not in sign:
+            checks.append(f"立牌反馈缺少 {rule}")
+    for name in ("notice", "deny", "localNotice", "localDeny"):
+        start, end = method_span(shared, name)
+        body = re.sub(r"\s+", "", strip(shared[start:end], True))
+        color = "RED" if name.lower().endswith("deny") else "YELLOW"
+        route = "local(" if name.startswith("local") else "send(player,"
+        if route + f"Component.translatable(key,args).withStyle(ChatFormatting.{color}));" not in body:
+            checks.append(f"ActionBars.{name} 分流或颜色异常")
+    packet = ("ModNetwork.sendToPlayer(player,newModNetwork.ActionBarMessage(message,ticks));"
+              if line == "forge-1.20.1" else "PacketDistributor.sendToPlayer(player,newActionBarPayload(message,ticks));")
+    transport = re.sub(r"\s+", "", strip(sources["network/ActionBarTransport.java"], True))
+    if transport.count(packet) != 1:
+        checks.append("动作栏发包必须保留接收者、文本与时长")
+    if line == LINES[0]:
+        receiver = sources["network/ModNetwork.java"]
+        registration = "ActionBarMessage.class,ActionBarMessage::encode,ActionBarMessage::decode,ActionBarMessage::handle)"
+        delivery = "ActionBarManager.show(msg.message,msg.durationTicks)"
+    else:
+        receiver = sources["network/ModPayloads.java"]
+        registration = "playToClient(ActionBarPayload.TYPE,ActionBarPayload.STREAM_CODEC,"
+        delivery = "ActionBarManager.show(payload.message(),payload.durationTicks())"
+    wire = re.sub(r"\s+", "", strip(receiver, True))
+    if wire.count(registration) != 1 or wire.count(delivery) != 1:
+        checks.append("客户端应注册且仅显示一次收到的动作栏消息")
+    hud = re.sub(r"\s+", "", strip(sources["client/ModClientEvents.java"], True))
+    if hud.count("ActionBars.bindClient(ActionBarManager::show);") != 1 or "ActionBarManager.render(" not in hud:
+        checks.append("客户端动作栏未绑定或缺少 HUD 绘制")
+    for path, sentry in (("client/EventChoiceScreen.java", "ActionBars.localNotice("),
+                         ("item/card/BaseEffectCardItem.java", "ActionBars.localDeny(")):
+        if sentry not in re.sub(r"\s+", "", strip(sources[path], True)):
+            checks.append(f"{path} 缺少本地反馈")
+    target = sources["client/TargetSelectionClient.java"]
+    for name in ("refreshActionBarPrompt", "showPrompt"):
+        start, end = method_span(target, name)
+        if "ActionBarManager.show(prompt,ACTIONBAR_TICKS);" not in re.sub(r"\s+", "", strip(target[start:end], True)):
+            checks.append(f"{name} 缺少选择器提示续期")
+    if not re.search(r'ActionBars\.localDeny\(\s*"msg\.astral_dice\.effect_card_burst_full"', target):
+        checks.append("选择器的出牌限制应走本地拒绝提示")
+    return checks
+
+
+def scan(line, sources):
+    errors = contract(sources, line)
+    keys = set()
+    colors = defaultdict(set)
+    constants = {(Path(file).stem, name): key for file, s in sources.items() for name, key in CONST.findall(s)}
+    n = 0
+    for file, text in sources.items():
+        # 覆盖静态常量、转发函数和 common 下的调用，不依赖调用点前后若干行。
+        for key in KEY.findall(text):
+            if not key.startswith(("msg.", "hud.")):
+                continue
+            if key in (PROMPT, PROMPT + ".hold"):
+                keys.update(key + "." + suffix for suffix in ("valid", "rejected", "no_target", "no_target_self"))
+            elif not key.endswith("."):
+                keys.add(key)
+        if '"msg.astral_dice.target_select.category."' in text:
+            keys.update("msg.astral_dice.target_select.category." + suffix for suffix in
+                        ("hostile", "friendly", "neutral", "any", "player", "maid"))
+        if not CALL.search(text):
             continue
-        try:
-            _reconf(encoding="utf-8", errors="replace")
-        except Exception as _exc:  # noqa: BLE001 - 明确告警，绝不静默
-            sys.stderr.write(
-                "[astral-gate] WARN: %s.reconfigure(utf-8) failed: %r\n"
-                % (_stream_name, _exc)
-            )
-
-
-_astral_heal_stdio()
-
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LINES = ['neoforge-1.21.1', 'forge-1.20.1', 'neoforge-26.1.2', 'fabric-1.20.1']
-# ✅ **第四线 `fabric-1.20.1` 已纳入(2026-10-04,KI-E3 闭环)** —— 补完 1.3.3 动作栏改造后实测 **0 违规**:
-#   ① 11 个 `msg.astral_dice.*` 键(ren_passive_granted / zhao_dice_fu / zhao_dice_huo /
-#      xinyi_linked_granted / teru_descent_applied / mamushi_dragon_form / sherry_bad_ground /
-#      sherry_throw / hanna_float / hanna_dice_coin / hanna_pass)× 三语的值已改为与三项 P0 线**逐字相同**
-#      (色码全部移出 lang 值、由 code 侧 `sendSignActionBarColored` 外层定色);
-#   ② `client/TargetSelectionClient.java` 的 `notifyHeldSelectorBlocked` 由裸
-#      `displayClientMessage(..., true)` 改为库 `ActionBarManager.show(..., RED)`(与 forge 同款),
-#      故本线「原版覆盖层通道」使用文件数回到 **1**(= 白名单里的 BaseEffectCardItem)。
-#   ⚠️ 该线仍**不使用** `ActionBarPayload`(那是两条 neoforge 线的通道;1.20.1 两条线各走自己的实现)
-#      —— 但本闸门守的是「lang 值内禁 § / 键三语齐全 / 原版通道白名单」三条,与通道实现无关,故适用。
-LANGS = ['zh_cn', 'en_us', 'ja_jp']
-JR = 'src/main/java/com/merlinkitsune/astral_dice/'
-LANG_REL = 'src/main/resources/assets/astral_dice/lang/'
-
-# 动作栏发送 helper 名（跨三线并集）—— 新增 helper 必须登记，否则其调用点的键会被漏扫
-HELPERS = [
-    'sendSignActionBarColored', 'sendSignActionBar', 'notifyActionBar',
-    'sendActionBar', 'sendInvestigationActionBar', 'sendEventActionBar',
-    'notifyRoll', 'notifyDiceGift', 'sendReadyPrompt', 'notifyForcedCooldown',
-    'notifyHeldSelectorBlocked', 'notifyShieldGained', 'sendTargetSelectionActionBar',
-]
-HELPER_RE = re.compile(r'\b(' + '|'.join(HELPERS) + r')\s*\(')
-KEY_LIT = re.compile(r'"((?:msg|hud)\.[A-Za-z0-9_.]+)"')
-PAYLOAD_RE = re.compile(r'new\s+(?:com\.merlinkitsune\.astral_dice\.network\.)?ActionBarPayload\s*\(')
-# 原版覆盖层通道：只允许出现在「双端类」里（白名单），且必须显式着色
-VANILLA_RE = re.compile(r'(displayClientMessage\s*\([^;]*,\s*true\s*\)|sendOverlayMessage\s*\()')
-VANILLA_ALLOWED = {
-    'item/card/BaseEffectCardItem.java',   # 双端类：客户端预检，不得引用客户端类 ActionBarManager
-}
-SEC = re.compile('\u00a7.')
-
-
-def strip_comments(text):
-    """去掉 // 行注释与 /* */ 块注释（尊重字符串字面量）。
-    必要性：26.1.2 的 javadoc 里写着 {@code Player#sendOverlayMessage(...)}，不去注释会误报为
-    「非白名单文件使用原版通道」。"""
-    out, i, n = [], 0, len(text)
-    while i < n:
-        c = text[i]
-        if c == '/' and i + 1 < n and text[i + 1] == '/':
-            j = text.find('\n', i)
-            i = n if j < 0 else j
-        elif c == '/' and i + 1 < n and text[i + 1] == '*':
-            j = text.find('*/', i + 2)
-            i = n if j < 0 else j + 2
-            out.append('\n')  # 保持行号
-        elif c == '"' or c == "'":
-            q = c
-            out.append(c)
-            i += 1
-            while i < n and text[i] != q:
-                if text[i] == '\\':
-                    out.append(text[i])
-                    i += 1
-                    if i < n:
-                        out.append(text[i])
-                        i += 1
+        for m, raw, end in calls(text, CALL):
+            name = re.sub(r"\s+", "", m[1])
+            args = list(arguments(raw))
+            loc = f"{file}:{text.count(chr(10), 0, m.start()) + 1}"
+            if name in ("displayClientMessage", "sendSystemMessage"):
+                if len(args) < 2 or args[-1] == "false":
                     continue
-                out.append(text[i])
-                i += 1
-            if i < n:
-                out.append(text[i])
-                i += 1
-        else:
-            out.append(c); i += 1
-    return ''.join(out)
+            if name in ("displayClientMessage", "sendSystemMessage", "sendOverlayMessage", "setOverlayMessage"):
+                errors.append(f"{loc} 原版覆盖层 {name}")
+                continue
+            if name.startswith("new"):
+                if file == "network/ModNetwork.java" and re.sub(r"\s+", "", raw) == "buf.readComponent(),buf.readVarInt()":
+                    continue
+                if file != "network/ActionBarTransport.java":
+                    errors.append(f"{loc} 绕过 ActionBars 构造数据包")
+                continue
+            if name == "ActionBarManager.show":
+                receiver = ("network/ModNetwork.java" if line == LINES[0] else "network/ModPayloads.java")
+                prompt = (file == "client/TargetSelectionClient.java" and args == ["prompt", "ACTIONBAR_TICKS"]
+                          and any(start <= m.start() < stop for start, stop in
+                                  (method_span(text, method) for method in ("refreshActionBarPrompt", "showPrompt"))))
+                receive = file == receiver and args == (["msg.message", "msg.durationTicks"] if line == LINES[0]
+                                                         else ["payload.message()", "payload.durationTicks()"])
+                if not (prompt or receive):
+                    errors.append(f"{loc} 本地反馈应使用 ActionBars")
+            if name == "ActionBarTransport.send" and file != "network/ActionBars.java":
+                errors.append(f"{loc} 直接调用平台适配器")
+            if name == "ActionBars.bindClient" and file != "client/ModClientEvents.java":
+                errors.append(f"{loc} 非 HUD 注册点替换客户端显示器")
+            if text[end+1:].lstrip().startswith("{"):
+                continue
+            n += 1
+            if name == "ActionBars.send" and len(args) == 2:
+                expr = args[1]
+                if expr.isidentifier():
+                    previous = re.findall(rf"\b{re.escape(expr)}\s*=\s*([^;]+);", text[:m.start()])
+                    expr = previous[-1] if previous else expr
+                if ".withStyle(" not in expr:
+                    errors.append(f"{loc} 未设置动作栏样式")
+                raw = expr
+            explicit = set(re.findall(r"\bChatFormatting\.(\w+)", raw))
+            for constant, color in (("DENY_COLOR", "RED"), ("DEFAULT_COLOR", "YELLOW")):
+                if "SignActionBar." + constant in raw:
+                    explicit.add(color)
+            if explicit - {"YELLOW", "RED"}:
+                errors.append(f"{loc} 动作栏颜色 {sorted(explicit)}")
+            if name in ("ActionBars.deny", "ActionBars.localDeny"):
+                explicit.add("RED")
+            if name in ("ActionBars.notice", "ActionBars.localNotice", "sendSignActionBar"):
+                explicit.add("YELLOW")
+            used = set(KEY.findall(raw))
+            if name.startswith("ActionBars."):
+                used.update(re.findall(r'"([\w.]+\.astral_dice\.[\w.]+)"', raw))
+            for arg in args:
+                owner, _, ident = arg.rpartition(".")
+                value = constants.get((owner.rsplit(".", 1)[-1] or Path(file).stem, ident))
+                if value:
+                    used.add(value)
+            for key in used:
+                if not key.endswith("."):
+                    keys.add(key)
+                    colors[key].update(explicit)
+                    suffix = key.split(".")[-1]
+                    expected = "RED" if suffix in DENIED else "YELLOW" if suffix in NORMAL else None
+                    if expected and explicit != {expected}:
+                        errors.append(f"{loc} {key} 应为 {expected}")
+    return errors, keys, colors, n
 
 
-def iter_java(base):
-    for root, _d, files in os.walk(os.path.join(base, JR)):
-        for f in files:
-            if f.endswith('.java'):
-                yield os.path.join(root, f)
+def load(base):
+    return {p.relative_to(base / JAVA).as_posix(): strip(p.read_text("utf-8-sig"))
+            for p in (base / JAVA).rglob("*.java")}
 
 
-def scan_code(base):
-    """→ (动作栏键集合, 原版通道出现的相对路径集合)"""
-    keys, vanilla_files = set(), set()
-    for path in iter_java(base):
-        rel = os.path.relpath(path, os.path.join(base, JR)).replace('\\', '/')
-        raw = open(path, encoding='utf-8', errors='replace').read()
-        text = strip_comments(raw)
-        lines = text.split('\n')
-
-        # helper 调用点（含委托式 helper：体内不出现 ActionBarPayload，只能按 helper 名抓）
-        for m in HELPER_RE.finditer(text):
-            ln = text[:m.start()].count('\n') + 1
-            block = '\n'.join(lines[max(0, ln - 1):min(len(lines), ln + 4)])
-            keys.update(KEY_LIT.findall(block))
-        # 直接构造
-        for m in PAYLOAD_RE.finditer(text):
-            ln = text[:m.start()].count('\n') + 1
-            block = '\n'.join(lines[max(0, ln - 5):min(len(lines), ln + 6)])
-            keys.update(KEY_LIT.findall(block))
-        # 原版通道
-        if VANILLA_RE.search(text):
-            vanilla_files.add(rel)
-    # 排除动态拼接前缀（如 "msg.astral_dice.fanny_event." + roll）
-    return {k for k in keys if not k.endswith('.')}, vanilla_files
-
-
-def load_lang(base, name):
-    p = os.path.join(base, LANG_REL, name + '.json')
-    try:
-        return json.load(open(p, encoding='utf-8'))
-    except Exception as e:
-        return {'__ERR__': str(e)}
+def translations(doc, keys):
+    required = keys | {key for key in doc if key.startswith(("msg.astral_dice.", "hud.astral_dice."))}
+    for key in sorted(required):
+        value = doc.get(key)
+        if not isinstance(value, str) or not value.strip() or "§" in value:
+            yield f"空缺或含格式码 {key}"
 
 
 def main():
-    viol = []
-    lang_all = {}
-
-    print('=' * 74)
-    print('动作栏守门审计（AGENTS《动作栏（ActionBar）口径》）')
-    print('=' * 74)
-
-    # 1) 值内禁 §
-    print('\n[1] 值内禁 § 码')
-    for line in LINES:
-        lang_all[line] = {n: load_lang(os.path.join(ROOT, line), n) for n in LANGS}
-        for n in LANGS:
-            d = lang_all[line][n]
-            bad = [k for k in d if k.startswith(('msg.astral_dice.', 'hud.astral_dice.'))
-                   and isinstance(d[k], str) and '\u00a7' in d[k]]
-            status = 'OK' if not bad else f'违规 {len(bad)}'
-            print(f'  {line:<18} {n:<6} {status}')
-            for k in bad:
-                viol.append(f'{line}/{n} 值内含 §: {k} = {d[k]!r}')
-
-    # 2) 键必须三线 × 三语齐全
-    print('\n[2] 动作栏键存在性（三线 × 三语）')
-    for line in LINES:
-        keys, _ = scan_code(os.path.join(ROOT, line))
-        missing = [(k, n) for k in sorted(keys) for n in LANGS if k not in lang_all[line][n]]
-        print(f'  {line:<18} 引用 {len(keys)} 键，缺失 {len(missing)}')
-        for k, n in missing:
-            viol.append(f'{line}/{n} 缺失键: {k}')
-
-    # 3) 通道白名单
-    print('\n[3] 原版覆盖层通道白名单')
-    for line in LINES:
-        _, vanilla = scan_code(os.path.join(ROOT, line))
-        extra = sorted(vanilla - VANILLA_ALLOWED)
-        for rel in extra:
-            viol.append(f'{line} 非白名单文件使用原版覆盖层通道: {rel}')
-        print(f'  {line:<18} 使用原版通道的文件 {len(vanilla)}，越白名单 {len(extra)}')
-
-    print()
-    if viol:
-        print(f'!! FAIL —— {len(viol)} 条违规：')
-        for v in viol[:60]:
-            print('   -', v)
-        return 1
-    print('PASS（无违规）')
-    return 0
+    utf8()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=ROOT)
+    root = parser.parse_args().root
+    failures = []
+    grouped = defaultdict(dict)
+    try:
+        shared = load(root / "common")
+        for line in LINES:
+            files = load(root / line)
+            if files.keys() & shared.keys():
+                raise ValueError(f"{line} 与 common 出现同名 Java 类")
+            errors, keys, colors, count = scan(line, shared | files)
+            for lang in LANGS:
+                doc = json.loads((root / line / ASSETS / f"lang/{lang}.json").read_text("utf-8-sig"))
+                errors.extend(f"{lang} {error}" for error in translations(doc, keys))
+            for key, values in colors.items():
+                if values:
+                    grouped[key][line] = values
+            print(f"{line} 调用 {count}，静态键 {len(keys)} × {len(LANGS)} 语，问题 {len(errors)}")
+            failures.extend(f"{line}/{error}" for error in errors)
+    except (OSError, ValueError, KeyError) as exc:
+        failures.append(str(exc))
+    for key, by_line in sorted(grouped.items()):
+        if len(set.union(*by_line.values())) > 1:
+            failures.append(f"同一消息混用色档 {key} {by_line}")
+    for error in failures:
+        print("FAIL", error)
+    return int(bool(failures))
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     sys.exit(main())

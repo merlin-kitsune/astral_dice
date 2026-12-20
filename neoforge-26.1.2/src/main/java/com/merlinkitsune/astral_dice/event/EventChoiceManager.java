@@ -1,5 +1,8 @@
 package com.merlinkitsune.astral_dice.event;
 
+import com.merlinkitsune.astral_dice.item.sign.SignEquipCheck;
+import com.merlinkitsune.astral_dice.item.sign.SignPotentialUpgrade;
+import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.starengine.api.astral.event.AstralEvent;
 import com.merlinkitsune.starengine.api.astral.event.AstralEventTrigger;
@@ -7,7 +10,6 @@ import com.merlinkitsune.astral_dice.network.EventChoiceClosePayload;
 import com.merlinkitsune.astral_dice.network.EventChoiceStartPayload;
 import com.merlinkitsune.astral_dice.network.EventChoiceTickPayload;
 import net.minecraft.resources.Identifier;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -26,19 +28,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
- * 大侦探立牌主动技能：<b>事件选择会话</b>的服务端权威（用户裁决 2026-10-10）。
- *
- * <p>流程：立牌主动技能（{@code FannySignItem#handleUse}）→ {@link #start(ServerPlayer)} 从现有事件池
- * {@link AstralEventRegistry#publicPool(Player)} <b>独立抽 2 个选项</b>（允许相同、不做正/负/中性平衡）
- * → 下发 {@link EventChoiceStartPayload} 打开选择界面 → 玩家 15 秒内选一个并点确认
- * → {@link #confirm(ServerPlayer, int, int)}：等待 1 秒 → 关界面
- * → 随后进入**既有事件触发流程**（{@link AstralEventDispatcher#trigger} →
- * {@code EventCardService#showThenRun}：弹卡 → 1.4s 动画 + 0.5s → 结算/音效）。
- *
- * <p><b>强制触发第一个选项</b>（不改走确认路径、不播音效）：15 秒超时未选 / 玩家死亡 / 玩家登出。
- *
- * <p>⚠️ 主动技能音效**在按下技能键（使用立牌）那一刻就播**（2026-10-11 用户裁决，与其它立牌一致）；
- * 本类在玩家确认时**不再**补播，避免同一声音叠放。
+ * 大侦探立牌的服务端事件选择会话。候选保存在服务端，客户端只发送选择结果。
+ * 确认后关闭界面并走事件分发流程。超时、死亡或下线时处理第一个候选。
  */
 @EventBusSubscriber(modid = AstralDiceMod.MODID)
 public final class EventChoiceManager {
@@ -50,8 +41,6 @@ public final class EventChoiceManager {
     /** 等待期 = 15 秒（用户裁决；**不复用**库里 {@code AstralGameplayConstants.SKILL_WAIT_SECONDS}=30，那是目标选择器的）。 */
     public static final int CHOICE_TIMEOUT_TICKS = 15 * 20;
 
-    /** 确认后「等待 1 秒 → 关闭界面 → 再进入事件触发流程」里的那 1 秒（20 ticks）。 */
-
     private static final Map<UUID, Session> SESSIONS = new ConcurrentHashMap<>();
 
     private EventChoiceManager() {
@@ -60,6 +49,7 @@ public final class EventChoiceManager {
     /** 一次未决的选择（每个玩家最多一个）。 */
     private static final class Session {
         final int token;
+        final EventChoicePage page;
         final Identifier firstEvent;
         final Identifier secondEvent;
         /** 超时时刻（{@code level.getGameTime()} 口径）。 */
@@ -74,7 +64,8 @@ public final class EventChoiceManager {
          */
         int syncedSecond = -1;
 
-        Session(int token, Identifier firstEvent, Identifier secondEvent, long expireTick) {
+        Session(int token, Identifier firstEvent, Identifier secondEvent, long expireTick, EventChoicePage page) {
+            this.page = page;
             this.token = token;
             this.firstEvent = firstEvent;
             this.secondEvent = secondEvent;
@@ -93,6 +84,8 @@ public final class EventChoiceManager {
      *         （后者不重复开会话、不重复结算）
      */
     public static boolean start(ServerPlayer player) {
+        var sign = SignEquipCheck.findActiveSign(player, ModItems.FANNY_SIGN.get());
+        if (sign.isEmpty()) return false;
         // 2026-10-29 用户裁决 D4：事件动画窗内禁止打开任何选择界面（大侦探立牌主动技能也不例外）。
         // 拒绝理由与其它入口同源：EventAnimationLock 管机器行 + actionbar（1 秒节流）。
         if (EventAnimationLock.isAnimating(player)) {
@@ -107,43 +100,62 @@ public final class EventChoiceManager {
             LOGGER.warn("AP_EVENT_CHOICE: already_open:player={}", player.getGameProfile().name());
             return false;
         }
-        // 2026-10-29 P1 修复：候选池改按**该来源可派发**口径构造（publicPool(Player, source)），
-        // 而不是只按「队内有秘密侦探」——候选里不允许出现本次派发必然失败的事件。
-        List<AstralEvent> pool = AstralEventRegistry.publicPool(player, AstralEventTrigger.ACTIVE_SKILL);
+        List<AstralEvent> pool = AstralEventRegistry.choicePool(player);
         if (pool.isEmpty()) {
             LOGGER.warn("AP_EVENT_CHOICE: pool_empty:player={}", player.getGameProfile().name());
             return false;
         }
-        // ⚠️ 两次**独立**抽取：用户裁决明确「两个选项允许相同、允许任意正/负/中性组合」⇒ 不去重、不洗牌平衡。
-        AstralEvent first = pool.get(player.getRandom().nextInt(pool.size()));
-        AstralEvent second = pool.get(player.getRandom().nextInt(pool.size()));
-
         int token = ThreadLocalRandom.current().nextInt(1, Integer.MAX_VALUE);
-        Session session = new Session(token, first.id(), second.id(),
-                player.level().getGameTime() + CHOICE_TIMEOUT_TICKS);
-        SESSIONS.put(player.getUUID(), session);
-
-        PacketDistributor.sendToPlayer(player, new EventChoiceStartPayload(token, first.id(), second.id(),
-                first.defaultDurationTicks(), second.defaultDurationTicks(), CHOICE_TIMEOUT_TICKS));
-        LOGGER.info("AP_EVENT_CHOICE: open:{}:opt0={}:opt1={}:expire={}",
-                token, first.id(), second.id(), session.expireTick);
+        EventChoicePage page = SignPotentialUpgrade.isActive(player, sign)
+                ? EventChoicePage.REFRESHABLE : EventChoicePage.STANDARD;
+        draw(player, pool, token, player.level().getGameTime() + CHOICE_TIMEOUT_TICKS, page);
         return true;
     }
 
-    /** C2S 确认入口（服务端权威；token 与「尚未结算」双重校验，重复包被丢弃）。 */
-    public static void confirm(ServerPlayer player, int token, int optionIndex) {
+    /** 两次独立抽取，允许重复。刷新只替换当前候选，沿用会话和绝对截止时间。 */
+    private static void draw(ServerPlayer player, List<AstralEvent> pool, int token, long expireTick,
+                             EventChoicePage page) {
+        AstralEvent first = pool.get(player.getRandom().nextInt(pool.size()));
+        AstralEvent second = pool.get(player.getRandom().nextInt(pool.size()));
+        Session session = new Session(token, first.id(), second.id(), expireTick, page);
+        SESSIONS.put(player.getUUID(), session);
+        int remaining = (int) (expireTick - player.level().getGameTime());
+        PacketDistributor.sendToPlayer(player, new EventChoiceStartPayload(token, first.id(), second.id(),
+                first.defaultDurationTicks(), second.defaultDurationTicks(), remaining, page));
+        LOGGER.info("AP_EVENT_CHOICE: open:{}:opt0={}:opt1={}:expire={}:page={}",
+                token, first.id(), second.id(), expireTick, page);
+    }
+
+    /** 同一会话仅接受当前页的确认或刷新请求。 */
+    public static void confirm(ServerPlayer player, int token, int optionIndex, EventChoicePage page) {
         Session session = SESSIONS.get(player.getUUID());
-        if (session == null || session.token != token || session.resolving >= 0) return;
-        if (optionIndex < 0 || optionIndex >= OPTION_COUNT) return;
+        // 刷新前发出的旧确认和重复刷新都不能操作新的一组候选。
+        if (session == null || session.token != token || session.page != page || session.resolving >= 0) return;
+        var sign = SignEquipCheck.findActiveSign(player, ModItems.FANNY_SIGN.get());
+        if (sign.isEmpty()) {
+            cancelFor(player, "stand_unavailable");
+            return;
+        }
         if (player.level().getGameTime() >= session.expireTick) {
             forceFirst(player, session, "timeout");
             return;
         }
-        Identifier selected = optionIndex == 0 ? session.firstEvent : session.secondEvent;
-        if (!isDispatchable(player, selected)) {
-            forceFirst(player, session, "invalidated");
+        if (optionIndex == EventChoicePage.REQUEST_REFRESH) {
+            if (session.page != EventChoicePage.REFRESHABLE) return;
+            if (!SignPotentialUpgrade.isActive(player, sign)) {
+                forceFirst(player, session, "potential_unavailable");
+                return;
+            }
+            // 队伍成员可能已经变化，重新检查隐匿调查等事件的抽取条件。
+            List<AstralEvent> pool = AstralEventRegistry.choicePool(player);
+            if (pool.isEmpty()) {
+                forceFirst(player, session, "empty_pool");
+                return;
+            }
+            draw(player, pool, token, session.expireTick, EventChoicePage.REFRESHED);
             return;
         }
+        if (optionIndex < 0 || optionIndex >= OPTION_COUNT) return;
         // ③ 2026-10-29 用户裁决 D1（真解绑）：大侦探立牌主动技能全流程**不查也不占** GlobalEventGate ——
         //    原「canStart 只读预判 + notifyBlocked」整段删除。副作用（已接受）：侦探事件生效期间
         //    不占用全局事件窗口，可能与另一条计时事件在时间上重叠；节流改由技能自身冷却承担
@@ -155,17 +167,11 @@ public final class EventChoiceManager {
         //    由 FannySignItem#handleUse 经 BaseSignItem#performSkill 播放；确认时再播会叠一次。
         LOGGER.info("AP_EVENT_CHOICE: confirm:{}:pick={}:event={}", token, optionIndex, session.chosen());
 
-        ServerLevel level = player.level();
-        // ② 确认后的**唯一**顺序（2026-10-11 口径，已不再含「确认时播音效」那一步）：
-        //    等 1 秒 → 关界面 → 触发。主动技能音效已在**按下技能键那一刻**由
-        //    FannySignItem#handleUse → BaseSignItem#performSkill 播出，此处不重复。
-        //    关闭包先发（客户端先关掉界面），同一 tick 内紧接着走既有事件触发流程
-        //    （弹卡 → 1.4s 动画 + 0.5s → 结算/音效）。
-        // 用户裁决 2026-10-11：**移除确认后的 1 秒等待** —— 关界面与事件触发都在本 tick 立即执行；
-        // 主动技能音效只在按下技能键那一刻播（BaseSignItem#performSkill），确认时不再有任何音效。
-        if (!SESSIONS.remove(player.getUUID(), session)) return;
+        // 确认后同 tick 先关闭界面，再触发事件。
+        SESSIONS.remove(player.getUUID(), session);
         PacketDistributor.sendToPlayer(player, new EventChoiceClosePayload(token));
-        AstralEventDispatcher.trigger(player, session.chosen(), AstralEventTrigger.ACTIVE_SKILL);
+        AstralEventDispatcher.trigger(player, player, session.chosen(), AstralEventTrigger.ACTIVE_SKILL,
+                session.page == EventChoicePage.REFRESHED && SignPotentialUpgrade.isActive(player, sign));
     }
 
     /** 强制触发第一个选项（超时 / 死亡 / 登出）：不播主动技能音效，直接关界面并走事件触发流程。 */
@@ -176,6 +182,10 @@ public final class EventChoiceManager {
         // 会话已消失、resolving 已置 0，这次强制结算永久丢失且无法重试；幂等语义不变
         // （resolving >= 0 与 remove 的 CAS 仍是两道闸门，日志行逐字不变）。
         if (!(player instanceof ServerPlayer serverPlayer)) return;
+        if (!SignEquipCheck.isEquipped(player, ModItems.FANNY_SIGN.get())) {
+            cancelFor(serverPlayer, "stand_unavailable");
+            return;
+        }
         // ③ 2026-10-29 用户裁决 D1（真解绑）：全局闸门预判整段删除 —— 强制结算因此**必定**落盘，
         //    「remaining <= 0 却 return、会话还留着」的路径不再存在（见 tick 的到点分支）。
         //    副作用同 confirm：侦探事件不占用全局事件窗口，可能与另一条计时事件重叠。
@@ -263,6 +273,10 @@ public final class EventChoiceManager {
         if (player.level().isClientSide()) return;
         Session session = SESSIONS.get(player.getUUID());
         if (session == null || session.resolving >= 0) return;
+        if (!SignEquipCheck.isEquipped(player, ModItems.FANNY_SIGN.get())) {
+            if (player instanceof ServerPlayer server) cancelFor(server, "stand_unavailable");
+            return;
+        }
         long remaining = session.expireTick - player.level().getGameTime();
         if (remaining <= 0L) {
             // 2026-10-29 用户裁决 D1：forceFirst 不再有闸门拒绝分支 ⇒ 到点必定 remove + Close + trigger，

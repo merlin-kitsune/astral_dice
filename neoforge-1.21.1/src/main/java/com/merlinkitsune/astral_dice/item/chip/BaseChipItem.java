@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.item.chip;
 
+import com.merlinkitsune.astral_dice.shop.ChipResearch;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.LivingEntity;
@@ -7,8 +8,9 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.SlotContext;
-import top.theillusivec4.curios.api.type.capability.ICurioItem;
+import com.merlinkitsune.astral_dice.item.AstralCurioItem;
 import com.merlinkitsune.astral_dice.combat.SpellDamageRegistry;
 import com.merlinkitsune.astral_dice.item.card.EffectCardPeriod;
 import com.merlinkitsune.astral_dice.AstralDiceMod;
@@ -27,13 +29,11 @@ import com.merlinkitsune.astral_dice.combat.DiceCombatModifiers;
  *
  * 新增筹码时:
  * 1. 继承本类,覆写业务钩子(如 `curioTick` / `onChipUnequip`);
- *    「**装备时**」的逻辑直接覆写 `ICurioItem#onEquip`——本类**没有**
- *    `onChipEquip` 这个钩子(旧 javadoc 误引用了一个不存在的方法,已于 2026-10-01 订正);
- *    参考 `MedkitEmergencyChipItem#onEquip`(⚠️ 2026-10-08:原示例 `AtmChipItem#onEquip` 已随 ATM 机筹码重写而删除)。
+ *    装备时的逻辑覆写 ICurioItem#onEquip，参见 MedkitEmergencyChipItem。
  * 2. 战斗/资源加成统一注册到对应修饰器注册表(DiceCombatModifiers / SpellDamageRegistry / EffectCardPeriod),
  *    不要散落硬编码在事件类中。
  */
-public abstract class BaseChipItem extends Item implements ICurioItem {
+public abstract class BaseChipItem extends Item implements AstralCurioItem {
 
     public BaseChipItem(Properties properties) {
         super(properties);
@@ -42,10 +42,11 @@ public abstract class BaseChipItem extends Item implements ICurioItem {
     @Override
     public boolean canEquip(SlotContext slotContext, ItemStack stack) {
         // 筹码只能放入"chip"饰品栏
-        if (!"chip".equals(slotContext.identifier())) return false;
-        // 禁止重复装备相同的筹码(服务端校验;客户端直接放行避免误判)
+        if (!"chip".equals(slotContext.identifier()) || ChipResearch.locked(slotContext.entity(), stack)) return false;
+        // 流派与重复装备均由服务端校验。
         if (slotContext.entity().level().isClientSide()) return true;
-        return !CurioSlotUtil.hasSameItemEquipped(slotContext.entity(), stack);
+        return !CurioSlotUtil.hasSameItemEquipped(slotContext.entity(), stack)
+                && CurioSlotUtil.canEquipChipSchool(slotContext, stack);
     }
 
     @Override
@@ -56,6 +57,28 @@ public abstract class BaseChipItem extends Item implements ICurioItem {
             return CurioSlotUtil.tryAutoEquip(player, stack, "chip");
         }
         return InteractionResultHolder.pass(stack);
+    }
+
+    @Override
+    public void onEquip(SlotContext context, ItemStack previous, ItemStack stack) {
+        AstralCurioItem.super.onEquip(context, previous, stack);
+        if (!context.entity().level().isClientSide() && !CurioSlotUtil.hasDiceEquipped(context.entity())) {
+            setChipAttributes(context, stack, false);
+        }
+    }
+
+    /** 只处理筹码自身的属性，不重复触发装备奖励或清空累计值。 */
+    public static void setChipAttributes(SlotContext context, ItemStack stack, boolean enabled) {
+        if (!(stack.getItem() instanceof BaseChipItem)) return;
+        CuriosApi.getAttributeModifiers(context, CuriosApi.getSlotId(context), stack).forEach((attribute, modifier) -> {
+            var instance = context.entity().getAttribute(attribute);
+            if (instance == null) return;
+            if (!enabled) {
+                instance.removeModifier(modifier);
+            } else if (instance.getModifier(modifier.id()) == null) {
+                instance.addTransientModifier(modifier);
+            }
+        });
     }
 
     @Override

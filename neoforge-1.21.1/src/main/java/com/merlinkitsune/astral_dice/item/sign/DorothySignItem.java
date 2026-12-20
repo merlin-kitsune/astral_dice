@@ -1,5 +1,11 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
+import com.merlinkitsune.astral_dice.advancement.SocialGoals;
+
+import com.merlinkitsune.astral_dice.item.FriendlyHealing;
+
+import com.merlinkitsune.astral_dice.effect.ClaudeBanEffect;
+import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.starengine.combat.PartyRelations;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.effect.DorothySocialiteEffect;
@@ -33,7 +39,6 @@ import top.theillusivec4.curios.api.SlotContext;
 public class DorothySignItem extends BaseSignItem {
     public static final String ACTION_ID = "astral_dice:dorothy_bond";
 
-    private static final int COOLDOWN_TICKS = 2400;
     private static final int WINDOW_TICKS = 1200;
     private static final int PASSIVE_HEAL_COOLDOWN = 200;
     private static final double PASSIVE_RADIUS = 3.0D;
@@ -51,27 +56,9 @@ public class DorothySignItem extends BaseSignItem {
         return ACTION_ID;
     }
 
-    @Override
-    protected int activeCooldownBaseTicks(Player player) {
-        return (int) com.merlinkitsune.astral_dice.item.ChargeManager.signCooldownTicks(player, COOLDOWN_TICKS);
-    }
-
-    /**
-     * 同上,但**不折电池**({@link ChargeManager#signCooldownTicksBase} = 只做充能封顶);
-     * 供 {@code sign_active_max_cooldown_base}(命运指引卡减半基准)使用。
-     * 与 {@link #activeCooldownBaseTicks(Player)} 逐行镜像,仅把 signCooldownTicks 换成 signCooldownTicksBase。
-     */
-    @Override
-    protected int activeCooldownBaseTicksNoBattery(Player player) {
-        return (int) com.merlinkitsune.astral_dice.item.ChargeManager.signCooldownTicksBase(player, COOLDOWN_TICKS);
-    }
-
     /** 是否佩戴本立牌（温暖叠层的前提）。 */
     public static boolean isEquippedForWarmth(Player player) {
-        if (player == null) return false;
-        var curios = top.theillusivec4.curios.api.CuriosApi.getCuriosInventory(player);
-        return curios.isPresent()
-                && curios.get().findFirstCurio(s -> s.is(com.merlinkitsune.astral_dice.item.ModItems.DOROTHY_SIGN.get())).isPresent();
+        return SignEquipCheck.isEquipped(player, ModItems.DOROTHY_SIGN.get());
     }
 
     /** 层数 = 温暖效果 amplifier + 1（唯一事实源）。 */
@@ -82,7 +69,7 @@ public class DorothySignItem extends BaseSignItem {
 
     /** 按层数刷写防御修饰符（层数变化 / 卸下 / 效果结束时都要走）。 */
     public static void refreshWarmthModifier(Player player) {
-        int stacks = warmthStacks(player);
+        int stacks = isEquippedForWarmth(player) ? warmthStacks(player) : 0;
         // 文案「每层防御力 +1」⇒ 护甲按玩家系数倒数折算(2026-10-25 口径修正)
         SignAttributeUtil.apply(player, Attributes.ARMOR, "dorothy_warmth_armor",
                 stacks * com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.PLAYER_ARMOR_PER_DEFENSE,
@@ -103,8 +90,7 @@ public class DorothySignItem extends BaseSignItem {
             for (Player other : level.players()) {
                 if (other == player || !PartyRelations.isSameTeam(player, other)) continue;
                 if (player.distanceToSqr(other) > PASSIVE_RADIUS * PASSIVE_RADIUS) continue;
-                player.heal(2.0F);
-                other.heal(2.0F);
+                healPassingPair(player, other, SignSkillUpgrade.DOROTHY_PASS_HEAL.value(stack, 2));
                 ModAttachments.setDorothyHealCooldownEnd(player, now + PASSIVE_HEAL_COOLDOWN);
                 break;
             }
@@ -135,8 +121,15 @@ public class DorothySignItem extends BaseSignItem {
     }
 
     /** 攻击加成 = 窗口内每人 1 点 + 满层转化值；统一刷写同一个修饰符。 */
+    private static void healPassingPair(Player player, Player other, int amount) {
+        player.heal(amount);
+        FriendlyHealing.heal(player, other, amount);
+    }
+
     public static void refreshAttackBonus(Player player) {
-        int bonus = ModAttachments.getDorothyAttackBonus(player);
+        int bonus = isEquippedForWarmth(player)
+                && ModAttachments.getDorothyWindowEnd(player) > player.level().getGameTime()
+                ? ModAttachments.getDorothyAttackBonus(player) : 0;
         SignAttributeUtil.apply(player, Attributes.ATTACK_DAMAGE, "dorothy_bond_attack", bonus,
                 AttributeModifier.Operation.ADD_VALUE);
     }
@@ -147,6 +140,12 @@ public class DorothySignItem extends BaseSignItem {
      * <p>加成唯一事实源 = {@link DorothySocialiteEffect} 自带的 ATTACK_DAMAGE 属性修饰符；
      * 2026-10-25 用户裁决后不再使用瞬态修饰符 {@code dorothy_partner_attack}。
      */
+    public static boolean mixedActive(Player d, Player jill) {
+        return d.hasEffect(ModEffects.JILL_MIXED) && jill.hasEffect(ModEffects.DOROTHY_SOCIALITE)
+                && ModAttachments.getDorothyWindowEnd(d) > d.level().getGameTime()
+                && ModAttachments.getDorothyAttackBonus(d) > 0
+                && ModAttachments.getJillBuffTarget(jill).equals(d.getUUID().toString());
+    }
     private static void applySocialite(Player other) {
         if (other == null || other.level().isClientSide()) return;
         other.addEffect(new MobEffectInstance(ModEffects.DOROTHY_SOCIALITE,
@@ -184,6 +183,10 @@ public class DorothySignItem extends BaseSignItem {
 
         @Override
         public void apply(ServerPlayer player, LivingEntity target) {
+            if (ClaudeBanEffect.banned(player)) {
+                com.merlinkitsune.starengine.target.SignSelectionGate.clear(player);
+                return;
+            }
             if (!(target instanceof Player other)) return;
             BlockPos safe = findSafeSpot(other);
             if (safe == null) {
@@ -195,15 +198,18 @@ public class DorothySignItem extends BaseSignItem {
                     player.getYRot(), player.getXRot());
             long now = player.level().getGameTime();
             ModAttachments.setDorothyWindowEnd(player, now + WINDOW_TICKS);
+            int warmthBefore = warmthStacks(player);
+            float healthBefore = player.getHealth();
+            boolean social = false;
             ModAttachments.clearDorothyPartners(player);
             // 传送落地即刻算一次「路过」：双方回血；同队才按 tick 循环同一入口给 +1 攻（队友走【交际花】效果）并记入「每人一次」集合
-            player.heal(2.0F);
-            other.heal(2.0F);
+            healPassingPair(player, other, SignSkillUpgrade.DOROTHY_PASS_HEAL.value(player, 2));
             if (PartyRelations.isSameTeam(player, other)
                     && ModAttachments.tryTriggerDorothyPartner(player, other.getUUID())) {
                 ModAttachments.addDorothyAttackBonus(player, 1);
                 refreshAttackBonus(player);
                 applySocialite(other);
+                social = true;
             }
             // 满层转化：消耗全部温暖，额外获得「当前防御力」点攻击
             if (warmthStacks(player) >= DorothyWarmthEffect.MAX_STACKS) {
@@ -215,15 +221,13 @@ public class DorothySignItem extends BaseSignItem {
                         com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.defensePointsForArmor(armor, true)
                                 + 1.0E-6D);
                 if (converted > 0) {
+                    SocialGoals.teleported(player, other, warmthBefore, player.getHealth() > healthBefore, converted, social);
                     ModAttachments.addDorothyAttackBonus(player, converted);
                 }
                 refreshAttackBonus(player);
                 refreshWarmthModifier(player);
             }
-            ModAttachments.setSignActiveCooldownEnd(player, now
-                    + (int) com.merlinkitsune.astral_dice.item.ChargeManager.signCooldownTicks(player, COOLDOWN_TICKS));
-            // 冷却口径一致(2026-10-22 补):记录本次实际最大冷却,供「瞬时冷却」/减免换算剩余比例
-            ModAttachments.setSignActiveMaxCooldown(player, (long) ((int) com.merlinkitsune.astral_dice.item.ChargeManager.signCooldownTicks(player, COOLDOWN_TICKS)));
+            recordActiveCooldown(player, "astral_dice:dorothy_sign");
             CurrentCoreChipItem.onActiveSkillUsed(player);
             sendSignActionBar(player, "msg.astral_dice.dorothy_done");
         }
@@ -250,7 +254,6 @@ public class DorothySignItem extends BaseSignItem {
         return best;
     
 }
-    // 2026-11-09（A）：类玩家宿主的主动入口 —— 当前语义依赖玩家侧通道，显式拒绝并留锚点。
     @Override
     protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
         return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.deny("dorothy", owner, "needs_player_session");

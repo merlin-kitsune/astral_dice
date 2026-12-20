@@ -6,13 +6,13 @@
     "E": "astral_dice:blank_sign",
     "G": "minecraft:gold_ingot",
     "L": "minecraft:glowstone",
-    "P": "astral_dice:golden_star_plate",
+    "P": "astral_dice:star_plate",
     "Z": "astral_dice:diamond_dice"
   },
   "pattern": [
     "GCG",
     "LEL",
-    "ZPZ"
+    "PZP"
   ],
   "result": {
     "id": "astral_dice:teru_sign"

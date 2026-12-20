@@ -8,7 +8,7 @@ import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.resources.Identifier;
 
 /**
- * 强化拒止渲染器（2026-10-18）：{@link LivingEntityRenderer} 的标准装配 ——
+ * 强化拒止渲染器：{@link LivingEntityRenderer} 的标准装配 ——
  * 模型从 {@link RepulsionModel#LAYER_LOCATION} 烘焙，贴图取自
  * {@code assets/astral_dice/textures/entity/repulsion.png}（= bbmodel 的 {@code textures[0].source}
  * 128×128 原图；北面 UV 块已按「南面块旋转 90° 顺时针」正立化，见 {@link RepulsionModel}）。
@@ -43,7 +43,7 @@ public class RepulsionRenderer extends LivingEntityRenderer<RepulsionEntity, Liv
     }
 
     /**
-     * 不显示头顶名条（2026-10-18）：本实体不走 {@code MobRenderer}，而是直接继承
+     * 不显示头顶名条：本实体不走 {@code MobRenderer}，而是直接继承
      * {@link LivingEntityRenderer}；它的 {@code shouldShowName} 只判「距离 + 不在载具里」，
      * <b>不查 {@code customName}</b> —— 原版那条「只有自定义名才画名条」的门禁写在
      * {@code MobRenderer#shouldShowName} 里。所以不覆写的话，立牌类实体头顶会一直画出

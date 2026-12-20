@@ -1,10 +1,8 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
-import com.merlinkitsune.astral_dice.item.ChargeManager;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.shop.CardShopOpener;
-import com.merlinkitsune.astral_dice.component.AstralGameplayConstants;
 import com.merlinkitsune.starengine.item.CuriosCompat;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.player.Player;
@@ -16,13 +14,12 @@ import net.minecraft.world.level.Level;
  *
  * <h3>主动「网络购物」</h3>
  * 右键 / 立牌栏按键:**远程打开卡牌商店**界面(购买卡牌、星光兑换星币、向其他在线玩家转账星币
- * 全部在界面内完成),本身不施加任何效果、不消耗星光。玩家级冷却 {@value #ACTIVE_COOLDOWN_SECONDS} 秒
- * ——与其余立牌的冷却链同款(仅充能上限封顶)。
+ * 全部在界面内完成),本身不施加任何效果、不消耗星光。基础冷却 120 秒。
  *
  * <h3>被动「传奇商人」(2026-10-08 用户裁决,整条重写)</h3>
  * 五条内容**全部结算在** {@link com.merlinkitsune.astral_dice.shop.CardShopMenu}:
  *
- * <p>2026-10-06 用户裁决:经商立牌原主动「星光兑换 + 三选一随机增益」整体迁入卡牌商店——
+ * <p>经商立牌原主动「星光兑换 + 三选一随机增益」整体迁入卡牌商店——
  * 星光兑换成为商店内的「星光兑换」按钮(2 点星光换 1 星币、**无冷却**),随机增益与
  * 锁定(生效中)态一并取消;立牌本身改为开店入口 + 120 秒冷却。
  *
@@ -48,9 +45,6 @@ import net.minecraft.world.level.Level;
  */
 public class ParunanSignItem extends BaseSignItem {
 
-    /** 主动「网络购物」的玩家级冷却基数(秒)。 */
-    private static final int ACTIVE_COOLDOWN_SECONDS = 120;
-
     public ParunanSignItem(Properties properties) {
         super(properties);
     }
@@ -69,43 +63,15 @@ public class ParunanSignItem extends BaseSignItem {
         if (level.isClientSide) {
             return InteractionResultHolder.success(stack);
         }
-        // 任务T §3（2026-10-10 用户裁决）：主动技能进店 ⇒ 商店侧**必定**发 1 星币（不看本批是否已领取），
+        // 主动技能进店 ⇒ 商店侧**必定**发 1 星币（不看本批是否已领取），
         // 与「方块进店每批至多一次」互斥、不叠加。
         CardShopOpener.open(player, true);
         return InteractionResultHolder.success(stack);
     }
 
-    /**
-     * 主动冷却 tick:佩戴时基础 {@value #ACTIVE_COOLDOWN_SECONDS} 秒 —— 与怪力侦探/枪匠立牌
-     * **同款链**(仅按充能上限封顶)。
-     */
-    @Override
-    protected int activeCooldownBaseTicks(Player player) {
-        int ticks = isEquipped(player)
-                ? ACTIVE_COOLDOWN_SECONDS * 20
-                : AstralGameplayConstants.SIGN_ACTIVE_COOLDOWN_TICKS;
-        ticks = (int) ChargeManager.signCooldownTicks(player, ticks);
-        return ticks;
-    }
-
-    /**
-     * 同上,但**不折电池**:{@code signCooldownTicks} → {@code signCooldownTicksBase},
-     * 其余(isEquipped 三元 / Math.max 夹底 / 兜底常量)**逐字保留**。
-     * 供 {@code sign_active_max_cooldown_base}(命运指引卡减半基准)使用。
-     */
-    @Override
-    protected int activeCooldownBaseTicksNoBattery(Player player) {
-        int ticks = isEquipped(player)
-                ? ACTIVE_COOLDOWN_SECONDS * 20
-                : AstralGameplayConstants.SIGN_ACTIVE_COOLDOWN_TICKS;
-        ticks = (int) ChargeManager.signCooldownTicksBase(player, ticks);
-        return ticks;
-    
-}
-
-    // 2026-11-09（A）：类玩家宿主的主动入口 —— 当前语义依赖玩家侧通道，显式拒绝并留锚点。
     @Override
     protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
-        return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.deny("parunan", owner, "needs_player_shop_ui");
+        return SignEntitySkills.deny("parunan", owner, "needs_player_shop_ui");
     }
+
 }

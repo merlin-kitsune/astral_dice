@@ -1,5 +1,7 @@
 package com.merlinkitsune.astral_dice.component;
 
+import java.util.Optional;
+import java.util.concurrent.ThreadLocalRandom;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import io.netty.buffer.ByteBuf;
@@ -13,7 +15,7 @@ import com.merlinkitsune.astral_dice.combat.CardRegistry;
  * 本 record 仅作为数据载体。
  *
  * <h2>为什么「临时性」必须存在这里(绿洲女王 nardis 批,2026-09-27)</h2>
- * 「装配会**销毁**卡牌物品栈,卸除时由 {@code CardInventoryMenu#loadFromDice} 按 {@code (type, uses)}
+ * 「装配会**销毁**卡牌物品栈,卸除时由 {@code CardInventoryMenu#syncFromDice} 按 {@code (type, uses)}
  * 重建**全新**栈」—— 见 {@code screen/CardInventoryMenu#saveToDice} 内既有注释。任何**物品级**标记
  * (数据组件 / NBT)都不可能在「插入 → 卸除 → 再插入」之间存活 ⇒ 装配中的临时牌只能靠本 record 的
  * 第 3 个分量承载,并由 {@code CardInventoryMenu} 在**双向**回环里透传(重建栈时补回物品标记、
@@ -26,31 +28,86 @@ import com.merlinkitsune.astral_dice.combat.CardRegistry;
  * 记在这里;老存档没有该字段 ⇒ 空串 = 无主 ⇒ 按「非本人持有」清掉
  * (见 {@code TemporaryCardUtil#purgeIllegalEquipped})。
  */
-public record AppliedStone(String type, int uses, boolean temporary, String owner) {
+public record AppliedStone(String type, int uses, boolean temporary, String owner, BlessingState blessingState, long mountId) {
+    // 旧存档可能保存了闪避反击的部分耐久。该牌现在只在兑换时整张移除。
+    public AppliedStone {
+        if (com.merlinkitsune.astral_dice.combat.CardRegistry.DODGE_COUNTER_TYPE.equals(type)) {
+            uses = Integer.MAX_VALUE;
+        }
+    }
+
+    public enum BlessingState {
+        ACTIVE, DEFERRED, FIRST_ATTACK_PENDING;
+
+        private static BlessingState byId(int id) {
+            return values()[id];
+        }
+    }
+
+    private static final Codec<BlessingState> BLESSING_STATE_CODEC =
+            Codec.intRange(0, BlessingState.values().length - 1).xmap(BlessingState::byId, BlessingState::ordinal);
+
     public static final Codec<AppliedStone> CODEC = RecordCodecBuilder.create(instance ->
             instance.group(
                     Codec.STRING.fieldOf("type").forGetter(AppliedStone::type),
                     Codec.INT.fieldOf("uses").forGetter(AppliedStone::uses),
                     Codec.BOOL.optionalFieldOf("temporary", false).forGetter(AppliedStone::temporary),
-                    Codec.STRING.optionalFieldOf("owner", "").forGetter(AppliedStone::owner)
-            ).apply(instance, AppliedStone::new));
+                    Codec.STRING.optionalFieldOf("owner", "").forGetter(AppliedStone::owner),
+                    BLESSING_STATE_CODEC.optionalFieldOf("blessing_state").forGetter(card ->
+                            card.blessingState == BlessingState.ACTIVE ? Optional.empty() : Optional.of(card.blessingState)),
+                    // 读取早期快照的等待标记，只保存新的三态字段。
+                    Codec.BOOL.optionalFieldOf("deferred", false).forGetter(card -> false),
+                    Codec.LONG.optionalFieldOf("mount_id", 0L).forGetter(AppliedStone::mountId)
+            ).apply(instance, (type, uses, temporary, owner, state, deferred, mountId) ->
+                    new AppliedStone(type, uses, temporary, owner,
+                            state.orElse(deferred ? BlessingState.DEFERRED : BlessingState.ACTIVE), mountId)));
 
     public static final StreamCodec<ByteBuf, AppliedStone> STREAM_CODEC = StreamCodec.composite(
             ByteBufCodecs.STRING_UTF8, AppliedStone::type,
             ByteBufCodecs.INT, AppliedStone::uses,
             ByteBufCodecs.BOOL, AppliedStone::temporary,
             ByteBufCodecs.STRING_UTF8, AppliedStone::owner,
+            ByteBufCodecs.VAR_INT.map(BlessingState::byId, BlessingState::ordinal), AppliedStone::blessingState,
+            ByteBufCodecs.VAR_LONG, AppliedStone::mountId,
             AppliedStone::new
     );
 
-    /** 兼容构造器:既有调用点(非临时牌)一律落到 {@code temporary = false} / {@code owner = ""} */
-    public AppliedStone(String type, int uses) {
-        this(type, uses, false, "");
+    public AppliedStone(String type, int uses, boolean temporary, String owner) {
+        this(type, uses, temporary, owner, BlessingState.ACTIVE, 0L);
     }
 
-    /** 兼容构造器:只有临时性、没有 owner 的调用点(owner 视为无主 ⇒ 会被当作非法持有清掉) */
-    public AppliedStone(String type, int uses, boolean temporary) {
-        this(type, uses, temporary, "");
+    /** 每次装入生成新标识。重读存档或扣除耐久后，仍能识别同一次装配。 */
+    public AppliedStone onEquipment(boolean deferred) {
+        return new AppliedStone(type, uses, temporary, owner,
+                deferred ? BlessingState.DEFERRED : BlessingState.ACTIVE,
+                ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
+    }
+
+    public boolean sameMount(AppliedStone other) {
+        return mountId == other.mountId && type.equals(other.type)
+                && (mountId != 0L || (temporary == other.temporary && owner.equals(other.owner)));
+    }
+
+    public boolean deferred() {
+        return blessingState == BlessingState.DEFERRED;
+    }
+
+    public boolean pendingAttackUse() {
+        return blessingState == BlessingState.FIRST_ATTACK_PENDING;
+    }
+
+    /** 下次赐福开始时生效。通过受击开启赐福时，在之后的首场骰战攻击中结算这张牌的耐久。 */
+    public AppliedStone activateDeferred() {
+        BlessingState activeState = "charge".equals(type) ? BlessingState.ACTIVE : BlessingState.FIRST_ATTACK_PENDING;
+        return new AppliedStone(type, uses, temporary, owner, activeState, mountId);
+    }
+
+    public AppliedStone withUses(int uses) {
+        return new AppliedStone(type, uses, temporary, owner, blessingState, mountId);
+    }
+
+    public AppliedStone spendAttackUse() {
+        return new AppliedStone(type, uses - 1, temporary, owner, BlessingState.ACTIVE, mountId);
     }
 
     /**
@@ -72,7 +129,7 @@ public record AppliedStone(String type, int uses, boolean temporary, String owne
     }
 
     public static AppliedStone of(String type) {
-        return new AppliedStone(type, defaultUses(type));
+        return new AppliedStone(type, defaultUses(type), false, "");
     }
 
     // 默认耐久:委托 CardRegistry(未注册类型回退 10)

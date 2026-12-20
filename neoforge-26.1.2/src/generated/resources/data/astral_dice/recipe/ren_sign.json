@@ -2,15 +2,16 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "key": {
-    "D": "astral_dice:dice",
+    "A": "astral_dice:golden_star_plate",
+    "D": "astral_dice:diamond_dice",
     "E": "astral_dice:blank_sign",
     "P": "minecraft:paper",
     "S": "astral_dice:star_coin"
   },
   "pattern": [
     "PSP",
-    "SES",
-    "PDP"
+    "PEP",
+    "ADA"
   ],
   "result": {
     "id": "astral_dice:ren_sign"

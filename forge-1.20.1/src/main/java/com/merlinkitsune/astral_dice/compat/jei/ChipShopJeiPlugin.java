@@ -2,6 +2,7 @@ package com.merlinkitsune.astral_dice.compat.jei;
 
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.astral_dice.block.ModBlocks;
+import com.merlinkitsune.astral_dice.research.ResearchTopic;
 import java.util.ArrayList;
 import java.util.List;
 import mezz.jei.api.IModPlugin;
@@ -63,9 +64,22 @@ public class ChipShopJeiPlugin implements IModPlugin {
             recipes.add(new ChipShopRecipe(chip));
         }
         registration.addRecipes(ChipShopCategory.RECIPE_TYPE, recipes);
-        // 加分项：商店方块自己的「用途」页说明
         registration.addItemStackInfo(new ItemStack(ModBlocks.CHIP_SHOP.get()),
                 Component.translatable("jei.astral_dice.chip_shop.block_info"));
+        for (ResearchTopic topic : ResearchTopic.ALL) {
+            boolean rare = topic == ResearchTopic.ADVANCED;
+            registration.addItemStackInfo(new ItemStack(topic.flash.get()),
+                    Component.translatable(rare
+                            ? "jei.astral_dice.mystery_flash.obtain.rare"
+                            : "jei.astral_dice.mystery_flash.obtain.normal"),
+                    Component.translatable(rare
+                            ? "jei.astral_dice.mystery_flash.use.advanced"
+                            : "jei.astral_dice.mystery_flash.use",
+                            Component.translatable("terminal.astral_dice." + topic.id() + ".title"),
+                            topic.jobs(),
+                            ChipShopJeiRecipes.taskKinds(topic),
+                            Component.translatable("terminal.astral_dice." + topic.id() + ".school")));
+        }
     }
 
     @Override

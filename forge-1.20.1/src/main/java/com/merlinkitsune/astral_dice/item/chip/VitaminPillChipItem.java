@@ -1,6 +1,7 @@
 package com.merlinkitsune.astral_dice.item.chip;
 import com.merlinkitsune.starengine.item.CuriosCompat;
 
+import com.merlinkitsune.astral_dice.item.sign.CardGivenHooks;
 import net.minecraft.world.item.ItemStack;
 import top.theillusivec4.curios.api.CuriosApi;
 import com.merlinkitsune.astral_dice.item.HealingManager;
@@ -11,7 +12,7 @@ import net.minecraft.world.entity.player.Player;
  * 维生素药丸筹码:通过**获得**任意卡牌时,治愈 +1。
  *
  * <p>触发范围:随机/事件/立牌/筹码/效果牌特定能力等**模组发牌路径**(统一走 {@link #giveCard}),
- * 以及**购买路径** —— 卡牌商店购买与卡牌交易员成交都经 {@link #notifyCardObtained} 视为「获得」。
+ * 以及**购买路径** —— 卡牌商店购买与村民交易购得卡牌都经 {@link #notifyCardObtained} 视为「获得」。
  * 拾取地面卡牌不会触发,避免反复丢弃/拾取刷治愈点。
  *
  * <p><b>2026-10-09 用户裁决</b>:卡牌合成配方已全部移除 ⇒ 原先的 {@code ItemCraftedEvent} 监听**已删除**
@@ -42,28 +43,54 @@ public class VitaminPillChipItem extends BaseChipItem {
      * (唯一漏斗即本方法;{@code giver == null} 的路径等价于"无发放者",不会误计其它立牌的给牌)。
      */
     public static void giveCard(Player giver, Player receiver, ItemStack card) {
+        giveCard(giver, receiver, card, false);
+    }
+
+    /** Card copies retain the ordinary acquisition effects, without emitting another delivery. */
+    public static void giveCopiedCard(Player player, ItemStack card) {
+        giveCard(null, player, card, true);
+    }
+
+    public static boolean wouldDiscardCreativeCard(Player player, ItemStack card) {
+        if (!player.getAbilities().instabuild) return false;
+        var inventory = player.getInventory();
+        return inventory.getFreeSlot() < 0 && (card.isDamaged() || inventory.getSlotWithRemainingSpace(card) < 0);
+    }
+
+    private static void giveCard(Player giver, Player receiver, ItemStack card, boolean copied) {
         if (receiver == null || receiver.level().isClientSide()) return;
         if (card == null || card.isEmpty()) return;
+        boolean reportDelivery = !copied && ((giver != null && giver != receiver) || CardGivenHooks.isFullAudienceEvent());
+        boolean creativeOverflow = wouldDiscardCreativeCard(receiver, card);
+        if (copied && creativeOverflow) {
+            receiver.drop(card, false);
+            return;
+        }
+        ItemStack delivered = reportDelivery && !creativeOverflow ? card.copy() : ItemStack.EMPTY;
         int amount = card.getCount();
         // 教主立牌「狐光」:经本模组发牌漏斗**成功入包**的攻击牌 +1 层/张(掉落不计)。
         // ⚠️ 必须在 add(...) 之前判定/取数:add 会把传入栈清空;且拾取路径**刻意不挂钩**(防刷,见 TeruSignItem)。
         boolean attackCard = com.merlinkitsune.astral_dice.item.sign.TeruSignItem.isAttackCard(card);
-        receiver.getInventory().add(card);
-        int inserted = amount - card.getCount();
-        if (!card.isEmpty()) receiver.drop(card, false);
-        if (inserted <= 0) return;
-
-        onCardGained(receiver, inserted);
-        if (attackCard) {
-            com.merlinkitsune.astral_dice.item.sign.TeruSignItem.onAttackCardCount(receiver, inserted);
-        }
-        // 蛟龙立牌(mamushi)被动:仅"使其他角色获得卡牌"才计层(giver == receiver 时由立牌侧自行判空)
-        if (giver != null) {
-            com.merlinkitsune.astral_dice.item.sign.MamushiSignItem.onCardGivenToOther(giver, receiver);
-            // 「给牌」中立钩子(2026-11-08 类玩家能力面):主动发卡与「你有我有」都走本漏斗,
-            // 订阅者(例:少主立牌「双赢」)因此只需实现一份。掉落分支刻意不计。
-            if (giver instanceof net.minecraft.server.level.ServerPlayer serverGiver) {
-                com.merlinkitsune.astral_dice.item.sign.CardGivenHooks.fire(serverGiver, receiver);
+        if (!receiver.getInventory().add(card)) {
+            receiver.drop(card, false);
+        } else {
+            int inserted = amount - card.getCount();
+            if (!delivered.isEmpty() && inserted > 0) {
+                delivered.setCount(inserted);
+                CardGivenHooks.fireDelivered(giver, receiver, delivered);
+            }
+            if (!creativeOverflow) onCardGained(receiver, inserted);
+            if (attackCard) {
+                com.merlinkitsune.astral_dice.item.sign.TeruSignItem.onAttackCardCount(receiver, amount);
+            }
+            // 蛟龙立牌(mamushi)被动:仅"使其他角色获得卡牌"才计层(giver == receiver 时由立牌侧自行判空)
+            if (giver != null) {
+                com.merlinkitsune.astral_dice.item.sign.MamushiSignItem.onCardGivenToOther(giver, receiver);
+                // 「给牌」中立钩子(2026-11-08 类玩家能力面):主动发卡与「你有我有」都走本漏斗,
+                // 订阅者(例:少主立牌「双赢」)因此只需实现一份。掉落分支刻意不计。
+                if (giver instanceof net.minecraft.server.level.ServerPlayer serverGiver) {
+                    com.merlinkitsune.astral_dice.item.sign.CardGivenHooks.fire(serverGiver, receiver);
+                }
             }
         }
     }
@@ -84,6 +111,7 @@ public class VitaminPillChipItem extends BaseChipItem {
     public static void onCardGained(Player player, int amount) {
         if (player == null || player.level().isClientSide()) return;
         if (amount <= 0) return;
+        BattleChipItem.onCardGained(player, amount);
         var curios = CuriosCompat.getCuriosInventory(player);
         if (curios.isEmpty()) return;
         if (curios.get().findFirstCurio(s -> s.is(ModItems.VITAMIN_PILL_CHIP.get())).isEmpty()) return;
@@ -91,7 +119,7 @@ public class VitaminPillChipItem extends BaseChipItem {
     }
 
     /**
-     * **购买即「获得」**(2026-10-09 用户裁决):卡牌商店购买与卡牌交易员成交时,由调用方在卡牌**已写入玩家背包/槽位后**
+     * **购买即「获得」**:卡牌商店购买与村民交易购得卡牌时,由调用方在卡牌**已写入玩家背包/槽位后**
      * 调用本方法 —— 只做「获得」语义的触发(维生素药丸治愈 + 教主立牌狐光层数),**不再插入物品**、
      * 也**不触发看板娘立牌被动**(mimi 只按「返还卡牌」计数)。
      *

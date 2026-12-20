@@ -8,7 +8,7 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 
 /**
- * 一次骰神赐福攻击的上下文:由 {@code DiceCombatEvents.onLivingDamagePre} 在攻击链路上构建,
+ * 一次骰战攻击的上下文:由 {@code DiceCombatEvents.onLivingDamagePre} 在攻击链路上构建,
  * 供 {@link AttackPowerModifier} / {@link DefensePowerModifier} 读取与写入。
  * 修饰器只应读取 final 字段(只读输入)并修改自身负责的攻击力/防御力值;
  * 需要向后续流程传递结果时写入非 final 字段(如 attackCardSum/hasFullPower)。
@@ -21,8 +21,10 @@ public class DiceCombatContext {
     public final LivingEntity target;
     /** 触发本次计算的伤害事件 */
     public final LivingDamageEvent.Pre event;
-    /** 本次攻击的基础骰点(1d6,已含护法爆发/上班族修正) */
+    /** 本次攻击定稿后的基础骰点，尚未加上攻击牌 */
     public final int baseDice;
+    /** Paid appeal six is usable for combat but not a six-only reward. */
+    public boolean appealBoost;
     /** 攻击者骰子(可能存在) */
     public final ItemStack diceStack;
     /** 攻击者骰子的卡牌强化(非 null,由调用方保证) */
@@ -50,7 +52,7 @@ public class DiceCombatContext {
     public boolean hasShadowStrike;
     /** 是否装备了全力攻击(修饰器写入) */
     public boolean hasFullPower;
-    /** 上班族立牌(padman):攻击骰点为 6 时忽略除防御卡外的全部防御(修饰器写入,主流程读取) */
+    /** 上班族的六点命中跳过基础防御，仍计入防御骰与防御牌。 */
     public boolean padmanDefBypass;
     /** 防御方(目标玩家)是否佩戴玻璃骰子(防御牌点数始终取最大值;由防御结算流程写入) */
     public boolean targetCardsMax;
@@ -59,9 +61,6 @@ public class DiceCombatContext {
      * **之前**写入;0 = 无加成)。加伤本身走额外加伤通道(见 {@code DiceCombatModifiers} 的同件修饰器)。
      */
     public int eagleScopeMarkLevel;
-
-    /** 本次结算是否来自真实近战。显示、反击和反伤上下文默认关闭。 */
-    public boolean meleeHit;
 
     /**
      * 本次求值是否为**显示口径**（HUD 攻击力条等纯展示用途）。
@@ -72,6 +71,9 @@ public class DiceCombatContext {
      * 真实战斗上下文由服务端构建，本字段恒为 false。
      */
     public boolean displaySnapshot;
+
+    /** 反击分开读取攻击牌和防御牌。 */
+    boolean counterattack;
 
     public DiceCombatContext(LivingEntity attacker, LivingEntity target, LivingDamageEvent.Pre event,
                              int baseDice, ItemStack diceStack, WeaponEnhancement enhancement,

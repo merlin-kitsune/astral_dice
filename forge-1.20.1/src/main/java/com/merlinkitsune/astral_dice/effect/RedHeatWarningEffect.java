@@ -8,7 +8,7 @@ import net.minecraft.world.effect.MobEffectCategory;
  *
  * <p>图标 = 同名事件图标（`assets/astral_dice/textures/mob_effect/red_heat_warning.png`，由
  * `tools/gen_event_indicator_textures.py` 从 `textures/gui/event/red_heat_warning.png` 生成，32×32）。
- * 施加时 `showIcon=true` ⇒ 由原版效果 HUD 双端同步显示（2026-10-10 用户裁决 1/2）。
+ * 施加时 `showIcon=true` ⇒ 由原版效果 HUD 双端同步显示。
  */
 public class RedHeatWarningEffect extends MobEffect {
     /** 与事件同步的时长。 */

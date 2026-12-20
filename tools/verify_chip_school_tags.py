@@ -1,28 +1,28 @@
 #!/usr/bin/env python3
-"""Chip school item-tag guard (five required lines: neoforge-1.21.1, forge-1.20.1,
-neoforge-26.1.2, fabric-1.20.1, fabric-1.21.1).
+"""Chip school item-tag guard (three required lines: neoforge-1.21.1, forge-1.20.1,
+neoforge-26.1.2).
 
 Authoritative mapping comes from each line's
-src/main/java/com/merlinkitsune/astral_dice/shop/ChipShopCatalog.java POOL:
+src/main/java/com/merlinkitsune/astral_dice/shop/ChipShopCatalog.java DEFAULT_POOL:
 every row is e("id", TIER_..., School.X, Category.Y).
 
 Checks:
 1) parse each line's POOL into id -> School;
 2) for each line and each of the four school tags, compare the JSON values
    exactly against the POOL order (no duplicates, nothing missing, nothing extra);
-3) all five lines must share one mapping and identical tag values; the four
-   schools total 41 chips with counts 11/10/9/11; the 29 GENERIC chips must not
-   appear in any school tag;
-4) all 41 chips must be present in the same line's chips.json values;
+3) all three lines must share one mapping and identical tag values; the four
+   schools total 41 chips with counts 11/10/9/11; GENERIC chips must not appear in any
+   school tag. Recurrence and the twelve exclusive chips are GENERIC;
+4) the entire pool equals chips.json minus the blank material;
 5) each line's tag files must live in its own platform directory (item for the
-   neoforge lines and fabric-1.21.1, items for the 1.20.1 lines), with no extra
+NeoForge targets, items for Forge 1.20.1), with no extra
    school_*.json besides the four known names and no misplaced copies;
 6) ModTags.java must declare exactly the four SCHOOL_* constants, each pointing
    at its own school tag;
-7) every tag JSON is read as bytes and must be CRLF, BOM-free, without bare LF
-   and with a trailing newline.
+7) every tag JSON is read as bytes and uses consistent LF or CRLF and has a
+   trailing newline, with no BOM.
 
-All five lines are required: missing, misplaced, partly missing or extra school
+All three lines are required: missing, misplaced, partly missing or extra school
 tag files fail on every line.
 
 Usage: python tools/verify_chip_school_tags.py
@@ -36,8 +36,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-REQUIRED_LINES = ("neoforge-1.21.1", "forge-1.20.1", "neoforge-26.1.2",
-                   "fabric-1.20.1", "fabric-1.21.1")
+REQUIRED_LINES = ("neoforge-1.21.1", "forge-1.20.1", "neoforge-26.1.2")
 
 # (tag suffix, School constant in POOL, expected chip count)
 SCHOOLS = (
@@ -48,7 +47,7 @@ SCHOOLS = (
 )
 
 EXPECTED_TOTAL = 41
-EXPECTED_GENERIC = 29
+EXPECTED_EXCLUSIVE = 12
 NAMESPACE = "astral_dice"
 TAG_NAMES = tuple("school_%s.json" % suffix for suffix, _school, _count in SCHOOLS)
 EXPECTED_CONSTS = dict(("SCHOOL_" + suffix.upper(), "school_" + suffix)
@@ -58,9 +57,7 @@ EXPECTED_CONSTS = dict(("SCHOOL_" + suffix.upper(), "school_" + suffix)
 TAG_DIRS = {
     "neoforge-1.21.1": "item",
     "neoforge-26.1.2": "item",
-    "fabric-1.21.1": "item",
     "forge-1.20.1": "items",
-    "fabric-1.20.1": "items",
 }
 
 CATALOG_REL = "src/main/java/com/merlinkitsune/astral_dice/shop/ChipShopCatalog.java"
@@ -116,25 +113,29 @@ def parse_pool(line_dir):
         return [], {}
 
     text = path.read_text(encoding="utf-8")
+    text = re.sub(r"//[^\n]*|/\*.*?\*/", "", text, flags=re.S)
+    pool = re.search(r"\bDEFAULT_POOL\s*=\s*List\.of\((.*?)\)\s*;", text, re.S)
+    if not pool:
+        fail("%s: DEFAULT_POOL not found" % line_dir)
+        return [], {}
     ids = []
     mapping = {}
-    for match in ROW_RE.finditer(text):
+    for match in ROW_RE.finditer(pool.group(1)):
         chip_id, school = match.group(1), match.group(2)
         if chip_id in mapping:
             fail("%s: duplicate id in POOL: %s" % (line_dir, chip_id))
             continue
         ids.append(chip_id)
         mapping[chip_id] = school
+    if not ids or ROW_RE.sub("", pool.group(1)).replace(",", "").strip():
+        fail("%s: empty or unparsed DEFAULT_POOL entries" % line_dir)
     return ids, mapping
 
 
 def read_values(path, label, strict_lines=True):
     """Read a tag JSON values array.
 
-    strict_lines applies the repository line-ending rule (CRLF, no BOM, no bare
-    LF, trailing newline) and is used for the school tag files we author. Files
-    that merely exist upstream (chips.json) are parsed only, because a Linux/CI
-    clone legitimately carries them as LF.
+    School tags are checked in both native and Git-normalized checkouts.
     """
     rel = path.relative_to(ROOT).as_posix()
     if not path.is_file():
@@ -145,13 +146,9 @@ def read_values(path, label, strict_lines=True):
         if raw.startswith(b"\xef\xbb\xbf"):
             fail("%s: UTF-8 BOM in %s" % (label, rel))
             return None
-        crlf = raw.count(b"\r\n")
-        bare_lf = raw.count(b"\n") - crlf
-        if bare_lf:
-            fail("%s: %d bare LF line ending(s) in %s" % (label, bare_lf, rel))
-            return None
-        if not crlf:
-            fail("%s: no CRLF line ending in %s" % (label, rel))
+        lf_only = raw.replace(b"\r\n", b"")
+        if b"\r" in lf_only or (b"\r\n" in raw and b"\n" in lf_only):
+            fail("%s: inconsistent line endings in %s" % (label, rel))
             return None
         if not raw.endswith(b"\n"):
             fail("%s: missing trailing newline in %s" % (label, rel))
@@ -162,8 +159,8 @@ def read_values(path, label, strict_lines=True):
         fail("%s: JSON parse failed: %s (%s)" % (label, rel, exc))
         return None
     values = data.get("values") if isinstance(data, dict) else None
-    if not isinstance(values, list):
-        fail("%s: missing values array: %s" % (label, rel))
+    if not isinstance(values, list) or not all(isinstance(v, str) for v in values):
+        fail("%s: missing or invalid values array: %s" % (label, rel))
         return None
     return values
 
@@ -253,38 +250,47 @@ def check_line(line_dir):
         fail("%s: four-school total %d chips, expected %d"
              % (line_dir, len(school_ids), EXPECTED_TOTAL))
 
-    generic_ids = [cid for cid in ids if mapping.get(cid) == "GENERIC"]
-    if len(generic_ids) != EXPECTED_GENERIC:
-        fail("%s: GENERIC count %d chips, expected %d"
-             % (line_dir, len(generic_ids), EXPECTED_GENERIC))
-    tagged = set()
-    for suffix, _school, _count in SCHOOLS:
-        tagged.update(tag_values.get(suffix) or [])
-    leaked = sorted(NAMESPACE + ":" + cid for cid in generic_ids
-                    if NAMESPACE + ":" + cid in tagged)
-    if leaked:
-        fail("%s: GENERIC chips leaked into school tags: %s" % (line_dir, leaked))
+    # The material is tagged as a chip but cannot be equipped or sold.
+    blank = NAMESPACE + ":blank_chip"
+    catalog = {NAMESPACE + ":" + cid for cid in ids}
+    if len(chips_set) != len(chips_values) or blank not in chips_set or blank in catalog:
+        fail("%s: duplicate chip or invalid blank_chip membership" % line_dir)
+    if catalog != chips_set - {blank}:
+        fail("%s: DEFAULT_POOL differs from chips.json: %s"
+             % (line_dir, sorted(catalog ^ (chips_set - {blank}))))
 
-    absent = [NAMESPACE + ":" + cid for cid in school_ids
-              if NAMESPACE + ":" + cid not in chips_set]
-    if absent:
-        fail("%s: school chips missing from chips.json: %s" % (line_dir, absent))
+    generic = {NAMESPACE + ":" + cid for cid, school in mapping.items() if school == "GENERIC"}
+    tagged = set().union(*tag_values.values())
+    expected_generic = chips_set - {blank} - tagged
+    if generic != expected_generic:
+        fail("%s: GENERIC differs from non-school chips: %s"
+             % (line_dir, sorted(generic ^ expected_generic)))
+    if mapping.get("recurrence_chip") != "GENERIC":
+        fail("%s: recurrence_chip must be present and GENERIC" % line_dir)
+
+    exclusive = read_values(root / "exclusive_chips.json", line_dir + " exclusive_chips",
+                            strict_lines=False) or []
+    if len(exclusive) != EXPECTED_EXCLUSIVE or len(set(exclusive)) != EXPECTED_EXCLUSIVE:
+        fail("%s: expected %d distinct exclusive chips" % (line_dir, EXPECTED_EXCLUSIVE))
+    if set(exclusive) - generic:
+        fail("%s: exclusive chips outside GENERIC: %s" % (line_dir, sorted(set(exclusive) - generic)))
 
     check_modtags(line_dir)
 
     return {"ids": ids, "mapping": mapping, "summary": summary,
             "tag_values": tag_values, "directory": directory,
-            "chips": len(chips_values)}
+            "generic": len(generic), "exclusive": set(exclusive)}
 
 
 def report(line_dir, result):
     # Buffered: emitted only when the whole run is clean, so a line that also has
     # a failure can never print an "OK" line next to its FAIL.
-    messages.append("CHIP_SCHOOL_TAGS: OK %s dir=%s %s total=%d chips=%d"
+    messages.append("CHIP_SCHOOL_TAGS: OK %s dir=%s %s schools=%d generic=%d exclusive=%d pool=%d"
                     % (line_dir, result["directory"],
                        " ".join("%s=%d" % (suffix, result["summary"][suffix])
                                 for suffix, _s, _c in SCHOOLS),
-                       sum(result["summary"].values()), result["chips"]))
+                       sum(result["summary"].values()), result["generic"],
+                       len(result["exclusive"]), len(result["ids"])))
 
 
 def main():
@@ -318,6 +324,8 @@ def main():
             diff = sorted(set(result["mapping"].items()) ^ set(reference["mapping"].items()))
             fail("%s: id -> School mapping differs from %s: %s"
                  % (line_dir, reference_line, diff))
+        if result["exclusive"] != reference["exclusive"]:
+            fail("%s: exclusive_chips differs from %s" % (line_dir, reference_line))
         if result["ids"] != reference["ids"]:
             fail("%s: POOL order differs from %s" % (line_dir, reference_line))
         for suffix, _school, _count in SCHOOLS:

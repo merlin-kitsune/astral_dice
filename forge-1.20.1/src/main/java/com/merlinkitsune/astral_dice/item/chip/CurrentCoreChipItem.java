@@ -1,33 +1,23 @@
 package com.merlinkitsune.astral_dice.item.chip;
 
+import com.merlinkitsune.astral_dice.network.ActionBars;
+import com.merlinkitsune.astral_dice.item.sign.BaseSignItem;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
-import com.merlinkitsune.starengine.component.GameplayConstants;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.item.ChargeManager;
 import com.merlinkitsune.starengine.item.CuriosCompat;
 import com.merlinkitsune.astral_dice.item.ModItems;
-import com.merlinkitsune.astral_dice.network.ModNetwork;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 
 /**
- * 电流核心筹码(充能类,史诗):
- * <ul>
- *   <li>使用主动技能时,获得 {@link #CHARGE_PER_SKILL} 点充能;</li>
- *   <li>主动技能仍在冷却中时,按下主动技能键 → 按剩余冷却时长占比消耗充能,
- *       并立即使主动技能冷却完成(不直接释放技能,需再次按键使用)。</li>
- * </ul>
- *
- * <p>消耗档位:剩余冷却 ÷ 本次冷却实际使用的最大冷却(路线 A:起冷却时记录的
- * {@code sign_active_max_cooldown} 附件;记录缺失时回退 {@link #MAX_COOLDOWN_SECONDS}(180 秒))
- * 得到占比,按占比切成 {@link #MAX_COOLDOWN_COST} 档(每档 1/6),向上取整后钳制在 1~6 点。
+ * 电流核心：施放成功时获得充能。冷却期间可按当前装备立牌的最大冷却分六档支付，
+ * 使该次冷却立即完成。主动技能处于生效状态时不处理冷却。
  */
 public class CurrentCoreChipItem extends BaseChipItem {
     /** 每次使用主动技能获得的充能层数 */
     public static final int CHARGE_PER_SKILL = 1;
-    /** 消耗档位换算参考的最大冷却时长(秒) */
-    public static final int MAX_COOLDOWN_SECONDS = 180;
     /** 立即完成冷却的充能消耗上限(按占比切成 6 档) */
     public static final int MAX_COOLDOWN_COST = 6;
 
@@ -42,9 +32,7 @@ public class CurrentCoreChipItem extends BaseChipItem {
         super(properties);
     }
 
-    // 玩家是否佩戴本筹码
     public static boolean isEquipped(net.minecraft.world.entity.LivingEntity player) {
-        // 总闸门(骰子装备和卸除调整):未佩戴骰子 ⇒ 本件功能一律不生效(数值保留)
         if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
         if (player == null) return false;
         var curios = CuriosCompat.getCuriosInventory(player);
@@ -58,23 +46,15 @@ public class CurrentCoreChipItem extends BaseChipItem {
      */
     public static void onActiveSkillUsed(Player player) {
         if (player == null || player.level().isClientSide()) return;
+        BattleChipItem.onSkill(player);
         if (!isEquipped(player)) return;
         ChargeManager.addStacks(player, CHARGE_PER_SKILL);
     }
 
-    /**
-     * 立即完成冷却所需的充能点数:按剩余时长占"本次冷却实际使用的最大冷却"的比例切成
-     * {@link #MAX_COOLDOWN_COST} 档(向上取整),最低 1 点、最高 {@link #MAX_COOLDOWN_COST} 点。
-     *
-     * @param maxCooldownTicks 本次冷却实际使用的最大冷却 tick(≤0 表示记录缺失,回退
-     *                         {@link #MAX_COOLDOWN_SECONDS} 的旧行为)
-     */
     public static int instantCooldownCost(long remainingTicks, long maxCooldownTicks) {
-        if (remainingTicks <= 0) return 0;
-        long base = maxCooldownTicks > 0 ? maxCooldownTicks : MAX_COOLDOWN_SECONDS * 20L;
-        double ratio = Math.min(1.0, remainingTicks / (double) base);
-        int cost = (int) Math.ceil(ratio * MAX_COOLDOWN_COST);
-        return Math.max(1, Math.min(MAX_COOLDOWN_COST, cost));
+        if (remainingTicks <= 0 || maxCooldownTicks <= 0) return 0;
+        long remaining = Math.min(remainingTicks, maxCooldownTicks);
+        return (int) Math.ceil(remaining * (double) MAX_COOLDOWN_COST / maxCooldownTicks);
     }
 
     /**
@@ -89,19 +69,19 @@ public class CurrentCoreChipItem extends BaseChipItem {
         // 第二批「三态化」:主动技能仍在锁定(生效中)态时**严格禁用**本筹码——
         // 不触发、不扣充能、不入减免池;用户可见提示由 BaseSignItem.performSkill 的锁定分支统一发出
         // (该分支判定在冷却分支之前,故正常路径下根本走不到这里;此处仅为纵深防御)
-        if (com.merlinkitsune.astral_dice.item.sign.BaseSignItem.isSignActiveLocked(player)) return FINISH_NONE;
+        if (BaseSignItem.isSignActiveLocked(player)) return FINISH_NONE;
         if (!isEquipped(player)) return FINISH_NONE;
         long remaining = cooldownEnd - now;
         if (remaining <= 0) return FINISH_NONE;
-        // 路线 A:档位分母取起冷却时记录的"本次冷却实际使用的最大冷却"(记录缺失时回退硬编码 180 秒)
-        int cost = instantCooldownCost(remaining, ModAttachments.getSignActiveMaxCooldown(player));
+        long maxCooldown = ModAttachments.getSignActiveMaxCooldown(player);
+        if (maxCooldown <= 0) maxCooldown = BaseSignItem.equippedActiveCooldownTicks(player);
+        int cost = instantCooldownCost(remaining, maxCooldown);
+        if (cost == 0) return FINISH_NONE;
         if (ChargeManager.getStacks(player) < cost) {
             sendActionBar(player, ChatFormatting.RED, "hud.astral_dice.current_core_not_enough", cost);
             return FINISH_NOT_ENOUGH;
         }
-        for (int i = 0; i < cost; i++) {
-            ChargeManager.consumeOne(player);
-        }
+        ChargeManager.consume(player, cost);
         // 立即完成冷却:结束时刻置为当前时刻(后续判定 now < cdEnd 不再成立),并让"本次最大冷却"记录随冷却一起失效
         ModAttachments.setSignActiveCooldownEnd(player, now);
         ModAttachments.setSignActiveMaxCooldown(player, 0);
@@ -115,7 +95,6 @@ public class CurrentCoreChipItem extends BaseChipItem {
     private static void sendActionBar(Player player, ChatFormatting color, String langKey, Object... args) {
         if (!(player instanceof net.minecraft.server.level.ServerPlayer serverPlayer)) return;
         Component msg = Component.translatable(langKey, args).withStyle(color);
-        ModNetwork.sendToPlayer(serverPlayer,
-                new ModNetwork.ActionBarMessage(msg, GameplayConstants.ACTIONBAR_DURATION_TICKS));
+        ActionBars.send(serverPlayer, msg);
     }
 }

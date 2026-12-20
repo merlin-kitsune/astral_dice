@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-'''立牌英日命名门禁（五线：neoforge-1.21.1 / forge-1.20.1 / neoforge-26.1.2 / fabric-1.20.1 / fabric-1.21.1）。
+'''立牌英日命名门禁（三线：neoforge-1.21.1 / forge-1.20.1 / neoforge-26.1.2）。
 
 规则（2026-10-26 用户裁决，见 docs/agent/AGENTS-full.md〈立牌 / 物品英日命名规则〉）：
   - EN 立牌名 = "<wiki 英文页名> Sign"，JA = "<wiki nameJapanese>のスタンド"；
@@ -15,13 +15,13 @@ import json, os, re, sys
 
 W = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TABLE = os.path.join(W, 'tools', 'sign_display_names.json')
-LINES = ['neoforge-1.21.1', 'forge-1.20.1', 'neoforge-26.1.2', 'fabric-1.20.1', 'fabric-1.21.1']
+LINES = ['neoforge-1.21.1', 'forge-1.20.1', 'neoforge-26.1.2']
 
 ALL_LINES = list(LINES)
 
 
 def lines_of(sign):
-    """条目可带 lines 字段限定「已实装该立牌」的线；缺省 = 五线全有。
+    """条目可带 lines 字段限定「已实装该立牌」的线；缺省 = 三线全有。
 
     用途：某一批立牌只在部分线实装时（例：2026-11-08 少主立牌首发 neoforge-1.21.1），
     其余线的 lang 不必补占位键，门禁也不会把它们判成「表与 lang 不一致」。
@@ -55,11 +55,13 @@ def scan_structural(line, langs, line_signs):
     global checks
     en_bare = {s['en'][:-5] for s in line_signs if s['en'].endswith(' Sign')}
     ja_bare = {s['ja'][:-5] for s in line_signs if s['ja'].endswith('のスタンド')}
-    en_pat = re.compile(r"([A-Za-z0-9'’.\-]+(?:\s+[A-Za-z0-9'’.\-]+){0,4})\s+[Ss]igns?\b")
+    # Only horizontal separators belong to a name. A new line starts a separate UI label.
+    en_pat = re.compile(r"([A-Za-z0-9'’.\-]+(?:[ \t]+[A-Za-z0-9'’.\-]+){0,4})[ \t]+[Ss]igns?\b")
     ja_pat = re.compile(r"([^\s、。，…「」（）()；：！？'’]+)のスタンド")
     en_skip = ('key.', 'command.', 'curios.modifiers.', 'itemGroup.')
-    en_allow = {'Blank Sign', 'Activate Sign'}
-    ja_generic = {'各種', 'この', 'あの', 'その', 'どの'}
+    en_allow = {'Blank Sign', 'Activate Sign', 'No sign'}
+    # The regex consumes の in のスタンド, so このスタンド yields こ.
+    ja_generic = {'各種', 'こ', 'あ', 'そ', 'ど', '装備中'}
     out = []
     for key, val in langs['en'].items():
         if not isinstance(val, str) or key.startswith(en_skip):

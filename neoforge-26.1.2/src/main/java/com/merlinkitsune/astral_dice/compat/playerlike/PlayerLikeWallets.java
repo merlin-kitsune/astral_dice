@@ -47,7 +47,7 @@ public final class PlayerLikeWallets {
         for (Binding binding : BINDINGS) {
             if (binding.matches().test(holder)) return binding.wallet();
         }
-        // 2026-11-18：内部绑定未命中时回落到门面钱包表（AstralDiceApi.registerPlayerLikeWallet）。
+        // 内部绑定未命中时回落到门面钱包表（AstralDiceApi.registerPlayerLikeWallet）。
         com.merlinkitsune.starengine.api.astral.playerlike.PlayerLikeWallet fallback =
                 com.merlinkitsune.starengine.api.astral.AstralDiceApi.playerLikeWallet(holder);
         return fallback == null ? null : new ApiWalletAdapter(holder, fallback);

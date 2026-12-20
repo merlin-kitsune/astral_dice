@@ -34,17 +34,14 @@ public final class AbyssMarkManager {
     /** 每层持续时间：2:00。 */
     public static final int DURATION_TICKS = AbyssMarkEffect.DURATION_TICKS;
 
-/** 目标实体 tag：记录施印者 UUID（scoreboard tag 跨五线持久化）。 */
+/** 目标实体 tag：记录施印者 UUID（scoreboard tag 跨三线持久化）。 */
     private static final String OWNER_TAG_PREFIX = "astral_dice_abyss_owner:";
 
     /** 佩戴者攻击力修饰符的固定 key。 */
     private static final String ATTACK_BONUS_KEY = "sykes_abyss_attack";
 
-    /** owner → 目标 UUID 索引，避免每次刷新扫全场实体。 */
-    private static final java.util.Map<java.util.UUID, java.util.Set<java.util.UUID>> MARKED_BY_OWNER = new java.util.HashMap<>();
-
-    /** owner 最近一次建索引的维度；换维度时补扫一次。 */
-    private static final java.util.Map<java.util.UUID, String> INDEX_DIMENSION = new java.util.HashMap<>();
+    private static final String BONUS_COUNT = "astral_dice:sykes_bonus_count";
+    private static final String BONUS_END = "astral_dice:sykes_bonus_end";
 
     private record PendingDecay(LivingEntity entity, int amplifier) {
     }
@@ -66,18 +63,24 @@ public final class AbyssMarkManager {
      * 已有其他玩家的印记时**不改绑定**，但这次施加仍然照常 +1 层（区域/触须加层不会被吞）。
      */
     public static int apply(LivingEntity target, java.util.UUID owner) {
-        MobEffectInstance existing = target.getEffect(ModEffects.ABYSS_MARK.get());
-        java.util.UUID bound = getOwner(target);
-        if (owner != null && bound == null) {
+        if (target.level().isClientSide() || !target.isAlive()) return 0;
+        var existing = target.getEffect(ModEffects.ABYSS_MARK.get());
+        var bound = getOwner(target);
+        int amplifier = existing == null ? 0 : Math.min(existing.getAmplifier() + 1, MAX_STACKS - 1);
+        boolean applied = target.addEffect(new MobEffectInstance(ModEffects.ABYSS_MARK.get(), DURATION_TICKS, amplifier, false, true));
+        if (applied && owner != null && bound == null) {
             setOwner(target, owner);
+            if (target.level() instanceof net.minecraft.server.level.ServerLevel level) {
+                var caster = level.getServer().getPlayerList().getPlayer(owner);
+                if (caster != null && com.merlinkitsune.astral_dice.item.sign.SykesSignItem.wearsSign(caster)) {
+                    var data = caster.getPersistentData();
+                    data.putInt(BONUS_COUNT, countMarkedFor(caster) + 1);
+                    data.putLong(BONUS_END, caster.level().getGameTime() + DURATION_TICKS);
+                    if (CurioSlotUtil.hasDiceEquipped(caster)) refreshAttackBonus(caster);
+                }
+            }
         }
-        java.util.UUID actualOwner = getOwner(target);
-        if (actualOwner != null) {
-            indexMarked(actualOwner, target.getUUID());
-        }
-        int amplifier = existing != null ? Math.min(existing.getAmplifier() + 1, MAX_STACKS - 1) : 0;
-        target.addEffect(new MobEffectInstance(ModEffects.ABYSS_MARK.get(), DURATION_TICKS, amplifier, false, true));
-        return amplifier + 1;
+        return getStacks(target);
     }
 
     /** 当前层数（无印记返回 0）。 */
@@ -91,7 +94,7 @@ public final class AbyssMarkManager {
         return Math.min(getStacks(target), MAX_STACKS);
     }
 
-@SubscribeEvent
+    @SubscribeEvent
     public static void onMarkExpired(MobEffectEvent.Expired event) {
         LivingEntity entity = event.getEntity();
         if (entity.level().isClientSide()) return;
@@ -102,12 +105,6 @@ public final class AbyssMarkManager {
         if (effect.getAmplifier() > 0) {
             PENDING_DECAY.add(new PendingDecay(entity, effect.getAmplifier() - 1));
             return;
-        }
-        if (getStacks(entity) > 0) return;
-        java.util.UUID owner = getOwner(entity);
-        if (owner != null) {
-            // 绑定持续到目标被击杀：印记自然到期只影响层数与攻击力加成，不解除绑定
-            refreshOwner(entity, owner);
         }
     }
 
@@ -141,7 +138,6 @@ public final class AbyssMarkManager {
 
     /** 清掉目标身上所有施印者 tag（只动本机制自己的前缀）。 */
     public static void clearOwner(LivingEntity target) {
-        unindexMarkedEverywhere(target.getUUID());
         for (String tag : new ArrayList<>(target.getTags())) {
             if (tag.startsWith(OWNER_TAG_PREFIX)) {
                 target.removeTag(tag);
@@ -154,50 +150,23 @@ public final class AbyssMarkManager {
         target.addTag(OWNER_TAG_PREFIX + owner);
     }
 
-    /** 当前玩家名下仍存活、仍带印记的敌对目标数（攻击力加成 = 这个数）。 */
+    /** 卸下立牌时清除施印加成及其计时。 */
+    public static void clearOwnerBonus(net.minecraft.world.entity.player.Player player) {
+        player.getPersistentData().remove(BONUS_COUNT);
+        player.getPersistentData().remove(BONUS_END);
+        clearAttackBonus(player);
+    }
+
     public static int countMarkedFor(net.minecraft.world.entity.player.Player player) {
-        if (!(player.level() instanceof net.minecraft.server.level.ServerLevel level)) return 0;
-        java.util.UUID owner = player.getUUID();
-        java.util.Set<java.util.UUID> marked = MARKED_BY_OWNER.computeIfAbsent(owner, k -> new java.util.HashSet<>());
-        String dimension = String.valueOf(level.dimension());
-        if (!dimension.equals(INDEX_DIMENSION.put(owner, dimension))) {
-            for (net.minecraft.world.entity.Entity entity : level.getAllEntities()) {
-                if (!(entity instanceof LivingEntity living) || !(living instanceof net.minecraft.world.entity.monster.Enemy)) continue;
-                if (!living.isAlive() || living.isRemoved() || getStacks(living) <= 0) continue;
-                if (owner.equals(getOwner(living))) marked.add(living.getUUID());
-            }
-        }
-        int count = 0;
-        java.util.Iterator<java.util.UUID> it = marked.iterator();
-        while (it.hasNext()) {
-            net.minecraft.world.entity.Entity entity = level.getEntity(it.next());
-            if (entity == null) continue;
-            if (!(entity instanceof LivingEntity living)
-                    || !(living instanceof net.minecraft.world.entity.monster.Enemy)
-                    || !living.isAlive() || living.isRemoved()
-                    || getStacks(living) <= 0
-                    || !owner.equals(getOwner(living))) {
-                it.remove();
-                continue;
-            }
-            count++;
-        }
-        return count;
+        var data = player.getPersistentData();
+        return player.level().getGameTime() < data.getLong(BONUS_END) ? data.getInt(BONUS_COUNT) : 0;
     }
 
-    private static void indexMarked(java.util.UUID owner, java.util.UUID target) {
-        MARKED_BY_OWNER.computeIfAbsent(owner, k -> new java.util.HashSet<>()).add(target);
-    }
 
-    private static void unindexMarkedEverywhere(java.util.UUID target) {
-        for (java.util.Set<java.util.UUID> marked : MARKED_BY_OWNER.values()) {
-            marked.remove(target);
-        }
-    }
 
-    /** 按「名下带印记的存活目标数」刷新佩戴者攻击力（0 时自动移除修饰符）。 */
+    /** 按未到期的施印攻击增益刷新佩戴者攻击力（0 时自动移除修饰符）。 */
     public static void refreshAttackBonus(net.minecraft.world.entity.player.Player player) {
-        int count = countMarkedFor(player);
+        int count = com.merlinkitsune.astral_dice.item.sign.SykesSignItem.wearsSign(player) ? countMarkedFor(player) : 0;
         com.merlinkitsune.astral_dice.item.sign.SignAttributeUtil.apply(player,
                 net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE,
                 ATTACK_BONUS_KEY, count, net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADDITION);
@@ -209,13 +178,8 @@ public final class AbyssMarkManager {
                 net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE, ATTACK_BONUS_KEY);
     }
 
-    private static void refreshOwner(LivingEntity entity, java.util.UUID ownerId) {
-        if (!(entity.level() instanceof net.minecraft.server.level.ServerLevel level)) return;
-        net.minecraft.server.level.ServerPlayer player = level.getServer().getPlayerList().getPlayer(ownerId);
-        if (player != null) refreshAttackBonus(player);
-    }
 
-    /** 目标死亡：解除绑定并立刻刷新施印者的攻击力（不必等下一次 curioTick）。 */
+    /** 目标死亡时解除印记绑定。 */
     @SubscribeEvent
     public static void onMarkedDeath(net.minecraftforge.event.entity.living.LivingDeathEvent event) {
         LivingEntity entity = event.getEntity();
@@ -223,7 +187,6 @@ public final class AbyssMarkManager {
         java.util.UUID owner = getOwner(entity);
         if (owner == null) return;
         clearOwner(entity);
-        refreshOwner(entity, owner);
     }
 
     /** 调试/取证辅助：给目标施满 20 层（供探针使用，不在玩法路径上）。 */

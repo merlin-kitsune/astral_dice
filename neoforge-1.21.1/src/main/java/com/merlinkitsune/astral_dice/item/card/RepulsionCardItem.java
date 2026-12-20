@@ -1,14 +1,15 @@
 package com.merlinkitsune.astral_dice.item.card;
 
+import com.merlinkitsune.astral_dice.network.ActionBars;
+import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
+import com.merlinkitsune.astral_dice.item.sign.SignSkillUpgrade;
 import com.merlinkitsune.astral_dice.audio.SoundPlayback;
 import com.merlinkitsune.astral_dice.entity.ModEntityTypes;
 import com.merlinkitsune.astral_dice.entity.RepulsionEntity;
 import com.merlinkitsune.astral_dice.item.RepulsionItem;
 import com.merlinkitsune.astral_dice.item.RepulsionPlacement;
 import com.merlinkitsune.astral_dice.item.sign.LinglingSignManager;
-import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
@@ -57,7 +58,7 @@ import net.minecraft.world.level.Level;
  *
  * <p>合法后：实体生成在落点方块中心（{@code x+0.5, y, z+0.5}），朝向按玩家 yaw 四舍五入到 90° 的
  * 倍数（本模型是一块竖直薄片，朝向影响可见面，属**观感选择**，冻结设计未规定）；
- * 播 {@code SoundEvents.GLASS_PLACE} 并给动作栏绿字反馈。
+ * 播 {@code SoundEvents.GLASS_PLACE} 并给动作栏黄色反馈。
  *
  * <p><b>专属牌</b>：{@link #isExclusive()} 恒 true；{@code ExclusiveCardUtil.isExclusive} /
  * {@code RandomCardHandler.registerExclusiveCard} / {@code is_exclusive} 标签三处同步登记
@@ -97,23 +98,27 @@ public class RepulsionCardItem extends BaseEffectCardItem {
     @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
-        // 2026-10-27 用户裁决：强化拒止必须依附「怪力乱神」立牌。
+        // 强化拒止必须依附「怪力乱神」立牌。
         // 未装备立牌 ⇒ 拦下本次使用；服务端若发现手里还是**卡牌形态**（异常残留 / 刚被别人塞过来），
         // 就地换回等张数路障，保证「未装备立牌的玩家手上不该有强化拒止卡」。
         if (!LinglingSignManager.hasSign(player)) {
             if (!level.isClientSide) {
-                player.displayClientMessage(
-                        Component.translatable(RepulsionItem.MSG_NEED_SIGN).withStyle(ChatFormatting.RED), true);
+                ActionBars.deny(player, RepulsionItem.MSG_NEED_SIGN);
                 if (LinglingSignManager.isRepulsion(stack)) {
                     player.setItemInHand(hand, LinglingSignManager.toBarricade(stack));
                 }
             }
             return InteractionResultHolder.fail(stack);
         }
+        if (!CurioSlotUtil.hasDiceEquipped(player)) {
+            if (!level.isClientSide()) {
+                ActionBars.deny(player, "msg.astral_dice.need_dice");
+            }
+            return InteractionResultHolder.fail(stack);
+        }
         if (resolvePlacement(level, player) == null) {
             if (!level.isClientSide) {
-                player.displayClientMessage(
-                        Component.translatable(MSG_INVALID).withStyle(ChatFormatting.RED), true);
+                ActionBars.deny(player, MSG_INVALID);
             }
             return InteractionResultHolder.fail(stack);
         }
@@ -144,14 +149,15 @@ public class RepulsionCardItem extends BaseEffectCardItem {
         if (user != null) repulsion.setOwnerUUID(user.getUUID());
         // 没有碰撞方块 ⇒ 落实体失败（区块拒绝 / 实体上限等）时无需回滚任何方块
         if (!level.addFreshEntity(repulsion)) return;
+        EffectCardPeriod.grantRepulsionCycleBonus(user, SignSkillUpgrade.LINGLING_REPULSION_PLAYS.value(user, 0));
 
         // 专属牌：无所有者时绑定获得者（首次成功放置即绑定）
         ExclusiveCardUtil.bindIfAbsent(stack, user);
 
-        // 反馈：玻璃放置音 + 动作栏绿字
+        // 反馈：玻璃放置音 + 动作栏黄色
         SoundPlayback.playAt(level, target.getX() + 0.5D, target.getY() + 0.5D, target.getZ() + 0.5D,
                 SoundEvents.GLASS_PLACE);
-        user.displayClientMessage(Component.translatable(MSG_PLACED).withStyle(ChatFormatting.GREEN), true);
+        ActionBars.notice(user, MSG_PLACED);
     }
 
     /**

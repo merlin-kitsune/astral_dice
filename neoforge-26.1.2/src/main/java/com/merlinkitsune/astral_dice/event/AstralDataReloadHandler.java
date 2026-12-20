@@ -1,5 +1,9 @@
 package com.merlinkitsune.astral_dice.event;
 
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.event.server.ServerStartingEvent;
+import net.neoforged.neoforge.event.OnDatapackSyncEvent;
+import com.merlinkitsune.astral_dice.damage.DamageRuleReloadListener;
 import com.merlinkitsune.astral_dice.data.AnvilUpgradeReloadListener;
 import com.merlinkitsune.astral_dice.data.LootInjectionReloadListener;
 import com.merlinkitsune.astral_dice.data.ShopDataReloadListener;
@@ -23,5 +27,24 @@ public final class AstralDataReloadHandler {
         event.addListener(Identifier.fromNamespaceAndPath("astral_dice", "anvil_upgrade"), new AnvilUpgradeReloadListener());
         event.addListener(Identifier.fromNamespaceAndPath("astral_dice", "loot_injection"), new LootInjectionReloadListener(lootTables));
         event.addListener(Identifier.fromNamespaceAndPath("astral_dice", "shop_data"), new ShopDataReloadListener());
+        event.addListener(Identifier.fromNamespaceAndPath("astral_dice", "damage_rules"), new DamageRuleReloadListener());
     }
+
+    @SubscribeEvent
+    public static void onServerStarting(ServerStartingEvent event) {
+        DamageRuleReloadListener.activate(event.getServer().getResourceManager());
+    }
+
+    @SubscribeEvent
+    public static void onDatapackSync(OnDatapackSyncEvent event) {
+        if (event.getPlayer() == null) {
+            DamageRuleReloadListener.activate(event.getPlayerList().getServer().getResourceManager());
+        }
+    }
+
+    @SubscribeEvent
+    public static void onServerStopped(ServerStoppedEvent event) {
+        DamageRuleReloadListener.deactivate();
+    }
+
 }

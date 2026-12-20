@@ -80,8 +80,9 @@ public class AstralData implements INBTSerializable<CompoundTag> {
                 String[] kept = {
                         ModAttachments.RIN_PAGES.name(),
                         ModAttachments.KOMACHI_DAMAGE_BONUS.name(),
-                        // 2026-09-15 用户裁决:赠书守卫必须随死亡保留,否则重登会再发一本(对应 1.21.1 的 .copyOnDeath())
+                        // 赠书守卫必须随死亡保留,否则重登会再发一本(对应 1.21.1 的 .copyOnDeath())
                         ModAttachments.GUIDE_BOOK_GIVEN.name(),
+                        ModAttachments.UNLOCKED_SIGN_POTENTIALS.name(),
                         // 2026-09-27 教主立牌(teru):狐光层数需求上跨死亡保留;装备水位是防刷守卫,
                         // 若死亡归 0 就能靠「死一次 → 再装备一次」重新领取同装备张数的一份层数。
                         // 两者在 1.21.1 侧都是 AttachmentType.Builder#copyOnDeath() 键,此处一一对应。
@@ -97,6 +98,10 @@ public class AstralData implements INBTSerializable<CompoundTag> {
                         // 死亡时立牌从饰品槽掉出会先经 onUnequip → clearSignData 清零,
                         // 故除本白名单外还需要 DeathPreservedBonuses 的第 4 槽位(两层缺一不可)。
                         ModAttachments.SHERRY_REASONING_LAYERS.name(),
+                        ModAttachments.EMA_TEAMMATE_EQUIP.name(),
+                        ModAttachments.HIRO_START_OVER.name(),
+                        ModAttachments.HIRO_GROWTH.name(),
+                        ModAttachments.HIRO_REVIVAL.name(),
                         // 2026-10-01 诅咒之剑筹码:累计攻击力加成需求为「死亡不清,只有真正卸下筹码才归零」
                         // (1.21.1 侧是同名键的 .copyOnDeath())。与 MAMUSHI_AWAKENING 同构:死亡时筹码从饰品槽
                         // 掉出会先经 BaseChipItem#onUnequip → CursedSwordChipItem#onChipUnequip 清零,
@@ -121,6 +126,7 @@ public class AstralData implements INBTSerializable<CompoundTag> {
                         // 2026-10-24 筹码商店:刷新次数已无时间自动恢复(原 ticker 删除)⇒ 若死亡不复制
                         // 这条存档,重生后次数会回默认初值 = 变相「自动补满」。1.21.1 侧同键 .copyOnDeath()。
                         ModAttachments.CHIP_SHOP_STATE.name(),
+                        ModAttachments.CHIP_RESEARCH.name(),
                         // 保留商店的货架、名额、冷却与促销窗口。
                         ModAttachments.SHOP_TRANSFER_COOLDOWN_END.name(),
                         ModAttachments.SHOP_TRANSFER_USED.name(),
@@ -129,9 +135,12 @@ public class AstralData implements INBTSerializable<CompoundTag> {
                         ModAttachments.EVENT_DRAWER_COOLDOWN_UNTIL.name(),
                         ModAttachments.EVENT_DRAWER_BLANK_INSERT_AT.name(),
                         // 立牌的冷却截止刻和减免基准随玩家重生。
+                        ModAttachments.ELECTRIC_GLOVE_COOLDOWN_END.name(),
+                        ModAttachments.RAILGUN_COOLDOWN_END.name(),
                         ModAttachments.SIGN_STATE.name(),
-                        ModAttachments.SIGN_ACTIVE_LOCK_INTERRUPTED.name(),
+                        ModAttachments.SIGN_REEQUIP.name(),
                         ModAttachments.SIGN_ACTIVE_MAX_COOLDOWN_BASE.name(),
+                        ModAttachments.TERU_DESCENT_TARGET.name(),
                         // 金鲤立牌(souri,2026-11-09):觉醒/金鳞两层计数跨死亡保留
                         // (1.21.1 侧是同名键的 .copyOnDeath())。与 MAMUSHI_AWAKENING 同构:死亡时立牌
                         // 会因饰品槽清空而先走 clearSignData,故必须在这份白名单里补回来。

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""P0 dual-line gate: a mob without ATTACK_DAMAGE must not crash the server.
+"""Forge 1.20.1 and NeoForge 1.21.1 check: a mob without ATTACK_DAMAGE must not crash the server.
 
 Incident (2026-10-29, player-reported, whole server went down):
 
@@ -22,11 +22,8 @@ C1 (never crash)      read the attribute through `getAttribute(...)` (nullable)
                       and never reach `getAttributeValue(...)` for a mob.
 C2 (keep the mechanism) `resolveMobMeleeAttack` detects "attrless" and uses this
                       hit's vanilla damage as the attack-power proxy; the
-                      player-side `magicAbsorbFactor(...)` re-multiplication is
-                      skipped **iff** the proxy already contains the mitigation.
-                      Resistance/protection must land exactly once: never zero
-                      (that would delete the mitigation for such mobs) and never
-                      twice (that would double-nerf them).
+                      damage then receives armor defense, resistance/protection
+                      and absorption once each.
 
 Why the two lines are not mirror images
 ======================================
@@ -38,35 +35,31 @@ vanilla damage" is a different quantity on each side (verified from the shipped
   `new DamageContainer(source, amount)` from the **raw `hurt()` argument**
   (:1152); armor (:1787) and resistance+protection (:1788) only rewrite
   `newDamage`; `LivingDamageEvent.Pre` is dispatched afterwards (:1789).
-  => `event.getOriginalDamage()` is PRE-mitigation.  The proxy is therefore an
-  attack-side value and `magicAbsorbFactor` must still be applied (once).
-  Using `getNewDamage()` here would count armor twice (also inside
-  `playerDefense`), the structural defect forbidden by the 2026-09-26 ruling.
+  => The ARMOR reduction callback captures the current damage after the incoming
+  event, shield and cooldown. This is an attack-side value, so resistance and
+  protection still apply in the settlement.
 * forge-1.20.1 -- `ForgeHooks#onLivingDamage` is called from `actuallyHurt`
   :1680, i.e. AFTER armor (:1667) -> resistance+protection (:1668) ->
   absorption (:1669-1670), and the class comment says "armor, potion and
   absorption modifiers have already been applied ... this is FINAL value".
-  => `event.getAmount()` is POST-mitigation, so re-multiplying would mitigate
-  twice => skip.  1.20.1 exposes no pre-mitigation value at that hook, so
-  "fold back to the attack side" is not an available option there.
-* Also structural: forge has no `enchantedMobAttack` helper (the attribute read
-  is inline in `resolveMobMeleeAttack`) and its method returns `void`, so there
-  is no `return 0.0;` to write.  Its C1 equivalent is a null-derived flag whose
-  guarded branch is the only place the instance is dereferenced.  Assertion 04
-  accepts exactly that form and reports which one it found.
+  => `event.getAmount()` there is POST-mitigation. The actuallyHurt mixin captures
+  the pre-armor amount and absorption in a snapshot for that invocation. The mob branch
+  reads that snapshot so the Forge path can apply defense and mitigation once.
+* Both paths select their pre-mitigation proxy before the guarded attribute read.
+  A mob's attack attribute and weapon enchantment are used only for an opposed
+  hit with an existing attack attribute instance.
 
 Assertions (semantic / regex anchored -- never hard line numbers)
 ==============================================================
  01 neo    no unguarded `mob.getAttributeValue(Attributes.ATTACK_DAMAGE)` in the file
  02 forge  same
- 03 neo    `enchantedMobAttack` reads the instance and early-returns on null
- 04 forge  the inline equivalent: null-derived flag + instance only dereferenced
-           on the guarded (non-attrless) branch
+ 03 neo    the resolver reads the instance only in the non-attrless dice battle branch
+ 04 forge  same
  05 neo    `resolveMobMeleeAttack` has an `attrless` branch fed by the PRE-mitigation
-           vanilla damage (`event.getOriginalDamage()`)
- 06 forge  ... fed by the POST-mitigation vanilla damage (`event.getAmount()`)
+           damage recorded in the ARMOR reduction callback
+ 06 forge  ... fed by the PRE-mitigation damage from the actuallyHurt snapshot
  07 neo    pairing: pre-mitigation proxy => `magicAbsorbFactor` stays UNCONDITIONAL
- 08 forge  pairing: post-mitigation proxy => `magicAbsorbFactor` skipped when attrless
+ 08 forge  same, with a check that the snapshot records the pre-mitigation amount
  09 neo    `magicAbsorbFactor` still present in the mob melee path
  10 forge  same (deleting it would silently disable mitigation for every mob)
  11 both   worktree EOL: zero CR bytes (this repo's index and worktree are both
@@ -106,15 +99,11 @@ CRASH_READ = "mob.getAttributeValue(" + ATTR + ")"
 SAFE_READ = "mob.getAttribute(" + ATTR + ")"
 MAGIC_FACTOR = "magicAbsorbFactor"
 
-FN_ENCHANTED = "private static double enchantedMobAttack("
 FN_RESOLVE = "private static void resolveMobMeleeAttack("
 
-# `attrless ? (double) event.getXxx()` -- the proxy selection (whitespace-insensitive).
-NEO_PROXY_RE = re.compile(r"attrless\s*\?\s*\(\s*double\s*\)\s*event\.getOriginalDamage\s*\(\s*\)")
-NEO_PROXY_POST_RE = re.compile(r"attrless\s*\?\s*\(\s*double\s*\)\s*event\.getNewDamage\s*\(\s*\)")
-FORGE_PROXY_RE = re.compile(r"attrless\s*\?\s*\(\s*double\s*\)\s*event\.getAmount\s*\(\s*\)")
-# Null early-return: `if (x == null) { return 0.0; }` (body may span lines).
-NULL_GUARD_RE = re.compile(r"if\s*\(\s*\w+\s*==\s*null\s*\)\s*\{?\s*return\s+0\.0")
+# The captured damage is used until a guarded dice battle replaces it.
+NEO_PROXY_RE = re.compile(r"\bdouble\s+attackPoints\s*=\s*preArmorDamage\s*;")
+FORGE_PROXY_RE = re.compile(r"\bdouble\s+attackPoints\s*=\s*meleeSnapshot\.rawDamage\(\)\s*;")
 # Instance assignment: `AttributeInstance x = mob.getAttribute(Attributes.ATTACK_DAMAGE);`
 INST_RE = re.compile(
     r"(\w+)\s*=\s*mob\.getAttribute\(\s*Attributes\.ATTACK_DAMAGE\s*\)"
@@ -214,35 +203,6 @@ def method_span(lines: list[str], signature: str) -> tuple[int, int] | None:
                 if opened and depth == 0:
                     return start, i
     return None
-
-
-def guarded_deref(body: str, inst: str, flag: str) -> tuple[bool, str]:
-    """Every `<inst>.` dereference sits in a statement that mentions `flag`.
-
-    The ternary form keeps the dereference in the false branch of
-    `flag ? proxy : <inst>.getValue() + ...`, so the whole statement carries the
-    flag.  A bare `if (!flag) { ... }` block would need the enclosing header and
-    is therefore reported as unguarded -- rewrite to the ternary if that ever
-    becomes the chosen shape.
-    """
-    deref = inst + "."
-    found: list[int] = []
-    bad: list[int] = []
-    for m in re.finditer(re.escape(deref), body):
-        pos = m.start()
-        found.append(pos)
-        start = body.rfind(";", 0, pos) + 1
-        end = body.find(";", pos)
-        stmt = body[start : end if end != -1 else len(body)]
-        # The flag's own declaration (`boolean f = x == null;`) is not a deref
-        # target; anything else must carry the flag.
-        if flag not in stmt and not re.search(r"boolean\s+" + flag + r"\b", stmt):
-            bad.append(pos)
-    if not found:
-        return False, f"no `{deref}` found"
-    if bad:
-        return False, f"{len(bad)} of {len(found)} `{deref}` reads are unguarded by `{flag}`"
-    return True, f"all {len(found)} `{deref}` reads sit in a `{flag}`-guarded statement"
 
 
 class Line:
@@ -348,70 +308,24 @@ def main(argv: list[str] | None = None) -> int:
             )
         add(f"{line.tag}: no unguarded `{CRASH_READ}`", ok, detail)
 
-    # ---- C1 (neo): null early-return inside the helper ----------------------
-    neo_span = neo.span(FN_ENCHANTED)
-    neo_body = neo.body(FN_ENCHANTED)
-    if not neo.exists:
-        add("neo: enchantedMobAttack early-returns on a null attribute instance", False,
-            f"{neo.path}: file not found")
-    elif neo_span is None:
-        add("neo: enchantedMobAttack early-returns on a null attribute instance", False,
-            f"{neo.path}: `{FN_ENCHANTED}` not found")
-    else:
-        guard_line = neo.line_of(neo_span, NULL_GUARD_RE)
-        inst_line = neo.first_line_in(neo_span, SAFE_READ)
-        value_line = neo.first_line_in(neo_span, "mobAttackAttr.getValue()")
-        ok = bool(NULL_GUARD_RE.search(neo_body)) and inst_line is not None
-        add(
-            "neo: enchantedMobAttack early-returns on a null attribute instance",
-            ok,
-            f"{neo.path}: enchantedMobAttack @ L{neo_span[0]}-{neo_span[1]}; "
-            f"`{SAFE_READ}` @ {'L' + str(inst_line) if inst_line else 'MISSING'}; "
-            f"null early-return @ {'L' + str(guard_line) if guard_line else 'MISSING'}; "
-            f"`AttributeInstance#getValue` @ {'L' + str(value_line) if value_line else 'MISSING'}",
-        )
-
-    # ---- C1 (forge): inline equivalent, because forge has no helper --------
-    forge_span = forge.span(FN_RESOLVE)
-    forge_body = forge.body(FN_RESOLVE)
-    if not forge.exists:
-        add("forge: resolveMobMeleeAttack null-guards the inline attribute read", False,
-            f"{forge.path}: file not found")
-    elif forge_span is None:
-        add("forge: resolveMobMeleeAttack null-guards the inline attribute read", False,
-            f"{forge.path}: `{FN_RESOLVE}` not found")
-    else:
-        inst_m = INST_RE.search(forge_body)
-        guard_ok = False
-        detail_bits: list[str] = []
-        if not inst_m:
-            detail_bits.append(f"`{SAFE_READ}` MISSING")
-        else:
-            inst = inst_m.group(1)
-            flag_m = re.search(FLAG_RE_TMPL.format(inst=re.escape(inst)), forge_body)
-            inst_line = forge.first_line_in(forge_span, SAFE_READ)
-            detail_bits.append(f"`{SAFE_READ}` @ {'L' + str(inst_line) if inst_line else 'MISSING'}")
-            if not flag_m:
-                detail_bits.append(f"null-derived flag `boolean <flag> = {inst} == null` MISSING")
-            else:
-                flag = flag_m.group(1)
-                deref_ok, deref_detail = guarded_deref(forge_body, inst, flag)
-                flag_line = forge.first_line_in(forge_span, f"boolean {flag} =")
-                guard_ok = deref_ok
-                detail_bits.append(
-                    f"`boolean {flag} = {inst} == null` @ "
-                    f"{'L' + str(flag_line) if flag_line else 'MISSING'}; {deref_detail}"
-                )
-                detail_bits.append(
-                    "no `return 0.0` possible here (void settle method; the guarded "
-                    "ternary branch is the inline equivalent of the early return)"
-                )
-        add(
-            "forge: resolveMobMeleeAttack null-guards the inline attribute read",
-            guard_ok,
-            f"{forge.path}: resolveMobMeleeAttack @ L{forge_span[0]}-{forge_span[1]}; "
-            + "; ".join(detail_bits),
-        )
+    # Both loaders resolve the attack attribute inside the same non-null branch.
+    for line in (neo, forge):
+        name = f"{line.tag}: resolveMobMeleeAttack null-guards the inline attribute read"
+        body = line.body(FN_RESOLVE)
+        instance = INST_RE.search(body)
+        if instance is None:
+            add(name, False, f"{line.path}: nullable attack attribute lookup missing")
+            continue
+        inst = instance.group(1)
+        flag = re.search(FLAG_RE_TMPL.format(inst=re.escape(inst)), body)
+        if flag is None:
+            add(name, False, f"{line.path}: null check for {inst} missing")
+            continue
+        block = re.search(r"if\s*\(\s*opposed\s*&&\s*!\s*" + re.escape(flag.group(1))
+                          + r"\s*\)\s*\{([^{}]*)\}", body)
+        read = f"DiceCombatModifiers.diceAttackAttribute(mob, {inst})"
+        ok = block is not None and block.group(1).count(read) == body.count(read) == 1
+        add(name, ok, f"{line.path}: {read} is only reached for dice battles with an attack attribute")
 
     # ---- C2: attrless branch fed by this hit's vanilla damage ---------------
     def proxy_assert(line: Line, regex: re.Pattern[str], accessor: str, wording: str) -> None:
@@ -433,72 +347,61 @@ def main(argv: list[str] | None = None) -> int:
             ok,
             f"{line.path}: `boolean attrless` @ {'L' + str(flag_line) if flag_line else 'MISSING'}; "
             f"`{accessor}` @ {'L' + str(accessor_line) if accessor_line else 'MISSING'}; "
-            f"`attrless ? (double) {accessor}` @ {'L' + str(proxy_line) if proxy_line else 'MISSING'}"
+            f"attack proxy from `{accessor}` @ {'L' + str(proxy_line) if proxy_line else 'MISSING'}"
             + ("" if MAGIC_FACTOR in body else f"; WARNING `{MAGIC_FACTOR}` absent from this body"),
         )
 
-    proxy_assert(neo, NEO_PROXY_RE, "event.getOriginalDamage()", "PRE-mitigation")
-    proxy_assert(forge, FORGE_PROXY_RE, "event.getAmount()", "POST-mitigation")
+    proxy_assert(neo, NEO_PROXY_RE, "preArmorDamage", "PRE-mitigation")
+    proxy_assert(forge, FORGE_PROXY_RE, "meleeSnapshot.rawDamage()", "PRE-mitigation")
 
-    # ---- C2: mitigation exactly once, paired with the proxy口径 ------------
-    def pairing_assert(
-        line: Line,
-        pre_regex: re.Pattern[str],
-        post_regex: re.Pattern[str],
-        require_skip: bool,
-    ) -> None:
-        span = line.span(FN_RESOLVE)
-        if not line.exists:
-            add(f"{line.tag}: mitigation applied exactly once", False, f"{line.path}: file not found")
-            return
-        if span is None:
-            add(f"{line.tag}: mitigation applied exactly once", False,
-                f"{line.path}: `{FN_RESOLVE}` not found")
-            return
-        body = line.body(FN_RESOLVE)
-        factor_line = line.first_line_in(span, MAGIC_FACTOR)
-        guard_line = line.first_line_in(span, "!attrless")
-        skipped = bool(SKIP_GUARD_RE.search(body))
-        post = bool(post_regex.search(body))
-        pre = bool(pre_regex.search(body))
-        if not factor_line:
-            ok, which = False, f"`{MAGIC_FACTOR}` MISSING (mitigation deleted => not once, but never)"
-        elif post:
-            ok = skipped
-            which = (
-                "POST-mitigation proxy => must SKIP"
-                + (" (skipped)" if skipped else " (NOT skipped => double mitigation)")
-            )
-        elif pre:
-            ok = not skipped
-            which = (
-                "PRE-mitigation proxy => must KEEP"
-                + (" (kept)" if not skipped else " (skipped => mitigation never lands)")
-            )
-        else:
-            ok, which = False, "attrless proxy accessor not recognised"
-        if require_skip and not skipped:
-            ok = False
-        expectation = "skip" if post else "keep" if pre else "unpaired"
-        add(
-            f"{line.tag}: mitigation applied exactly once ({expectation} expected)",
-            ok,
-            f"{line.path}: {which}; `{MAGIC_FACTOR}` @ "
-            f"{'L' + str(factor_line) if factor_line else 'MISSING'}; "
-            f"`if (!attrless)` @ {'L' + str(guard_line) if guard_line else 'none'}",
+    neo_recorder = neo.body("public static void onIncomingCreatureMeleeDamage(")
+    neo_consumer = neo.body("public static void onLivingDamagePre(")
+    add(
+        "neo: capture incoming-adjusted damage before armor and consume it by damage container",
+        "event.addReductionModifier(DamageContainer.Reduction.ARMOR" in neo_recorder
+        and "((DamageRuleRegistry.HitStorage) hit).astralDice$getDamageHit()" in neo_recorder
+        and "capturePreArmorDamage(hit.getNewDamage())" in neo_recorder
+        and "var storage = (DamageRuleRegistry.HitStorage) event.getContainer();" in neo_consumer
+        and "var hit = storage.astralDice$getDamageHit();" in neo_consumer
+        and "hit.preArmorDamage()" in neo_consumer,
+        str(neo.path),
+    )
+
+    snapshot = Line("forge-hit", forge.path.with_name("ForgeMeleeSettlement.java"))
+    mixins = forge.path.parent.parent / "mixin/bridge"
+    capture = Line("forge-snapshot-mixin", mixins / "MeleeDamageSnapshotMixin.java")
+    invocation = Line("forge-invocation-mixin", mixins / "MeleeDamageInvocationMixin.java")
+    scope = snapshot.body("public static void duringHit(")
+    hurt_scope = Line("forge-hurt-scope", forge.path.with_name("ForgeDamageScopePlugin.java"))
+    hurt = hurt_scope.body("private static void scopeHurt(")
+    add(
+        "forge: each hurt invocation owns its snapshot and restores the previous frame in finally",
+        "ForgeMeleeSettlement.duringHit(target, source, amount," in invocation.body(
+            "private void astralDice$scopeMeleeSnapshot("
         )
+        and capture.exists and "ForgeHooks;onLivingHurt(" in capture.path.read_text(encoding="utf-8")
+        and "new Snapshot(target.getAbsorptionAmount(), shield, hit.rawDamage)" in snapshot.body(
+            "public static void captureAbsorption("
+        )
+        and "hit.target == target && hit.source == source" in snapshot.body("private static Hit currentHit(")
+        and "finally" in scope and "hit.applyingDamage = false" in scope
+        and "return previous" in snapshot.body("public static Hit enter(")
+        and "CURRENT.set(previous)" in snapshot.body("public static void exit(")
+        and 'SETTLEMENT, "enter"' in hurt
+        and "method.instructions.insertBefore(instruction, restore(previous))" in hurt
+        and "new TryCatchBlockNode(start, end, handler, null)" in hurt
+        and "method.instructions.add(restore(previous))" in hurt
+        and 'SETTLEMENT, "exit"' in hurt_scope.body("private static InsnList restore(")
+        and "ForgeMeleeSettlement.snapshotFor(target, source)" in forge.body("public static void onLivingDamagePre("),
+        f"{snapshot.path} via {invocation.path}",
+    )
 
-    pairing_assert(neo, NEO_PROXY_RE, NEO_PROXY_POST_RE, require_skip=False)
-    pairing_assert(forge, NEO_PROXY_RE, FORGE_PROXY_RE, require_skip=True)
-
-    # ---- false-green guard: the factor must still exist in both mob paths --
     for line in (neo, forge):
-        span = line.span(FN_RESOLVE)
-        in_body = bool(span) and MAGIC_FACTOR in line.body(FN_RESOLVE)
+        body = line.body(FN_RESOLVE)
         add(
-            f"{line.tag}: magicAbsorbFactor still applied in the mob melee path",
-            in_body,
-            f"{line.path}:{line.lines_in(span, MAGIC_FACTOR) or 'MISSING'}",
+            f"{line.tag}: magicAbsorbFactor applied exactly once to the pre-mitigation attack",
+            body.count(MAGIC_FACTOR) == 1 and not SKIP_GUARD_RE.search(body),
+            f"{line.path}:{line.lines_in(line.span(FN_RESOLVE), MAGIC_FACTOR) or 'MISSING'}",
         )
 
     # ---- EOL gate (assertion 11): repo baseline is LF, so no CR at all ------

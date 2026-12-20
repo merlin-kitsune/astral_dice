@@ -11,7 +11,7 @@ import net.minecraft.world.item.ItemStack;
 import java.util.List;
 
 /**
- * 星愿铁砧升星的**唯一事实源**（2026-11-15 用户裁决）。
+ * 星愿铁砧升星的**唯一事实源**。
  *
  * <p>把原先散落在 {@code event.AnvilUpgradeHandler} 与星愿铁砧菜单里的数值收在一处，四个入口：
  * <ul>
@@ -148,7 +148,7 @@ public final class DiceStarUpgrade {
         return fromData > 0 ? fromData : fallbackXpCost(tier);
     }
 
-    private static int diceTier(ItemStack input) {
+    public static int diceTier(ItemStack input) {
         if (input == null || input.isEmpty()) return -1;
         if (input.is(ModTags.Items.DICE_T0)) return 0;
         if (input.is(ModTags.Items.DICE_T1)) return 1;

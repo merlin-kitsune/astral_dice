@@ -99,7 +99,7 @@ public abstract class EffectRenderingInventoryScreenMixin {
         if (id == null) return;
         String key = "effect." + id + ".description";
         if (!I18n.exists(key)) return;
-        tooltip.add(Component.translatable(key).withStyle(ChatFormatting.GRAY));
+        tooltip.add(Component.literal(I18n.get(key)).withStyle(ChatFormatting.GRAY));
     }
 
     /**

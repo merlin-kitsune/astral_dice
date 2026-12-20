@@ -16,10 +16,9 @@
   - **两条 NeoForge 线**（`neoforge-1.21.1` / `neoforge-26.1.2`）：
     `yShift = max(leftHeight, rightHeight) + (68 - 59)`、`y = guiHeight - max(yShift, 68)`。
     NeoForge 已把 `Gui.leftHeight` / `Gui.rightHeight` patch 为 `public`，库可直接读取。
-  - **`forge-1.20.1` / `fabric-1.20.1`**：**行为不变**。原版 1.20.1 没有这套机制 ——
+  - **`forge-1.20.1`**：**行为不变**。原版 1.20.1 没有这套机制 ——
     物品名与动作栏都处于固定位置，无从对齐。
 
 ## 变更
 
-- 四平台版本 `1.0.11` -> `1.0.12`（库版本在 1.21.1 / 1.20.1 / 26.1.2 / Fabric 之间是**共用**的；
-  只有 Fabric 子项目的**模组**版本保留独立的 `-alpha.N` 后缀）。
+- 三个子项目由 `1.0.11` 升级到 `1.0.12`。

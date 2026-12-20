@@ -1,51 +1,69 @@
 package com.merlinkitsune.astral_dice.mixin.bridge;
 
-import com.merlinkitsune.astral_dice.combat.DamageBridge;
-import com.merlinkitsune.starengine.api.combat.damage.DamagePhase;
+import com.merlinkitsune.astral_dice.combat.ForgeMeleeSettlement;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import java.util.ArrayDeque;
-import java.util.Deque;
-
-/**
- * Forge 1.20.1 没有原生的「实际扣血之后」事件：{@code LivingDamageEvent} 在扣血前派发，
- * {@code LivingDeathEvent} 只在死亡时派发。这里用 {@code actuallyHurt} 的 HEAD/RETURN 配对，
- * 以「进入方法时的生命值 - 返回时的生命值」作为实际扣血量，补齐 {@link DamagePhase#POST}。
- *
- * <p>用 ThreadLocal 栈而不是单个字段，保证伤害钩子内部再次造成伤害时（嵌套调用）仍能正确配对。
- * 早退路径（无敌、事件取消、伤害为 0）同样会走到 RETURN，此时生命值差为 0，不派发 POST。
- */
-@Mixin(LivingEntity.class)
+/** Record health and absorption loss at the native writes, outside mod hook callbacks. */
+@Mixin({LivingEntity.class, Player.class})
 public abstract class LivingDamagePostBridgeMixin {
-
-    private static final ThreadLocal<Deque<Float>> ASTRAL_DICE_HEALTH_BEFORE =
-            ThreadLocal.withInitial(ArrayDeque::new);
-
-    @Inject(
-            method = "actuallyHurt(Lnet/minecraft/world/damagesource/DamageSource;F)V",
-            at = @At("HEAD"))
-    private void astralDice$recordHealthBefore(DamageSource source, float amount, CallbackInfo ci) {
-        ASTRAL_DICE_HEALTH_BEFORE.get().push(((LivingEntity) (Object) this).getHealth());
+    @ModifyArg(method = "actuallyHurt(Lnet/minecraft/world/damagesource/DamageSource;F)V",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;setHealth(F)V"),
+            require = 0)
+    private float astralDice$beforeLivingHealthWrite(float nextHealth) {
+        ForgeMeleeSettlement.beforeHealthWrite((LivingEntity) (Object) this, nextHealth);
+        return nextHealth;
     }
 
-    @Inject(
-            method = "actuallyHurt(Lnet/minecraft/world/damagesource/DamageSource;F)V",
-            at = @At("RETURN"))
-    private void astralDice$firePost(DamageSource source, float amount, CallbackInfo ci) {
-        Deque<Float> stack = ASTRAL_DICE_HEALTH_BEFORE.get();
-        Float before = stack.poll();
-        if (before == null) {
-            return;
-        }
-        LivingEntity self = (LivingEntity) (Object) this;
-        float dealt = before - self.getHealth();
-        if (dealt > 0.0F) {
-            DamageBridge.fire(DamagePhase.POST, self, source, dealt);
-        }
+    @ModifyArg(method = "actuallyHurt(Lnet/minecraft/world/damagesource/DamageSource;F)V",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;setHealth(F)V"),
+            require = 0)
+    private float astralDice$beforePlayerHealthWrite(float nextHealth) {
+        ForgeMeleeSettlement.beforeHealthWrite((LivingEntity) (Object) this, nextHealth);
+        return nextHealth;
+    }
+
+    @Inject(method = "actuallyHurt(Lnet/minecraft/world/damagesource/DamageSource;F)V",
+            at = {
+                    @At(value = "INVOKE", shift = At.Shift.AFTER,
+                            target = "Lnet/minecraft/world/entity/LivingEntity;setHealth(F)V"),
+                    @At(value = "INVOKE", shift = At.Shift.AFTER,
+                            target = "Lnet/minecraft/world/entity/player/Player;setHealth(F)V")
+            }, require = 1)
+    private void astralDice$afterHealthWrite(DamageSource source, float amount, CallbackInfo callback) {
+        ForgeMeleeSettlement.afterHealthWrite((LivingEntity) (Object) this, source);
+    }
+
+    @ModifyArg(method = "actuallyHurt(Lnet/minecraft/world/damagesource/DamageSource;F)V",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;setAbsorptionAmount(F)V", ordinal = 0),
+            require = 0)
+    private float astralDice$beforeLivingAbsorptionWrite(float nextAbsorption) {
+        ForgeMeleeSettlement.beforeAbsorptionWrite((LivingEntity) (Object) this);
+        return nextAbsorption;
+    }
+
+    @ModifyArg(method = "actuallyHurt(Lnet/minecraft/world/damagesource/DamageSource;F)V",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;setAbsorptionAmount(F)V", ordinal = 0),
+            require = 0)
+    private float astralDice$beforePlayerAbsorptionWrite(float nextAbsorption) {
+        ForgeMeleeSettlement.beforeAbsorptionWrite((LivingEntity) (Object) this);
+        return nextAbsorption;
+    }
+
+    @Inject(method = "actuallyHurt(Lnet/minecraft/world/damagesource/DamageSource;F)V",
+            at = {
+                    @At(value = "INVOKE", shift = At.Shift.AFTER, ordinal = 0,
+                            target = "Lnet/minecraft/world/entity/LivingEntity;setAbsorptionAmount(F)V"),
+                    @At(value = "INVOKE", shift = At.Shift.AFTER, ordinal = 0,
+                            target = "Lnet/minecraft/world/entity/player/Player;setAbsorptionAmount(F)V")
+            }, require = 1)
+    private void astralDice$afterAbsorptionWrite(DamageSource source, float amount, CallbackInfo callback) {
+        ForgeMeleeSettlement.afterAbsorptionWrite((LivingEntity) (Object) this, source);
     }
 }

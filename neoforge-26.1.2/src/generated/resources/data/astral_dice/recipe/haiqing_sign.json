@@ -6,12 +6,13 @@
     "D": "astral_dice:diamond_dice",
     "E": "astral_dice:blank_sign",
     "G": "minecraft:gold_ingot",
-    "L": "minecraft:prismarine_crystals"
+    "L": "minecraft:prismarine_crystals",
+    "P": "astral_dice:star_plate"
   },
   "pattern": [
     "GCG",
     "LEL",
-    "GDG"
+    "PDP"
   ],
   "result": {
     "id": "astral_dice:haiqing_sign"

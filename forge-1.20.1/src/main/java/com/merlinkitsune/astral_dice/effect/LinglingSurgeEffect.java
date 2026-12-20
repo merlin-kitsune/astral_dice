@@ -4,10 +4,10 @@ import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
 
 /**
- * 「能量突击」:怪力乱神立牌(lingling)主动施加于**自身**的有限时长效果(1:00 = 1200 tick)。
+ * 「能量突击」:怪力乱神立牌(lingling)主动施加于**自身**的有限时长效果(2:00 = 2400 tick)。
  *
  * <p>技能原文(规格 §5):「立即获得 1 张强化拒止;当前充能层数转化为攻击力与移动速度
- * (每层攻击力 +1、移动速度 +1%),持续 1:00」。
+ * (每层攻击力 +1、移动速度 +1%),持续 2:00」。
  *
  * <p><b>本效果自身不带任何属性修饰器</b> —— 与 1.21.1 蓝本
  * {@code neoforge-1.21.1/.../effect/LinglingSurgeEffect.java} 同口径:层数会随「强化拒止吸附目标数」
@@ -24,8 +24,8 @@ import net.minecraft.world.effect.MobEffectCategory;
  * {@code RegistryObject} ⇒ 全部引用处必须 {@code .get()}(1.21.1 侧是 {@code Holder<MobEffect>})。
  */
 public class LinglingSurgeEffect extends MobEffect {
-    /** 效果时长:1:00 = 1200 tick(规格 §5「持续 1200t」) */
-    public static final int DURATION_TICKS = 1200;
+    /** 效果时长:2:00 = 2400 tick(规格 §5「持续 1200t」) */
+    public static final int DURATION_TICKS = 2400;
 
     public LinglingSurgeEffect() {
         super(MobEffectCategory.BENEFICIAL, 0xFF6B2A);

@@ -115,7 +115,7 @@ public class CardChoiceMenu extends AbstractContainerMenu {
     /**
      * 已达下限（确认按钮的唯一显示/响应判据）。
      *
-     * <p>2026-11-08：旧口径 {@code filledSlots() == slotCount}（必须放满）改为 {@code >= minSlots}
+     * <p>旧口径 {@code filledSlots() == slotCount}（必须放满）改为 {@code >= minSlots}
      * —— 少主立牌「强者怜悯」允许 1~3 张任选，空槽不参与结算。
      */
     public boolean isComplete() {
@@ -136,7 +136,7 @@ public class CardChoiceMenu extends AbstractContainerMenu {
     /**
      * 服务端确认：校验后逐张消耗 1 张（1.21.1 = {@code ItemStack#consume(1, player)}）。
      *
-     * <p>2026-11-08：支持空槽 —— 空槽（或类型不符的槽）**跳过不消耗**，只要求实放张数
+     * <p>支持空槽 —— 空槽（或类型不符的槽）**跳过不消耗**，只要求实放张数
      * {@code >= minSlots}；返回值即「本次真正交出的卡牌」，数量可能小于 {@link #slotCount()}。
      */
     public List<ItemStack> consumeSelection(Player player) {

@@ -1,0 +1,2628 @@
+{
+  "name": "astral_dice.guide.name",
+  "category": "astral_dice:start",
+  "icon": "astral_dice:dice",
+  "pages": [
+    {
+      "type": "patchouli:image",
+      "images": [
+        "astral_dice:textures/gui/ren/en_us/page_01.png"
+      ],
+      "border": false,
+      "ren_text": "Mouse, stop blocking the title!\nWelcome to the party! I'm Game Master Ren!\nHuh? Who said the creator can't jump in and play?\n\"pamagames\" even named me the strongest player in Union City!\n...Don't buy it? Then learn the rules and challenge me!\nMouse, bring over the scoreboard!\nEquip a Die to join Dice Battles.\nSwap in a Sign to try a character's signature trick.\nBattle Cards go in your Die; Effect Cards are used from hand.\nSlot Chips into Curios for extra perks.",
+      "ren_links": [
+        {
+          "rect": [
+            189,
+            499,
+            52,
+            52
+          ],
+          "label": "Dice"
+        },
+        {
+          "rect": [
+            169,
+            491,
+            558,
+            68
+          ],
+          "label": "Dice",
+          "to": 1
+        },
+        {
+          "rect": [
+            189,
+            582,
+            52,
+            52
+          ],
+          "label": "Mimi Sign"
+        },
+        {
+          "rect": [
+            169,
+            574,
+            558,
+            68
+          ],
+          "label": "Signs",
+          "to": 4
+        },
+        {
+          "rect": [
+            189,
+            665,
+            52,
+            52
+          ],
+          "label": "Donut"
+        },
+        {
+          "rect": [
+            169,
+            657,
+            558,
+            68
+          ],
+          "label": "Cards",
+          "to": 6
+        },
+        {
+          "rect": [
+            189,
+            748,
+            52,
+            52
+          ],
+          "label": "Large Backpack"
+        },
+        {
+          "rect": [
+            169,
+            740,
+            558,
+            68
+          ],
+          "label": "Chips",
+          "to": 7
+        },
+        {
+          "rect": [
+            831,
+            324,
+            551,
+            31
+          ],
+          "label": "Go to p. 17",
+          "to": 8
+        },
+        {
+          "rect": [
+            831,
+            359,
+            551,
+            31
+          ],
+          "label": "Go to p. 21",
+          "to": 10
+        },
+        {
+          "rect": [
+            874,
+            447,
+            56,
+            56
+          ],
+          "label": "Die Slot"
+        },
+        {
+          "rect": [
+            874,
+            529,
+            56,
+            56
+          ],
+          "label": "Sign Slot"
+        },
+        {
+          "rect": [
+            962,
+            456,
+            124,
+            124
+          ],
+          "label": "Ren Sign"
+        },
+        {
+          "rect": [
+            1154,
+            453,
+            54,
+            42
+          ],
+          "label": "Party"
+        },
+        {
+          "rect": [
+            1157,
+            530,
+            48,
+            48
+          ],
+          "label": "Star Coin Wallet"
+        },
+        {
+          "rect": [
+            1279,
+            830,
+            116,
+            85
+          ],
+          "label": "Next Page",
+          "to": 1
+        },
+        {
+          "rect": [
+            719,
+            58,
+            122,
+            110
+          ],
+          "label": "Index",
+          "to": 12
+        },
+        {
+          "rect": [
+            1460,
+            190,
+            90,
+            111
+          ],
+          "label": "Start with a Single Die",
+          "to": 0
+        },
+        {
+          "rect": [
+            1460,
+            341,
+            73,
+            111
+          ],
+          "label": "Put Signs & Cards to Work",
+          "to": 4
+        },
+        {
+          "rect": [
+            1460,
+            492,
+            73,
+            111
+          ],
+          "label": "Slot Chips & Start Research",
+          "to": 7
+        },
+        {
+          "rect": [
+            1460,
+            643,
+            73,
+            111
+          ],
+          "label": "Bring the Party to Everyone",
+          "to": 10
+        }
+      ]
+    },
+    {
+      "type": "patchouli:image",
+      "images": [
+        "astral_dice:textures/gui/ren/en_us/page_02.png"
+      ],
+      "border": false,
+      "ren_text": "Check your pockets first\nOpen your inventory, enter Curios, and look for the Dice & Sign slots.\nDon't see a Chip slot yet? No worries, we'll get there.\nFound a Mystery Flash Drive? Jump ahead to page 17.\nFound a Strange Question Mark... hands off! Flip to page 21.\nYour inventory also has the Star Coin Wallet and Party tab.\nYou usually get a Party Community Terminal on your first login.\nDidn't get one? Flip to page 17 and craft it.\nTo replace this book, craft 1 Book + 1 Star Coin,\nanywhere on the grid."
+    },
+    {
+      "type": "patchouli:image",
+      "images": [
+        "astral_dice:textures/gui/ren/en_us/page_03.png"
+      ],
+      "border": false,
+      "ren_text": "Make two and save a trip\nPut 1 Block of Quartz in the center and surround it with Redstone Dust.\nBoom—one basic Die, ready to roll!\nIf you've got spare materials, craft a second one now.\nEquip one, and save the other for crafting a Sign.\nBasic Dice: 1 Block of Quartz, 8 Redstone Dust.\nLoot chests can also hold a Glass Dice.\nIf you die wearing it, both the Glass Dice and its Battle Cards are lost.",
+      "ren_links": [
+        {
+          "rect": [
+            214,
+            443,
+            64,
+            64
+          ],
+          "label": "Redstone Dust"
+        },
+        {
+          "rect": [
+            290,
+            443,
+            64,
+            64
+          ],
+          "label": "Redstone Dust"
+        },
+        {
+          "rect": [
+            366,
+            443,
+            64,
+            64
+          ],
+          "label": "Redstone Dust"
+        },
+        {
+          "rect": [
+            214,
+            519,
+            64,
+            64
+          ],
+          "label": "Redstone Dust"
+        },
+        {
+          "rect": [
+            290,
+            519,
+            64,
+            64
+          ],
+          "label": "Block of Quartz"
+        },
+        {
+          "rect": [
+            366,
+            519,
+            64,
+            64
+          ],
+          "label": "Redstone Dust"
+        },
+        {
+          "rect": [
+            214,
+            595,
+            64,
+            64
+          ],
+          "label": "Redstone Dust"
+        },
+        {
+          "rect": [
+            290,
+            595,
+            64,
+            64
+          ],
+          "label": "Redstone Dust"
+        },
+        {
+          "rect": [
+            366,
+            595,
+            64,
+            64
+          ],
+          "label": "Redstone Dust"
+        },
+        {
+          "rect": [
+            552,
+            478,
+            112,
+            112
+          ],
+          "label": "Dice"
+        },
+        {
+          "rect": [
+            169,
+            830,
+            116,
+            85
+          ],
+          "label": "Previous Page",
+          "to": 0
+        },
+        {
+          "rect": [
+            931,
+            325,
+            26,
+            28
+          ],
+          "label": "{cards}",
+          "wide_rect": [
+            921,
+            325,
+            78,
+            28
+          ]
+        },
+        {
+          "rect": [
+            851,
+            499,
+            71,
+            71
+          ],
+          "label": "Dice"
+        },
+        {
+          "rect": [
+            1012,
+            499,
+            71,
+            71
+          ],
+          "label": "Die Slot"
+        },
+        {
+          "rect": [
+            1113,
+            510,
+            58,
+            42
+          ],
+          "label": "{cards}",
+          "wide_rect": [
+            1093,
+            510,
+            104,
+            42
+          ]
+        },
+        {
+          "rect": [
+            835,
+            699,
+            32,
+            28
+          ],
+          "label": "{cards}",
+          "wide_rect": [
+            835,
+            699,
+            108,
+            28
+          ]
+        },
+        {
+          "rect": [
+            835,
+            732,
+            32,
+            28
+          ],
+          "label": "{skill}",
+          "wide_rect": [
+            835,
+            732,
+            108,
+            28
+          ]
+        },
+        {
+          "rect": [
+            1279,
+            830,
+            116,
+            85
+          ],
+          "label": "Next Page",
+          "to": 2
+        },
+        {
+          "rect": [
+            719,
+            58,
+            122,
+            110
+          ],
+          "label": "Index",
+          "to": 12
+        },
+        {
+          "rect": [
+            1460,
+            190,
+            90,
+            111
+          ],
+          "label": "Start with a Single Die",
+          "to": 0
+        },
+        {
+          "rect": [
+            1460,
+            341,
+            73,
+            111
+          ],
+          "label": "Put Signs & Cards to Work",
+          "to": 4
+        },
+        {
+          "rect": [
+            1460,
+            492,
+            73,
+            111
+          ],
+          "label": "Slot Chips & Start Research",
+          "to": 7
+        },
+        {
+          "rect": [
+            1460,
+            643,
+            73,
+            111
+          ],
+          "label": "Bring the Party to Everyone",
+          "to": 10
+        }
+      ]
+    },
+    {
+      "type": "patchouli:image",
+      "images": [
+        "astral_dice:textures/gui/ren/en_us/page_04.png"
+      ],
+      "border": false,
+      "ren_text": "Where do I put the Die?\nWait—why are you squeezing it? Gonna chuck it at a zombie?\nOpen Curios and place the Die into the Dice slot.\nNow press {cards}. If the Card Inventory opens, you nailed it!\nEmpty is fine—I'll take you card shopping next.\n{cards}  Open Card Inventory\n{skill}  Activate Sign Skill\nRebound your keys? Use your own setup.\nLook under \"Astral Dice Play\" in Key Binds.",
+      "ren_wide": {
+        "cards": "astral_dice:textures/gui/ren/en_us/page_04_cards.png",
+        "skill": "astral_dice:textures/gui/ren/en_us/page_04_skill.png",
+        "both": "astral_dice:textures/gui/ren/en_us/page_04_both.png"
+      }
+    },
+    {
+      "type": "patchouli:image",
+      "images": [
+        "astral_dice:textures/gui/ren/en_us/page_05.png"
+      ],
+      "border": false,
+      "ren_text": "That zombie right there!\nPick a lone zombie, draw a sword, let attack charge fill, and swing!\nSee the dice rolls on both sides? You're in a Dice Battle!\nCheck your status effects too. Spot Dice God's Blessing?\nHey, don't just stare—the zombie didn't hit pause!\nEquip a Die first, then melee with a Dice-Battle-eligible weapon.\nAn Iron Sword is perfect for your first practice run.\nBare hands or pickaxes won't start a Dice Battle.",
+      "ren_links": [
+        {
+          "rect": [
+            211,
+            488,
+            98,
+            98
+          ],
+          "label": "Ren Sign"
+        },
+        {
+          "rect": [
+            303,
+            482,
+            70,
+            70
+          ],
+          "label": "Iron Sword"
+        },
+        {
+          "rect": [
+            577,
+            485,
+            105,
+            105
+          ],
+          "label": "Zombie"
+        },
+        {
+          "rect": [
+            337,
+            601,
+            36,
+            36
+          ],
+          "label": "Dice Blessing"
+        },
+        {
+          "rect": [
+            169,
+            830,
+            116,
+            85
+          ],
+          "label": "Previous Page",
+          "to": 1
+        },
+        {
+          "rect": [
+            874,
+            470,
+            64,
+            64
+          ],
+          "label": "Iron Sword"
+        },
+        {
+          "rect": [
+            1185,
+            470,
+            64,
+            64
+          ],
+          "label": "Zombie"
+        },
+        {
+          "rect": [
+            1279,
+            830,
+            116,
+            85
+          ],
+          "label": "Next Page",
+          "to": 3
+        },
+        {
+          "rect": [
+            719,
+            58,
+            122,
+            110
+          ],
+          "label": "Index",
+          "to": 12
+        },
+        {
+          "rect": [
+            1460,
+            190,
+            90,
+            111
+          ],
+          "label": "Start with a Single Die",
+          "to": 0
+        },
+        {
+          "rect": [
+            1460,
+            341,
+            73,
+            111
+          ],
+          "label": "Put Signs & Cards to Work",
+          "to": 4
+        },
+        {
+          "rect": [
+            1460,
+            492,
+            73,
+            111
+          ],
+          "label": "Slot Chips & Start Research",
+          "to": 7
+        },
+        {
+          "rect": [
+            1460,
+            643,
+            73,
+            111
+          ],
+          "label": "Bring the Party to Everyone",
+          "to": 10
+        }
+      ]
+    },
+    {
+      "type": "patchouli:image",
+      "images": [
+        "astral_dice:textures/gui/ren/en_us/page_06.png"
+      ],
+      "border": false,
+      "ren_text": "Only 2 damage?\nYou rolled 4, the zombie rolled 2—so you guessed 2 damage?\nNope! Add your roll to your ATK,\nand its roll to its DEF, then subtract.\nThere we go! Write that down, Mouse!\nAssuming only ATK, DEF, and dice rolls apply:\nYour Attack:  5 + 4 = 9\nIts Defense:  3 + 2 = 5\nDamage Dealt: 9 − 5 = 4"
+    },
+    {
+      "type": "patchouli:image",
+      "images": [
+        "astral_dice:textures/gui/ren/en_us/page_07.png"
+      ],
+      "border": false,
+      "ren_text": "Hey, where's that Star Coin?\nI literally saw you pick it up. Open wide, Mouse...\nOh, it's in the wallet. Okay, my bad!\nWith auto-deposit on, looted Star Coins go straight into your balance.\nOpen your inventory and check how many are inside!\nLooting chests and defeating mobs like zombies\ncan both drop Star Coins.\nKeep Blank Chips, Golden Star Plates, and Flash Drives too—\nyou'll need them later.",
+      "ren_links": [
+        {
+          "rect": [
+            198,
+            487,
+            50,
+            50
+          ],
+          "label": "Star Coin"
+        },
+        {
+          "rect": [
+            529,
+            487,
+            50,
+            50
+          ],
+          "label": "Star Coin"
+        },
+        {
+          "rect": [
+            169,
+            830,
+            116,
+            85
+          ],
+          "label": "Previous Page",
+          "to": 2
+        },
+        {
+          "rect": [
+            884,
+            451,
+            59,
+            59
+          ],
+          "label": "Star Coin"
+        },
+        {
+          "rect": [
+            955,
+            451,
+            59,
+            59
+          ],
+          "label": "Star Coin"
+        },
+        {
+          "rect": [
+            1026,
+            451,
+            59,
+            59
+          ],
+          "label": "Star Coin"
+        },
+        {
+          "rect": [
+            884,
+            522,
+            59,
+            59
+          ],
+          "label": "Star Coin"
+        },
+        {
+          "rect": [
+            955,
+            522,
+            59,
+            59
+          ],
+          "label": "Clay Ball"
+        },
+        {
+          "rect": [
+            1026,
+            522,
+            59,
+            59
+          ],
+          "label": "Star Coin"
+        },
+        {
+          "rect": [
+            884,
+            593,
+            59,
+            59
+          ],
+          "label": "Star Coin"
+        },
+        {
+          "rect": [
+            955,
+            593,
+            59,
+            59
+          ],
+          "label": "Star Coin"
+        },
+        {
+          "rect": [
+            1026,
+            593,
+            59,
+            59
+          ],
+          "label": "Star Coin"
+        },
+        {
+          "rect": [
+            1214,
+            479,
+            112,
+            112
+          ],
+          "label": "Blank Sign"
+        },
+        {
+          "rect": [
+            1279,
+            830,
+            116,
+            85
+          ],
+          "label": "Next Page",
+          "to": 4
+        },
+        {
+          "rect": [
+            719,
+            58,
+            122,
+            110
+          ],
+          "label": "Index",
+          "to": 12
+        },
+        {
+          "rect": [
+            1460,
+            190,
+            90,
+            111
+          ],
+          "label": "Start with a Single Die",
+          "to": 0
+        },
+        {
+          "rect": [
+            1460,
+            341,
+            73,
+            111
+          ],
+          "label": "Put Signs & Cards to Work",
+          "to": 4
+        },
+        {
+          "rect": [
+            1460,
+            492,
+            73,
+            111
+          ],
+          "label": "Slot Chips & Start Research",
+          "to": 7
+        },
+        {
+          "rect": [
+            1460,
+            643,
+            73,
+            111
+          ],
+          "label": "Bring the Party to Everyone",
+          "to": 10
+        }
+      ]
+    },
+    {
+      "type": "patchouli:image",
+      "images": [
+        "astral_dice:textures/gui/ren/en_us/page_08.png"
+      ],
+      "border": false,
+      "ren_text": "Crafting tables only take cash\nThe crafting table won't pull coins out of your wallet for you.\nLeft-click the Star Coin button to withdraw 1 coin at a time.\nHold Shift and click to withdraw as many as you can hold.\nSurround 1 Clay Ball with 8 Star Coins to craft a Blank Sign.\nDon't pack up the table yet—you'll need it next page!\nBlank Sign, Mimi Sign, and Card Shop\nneed 13 Star Coins total (before buying cards).\nClick the wallet button to deposit extras. 1 Bag = 9 Coins.\nIf the wallet is off, coins stay in your inventory."
+    },
+    {
+      "type": "patchouli:image",
+      "images": [
+        "astral_dice:textures/gui/ren/en_us/page_09.png"
+      ],
+      "border": false,
+      "ren_text": "Mimi, you're on restock duty!\n\"Roger!... Wait, overtime again today?\"\nMeet our mascot, Mimi!\nI first ran into her working at a convenience store.\nWhile she stocks up, let's craft a Mimi Sign.\nBlank Sign in the center, spare basic Die right underneath.\nYep—the extra one you made earlier!\nTop:    White Dye   White Dye   White Dye\nMiddle: Star Coin   Blank Sign  Star Coin\nBottom: Blue Dye    Basic Dice  Blue Dye\nDifferent characters require different Dice types.",
+      "ren_links": [
+        {
+          "rect": [
+            238,
+            485,
+            48,
+            48
+          ],
+          "label": "White Dye"
+        },
+        {
+          "rect": [
+            298,
+            485,
+            48,
+            48
+          ],
+          "label": "White Dye"
+        },
+        {
+          "rect": [
+            358,
+            485,
+            48,
+            48
+          ],
+          "label": "White Dye"
+        },
+        {
+          "rect": [
+            238,
+            545,
+            48,
+            48
+          ],
+          "label": "Star Coin"
+        },
+        {
+          "rect": [
+            298,
+            545,
+            48,
+            48
+          ],
+          "label": "Blank Sign"
+        },
+        {
+          "rect": [
+            358,
+            545,
+            48,
+            48
+          ],
+          "label": "Star Coin"
+        },
+        {
+          "rect": [
+            238,
+            605,
+            48,
+            48
+          ],
+          "label": "Blue Dye"
+        },
+        {
+          "rect": [
+            298,
+            605,
+            48,
+            48
+          ],
+          "label": "Dice"
+        },
+        {
+          "rect": [
+            358,
+            605,
+            48,
+            48
+          ],
+          "label": "Blue Dye"
+        },
+        {
+          "rect": [
+            552,
+            496,
+            112,
+            112
+          ],
+          "label": "Mimi Sign"
+        },
+        {
+          "rect": [
+            169,
+            830,
+            116,
+            85
+          ],
+          "label": "Previous Page",
+          "to": 3
+        },
+        {
+          "rect": [
+            883,
+            522,
+            60,
+            60
+          ],
+          "label": "Dice"
+        },
+        {
+          "rect": [
+            1007,
+            522,
+            60,
+            60
+          ],
+          "label": "Mimi Sign"
+        },
+        {
+          "rect": [
+            1195,
+            518,
+            69,
+            69
+          ],
+          "label": "Chip Slot"
+        },
+        {
+          "rect": [
+            1279,
+            830,
+            116,
+            85
+          ],
+          "label": "Next Page",
+          "to": 5
+        },
+        {
+          "rect": [
+            719,
+            58,
+            122,
+            110
+          ],
+          "label": "Index",
+          "to": 12
+        },
+        {
+          "rect": [
+            1460,
+            190,
+            73,
+            111
+          ],
+          "label": "Start with a Single Die",
+          "to": 0
+        },
+        {
+          "rect": [
+            1460,
+            341,
+            90,
+            111
+          ],
+          "label": "Put Signs & Cards to Work",
+          "to": 4
+        },
+        {
+          "rect": [
+            1460,
+            492,
+            73,
+            111
+          ],
+          "label": "Slot Chips & Start Research",
+          "to": 7
+        },
+        {
+          "rect": [
+            1460,
+            643,
+            73,
+            111
+          ],
+          "label": "Bring the Party to Everyone",
+          "to": 10
+        }
+      ]
+    },
+    {
+      "type": "patchouli:image",
+      "images": [
+        "astral_dice:textures/gui/ren/en_us/page_10.png"
+      ],
+      "border": false,
+      "ren_text": "Whoa, an extra slot!\nPlace the Mimi Sign in your Sign slot and check Curios again.\nSee the extra Chip slot? Mimi's passive is active!\nJust don't unequip your Die—without it,\nneither your Sign's active nor passive skill works.\n...Mimi, don't take your name tag off either!\nHover over a Sign to see its skills and cooldown.\nHold Shift to view upgrade tiers.\nWant Jasmine Sign? Grab 4 Sugar Cane, 3 Iron Ingots,\nplus 1 Blank Sign and 1 Basic Dice."
+    },
+    {
+      "type": "patchouli:image",
+      "images": [
+        "astral_dice:textures/gui/ren/en_us/page_11.png"
+      ],
+      "border": false,
+      "ren_text": "Restock with empty hands?\nFinish this delivery and clock out, Mimi!\nStash any cards you want to keep in a chest first so they aren't swapped.\nGot both your Die and Mimi Sign equipped?\nWait for \"Active Skill Ready\" and press {skill}!\n\"All stocked! Clocking out now~\"\nLook—even with 0 cards handed over, you still got 1 back!\nRestock collects all cards in your inventory,\nand replaces them with the same count + 1 random card.\nHand in 0 → get 1.\nHand in 2 → get 3.",
+      "ren_links": [
+        {
+          "rect": [
+            653,
+            360,
+            32,
+            28
+          ],
+          "label": "{skill}",
+          "wide_rect": [
+            615,
+            360,
+            99,
+            28
+          ]
+        },
+        {
+          "rect": [
+            407,
+            545,
+            68,
+            42
+          ],
+          "label": "{skill}",
+          "wide_rect": [
+            383,
+            545,
+            116,
+            42
+          ]
+        },
+        {
+          "rect": [
+            169,
+            830,
+            116,
+            85
+          ],
+          "label": "Previous Page",
+          "to": 4
+        },
+        {
+          "rect": [
+            1070,
+            180,
+            35,
+            36
+          ],
+          "label": "{skill}",
+          "wide_rect": [
+            1053,
+            180,
+            86,
+            36
+          ]
+        },
+        {
+          "rect": [
+            1339,
+            255,
+            32,
+            28
+          ],
+          "label": "{skill}",
+          "wide_rect": [
+            1281,
+            255,
+            96,
+            28
+          ]
+        },
+        {
+          "rect": [
+            887,
+            517,
+            56,
+            56
+          ],
+          "label": "Mimi Sign"
+        },
+        {
+          "rect": [
+            1083,
+            517,
+            56,
+            56
+          ],
+          "label": "Ren Sign"
+        },
+        {
+          "rect": [
+            1279,
+            517,
+            56,
+            56
+          ],
+          "label": "A.L. Sign"
+        },
+        {
+          "rect": [
+            1279,
+            830,
+            116,
+            85
+          ],
+          "label": "Next Page",
+          "to": 6
+        },
+        {
+          "rect": [
+            719,
+            58,
+            122,
+            110
+          ],
+          "label": "Index",
+          "to": 12
+        },
+        {
+          "rect": [
+            1460,
+            190,
+            73,
+            111
+          ],
+          "label": "Start with a Single Die",
+          "to": 0
+        },
+        {
+          "rect": [
+            1460,
+            341,
+            90,
+            111
+          ],
+          "label": "Put Signs & Cards to Work",
+          "to": 4
+        },
+        {
+          "rect": [
+            1460,
+            492,
+            73,
+            111
+          ],
+          "label": "Slot Chips & Start Research",
+          "to": 7
+        },
+        {
+          "rect": [
+            1460,
+            643,
+            73,
+            111
+          ],
+          "label": "Bring the Party to Everyone",
+          "to": 10
+        }
+      ],
+      "ren_wide": {
+        "skill": "astral_dice:textures/gui/ren/en_us/page_11_skill.png"
+      }
+    },
+    {
+      "type": "patchouli:image",
+      "images": [
+        "astral_dice:textures/gui/ren/en_us/page_12.png"
+      ],
+      "border": false,
+      "ren_text": "I pressed {skill}—why is it waiting?\nMimi's Restock fires the moment you press {skill}.\nSwap to my Ren Sign, though, and you'll have to pick\nwho Mouse should protect first!\nAim at a target and left-click to confirm. Want yourself?\nRight-click if the skill allows self-targeting.\nChanged your mind mid-cast? Sneak + right-click to cancel.\nWith A.L. Sign, choose 1 player first,\nthen pick 1–3 cards from your inventory to send.\nSome skills only start cooling down after their effect ends.\nCheck the Sign's tooltip to see when it's ready again.",
+      "ren_wide": {
+        "skill": "astral_dice:textures/gui/ren/en_us/page_12_skill.png"
+      }
+    },
+    {
+      "type": "patchouli:image",
+      "images": [
+        "astral_dice:textures/gui/ren/en_us/page_13.png"
+      ],
+      "border": false,
+      "ren_text": "Shop's open—who's buying?\nI am! Mimi's off the clock, so it's your turn to run the register.\nCraft a Card Shop, place it down, and right-click to open.\nSingle-click to select, double-click to buy—or drag to an empty slot.\nCheck your balance. How many Star Coins did that run you?\nOh, if there's a Hamburger, save me one!\nTop:    Smooth Stone Slab × 3\nMiddle: Star Coin × 3\nBottom: Log × 3\nBlank Sign (8) + Mimi Sign (2) + Shop (3)\n= 13 Star Coins on the dot!",
+      "ren_links": [
+        {
+          "rect": [
+            238,
+            451,
+            48,
+            48
+          ],
+          "label": "Smooth Stone Slab"
+        },
+        {
+          "rect": [
+            298,
+            451,
+            48,
+            48
+          ],
+          "label": "Smooth Stone Slab"
+        },
+        {
+          "rect": [
+            358,
+            451,
+            48,
+            48
+          ],
+          "label": "Smooth Stone Slab"
+        },
+        {
+          "rect": [
+            238,
+            511,
+            48,
+            48
+          ],
+          "label": "Star Coin"
+        },
+        {
+          "rect": [
+            298,
+            511,
+            48,
+            48
+          ],
+          "label": "Star Coin"
+        },
+        {
+          "rect": [
+            358,
+            511,
+            48,
+            48
+          ],
+          "label": "Star Coin"
+        },
+        {
+          "rect": [
+            238,
+            571,
+            48,
+            48
+          ],
+          "label": "Log"
+        },
+        {
+          "rect": [
+            298,
+            571,
+            48,
+            48
+          ],
+          "label": "Log"
+        },
+        {
+          "rect": [
+            358,
+            571,
+            48,
+            48
+          ],
+          "label": "Log"
+        },
+        {
+          "rect": [
+            552,
+            462,
+            112,
+            112
+          ],
+          "label": "Card Shop"
+        },
+        {
+          "rect": [
+            169,
+            830,
+            116,
+            85
+          ],
+          "label": "Previous Page",
+          "to": 5
+        },
+        {
+          "rect": [
+            883,
+            290,
+            21,
+            28
+          ],
+          "label": "{cards}",
+          "wide_rect": [
+            879,
+            290,
+            65,
+            28
+          ]
+        },
+        {
+          "rect": [
+            880,
+            474,
+            75,
+            75
+          ],
+          "label": "ATK UP (M)"
+        },
+        {
+          "rect": [
+            1074,
+            474,
+            75,
+            75
+          ],
+          "label": "DEF UP (M)"
+        },
+        {
+          "rect": [
+            1268,
+            474,
+            75,
+            75
+          ],
+          "label": "Donut"
+        },
+        {
+          "rect": [
+            1279,
+            830,
+            116,
+            85
+          ],
+          "label": "Next Page",
+          "to": 7
+        },
+        {
+          "rect": [
+            719,
+            58,
+            122,
+            110
+          ],
+          "label": "Index",
+          "to": 12
+        },
+        {
+          "rect": [
+            1460,
+            190,
+            73,
+            111
+          ],
+          "label": "Start with a Single Die",
+          "to": 0
+        },
+        {
+          "rect": [
+            1460,
+            341,
+            90,
+            111
+          ],
+          "label": "Put Signs & Cards to Work",
+          "to": 4
+        },
+        {
+          "rect": [
+            1460,
+            492,
+            73,
+            111
+          ],
+          "label": "Slot Chips & Start Research",
+          "to": 7
+        },
+        {
+          "rect": [
+            1460,
+            643,
+            73,
+            111
+          ],
+          "label": "Bring the Party to Everyone",
+          "to": 10
+        }
+      ]
+    },
+    {
+      "type": "patchouli:image",
+      "images": [
+        "astral_dice:textures/gui/ren/en_us/page_14.png"
+      ],
+      "border": false,
+      "ren_text": "This Donut won't fit!\nAttack and Defense Cards are both Battle Cards.\nPress {cards} to slot them—their two cost budgets are tracked separately.\nHaving enough Star Coins doesn't guarantee enough card points!\nEffect Cards stay in your hand; follow the prompt to play them.\nAfter playing, check how many plays remain and the next cooldown.\nDonut: right-click when injured to heal yourself,\nor left-click an ally within 16 blocks.\nWatch whose health jumps up!\nNew Attack Cards added during Dice God's Blessing\nwait until the next Blessing. Defense Cards apply right away.",
+      "ren_wide": {
+        "cards": "astral_dice:textures/gui/ren/en_us/page_14_cards.png"
+      }
+    },
+    {
+      "type": "patchouli:image",
+      "images": [
+        "astral_dice:textures/gui/ren/en_us/page_15.png"
+      ],
+      "border": false,
+      "ren_text": "The captain needs a navigator\nEver since Grandpa told me pirate stories, I wanted to be a captain.\nHehe—I'll steer today, and you navigate!\nFollow treasure maps to Buried Treasure for Blank Chips.\nKeep an eye on other loot chests for Golden Star Plates.\nSave 1 Blank Chip and craft the Chip Shop shown here.\nRight-click the shop while holding a Blank Chip to feed it in!\nTop:    Gold Ingot   Golden Star Plate   Gold Ingot\nMiddle: Polished Blackstone Bricks  Blank Chip  Polished Blackstone Bricks\nBottom: Polished Blackstone Bricks × 3\nInserting a Blank Chip clears the purchase cooldown.\nEmpty your hand before right-clicking to browse.",
+      "ren_links": [
+        {
+          "rect": [
+            255,
+            485,
+            37,
+            37
+          ],
+          "label": "Gold Ingot"
+        },
+        {
+          "rect": [
+            304,
+            485,
+            37,
+            37
+          ],
+          "label": "Golden Star Plate"
+        },
+        {
+          "rect": [
+            353,
+            485,
+            37,
+            37
+          ],
+          "label": "Gold Ingot"
+        },
+        {
+          "rect": [
+            255,
+            534,
+            37,
+            37
+          ],
+          "label": "Polished Blackstone Bricks"
+        },
+        {
+          "rect": [
+            304,
+            534,
+            37,
+            37
+          ],
+          "label": "Blank Chip"
+        },
+        {
+          "rect": [
+            353,
+            534,
+            37,
+            37
+          ],
+          "label": "Polished Blackstone Bricks"
+        },
+        {
+          "rect": [
+            255,
+            583,
+            37,
+            37
+          ],
+          "label": "Polished Blackstone Bricks"
+        },
+        {
+          "rect": [
+            304,
+            583,
+            37,
+            37
+          ],
+          "label": "Polished Blackstone Bricks"
+        },
+        {
+          "rect": [
+            353,
+            583,
+            37,
+            37
+          ],
+          "label": "Polished Blackstone Bricks"
+        },
+        {
+          "rect": [
+            560,
+            487,
+            97,
+            97
+          ],
+          "label": "Chip Shop"
+        },
+        {
+          "rect": [
+            169,
+            830,
+            116,
+            85
+          ],
+          "label": "Previous Page",
+          "to": 6
+        },
+        {
+          "rect": [
+            875,
+            473,
+            74,
+            74
+          ],
+          "label": "Large Backpack"
+        },
+        {
+          "rect": [
+            1058,
+            482,
+            57,
+            57
+          ],
+          "label": "Star Coin"
+        },
+        {
+          "rect": [
+            1287,
+            473,
+            74,
+            74
+          ],
+          "label": "Chip Slot"
+        },
+        {
+          "rect": [
+            1279,
+            830,
+            116,
+            85
+          ],
+          "label": "Next Page",
+          "to": 8
+        },
+        {
+          "rect": [
+            719,
+            58,
+            122,
+            110
+          ],
+          "label": "Index",
+          "to": 12
+        },
+        {
+          "rect": [
+            1460,
+            190,
+            73,
+            111
+          ],
+          "label": "Start with a Single Die",
+          "to": 0
+        },
+        {
+          "rect": [
+            1460,
+            341,
+            73,
+            111
+          ],
+          "label": "Put Signs & Cards to Work",
+          "to": 4
+        },
+        {
+          "rect": [
+            1460,
+            492,
+            90,
+            111
+          ],
+          "label": "Slot Chips & Start Research",
+          "to": 7
+        },
+        {
+          "rect": [
+            1460,
+            643,
+            73,
+            111
+          ],
+          "label": "Bring the Party to Everyone",
+          "to": 10
+        }
+      ]
+    },
+    {
+      "type": "patchouli:image",
+      "images": [
+        "astral_dice:textures/gui/ren/en_us/page_16.png"
+      ],
+      "border": false,
+      "ren_text": "Hit Confirm this time\nOpen the shop empty-handed, pick 1 universal Chip, and click Confirm.\nWho was furiously double-clicking just now? I saw that!\nOnce bought, place it into a Chip slot in Curios.\nWant a new shelf? Press Refresh to spend 1 refresh charge.\nFirst purchase is 10 Star Coins. Buying with coins raises the price.\nVouchers are spent first—free, with no price hike.\nA 0-star Basic Dice has no built-in Chip slots.\nEquip Mimi Sign for +1 slot, or star-up / upgrade your Die."
+    },
+    {
+      "type": "patchouli:image",
+      "images": [
+        "astral_dice:textures/gui/ren/en_us/page_17.png"
+      ],
+      "border": false,
+      "ren_text": "Hey, I know that port!\nWhoa, still that connector! With all the old gear I've hoarded,\nthis is the exact piece I was missing. Let me open it up—\nOkay, okay, business first. Flash Drives hide in loot chests.\nHold a Party Community Terminal and right-click to open it.\nDidn't receive one? Craft it using the recipe here.\nTop:    Iron Ingot     Glass Pane          Iron Ingot\nMiddle: Redstone Dust  Golden Star Plate   Redstone Dust\nBottom: Copper Ingot   Redstone Dust       Copper Ingot\nNeed a Neon Drive? Search Nether Fortresses,\nBastion Remnants, Strongholds, or End Cities.",
+      "ren_links": [
+        {
+          "rect": [
+            238,
+            451,
+            48,
+            48
+          ],
+          "label": "Iron Ingot"
+        },
+        {
+          "rect": [
+            298,
+            451,
+            48,
+            48
+          ],
+          "label": "Glass Pane"
+        },
+        {
+          "rect": [
+            358,
+            451,
+            48,
+            48
+          ],
+          "label": "Iron Ingot"
+        },
+        {
+          "rect": [
+            238,
+            511,
+            48,
+            48
+          ],
+          "label": "Redstone Dust"
+        },
+        {
+          "rect": [
+            298,
+            511,
+            48,
+            48
+          ],
+          "label": "Golden Star Plate"
+        },
+        {
+          "rect": [
+            358,
+            511,
+            48,
+            48
+          ],
+          "label": "Redstone Dust"
+        },
+        {
+          "rect": [
+            238,
+            571,
+            48,
+            48
+          ],
+          "label": "Copper Ingot"
+        },
+        {
+          "rect": [
+            298,
+            571,
+            48,
+            48
+          ],
+          "label": "Redstone Dust"
+        },
+        {
+          "rect": [
+            358,
+            571,
+            48,
+            48
+          ],
+          "label": "Copper Ingot"
+        },
+        {
+          "rect": [
+            552,
+            462,
+            112,
+            112
+          ],
+          "label": "Party Community Terminal"
+        },
+        {
+          "rect": [
+            169,
+            830,
+            116,
+            85
+          ],
+          "label": "Previous Page",
+          "to": 7
+        },
+        {
+          "rect": [
+            903,
+            494,
+            43,
+            43
+          ],
+          "label": "Mystery Flash Drive - Gilded"
+        },
+        {
+          "rect": [
+            903,
+            564,
+            43,
+            43
+          ],
+          "label": "Mystery Flash Drive - Bouncy"
+        },
+        {
+          "rect": [
+            903,
+            634,
+            43,
+            43
+          ],
+          "label": "Mystery Flash Drive - Flashy"
+        },
+        {
+          "rect": [
+            903,
+            704,
+            43,
+            43
+          ],
+          "label": "Mystery Flash Drive - Sparking"
+        },
+        {
+          "rect": [
+            903,
+            774,
+            43,
+            43
+          ],
+          "label": "Mystery Flash Drive - Neon"
+        },
+        {
+          "rect": [
+            1279,
+            830,
+            116,
+            85
+          ],
+          "label": "Next Page",
+          "to": 9
+        },
+        {
+          "rect": [
+            719,
+            58,
+            122,
+            110
+          ],
+          "label": "Index",
+          "to": 12
+        },
+        {
+          "rect": [
+            1460,
+            190,
+            73,
+            111
+          ],
+          "label": "Start with a Single Die",
+          "to": 0
+        },
+        {
+          "rect": [
+            1460,
+            341,
+            73,
+            111
+          ],
+          "label": "Put Signs & Cards to Work",
+          "to": 4
+        },
+        {
+          "rect": [
+            1460,
+            492,
+            90,
+            111
+          ],
+          "label": "Slot Chips & Start Research",
+          "to": 7
+        },
+        {
+          "rect": [
+            1460,
+            643,
+            73,
+            111
+          ],
+          "label": "Bring the Party to Everyone",
+          "to": 10
+        }
+      ]
+    },
+    {
+      "type": "patchouli:image",
+      "images": [
+        "astral_dice:textures/gui/ren/en_us/page_18.png"
+      ],
+      "border": false,
+      "ren_text": "Connected—who's calling?\nClick a Flash Drive in your inventory below,\nor drag it into the top-right slot. Portrait's lit!\nHear what they need help with, then click Accept.\nMissed a line? Click Replay. Want to swap drives?\nLeave a free inventory slot and click Eject.\nGilded  Starlight  Parunan  Trade, chests & ores\nBouncy   Healing    Lulu      Farm & raise animals\nFlashy   Mark       Bonnie    Hunt mobs across dimensions\nSparking  Charge     LingLing  Practice LingLing's skills\nNeon     Advanced   A.L.      Dual drills & raid strongholds"
+    },
+    {
+      "type": "patchouli:image",
+      "images": [
+        "astral_dice:textures/gui/ren/en_us/page_19.png"
+      ],
+      "border": false,
+      "ren_text": "Lulu's test plots\nGot a Bouncy Drive? Accept Lulu's commission.\nGather everything listed under \"Cultures\",\nthen click Hand in. No take-backs once submitted!\nPlant and harvest \"Field Trials\" yourself.\nFor \"New Life\", don't send the babies away too fast—\nraise them up and breed the next generation too.\nTasks can be progressed bit by bit, but items go in all at once.\nWhen all 3 tasks are done, click Confirm Completion.\nUses 1 Bouncy Drive to unlock the Healing Permit.",
+      "ren_links": [
+        {
+          "rect": [
+            229,
+            534,
+            56,
+            56
+          ],
+          "label": "Healing"
+        },
+        {
+          "rect": [
+            421,
+            534,
+            56,
+            56
+          ],
+          "label": "Crops"
+        },
+        {
+          "rect": [
+            613,
+            534,
+            56,
+            56
+          ],
+          "label": "Lulu Sign"
+        },
+        {
+          "rect": [
+            169,
+            830,
+            116,
+            85
+          ],
+          "label": "Previous Page",
+          "to": 8
+        },
+        {
+          "rect": [
+            914,
+            494,
+            70,
+            70
+          ],
+          "label": "{locked_chip_icon}"
+        },
+        {
+          "rect": [
+            877,
+            586,
+            144,
+            32
+          ],
+          "label": "{locked_chip}"
+        },
+        {
+          "rect": [
+            1082,
+            465,
+            32,
+            32
+          ],
+          "label": "Mystery Flash Drive - Bouncy"
+        },
+        {
+          "rect": [
+            1220,
+            494,
+            70,
+            70
+          ],
+          "label": "Medical Kit - Comprehensive Treatment"
+        },
+        {
+          "rect": [
+            1279,
+            830,
+            116,
+            85
+          ],
+          "label": "Next Page",
+          "to": 10
+        },
+        {
+          "rect": [
+            719,
+            58,
+            122,
+            110
+          ],
+          "label": "Index",
+          "to": 12
+        },
+        {
+          "rect": [
+            1460,
+            190,
+            73,
+            111
+          ],
+          "label": "Start with a Single Die",
+          "to": 0
+        },
+        {
+          "rect": [
+            1460,
+            341,
+            73,
+            111
+          ],
+          "label": "Put Signs & Cards to Work",
+          "to": 4
+        },
+        {
+          "rect": [
+            1460,
+            492,
+            90,
+            111
+          ],
+          "label": "Slot Chips & Start Research",
+          "to": 7
+        },
+        {
+          "rect": [
+            1460,
+            643,
+            73,
+            111
+          ],
+          "label": "Bring the Party to Everyone",
+          "to": 10
+        }
+      ]
+    },
+    {
+      "type": "patchouli:image",
+      "images": [
+        "astral_dice:textures/gui/ren/en_us/page_20.png"
+      ],
+      "border": false,
+      "ren_text": "Finally—readable text!\nAll that garbled text was just Chip names!\nWithout a permit, the shop won't stock that school's Chips,\nand you can't obtain, equip, or activate them.\nOpen Archives. Is Healing lit up now?\nNow the shop can roll Healing Chips for you!\nPermits belong to you—borrowing your terminal still means farming myself.\nAll 4 schools can be unlocked, up to 2 equipped at once.\nOnce 2 are equipped, shops stop rolling other schools.\nTo switch, unequip every Chip from one school first.\nAdvanced needs its own permit: earn any 2 school permits\nbefore finishing A.L.'s commission."
+    },
+    {
+      "type": "patchouli:image",
+      "images": [
+        "astral_dice:textures/gui/ren/en_us/page_21.png"
+      ],
+      "border": false,
+      "ren_text": "Hey, don't press that yet!\nRight-clicking a Strange Question Mark triggers a Global Event.\nEvery online player (except spectators) gets pulled in.\nHiding in the Nether won't save you either!\nAsk everyone first. Once they agree, right-click away.\nQuick—let's see which event popped out!\nGift from the Sky: everyone gets 1 random card and 3 Star Coins.\nHand Erasure: clears every card slotted in players' Dice,\nand removes 1 random card from their inventory.\nNothing happened? Wait for the last event and animation to finish.",
+      "ren_links": [
+        {
+          "rect": [
+            237,
+            476,
+            105,
+            105
+          ],
+          "label": "Gift from the Sky"
+        },
+        {
+          "rect": [
+            557,
+            476,
+            105,
+            105
+          ],
+          "label": "Hand Erasure"
+        },
+        {
+          "rect": [
+            419,
+            498,
+            60,
+            60
+          ],
+          "label": "Strange Question Mark"
+        },
+        {
+          "rect": [
+            169,
+            830,
+            116,
+            85
+          ],
+          "label": "Previous Page",
+          "to": 9
+        },
+        {
+          "rect": [
+            884,
+            451,
+            59,
+            59
+          ],
+          "label": "Golden Star Plate"
+        },
+        {
+          "rect": [
+            955,
+            451,
+            59,
+            59
+          ],
+          "label": "Star Coin"
+        },
+        {
+          "rect": [
+            1026,
+            451,
+            59,
+            59
+          ],
+          "label": "Golden Star Plate"
+        },
+        {
+          "rect": [
+            884,
+            522,
+            59,
+            59
+          ],
+          "label": "Star Coin"
+        },
+        {
+          "rect": [
+            955,
+            522,
+            59,
+            59
+          ],
+          "label": "Diamond Dice"
+        },
+        {
+          "rect": [
+            1026,
+            522,
+            59,
+            59
+          ],
+          "label": "Star Coin"
+        },
+        {
+          "rect": [
+            884,
+            593,
+            59,
+            59
+          ],
+          "label": "Golden Star Plate"
+        },
+        {
+          "rect": [
+            955,
+            593,
+            59,
+            59
+          ],
+          "label": "Star Coin"
+        },
+        {
+          "rect": [
+            1026,
+            593,
+            59,
+            59
+          ],
+          "label": "Golden Star Plate"
+        },
+        {
+          "rect": [
+            1214,
+            479,
+            112,
+            112
+          ],
+          "label": "Lottery Box"
+        },
+        {
+          "rect": [
+            1279,
+            830,
+            116,
+            85
+          ],
+          "label": "Next Page",
+          "to": 11
+        },
+        {
+          "rect": [
+            719,
+            58,
+            122,
+            110
+          ],
+          "label": "Index",
+          "to": 12
+        },
+        {
+          "rect": [
+            1460,
+            190,
+            73,
+            111
+          ],
+          "label": "Start with a Single Die",
+          "to": 0
+        },
+        {
+          "rect": [
+            1460,
+            341,
+            73,
+            111
+          ],
+          "label": "Put Signs & Cards to Work",
+          "to": 4
+        },
+        {
+          "rect": [
+            1460,
+            492,
+            73,
+            111
+          ],
+          "label": "Slot Chips & Start Research",
+          "to": 7
+        },
+        {
+          "rect": [
+            1460,
+            643,
+            90,
+            111
+          ],
+          "label": "Bring the Party to Everyone",
+          "to": 10
+        }
+      ]
+    },
+    {
+      "type": "patchouli:image",
+      "images": [
+        "astral_dice:textures/gui/ren/en_us/page_22.png"
+      ],
+      "border": false,
+      "ren_text": "Buy one, open it at home\nDiamond Dice in the center, Golden Star Plates in the corners,\n1 Star Coin on each edge—Lottery Box complete!\nPlace it down and right-click with an empty hand\nto buy 1 Strange Question Mark for 5 Star Coins.\nRelax—buying it doesn't roll the event yet.\nWait 5 minutes before buying again.\nWith Bonnie in party, Question Marks and Fanny\ncan draw Undercover Investigation (no progress).\nKills advance 1–4; stage 4 covers both teams."
+    },
+    {
+      "type": "patchouli:image",
+      "images": [
+        "astral_dice:textures/gui/ren/en_us/page_23.png"
+      ],
+      "border": false,
+      "ren_text": "Next round, you carry me\nDie equipped, Sign slotted.\nLoad a Battle Card into your Card Inventory and pick an opponent.\nWait until your Active Skill is ready and time it right.\nThen dive into a real Dice Battle!\nYour turn to teach me—how did that hit hurt so much?\nTo star-up Dice or upgrade Signs, use the Astral Anvil.\nTo try new schools, open the Party Community Terminal.\nTo invite friends, open the Party tab in your inventory.",
+      "ren_links": [
+        {
+          "rect": [
+            221,
+            513,
+            75,
+            75
+          ],
+          "label": "Astral Anvil"
+        },
+        {
+          "rect": [
+            413,
+            513,
+            75,
+            75
+          ],
+          "label": "Party Community Terminal"
+        },
+        {
+          "rect": [
+            367,
+            496,
+            166,
+            150
+          ],
+          "label": "Go to p. 17",
+          "to": 8
+        },
+        {
+          "rect": [
+            605,
+            521,
+            75,
+            58
+          ],
+          "label": "Party"
+        },
+        {
+          "rect": [
+            169,
+            830,
+            116,
+            85
+          ],
+          "label": "Previous Page",
+          "to": 10
+        },
+        {
+          "rect": [
+            843,
+            759,
+            72,
+            72
+          ],
+          "label": "{mimi_design}"
+        },
+        {
+          "rect": [
+            832,
+            446,
+            556,
+            48
+          ],
+          "label": "Missing Star Coins · pp. 7–8",
+          "to": 3
+        },
+        {
+          "rect": [
+            905,
+            506,
+            32,
+            28
+          ],
+          "label": "{skill}",
+          "wide_rect": [
+            905,
+            506,
+            108,
+            28
+          ]
+        },
+        {
+          "rect": [
+            832,
+            496,
+            556,
+            48
+          ],
+          "label": "{skill} does nothing · pp. 10–12",
+          "to": 4
+        },
+        {
+          "rect": [
+            832,
+            546,
+            556,
+            48
+          ],
+          "label": "Card won't slot in · p. 14",
+          "to": 6
+        },
+        {
+          "rect": [
+            832,
+            596,
+            556,
+            48
+          ],
+          "label": "Chip slot disappeared · p. 16",
+          "to": 7
+        },
+        {
+          "rect": [
+            832,
+            646,
+            556,
+            48
+          ],
+          "label": "Chips are garbled · pp. 19–20",
+          "to": 9
+        },
+        {
+          "rect": [
+            832,
+            696,
+            556,
+            48
+          ],
+          "label": "Question Mark silent · p. 21",
+          "to": 10
+        },
+        {
+          "rect": [
+            719,
+            58,
+            122,
+            110
+          ],
+          "label": "Index",
+          "to": 12
+        },
+        {
+          "rect": [
+            1460,
+            190,
+            73,
+            111
+          ],
+          "label": "Start with a Single Die",
+          "to": 0
+        },
+        {
+          "rect": [
+            1460,
+            341,
+            73,
+            111
+          ],
+          "label": "Put Signs & Cards to Work",
+          "to": 4
+        },
+        {
+          "rect": [
+            1460,
+            492,
+            73,
+            111
+          ],
+          "label": "Slot Chips & Start Research",
+          "to": 7
+        },
+        {
+          "rect": [
+            1460,
+            643,
+            90,
+            111
+          ],
+          "label": "Bring the Party to Everyone",
+          "to": 10
+        }
+      ]
+    },
+    {
+      "type": "patchouli:image",
+      "images": [
+        "astral_dice:textures/gui/ren/en_us/page_24.png"
+      ],
+      "border": false,
+      "ren_text": "Mouse's bookmarks\nForgot a step? Flip to the corners Mouse folded down.\nOh—where's my Hamburger? ...I have to beat you first?\nDeal! Mimi, keep score! Mimi?\n...Right, I let her clock out. Guess you're up, Mouse!\nI promised to teach you, not go easy on you!\nMissing Star Coins     → pp. 7–8\n{skill} does nothing         → pp. 10–12\nCard won't slot in     → p. 14\nChip slot disappeared  → p. 16\nChips are garbled      → pp. 19–20\nQuestion Mark silent   → p. 21\nLooking up Signs, Cards & Chips?\nFlip through Mimi's Design Notes!",
+      "ren_wide": {
+        "skill": "astral_dice:textures/gui/ren/en_us/page_24_skill.png"
+      }
+    },
+    {
+      "type": "patchouli:image",
+      "images": [
+        "astral_dice:textures/gui/ren/en_us/page_25.png"
+      ],
+      "border": false,
+      "ren_text": "Ren's Welcome Gift\nWhere Does My First Die Go?\nGrab a Sword & Try a Dice Battle\nWhere Did My Star Coin Go?\nMimi's Restock Shift\nPress Your First Active Skill",
+      "ren_links": [
+        {
+          "rect": [
+            169,
+            260,
+            560,
+            86
+          ],
+          "label": "Ren's Welcome Gift",
+          "to": 0
+        },
+        {
+          "rect": [
+            169,
+            354,
+            560,
+            86
+          ],
+          "label": "Where Does My First Die Go?",
+          "to": 1
+        },
+        {
+          "rect": [
+            169,
+            448,
+            560,
+            86
+          ],
+          "label": "Grab a Sword & Try a Dice Battle",
+          "to": 2
+        },
+        {
+          "rect": [
+            169,
+            542,
+            560,
+            86
+          ],
+          "label": "Where Did My Star Coin Go?",
+          "to": 3
+        },
+        {
+          "rect": [
+            169,
+            636,
+            560,
+            86
+          ],
+          "label": "Mimi's Restock Shift",
+          "to": 4
+        },
+        {
+          "rect": [
+            169,
+            730,
+            560,
+            86
+          ],
+          "label": "Press Your First Active Skill",
+          "to": 5
+        },
+        {
+          "rect": [
+            341,
+            829,
+            216,
+            78
+          ],
+          "label": "Back to Reading",
+          "to": -1
+        },
+        {
+          "rect": [
+            831,
+            260,
+            560,
+            86
+          ],
+          "label": "Open a Card Shop",
+          "to": 6
+        },
+        {
+          "rect": [
+            831,
+            354,
+            560,
+            86
+          ],
+          "label": "My First Chip",
+          "to": 7
+        },
+        {
+          "rect": [
+            831,
+            448,
+            560,
+            86
+          ],
+          "label": "I Found a Mysterious Flash Drive!",
+          "to": 8
+        },
+        {
+          "rect": [
+            831,
+            542,
+            560,
+            86
+          ],
+          "label": "Turning Garbled Text Back into Chips",
+          "to": 9
+        },
+        {
+          "rect": [
+            831,
+            636,
+            560,
+            86
+          ],
+          "label": "Should I Really Press This Question Mark?",
+          "to": 10
+        },
+        {
+          "rect": [
+            831,
+            730,
+            560,
+            86
+          ],
+          "label": "Now It's Your Turn to Choose",
+          "to": 11
+        },
+        {
+          "rect": [
+            1003,
+            829,
+            216,
+            78
+          ],
+          "label": "Back to Reading",
+          "to": -1
+        },
+        {
+          "rect": [
+            719,
+            58,
+            122,
+            110
+          ],
+          "label": "Back to Reading",
+          "to": -1
+        },
+        {
+          "rect": [
+            1460,
+            190,
+            73,
+            111
+          ],
+          "label": "Start with a Single Die",
+          "to": 0
+        },
+        {
+          "rect": [
+            1460,
+            341,
+            73,
+            111
+          ],
+          "label": "Put Signs & Cards to Work",
+          "to": 4
+        },
+        {
+          "rect": [
+            1460,
+            492,
+            73,
+            111
+          ],
+          "label": "Slot Chips & Start Research",
+          "to": 7
+        },
+        {
+          "rect": [
+            1460,
+            643,
+            73,
+            111
+          ],
+          "label": "Bring the Party to Everyone",
+          "to": 10
+        }
+      ]
+    },
+    {
+      "type": "patchouli:image",
+      "images": [
+        "astral_dice:textures/gui/ren/en_us/page_26.png"
+      ],
+      "border": false,
+      "ren_text": "Open a Card Shop\nMy First Chip\nI Found a Mysterious Flash Drive!\nTurning Garbled Text Back into Chips\nShould I Really Press This Question Mark?\nNow It's Your Turn to Choose"
+    }
+  ]
+}

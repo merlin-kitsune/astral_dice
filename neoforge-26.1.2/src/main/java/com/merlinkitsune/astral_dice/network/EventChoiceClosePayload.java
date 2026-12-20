@@ -32,7 +32,7 @@ public record EventChoiceClosePayload(int token) implements CustomPacketPayload 
      * <p>⚠️ 本类**双端都会加载**（NeoForge 注册阶段即触碰），故关闭逻辑必须经
      * {@code client/EventChoiceClientHandler} 转发：本方法体里**不得**出现
      * {@code Minecraft} / {@code EventChoiceScreen} 等客户端专属类型的 direct reference，
-     * 否则专服会在 RuntimeDistCleaner 阶段直接崩服（2026-10-11 实机确证）。详见该 helper 类头。
+     * 否则专服会在 RuntimeDistCleaner 阶段直接崩服。详见该 helper 类头。
      */
     public static void handle(EventChoiceClosePayload payload,
                               net.neoforged.neoforge.network.handling.IPayloadContext context) {

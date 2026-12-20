@@ -2,6 +2,7 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "key": {
+    "A": "astral_dice:golden_star_plate",
     "C": "astral_dice:blank_sign",
     "G": "minecraft:crossbow",
     "P": "astral_dice:star_plate",
@@ -11,7 +12,7 @@
   "pattern": [
     "GPG",
     "TCT",
-    "PZP"
+    "AZA"
   ],
   "result": {
     "id": "astral_dice:moses_sign"

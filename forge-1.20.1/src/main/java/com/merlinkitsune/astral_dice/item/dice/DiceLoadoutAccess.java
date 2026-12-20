@@ -9,8 +9,8 @@ import net.minecraft.world.item.ItemStack;
  * 骰子卡牌栏的**跨版本访问垫片**：把「数据组件 API」与「掉落签名」两处版本差异收敛在这里，
  * 好让 {@code common} 侧的 {@code item/card/DiceCardLoadout} 保持一份。
  *
- * <p>本文件五线各一份，方法语义必须完全一致；改语义请五份一起改。
- * 1.20.1 的 Forge / Fabric 两线走 {@code starengine ItemDataKey}（NBT shim），
+ * <p>本文件三线各一份，方法语义必须完全一致；改语义请三份一起改。
+ * Forge 1.20.1 使用 {@code starengine ItemDataKey}（NBT shim），
  * 1.21.1 与 26.1.2 走原版 {@code DataComponentType}。
  */
 public final class DiceLoadoutAccess {

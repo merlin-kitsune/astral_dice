@@ -111,12 +111,28 @@ public final class ModEntityTypes {
                     .clientTrackingRange(10)
                     .build(ResourceKey.create(Registries.ENTITY_TYPE, id)));
 
-    /** Z3000 立牌主动技能「过来把你」的抓钩实体（2026-11-13）。 */
+    /** Z3000 立牌主动技能「过来把你」的抓钩实体。 */
     public static final DeferredHolder<EntityType<?>, EntityType<GrapplingHookEntity>> GRAPPLING_HOOK =
             ENTITY_TYPES.register("grappling_hook", id -> EntityType.Builder
                     .<GrapplingHookEntity>of(GrapplingHookEntity::new, MobCategory.MISC)
                     .sized(0.5F, 0.5F)
                     .clientTrackingRange(10)
+                    .build(ResourceKey.create(Registries.ENTITY_TYPE, id)));
+
+    public static final DeferredHolder<EntityType<?>, EntityType<MotorcycleEntity>> MOTORCYCLE =
+            ENTITY_TYPES.register("motorcycle", id -> EntityType.Builder
+                    .of(MotorcycleEntity::new, MobCategory.MISC)
+                    .sized(1.1F, 1.25F)
+                    .clientTrackingRange(10)
+                    .updateInterval(1)
+                    .build(ResourceKey.create(Registries.ENTITY_TYPE, id)));
+
+    public static final DeferredHolder<EntityType<?>, EntityType<LittleSlimeEntity>> LITTLE_SLIME =
+            ENTITY_TYPES.register("littleslime", id -> EntityType.Builder
+                    .of(LittleSlimeEntity::new, MobCategory.MISC)
+                    .sized(0.88F, 0.4F)
+                    .clientTrackingRange(6)
+                    .noSummon()
                     .build(ResourceKey.create(Registries.ENTITY_TYPE, id)));
 
     private ModEntityTypes() {

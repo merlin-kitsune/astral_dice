@@ -1,17 +1,13 @@
 package com.merlinkitsune.astral_dice.item.dice;
 
-import com.google.common.collect.HashMultimap;
-import com.google.common.collect.Multimap;
-import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
-import top.theillusivec4.curios.api.SlotContext;
+import top.theillusivec4.curios.api.CurioAttributeModifiers;
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 
 /**
@@ -36,13 +32,11 @@ public class ObsidianDiceItem extends DiceCurioItem {
     }
 
     @Override
-    public Multimap<Holder<Attribute>, AttributeModifier> getAttributeModifiers(
-            SlotContext slotContext, Identifier id, ItemStack stack) {
-        Multimap<Holder<Attribute>, AttributeModifier> map = HashMultimap.create();
-        map.put(Attributes.ARMOR,
-                new AttributeModifier(modifierId("armor"), ARMOR_BONUS,
-                        AttributeModifier.Operation.ADD_VALUE));
-        return map;
+    public CurioAttributeModifiers getDefaultCurioAttributeModifiers(ItemStack stack) {
+        return CurioAttributeModifiers.builder()
+                .addModifier(Attributes.ARMOR, new AttributeModifier(modifierId("armor"),
+                        ARMOR_BONUS, AttributeModifier.Operation.ADD_VALUE), "dice")
+                .build();
     }
 
     /** 判定伤害源是否属于爆炸伤害(原版 is_explosion 标签:TNT/苦力怕/末影水晶/火球爆炸等) */

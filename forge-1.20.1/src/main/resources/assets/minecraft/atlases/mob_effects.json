@@ -2,8 +2,18 @@
   "sources": [
     {
       "type": "minecraft:single",
-      "resource": "minecraft:mob_effect/invisibility",
-      "sprite": "astral_dice:nancy_lu_stealth"
+      "resource": "minecraft:item/tropical_fish",
+      "sprite": "astral_dice:deepseek_fishing"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "minecraft:mob_effect/speed",
+      "sprite": "astral_dice:mob_effect/fen_swiftness"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "minecraft:mob_effect/speed",
+      "sprite": "astral_dice:mob_effect/jill_swiftness"
     }
   ]
 }

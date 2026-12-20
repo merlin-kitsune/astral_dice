@@ -45,6 +45,7 @@ public class DragonRoarBreakEffect extends MobEffect {
 
     /** 修饰器 id(语义名 {@code astral_dice:dragon_roar_break_armor} 的 UUIDv5;两线同值) */
     public static final String ARMOR_MODIFIER_UUID = "188e1666-fb04-5b95-9176-786413e1b491";
+    public static final java.util.UUID ARMOR_MODIFIER_ID = java.util.UUID.fromString(ARMOR_MODIFIER_UUID);
 
     public DragonRoarBreakEffect() {
         super(MobEffectCategory.HARMFUL, 0xB22222);

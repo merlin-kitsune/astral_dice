@@ -1,6 +1,8 @@
 package com.merlinkitsune.astral_dice.item.sign;
+
+import com.merlinkitsune.astral_dice.advancement.Adv;
+import com.merlinkitsune.astral_dice.advancement.Attempt;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
-import com.merlinkitsune.starengine.item.CuriosCompat;
 
 import com.merlinkitsune.astral_dice.component.AstralGameplayConstants;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
@@ -21,7 +23,6 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
  * 忍者立牌。
  * 被动:每使用 3 张效果牌时(独立计数,与魔法秘典互不关联):
  * - 复制最后一张使用的效果牌并返回到物品栏;
- * - 主动技能冷却时间立即减少 30%;
  * - 伤害类效果牌伤害加成 +1(计数器"效果牌伤害增益"累计无上限;作为加成生效时静默上限 120,卸下立牌重置)。
  * 被动计数只保存在附件 {@code komachi_use_count} 中,<b>不再用任何效果承载/显示</b>
  * (原「忍者立牌出牌」计数效果 komachi_count 已删除)。
@@ -29,8 +30,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
  * <p>主动(忍术连击)= <b>一次性</b>:只把<b>当前出牌轮</b>的可出牌数 +1
  * ({@link EffectCardPeriod#grantBonusPlay});不累积、不跨轮保留、不产生任何常驻状态,
  * 周期结束时由 {@link EffectCardPeriod} 的出牌轮清理统一归零。
- * ⚠️ 2026-09-30 用户裁决:释放前置**只看「本轮出牌数上限是否已达封顶 9 张」** —— 
- * 原「效果牌冷却进行中则拒绝」一条**已删除**(冷却自 2026-09-30 起每次出牌都会启动,该闸门会把主动技能彻底锁死)。
+ * 效果牌冷却期间也可使用忍术连击，为本轮追加出牌次数。
  * 释放前置(任一不满足即不释放,
  * 且<b>不消耗</b>主动技能冷却 —— performSkill 以 SUCCESS 判定是否起冷却):
  * <ol>
@@ -59,7 +59,7 @@ public class KomachiSignItem extends BaseSignItem {
     }
 
     /**
-     * 是否佩戴本立牌(饰品槽)。死亡保留的累计值只在佩戴时作为加成生效(2026-09-15 裁决)——
+     * 是否佩戴本立牌(饰品槽)。死亡保留的累计值只在佩戴时作为加成生效——
      * 判定入口统一在 {@code SpellDamageRegistry},禁止在别处直接读原附件值做加成或显示加成。
      */
     public static boolean isEquipped(Player player) {
@@ -112,12 +112,10 @@ public class KomachiSignItem extends BaseSignItem {
         }
     }
 
-    // 被动:每使用第 3 张效果牌时触发(独立计数)——复制最后一张效果牌 + 主动技能冷却 -30% + 伤害类效果牌伤害加成 +1
+    // 每用 3 张效果牌，复制最后一张，并累计效果牌与筹码的伤害加成。
     public static void onEffectCardUsed(Player player, String cardType) {
         if (player.level().isClientSide()) return;
-        var curios = CuriosCompat.getCuriosInventory(player);
-        if (curios.isEmpty()) return;
-        if (curios.get().findFirstCurio(s -> s.is(ModItems.KOMACHI_SIGN.get())).isEmpty()) return;
+        if (!SignEquipCheck.isEquipped(player, ModItems.KOMACHI_SIGN.get())) return;
 
         int count = ModAttachments.getKomachiUseCount(player) + 1;
         ModAttachments.setKomachiUseCount(player, count);
@@ -131,30 +129,14 @@ public class KomachiSignItem extends BaseSignItem {
             ItemStack card = BaseEffectCardItem.createCopyFor(lastCardType, player);
             if (!card.isEmpty()) {
                 VitaminPillChipItem.giveCard(player, card);
+                if (card.isEmpty() && Attempt.take(player, "copies") != null) Adv.award(player, "h35");
             }
-            // 2. 主动技能冷却时间立即减少 30%(剩余部分)
-            reduceSignCooldown(player);
-            // 3. 伤害类效果牌伤害加成 +1(累计无上限;作为加成生效时静默上限 120,卸下立牌重置)
             ModAttachments.setKomachiDamageBonus(player,
                     ModAttachments.getKomachiDamageBonus(player) + 1);
             ModAttachments.setKomachiUseCount(player, 0);
         }
     }
 
-    // 主动技能冷却时间立即减少 30%(剩余部分;玩家级冷却,不受立牌装卸影响)
-    private static void reduceSignCooldown(Player player) {
-        long cdEnd = ModAttachments.getSignActiveCooldownEnd(player);
-        if (cdEnd > 0) {
-            long now = player.level().getGameTime();
-            long remaining = cdEnd - now;
-            if (remaining > 0) {
-                ModAttachments.setSignActiveCooldownEnd(player, now + (long) (remaining * 0.7));
-            }
-        }
-    
-}
-
-    // 2026-11-09（A）：类玩家宿主的主动入口 —— 当前语义依赖玩家侧通道，显式拒绝并留锚点。
     @Override
     protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
         return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.deny("komachi", owner, "needs_player_card_channel");

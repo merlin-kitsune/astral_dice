@@ -26,7 +26,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 /**
  * 立牌半透明渲染（26.1.2 两段式实现）。
  *
- * <p>带「铁处女」{@link ModEffects#ALANA_IRON_MAIDEN} 或「摸鱼」{@link ModEffects#DEEPSEEK_FISHING}
+ * <p>带「铁处女」{@link ModEffects#ALANA_IRON_MAIDEN}
  * 的玩家，整个实体以 50% 不透明度绘制。
  *
  * <p><b>为什么不能照抄 1.21.1</b>：1.21.1 是在 {@code LivingEntityRenderer#render(...)} 里
@@ -53,8 +53,7 @@ public abstract class SignTranslucencyMixin<T extends LivingEntity, S extends Li
     @Unique
     private static boolean astral$isTranslucent(LivingEntity entity) {
         return entity instanceof Player player
-                && (player.hasEffect(ModEffects.ALANA_IRON_MAIDEN)
-                    || player.hasEffect(ModEffects.DEEPSEEK_FISHING));
+                && player.hasEffect(ModEffects.ALANA_IRON_MAIDEN);
     }
 
     @Inject(method = "extractRenderState", at = @At("TAIL"))

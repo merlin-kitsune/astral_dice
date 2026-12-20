@@ -27,6 +27,7 @@ public class SandwichChipItem extends BaseChipItem {
     public static final int ATTACK_HP_THRESHOLD = 20;
     /** 夹心饼干-美味:超出门槛部分每多少点生命值 +1 攻击力 */
     public static final int ATTACK_HP_PER_POINT = 4;
+    public static final int MAX_ATTACK_BONUS = 10;
 
     private final int healthBonus;
 
@@ -50,6 +51,6 @@ public class SandwichChipItem extends BaseChipItem {
         if (player == null) return 0;
         int maxHp = (int) Math.floor(player.getMaxHealth());
         if (maxHp <= ATTACK_HP_THRESHOLD) return 0;
-        return (maxHp - ATTACK_HP_THRESHOLD) / ATTACK_HP_PER_POINT;
+        return Math.min(MAX_ATTACK_BONUS, (maxHp - ATTACK_HP_THRESHOLD) / ATTACK_HP_PER_POINT);
     }
 }

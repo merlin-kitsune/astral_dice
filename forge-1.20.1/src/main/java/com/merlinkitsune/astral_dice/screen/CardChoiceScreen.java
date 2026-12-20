@@ -7,8 +7,6 @@ import com.merlinkitsune.astral_dice.network.ModNetwork;
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
@@ -16,11 +14,18 @@ import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
-import java.util.HashMap;
-import java.util.Map;
+import static com.merlinkitsune.astral_dice.screen.CardChoiceRenderer.CARD_Y;
+import static com.merlinkitsune.astral_dice.screen.CardChoiceRenderer.CONFIRM_H;
+import static com.merlinkitsune.astral_dice.screen.CardChoiceRenderer.CONFIRM_W;
+import static com.merlinkitsune.astral_dice.screen.CardChoiceRenderer.CONFIRM_X;
+import static com.merlinkitsune.astral_dice.screen.CardChoiceRenderer.CONFIRM_Y;
+import static com.merlinkitsune.astral_dice.screen.CardChoiceRenderer.FRAME_H;
+import static com.merlinkitsune.astral_dice.screen.CardChoiceRenderer.FRAME_W;
+import static com.merlinkitsune.astral_dice.screen.CardChoiceRenderer.GUI_WIDTH;
+import static com.merlinkitsune.astral_dice.screen.CardChoiceRenderer.TITLE_Y;
 
 /**
- * 「选卡界面」屏幕（用户裁决 2026-10-17）。
+ * 「选卡界面」屏幕。
  *
  * <p><b>视觉</b>：无整幅背景贴图、无标题带；标题为白字居中（lang 6 键，按 槽数×类型 选择）。
  * 卡槽 = {@code shop_card.png}(44x61)，三卡 x 步进 46；卡面 64x64 等比缩到 38x38 @ 框内 (+3,+3)，
@@ -48,30 +53,7 @@ import java.util.Map;
  */
 public class CardChoiceScreen extends AbstractContainerScreen<CardChoiceMenu> {
 
-    private static final int GUI_WIDTH = 176;
     private static final int GUI_HEIGHT = 200;
-
-    /** 标题白字顶边（无标题带，直接画在面板顶部）。 */
-    private static final int TITLE_Y = 8;
-
-    private static final int CARD_Y = 24;
-    private static final int FRAME_W = 44;
-    private static final int FRAME_H = 61;
-    /** 三卡 x 步进（与卡牌商店货架同值）。 */
-    private static final int FRAME_PITCH = 46;
-    private static final int FACE_SIZE = 38;
-    private static final int FACE_X_OFF = 3;
-    private static final int FACE_Y_OFF = 3;
-
-    /** 名称框内区：x∈[3,40]（38px）、y∈[43,58]（16px）；文本超宽左右滚动，不缩放不截断。 */
-    private static final int NAME_BOX_X0 = 3;
-    private static final int NAME_BOX_W = 38;
-    private static final int NAME_BOX_Y0 = 43;
-    private static final int NAME_BOX_H = 16;
-    private static final int NAME_CENTER_X_OFF = 22;
-    private static final int NAME_Y_OFF = 47;
-    private static final int NAME_HOLD_TICKS = 20;
-    private static final int NAME_STEP_TICKS = 2;
 
     /** 物品栏底图（与菜单槽位坐标同源：图 @ (5,116)，内格起点 = +(3,3)）。 */
     private static final int GRID_X = 5;
@@ -79,21 +61,12 @@ public class CardChoiceScreen extends AbstractContainerScreen<CardChoiceMenu> {
     private static final int GRID_W = 166;
     private static final int GRID_H = 80;
 
-    /** 确认按钮 51x22（fanny_skill_confirm.png / _highlight.png），居中于 176 宽面板。 */
-    private static final int CONFIRM_X = (GUI_WIDTH - 51) / 2;
-    private static final int CONFIRM_Y = 90;
-    private static final int CONFIRM_W = 51;
-    private static final int CONFIRM_H = 22;
-
     /** 双击窗口（与卡牌商店一致：250–300ms 取中值 280ms）。 */
     private static final long DOUBLE_CLICK_MS = 280L;
     /** 拖拽升格阈值（像素）。 */
     private static final double DRAG_THRESHOLD = 4.0D;
 
     private static final int COLOR_WHITE = 0xFFFFFFFF;
-    private static final int COLOR_GRAY = 0xFFB0B0B0;
-
-    private int nameMarqueeTick = 0;
 
     // ── 手势状态（纯客户端） ──
     private int pressedSlot = -1;
@@ -110,7 +83,7 @@ public class CardChoiceScreen extends AbstractContainerScreen<CardChoiceMenu> {
     private int lastClickSlot = -1;
     private long lastClickMillis = 0L;
 
-    private final Map<ResourceLocation, Boolean> faceCache = new HashMap<>();
+    private final CardChoiceRenderer cards = new CardChoiceRenderer();
 
     public CardChoiceScreen(CardChoiceMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
@@ -125,7 +98,7 @@ public class CardChoiceScreen extends AbstractContainerScreen<CardChoiceMenu> {
     @Override
     protected void init() {
         super.init();
-        faceCache.clear();
+        this.cards.clearCache();
         resetGesture();
     }
 
@@ -139,20 +112,15 @@ public class CardChoiceScreen extends AbstractContainerScreen<CardChoiceMenu> {
     protected void renderBg(GuiGraphics guiGraphics, float partialTick, int mouseX, int mouseY) {
         // 卡面/卡名先画（在槽位物品与光标携带物之下），避免拖拽幽灵被卡面盖住
         for (int i = 0; i < this.menu.slotCount(); i++) {
-            int x = cardX(i);
-            blit(guiGraphics, tex("shop_card.png"), x, CARD_Y, FRAME_W, FRAME_H);
-            ItemStack stack = this.menu.getSlot(i).getItem();
-            if (!stack.isEmpty()) {
-                drawCardFace(guiGraphics, stack, this.leftPos + x + FACE_X_OFF, this.topPos + CARD_Y + FACE_Y_OFF);
-                drawCardName(guiGraphics, stack, this.leftPos + x, this.topPos + CARD_Y);
-            }
+            this.cards.draw(guiGraphics, this.font, this.menu.getSlot(i).getItem(),
+                    this.leftPos + cardX(i), this.topPos + CARD_Y, false);
         }
         blit(guiGraphics, tex("shop_item_inventory.png"), GRID_X, GRID_Y, GRID_W, GRID_H);
         // 确认按钮：只有放满后才出现（也未放满时连命中区都不存在）
         if (this.menu.isComplete()) {
             boolean hovered = isHovering(CONFIRM_X, CONFIRM_Y, CONFIRM_W, CONFIRM_H, mouseX, mouseY);
-            blit(guiGraphics, tex(hovered ? "fanny_skill_confirm_highlight.png" : "fanny_skill_confirm.png"),
-                    CONFIRM_X, CONFIRM_Y, CONFIRM_W, CONFIRM_H);
+            CardChoiceRenderer.drawConfirm(guiGraphics, this.leftPos + CONFIRM_X,
+                    this.topPos + CONFIRM_Y, hovered);
         }
     }
 
@@ -183,91 +151,17 @@ public class CardChoiceScreen extends AbstractContainerScreen<CardChoiceMenu> {
     }
 
     private int cardX(int index) {
-        int total = FRAME_W + FRAME_PITCH * (this.menu.slotCount() - 1);
-        int start = (GUI_WIDTH - total) / 2;
-        return start + FRAME_PITCH * index;
+        return CardChoiceRenderer.cardX(index, this.menu.slotCount());
     }
 
     private void blit(GuiGraphics guiGraphics, ResourceLocation texture, int x, int y, int w, int h) {
         guiGraphics.blit(texture, this.leftPos + x, this.topPos + y, 0, 0.0F, 0.0F, w, h, w, h);
     }
 
-    /** 卡面：astral_dice:textures/gui/shop/card/(物品注册名).png，64x64 整体等比缩放到 38x38。 */
-    private void drawCardFace(GuiGraphics guiGraphics, ItemStack stack, int x, int y) {
-        ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
-        ResourceLocation face = new ResourceLocation(id.getNamespace(),
-                "textures/gui/shop/card/" + id.getPath() + ".png");
-        if (!faceExists(face)) {
-            guiGraphics.fill(x, y, x + FACE_SIZE, y + FACE_SIZE, 0x66000000);
-            guiGraphics.drawCenteredString(this.font, "?", x + FACE_SIZE / 2, y + FACE_SIZE / 2 - 4, COLOR_GRAY);
-            return;
-        }
-        guiGraphics.pose().pushPose();
-        guiGraphics.pose().translate(x, y, 0.0F);
-        float scale = FACE_SIZE / 64.0F;
-        guiGraphics.pose().scale(scale, scale, 1.0F);
-        guiGraphics.blit(face, 0, 0, 0, 0.0F, 0.0F, 64, 64, 64, 64);
-        guiGraphics.pose().popPose();
-    }
-
-    private boolean faceExists(ResourceLocation face) {
-        return faceCache.computeIfAbsent(face, key ->
-                this.minecraft != null && this.minecraft.getResourceManager().getResource(key).isPresent());
-    }
-
-    /** 卡名（白字、无阴影）：≤38px 居中，>38px 左对齐 + 共享相位左右滚动，scissor 裁到名称框内区。 */
-    private void drawCardName(GuiGraphics guiGraphics, ItemStack stack, int frameX, int frameY) {
-        String name = cardDisplayName(stack);
-        int textWidth = this.font.width(name);
-        int overflow = textWidth - NAME_BOX_W;
-        guiGraphics.enableScissor(frameX + NAME_BOX_X0, frameY + NAME_BOX_Y0,
-                frameX + NAME_BOX_X0 + NAME_BOX_W, frameY + NAME_BOX_Y0 + NAME_BOX_H);
-        int drawX = overflow > 0
-                ? frameX + NAME_BOX_X0 - marqueeOffset(overflow)
-                : frameX + NAME_CENTER_X_OFF - textWidth / 2;
-        guiGraphics.drawString(this.font, name, drawX, frameY + NAME_Y_OFF, COLOR_WHITE, false);
-        guiGraphics.disableScissor();
-    }
-
-    private String cardDisplayName(ItemStack stack) {
-        ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
-        String shortKey = "item." + id.getNamespace() + "." + id.getPath() + ".short";
-        Language language = Language.getInstance();
-        if (language.has(shortKey)) {
-            String shortName = language.getOrDefault(shortKey);
-            if (!shortName.isEmpty()) {
-                return shortName;
-            }
-        }
-        return stack.getHoverName().getString();
-    }
-
-    private int marqueeOffset(int overflow) {
-        if (overflow <= 0) {
-            return 0;
-        }
-        int travel = overflow * NAME_STEP_TICKS;
-        int cycle = 2 * (NAME_HOLD_TICKS + travel);
-        int t = this.nameMarqueeTick % cycle;
-        if (t < NAME_HOLD_TICKS) {
-            return 0;
-        }
-        t -= NAME_HOLD_TICKS;
-        if (t < travel) {
-            return t / NAME_STEP_TICKS;
-        }
-        t -= travel;
-        if (t < NAME_HOLD_TICKS) {
-            return overflow;
-        }
-        t -= NAME_HOLD_TICKS;
-        return overflow - t / NAME_STEP_TICKS;
-    }
-
     @Override
     public void containerTick() {
         super.containerTick();
-        this.nameMarqueeTick++;
+        this.cards.tick();
         // 左键已抬起却没收到 mouseReleased（事件丢失 / 光标出窗）/ 窗口失焦 ⇒ 取消拖拽、卡牌归位
         if (dragging && (!leftDragHeld || (this.minecraft != null && !this.minecraft.isWindowActive()))) {
             cancelDrag();

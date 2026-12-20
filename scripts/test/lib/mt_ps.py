@@ -16,9 +16,7 @@ c) PATH 上的 jps。
 
 判线标记串（与 scripts/test/win/lib/common.sh 的 mt_cmdline_matches_version 同口径）
 ----------------------------------------------------------------------------------
-":<子项目>:"（gradle 任务选择器）、"run\\<version>"、"run/<version>"；fabric 是双 run
-目录（run/client、run/server），路径里不含版本号，故用「子项目 + run + client|server」
-兜底。**刻意不用裸子项目名**：它同时是仓库目录名，会误命中 IDE 与索引进程。
+使用完整的 Gradle 任务选择器或 run/<子项目名> 路径，避免误命中 IDE 与索引进程。
 
 输出形态
 --------
@@ -34,25 +32,17 @@ import os
 import shutil
 import subprocess
 
-VERSIONS = ("1.21.1", "1.20.1", "26.1.2", "fabric-1.20.1", "fabric-1.21.1")
+VERSIONS = ("1.21.1", "1.20.1", "26.1.2")
 
 SUBPROJECT = {
     "1.21.1": "neoforge-1.21.1",
     "1.20.1": "forge-1.20.1",
     "26.1.2": "neoforge-26.1.2",
-    "fabric-1.20.1": "fabric-1.20.1",
-    "fabric-1.21.1": "fabric-1.21.1",
 }
 
-FABRIC_VERSIONS = ("fabric-1.20.1", "fabric-1.21.1")
-
-
-def is_fabric(version):
-    return str(version or "").strip().startswith("fabric-")
 BSL = "\\\\"
 
-# 裁判线顺序：两条 fabric 必须先判（"1.20.1"/"1.21.1" 都是 "fabric-x" 的子串），再判裸版本号。
-_MARKER_ORDER = ("fabric-1.20.1", "fabric-1.21.1", "1.21.1", "26.1.2", "1.20.1")
+_MARKER_ORDER = VERSIONS
 
 # jps 自己的一行（不同 JDK 输出 jdk.jcmd/sun.tools.jps.Jps 或 sun.tools.jps.Jps）。
 _JPS_SELF = "sun.tools.jps.Jps"
@@ -94,22 +84,11 @@ def run_tolerant(cmd, timeout=60):
 
 # ── 标记串 ────────────────────────────────────────────────────────────────
 def markers_for(version, side=""):
-    """某条线的判线标记串（小写）。side 只影响 fabric 的 run/client|run/server 细分。"""
+    """某条线的判线标记串（小写）。"""
     version = str(version or "").strip()
     if version not in SUBPROJECT:
         return []
     sub = SUBPROJECT[version]
-    if is_fabric(version):
-        out = [":" + sub + ":"]
-        sides = [str(side).strip()] if str(side or "").strip() in ("client", "server", "both") else ["client", "server"]
-        for one in sides:
-            if one == "both":
-                continue
-            out.append(sub + BSL + "run" + BSL + one)
-            out.append(sub + "/run/" + one)
-        out.append(sub + "runclient")
-        out.append(sub + "runserver")
-        return [item.lower() for item in out]
     # 2026-11-12: 仓库根 run 目录改用带加载器的完整名（run/neoforge-1.21.1 等），
     # 与子项目名一致；裸版本号的 run/<version> 已不存在。
     return [

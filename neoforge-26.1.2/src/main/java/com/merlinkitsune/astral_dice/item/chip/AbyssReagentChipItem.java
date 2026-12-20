@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.item.chip;
 
+import com.merlinkitsune.astral_dice.shop.ChipResearch;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.item.HealingManager;
 import com.merlinkitsune.astral_dice.item.ModItems;
@@ -10,6 +11,7 @@ import net.minecraft.world.item.ItemStack;
 import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.SlotContext;
 import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
+import com.merlinkitsune.astral_dice.item.RenShieldHealth;
 
 /** 深渊试剂筹码。周期治愈实际回血时提供伤害吸收。 */
 public class AbyssReagentChipItem extends BaseChipItem {
@@ -42,6 +44,7 @@ public class AbyssReagentChipItem extends BaseChipItem {
 
     @Override
     public void onEquip(SlotContext slotContext, ItemStack prevStack, ItemStack stack) {
+        if (ChipResearch.locked(slotContext.entity(), stack)) return;
         if (!(slotContext.entity() instanceof Player player)) return;
         HealingManager.grantAbyssReagentBase(player);
     }
@@ -54,9 +57,13 @@ public class AbyssReagentChipItem extends BaseChipItem {
     /** 仅由治愈计时器的回血结算调用。 */
     public static void onPeriodicHealing(Player player, float effectiveHeal) {
         if (effectiveHeal <= 0.0F || player.level().isClientSide() || !isEquipped(player)) return;
-        float before = player.getAbsorptionAmount();
+        PlayerEffectProtection.restorePendingAbsorption(player);
+        float before = RenShieldHealth.ordinary(player);
         MobEffectInstance current = player.getEffect(MobEffects.ABSORPTION);
-        if (before > MAX_ABSORPTION || (before == MAX_ABSORPTION && current == null)) return;
+        if (before > MAX_ABSORPTION
+                || (before == MAX_ABSORPTION && (current == null || !PlayerEffectProtection.hasAbyssReagentAbsorption(player)))) {
+            return;
+        }
 
         float target = Math.min(MAX_ABSORPTION, before + effectiveHeal);
         int needed = Math.max(0, (int) Math.ceil(target / ABSORPTION_CAP_PER_LEVEL) - 1);

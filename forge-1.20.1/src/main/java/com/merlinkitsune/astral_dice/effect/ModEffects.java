@@ -1,16 +1,33 @@
 package com.merlinkitsune.astral_dice.effect;
 
 import com.merlinkitsune.astral_dice.AstralDiceMod;
+import com.merlinkitsune.astral_dice.client.HiddenSignEffect;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.effect.MobEffectInstance;
-import net.minecraftforge.registries.RegistryObject;
+import net.minecraftforge.client.extensions.common.IClientMobEffectExtensions;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.registries.DeferredRegister;
+import net.minecraftforge.registries.MissingMappingsEvent;
+import net.minecraftforge.registries.RegistryObject;
 
 import java.util.Collection;
+import java.util.function.Consumer;
 
+@Mod.EventBusSubscriber(modid = AstralDiceMod.MODID)
 public class ModEffects {
+    /** 旧存档里的磨刀石保命冷却已经失效，不再保留占位效果。 */
+    @SubscribeEvent
+    public static void onMissingMappings(MissingMappingsEvent event) {
+        for (var mapping : event.getMappings(Registries.MOB_EFFECT, AstralDiceMod.MODID)) {
+            if ("whetstone_guard_cd".equals(mapping.getKey().getPath())) {
+                mapping.ignore();
+            }
+        }
+    }
+
     public static final DeferredRegister<MobEffect> EFFECTS =
             DeferredRegister.create(Registries.MOB_EFFECT, AstralDiceMod.MODID);
 
@@ -23,6 +40,45 @@ public class ModEffects {
     public static final RegistryObject<MobEffect> UNWAVERING =
             EFFECTS.register("unwavering", UnwaveringEffect::new);
 
+    public static final RegistryObject<MobEffect> RALLY =
+            EFFECTS.register("rally", RallyEffect::new);
+
+    public static final RegistryObject<MobEffect> HIRO_START_OVER =
+            EFFECTS.register("hiro_start_over", () -> new MobEffect(MobEffectCategory.BENEFICIAL, 0xB34258) {});
+
+    public static final RegistryObject<MobEffect> HIRO_INCORRECT =
+            EFFECTS.register("hiro_incorrect", HiroIncorrectEffect::new);
+
+    public static final RegistryObject<MobEffect> HIRO_STEALTH =
+            EFFECTS.register("hiro_stealth", () -> new MobEffect(MobEffectCategory.BENEFICIAL, 0x7F8392) {});
+
+    public static final RegistryObject<MobEffect> LUKA_UNSTOPPABLE =
+            EFFECTS.register("luka_unstoppable", () -> new MobEffect(MobEffectCategory.BENEFICIAL, 0xFF7518) {});
+
+    public static final RegistryObject<MobEffect> DEEPSEEK_ORDER =
+            EFFECTS.register("deepseek_order", () -> new AiSignEffect(MobEffectCategory.BENEFICIAL, 0x47B9EF));
+
+    public static final RegistryObject<MobEffect> CLAUDE_RESTRICTION =
+            EFFECTS.register("claude_restriction", () -> new AiSignEffect(MobEffectCategory.HARMFUL, 0xFFB935));
+
+    public static final RegistryObject<MobEffect> CLAUDE_PERMIT =
+            EFFECTS.register("claude_permit", () -> new AiSignEffect(MobEffectCategory.BENEFICIAL, 0xF39561));
+
+    public static final RegistryObject<MobEffect> GPT_SCALES =
+            EFFECTS.register("gpt_scales", () -> new AiSignEffect(MobEffectCategory.BENEFICIAL, 0x32DDB8));
+
+    public static final RegistryObject<MobEffect> GEMINI_TWINS =
+            EFFECTS.register("gemini_twins", () -> new AiSignEffect(MobEffectCategory.BENEFICIAL, 0x74A0FF));
+
+    public static final RegistryObject<MobEffect> CLAUDE_BAN =
+            EFFECTS.register("claude_ban", ClaudeBanEffect::new);
+
+    public static final RegistryObject<MobEffect> EMA_BATTLE_GIFT =
+            EFFECTS.register("ema_battle_gift", () -> new EmaGiftEffect(true));
+
+    public static final RegistryObject<MobEffect> EMA_SWIFT_GIFT =
+            EFFECTS.register("ema_swift_gift", () -> new EmaGiftEffect(false));
+
     public static final RegistryObject<MobEffect> MARKED =
             EFFECTS.register("marked", MarkedEffect::new);
 
@@ -32,7 +88,7 @@ public class ModEffects {
     public static final RegistryObject<MobEffect> DOROTHY_WARMTH =
             EFFECTS.register("dorothy_warmth", com.merlinkitsune.astral_dice.effect.DorothyWarmthEffect::new);
 
-    // 交际花(多萝西主动给队友的攻击力增益):固定 1:00,与主动窗口解耦(2026-10-25 用户裁决)
+    // 交际花(多萝西主动给队友的攻击力增益):固定 1:00,与主动窗口解耦
     public static final RegistryObject<MobEffect> DOROTHY_SOCIALITE =
             EFFECTS.register("dorothy_socialite", com.merlinkitsune.astral_dice.effect.DorothySocialiteEffect::new);
     public static final RegistryObject<MobEffect> ALANA_IRON_MAIDEN =
@@ -47,7 +103,7 @@ public class ModEffects {
     public static final RegistryObject<MobEffect> HOLY_SWORD_GUARD =
             EFFECTS.register("holy_sword_guard", HolySwordGuardEffect::new);
 
-    // 超强精力(完美树枝):赐福 +1 层,每层攻击 +2 / 防御 +1,最多 10 层
+    // 超强精力(完美的树枝):赐福 +1 层,每层攻击 +2 / 防御 +1,最多 10 层
     public static final RegistryObject<MobEffect> SUPER_ENERGY =
             EFFECTS.register("super_energy", SuperEnergyEffect::new);
 
@@ -74,17 +130,16 @@ public class ModEffects {
     public static final RegistryObject<MobEffect> PAPARA_BITE =
             EFFECTS.register("papara_bite", PaparaBiteEffect::new);
 
-    // 隐匿调查(秘密侦探立牌主动):永久存在于目标身上直到死亡;击杀后触发调查阶段事件
+    // 调查目标持续至死亡或被移除。
     public static final RegistryObject<MobEffect> UNDERCOVER_INVESTIGATION =
             EFFECTS.register("undercover_investigation", UndercoverInvestigationEffect::new);
 
-    // 调查阶段增益:由调查阶段事件触发,amplifier 表示阶段(1=I,2=II,3=III,4=真相揭露;阶段 I 仅提示无攻击加成)
+    // 隐匿调查指示器的 amplifier 为 0..3，实际增益由隐匿效果提供。
     public static final RegistryObject<MobEffect> INVESTIGATION_BONUS =
             EFFECTS.register("investigation_bonus", InvestigationBonusEffect::new);
 
-    // 隐匿(秘密侦探立牌「调查阶段」;2026-09-28 用户裁决:取代原版「隐身」):阻止怪物索敌;
-    // 玩家攻击怪物 ⇒ 解除,并在骰战中追加目标「标记」层数的伤害,直到调查阶段增益结束。
-    // 图标沿用原版隐身图标(assets/astral_dice/textures/mob_effect/concealment.png)。
+    // 隐匿(秘密侦探立牌「隐匿调查」，I / II / III 三级):刚获得时阻止敌对生物索敌，攻击任意其他目标后解除防索敌但增益保留至到期。
+    // 图标为 images/隐匿.png（32×32，assets/astral_dice/textures/mob_effect/concealment.png）。
     public static final RegistryObject<MobEffect> CONCEALMENT =
             EFFECTS.register("concealment", ConcealmentEffect::new);
 
@@ -104,7 +159,7 @@ public class ModEffects {
     public static final RegistryObject<MobEffect> FLASHLIGHT_READY =
             EFFECTS.register("flashlight_ready", () -> new FlashlightReadyEffect(0xFFE082));
 
-    // ── 伤害增加型筹码的「就位 / 生效中」指示器（2026-10-01 用户裁决）──
+    // ── 伤害增加型筹码的「就位 / 生效中」指示器──
     // 口径：只要加成**可生效**就常驻显示，时长一律无限（不走倒计时）；
     //       显示条件由 PlayerTickEvents#updateChipBonusIndicators 每 tick 维护；
     //       图标 = images/<筹码名>.png 的逐字节副本（与既有状态图标同规格）。
@@ -130,9 +185,6 @@ public class ModEffects {
 
     // ── 保命冷却指示器 ──
     // 保命触发后显示装备名称与冷却倒计时，由 PlayerTickEvents#updateProtectionCooldownIndicators 维护。
-    // 磨刀石：保命（单次伤害至多把生命降到 1 点）触发后 1:00 冷却
-    public static final RegistryObject<MobEffect> WHETSTONE_GUARD_CD =
-            EFFECTS.register("whetstone_guard_cd", () -> new ChipReadyEffect(0xCFD8DC));
 
     // 安全气囊：致命伤害无效化触发后 1:00 冷却
     public static final RegistryObject<MobEffect> AIRBAG_GUARD_CD =
@@ -142,19 +194,19 @@ public class ModEffects {
     public static final RegistryObject<MobEffect> ENDER_DICE_GUARD_CD =
             EFFECTS.register("ender_dice_guard_cd", () -> new ChipReadyEffect(0x80559D));
 
-    // 对怪激光:远程和魔法伤害 +4
+    // 对怪激光的旧状态注册
     public static final RegistryObject<MobEffect> MONSTER_LASER =
             EFFECTS.register("monster_laser", () -> new RangedBoostEffect(0xFF3D3D));
 
-    // 对怪板砖:远程和魔法伤害 +6
+    // 对怪板砖的旧状态注册
     public static final RegistryObject<MobEffect> MONSTER_BRICK =
             EFFECTS.register("monster_brick", () -> new RangedBoostEffect(0x8B4513));
 
-    // 轨道炮:远程和魔法伤害 +8
+    // 轨道炮的旧状态注册
     public static final RegistryObject<MobEffect> ORBITAL_STRIKE =
             EFFECTS.register("orbital_strike", () -> new RangedBoostEffect(0x7B68EE));
 
-    // 定向爆破:远程和魔法伤害 +5,并对目标周围 6 格敌对目标造成同样伤害
+    // 定向爆破的旧状态注册
     public static final RegistryObject<MobEffect> DIRECTIONAL_BLAST =
             EFFECTS.register("directional_blast", () -> new RangedBoostEffect(0xFF8C00));
 
@@ -165,20 +217,14 @@ public class ModEffects {
     // 战斗爽(大当家立牌 fen 主动):攻击力 +3,持续 1:00
     public static final RegistryObject<MobEffect> FEN_FRENZY =
             EFFECTS.register("fen_frenzy", () -> new FenFrenzyEffect(0xFF4500));
+    public static final RegistryObject<MobEffect> FEN_SWIFTNESS =
+            EFFECTS.register("fen_swiftness", StandSwiftnessEffect::new);
+    public static final RegistryObject<MobEffect> JILL_SWIFTNESS =
+            EFFECTS.register("jill_swiftness", StandSwiftnessEffect::new);
 
     // 青之诅咒:护甲值 -20%(向下取整),盔甲韧性 -50%;暂未配置触发条件
     public static final RegistryObject<MobEffect> BLUE_CURSE =
             EFFECTS.register("blue_curse", BlueCurseEffect::new);
-
-    // 显式声明构造器，避免 Forge 1.20.1 的映射参数名在 javac 生成匿名类时冲突。
-    private static final class NancyLuStealthEffect extends MobEffect {
-        private NancyLuStealthEffect() {
-            super(MobEffectCategory.BENEFICIAL, 0x7F8392);
-        }
-    }
-
-    public static final RegistryObject<MobEffect> NANCY_LU_STEALTH =
-            EFFECTS.register("nancy_lu_stealth", NancyLuStealthEffect::new);
 
     // 骇客立牌主动"远程侵入":攻击力加成(数值由附件提供)
     public static final RegistryObject<MobEffect> NANCY_LU_HACK =
@@ -188,7 +234,7 @@ public class ModEffects {
     public static final RegistryObject<MobEffect> REVENGE_HALBERD =
             EFFECTS.register("revenge_halberd", RevengeHalberdEffect::new);
 
-    // 充能(流派资源):层数 = amplifier+1;拥有至少 1 层时提供固定流派加成(防御+1、冷却-20%)
+    // 充能层数为 amplifier + 1，效果牌冷却上限由 ChargeManager 计算。
     public static final RegistryObject<MobEffect> CHARGE =
             EFFECTS.register("charge", ChargeEffect::new);
 
@@ -198,11 +244,11 @@ public class ModEffects {
             EFFECTS.register("empower", EmpowerEffect::new);
 
 
-    // 弱点识破(枪匠立牌 Moses):玩家增益,层数 = amplifier+1;每层攻击/防御+1、骰点最低数+1
+    // 精密技巧沿用既有注册名以兼容存档。
     public static final RegistryObject<MobEffect> WEAKNESS_REVEAL =
             EFFECTS.register("weakness_reveal", WeaknessRevealEffect::new);
 
-    // 破绽(枪匠立牌 Moses 主动):目标减益,持续 2:00;该目标与枪匠交战时骰点只能为 0 且会被闪避
+    // 枪匠主动施加破绽，施加者命中时移除。
     public static final RegistryObject<MobEffect> MOSES_BROKEN =
             EFFECTS.register("moses_broken", MosesBrokenEffect::new);
 
@@ -210,7 +256,7 @@ public class ModEffects {
     public static final RegistryObject<MobEffect> PANDAMAN_TAUNT =
             EFFECTS.register("pandaman_taunt", PandamanTauntEffect::new);
 
-    // 鼠鼠护盾(游戏大师立牌 ren):5 黄心(10 点吸收)+ 抗性提升;黄心被打空即清空。
+    // 鼠鼠护盾(游戏大师立牌 ren):3 黄心(6 点吸收)+ 抗性提升;黄心被打空即清空。
     // 本效果同时是「是否持有护盾」的唯一真值(客户端球形渲染以原生效果同步为条件源)。
     // 平台差异:1.20.1 无 MAX_ABSORPTION 属性、吸收值不被钳制 ⇒ 本类不含修饰器(1.21.1 侧必须带)。
     public static final RegistryObject<MobEffect> REN_SHIELD =
@@ -219,6 +265,33 @@ public class ModEffects {
     /** 「反击」:持续 10 秒的反击状态(由 CounterStateManager 管理;图标 = images/反击.png) */
     public static final RegistryObject<MobEffect> REN_COUNTER =
             EFFECTS.register("ren_counter", RenCounterEffect::new);
+
+    public static MobEffect control(com.merlinkitsune.astral_dice.item.sign.SignControls.Kind kind) {
+        return switch (kind) {
+            case SLOW -> net.minecraft.world.effect.MobEffects.MOVEMENT_SLOWDOWN;
+            case TAUNT -> tauntEffect();
+            case BROKEN -> MOSES_BROKEN.get();
+            case INCORRECT -> HIRO_INCORRECT.get();
+            case BAN -> CLAUDE_BAN.get();
+            case RESTRICT -> CLAUDE_RESTRICTION.get();
+        };
+    }
+
+    public static MobEffect precisionEffect() {
+        return WEAKNESS_REVEAL.get();
+    }
+
+    public static boolean hasDiceBlessing(net.minecraft.world.entity.player.Player player) {
+        return player.hasEffect(DICE_BLESSING.get());
+    }
+
+    public static MobEffect counterEffect() {
+        return REN_COUNTER.get();
+    }
+
+    public static MobEffect tauntEffect() {
+        return PANDAMAN_TAUNT.get();
+    }
 
     // 白泽赐福(风水师立牌 zhao 主动):溢出治疗转攻击力的有效期载体;
     // 无限时长施加,由「下次骰神赐福结束」驱动移除(两种分支见 ZhaoSignItem)。
@@ -330,6 +403,12 @@ public class ModEffects {
     public static final RegistryObject<MobEffect> SHOP_BONANZA =
             EFFECTS.register("shop_bonanza", ShopBonanzaEffect::new);
 
+    public static final RegistryObject<MobEffect> MONEY_BOMB =
+            EFFECTS.register("money_bomb", MoneyBombEffect::new);
+
+    public static final RegistryObject<MobEffect> RECURRENCE =
+            EFFECTS.register("recurrence", RecurrenceEffect::new);
+
 
     // ── 超天酱立牌(kangel)+ 地雷女立牌(ame)(2026-10-16 冻结规格)──────────────────────
 
@@ -437,6 +516,14 @@ public class ModEffects {
      */
     public static final RegistryObject<MobEffect> INKSHADOW_STACK =
             EFFECTS.register("inkshadow_stack", InkShadowStackEffect::new);
+
+    public static final RegistryObject<MobEffect> INKSHADOW_PLACING =
+            EFFECTS.register("inkshadow_placing", () -> new InkShadowPlacingEffect() {
+                @Override
+                public void initializeClient(Consumer<IClientMobEffectExtensions> consumer) {
+                    consumer.accept(HiddenSignEffect.INSTANCE);
+                }
+            });
 
     public static final Collection<RegistryObject<MobEffect>> ALL = EFFECTS.getEntries();
 }

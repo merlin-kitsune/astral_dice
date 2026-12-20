@@ -2,6 +2,9 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "key": {
+    "D": {
+      "item": "astral_dice:diamond_dice"
+    },
     "F": {
       "item": "minecraft:dispenser"
     },
@@ -15,13 +18,13 @@
       "item": "minecraft:gold_ingot"
     },
     "X": {
-      "item": "minecraft:netherite_block"
+      "item": "minecraft:netherite_ingot"
     }
   },
   "pattern": [
     "SFS",
     "XLX",
-    "GGG"
+    "GDG"
   ],
   "result": {
     "item": "astral_dice:megas_sign"

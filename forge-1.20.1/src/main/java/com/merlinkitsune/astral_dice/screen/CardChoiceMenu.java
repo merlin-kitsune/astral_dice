@@ -62,7 +62,7 @@ public class CardChoiceMenu extends AbstractContainerMenu {
         this(containerId, playerInventory, token, slotCount, slotCount, type);
     }
 
-    /** 可变下限版本（2026-11-08）：{@code minSlots} 夹取到 {@code [MIN_SLOTS, slotCount]}。 */
+    /** 可变下限版本：{@code minSlots} 夹取到 {@code [MIN_SLOTS, slotCount]}。 */
     public CardChoiceMenu(int containerId, Inventory playerInventory, int token, int slotCount, int minSlots,
                           CardChoiceType type) {
         super(ModMenuTypes.CARD_CHOICE.get(), containerId);

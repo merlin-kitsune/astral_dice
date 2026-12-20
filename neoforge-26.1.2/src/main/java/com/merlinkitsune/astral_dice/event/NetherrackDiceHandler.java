@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.event;
 
+import com.merlinkitsune.astral_dice.item.sign.SignLevelSixUpgrade;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -15,6 +16,7 @@ import top.theillusivec4.curios.api.CuriosApi;
 /**
  * 下界岩骰子:在下界采集矿物时,30% 概率额外掉落 1 枚星币,5% 概率额外掉落 1 个星盘。
  *
+ * 以上为基础概率，星币使用装备立牌后的当前概率。
  * 判定:玩家佩戴下界岩骰子 + 维度为下界 + 破坏方块为下界矿物(石英矿/下界金矿/远古残骸)。
  * 额外掉落经 Block.popResource 生成于方块位置,与原版掉落一致;同一次采矿最多掉落一种(先判星盘)。
  */
@@ -27,6 +29,10 @@ public final class NetherrackDiceHandler {
     public static final float STAR_COIN_CHANCE = 0.30F;
 
     private NetherrackDiceHandler() {
+    }
+
+    static float starCoinChance(Player player) {
+        return SignLevelSixUpgrade.starCoinDropChance(STAR_COIN_CHANCE, player);
     }
 
     public static boolean hasNetherrackDice(Player player) {
@@ -55,7 +61,7 @@ public final class NetherrackDiceHandler {
         float roll = player.getRandom().nextFloat();
         if (roll < STAR_PLATE_CHANCE) {
             Blocks.STONE.popResource(level, pos, new ItemStack(ModItems.STAR_PLATE.get()));
-        } else if (roll < STAR_PLATE_CHANCE + STAR_COIN_CHANCE) {
+        } else if (roll < STAR_PLATE_CHANCE + starCoinChance(player)) {
             Blocks.STONE.popResource(level, pos, new ItemStack(ModItems.STAR_COIN.get()));
         }
     }

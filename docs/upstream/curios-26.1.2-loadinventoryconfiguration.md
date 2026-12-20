@@ -162,13 +162,12 @@ git push fork fix/26.1.2-loadinv-size
 >   --title "Fix slot migration using the pre-modifier base size (items ejected on relog)" --body-file docs/upstream/curios-26.1.2-loadinventoryconfiguration.md
 > ```
 
-## 8. 附：本模组的产品侧兜底（即使上游不修也不会掉筹码）
+## 8. 星之骰戏对筹码槽的处理
 
-`event/ChipSlotMigrationHandler`（26.1.2 子项目）：
+NeoForge 26.1.2 上，`ChipSlotMigrationHandler` 只为 Curios 15.0.0 补做全服重载时的槽位解析。15.0.1 自行调用 `populateData()`，再次调用会读到已消费的暂存数据，导致所有玩家的饰品栏消失。
 
-- `OnDatapackSyncEvent` **HIGHEST**（早于 Curios 的 NORMAL 处理器）：把筹码栏（功能槽 + 装饰槽）内容快照为 `ItemStack#copy()` 并清空栏位 ⇒ Curios 的搬移循环既看不到待搬出的物品、也不会把它们塞进 `invalidStacks`；
-- `OnDatapackSyncEvent` **LOWEST**（晚于 Curios）：先按当前佩戴的骰子重算栏位尺寸，再按**原索引**放回快照；放不下或不再通过校验的（例如刚换过骰子、槽位变少）交还玩家背包，与 Curios 的 `invalidStacks` 语义一致，**绝不静默丢弃**；
-- 快照取在清空之前、恢复按索引覆盖写、残留快照在下次 HIGHEST 先交还玩家 ⇒ 既不复制也不丢失；
-- 只碰筹码栏，其余栏位完全交给 Curios；整段 try/catch(Throwable)，异常只记日志，绝不让登录失败。
+`CuriosChipMigrationMixin` 包装 `CuriosCommonEvents.onDatapackSync` 中单人登录和全服重载的两处 `loadDatapacks()` 调用。
 
-该兜底在上游修好之后仍然正确（对空槽是幂等的）。
+- 只有 Curios 已成功解析资源且确实准备重建该玩家的库存时，才取出筹码栏及装饰槽的物品。解析失败、数据包禁用全部玩家槽位时，保留原库存。
+- 迁移期间的物品只保存在当前调用内。在 `finally` 中恢复。若原槽位仍在，直接回滚。若已经重建，按当前骰子重算容量并校验原槽位，放不下的物品退回背包。功能筹码退出装备时按卸装规则处理。
+- 升级 Curios 时，复查这两处调用，并实测登录、连续重载、禁用和恢复槽位、重载失败、死亡重生。客户端与服务端的筹码数量和索引应一致，背包中不得出现副本。

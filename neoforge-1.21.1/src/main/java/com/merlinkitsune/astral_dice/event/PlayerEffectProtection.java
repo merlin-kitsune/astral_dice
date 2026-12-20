@@ -1,5 +1,5 @@
 /**
- * 玩家侧效果保护闸门(2026-10-23 用户裁决)。
+ * 玩家侧效果保护闸门。
  *
  * <p><b>裁决原文</b>:「修补玩家侧所有裸施问题,玩家侧效果保持前后端分离。除非该效果被声明可以被清除
  * (用牛奶、蜂蜜瓶等),否则不能受到任何外部影响」。生物(非玩家)侧不在本闸门范围内 ——
@@ -29,6 +29,7 @@
 
 package com.merlinkitsune.astral_dice.event;
 
+import com.merlinkitsune.astral_dice.item.RenShieldHealth;
 import com.merlinkitsune.starengine.event.EffectTimerGuard;
 import com.merlinkitsune.starengine.event.ModEffectRemoval;
 import net.minecraft.core.Holder;
@@ -50,11 +51,13 @@ public final class PlayerEffectProtection {
      *   <li>{@code astral_dice:marked} —— 2026-09-30 用户裁决:标记是施加给<em>目标</em>的减益,
      *       强度由层数承载,允许玩家用牛奶 / {@code /effect clear} 清掉;其伴随的发光仍按「同寿命」规则
      *       由 {@code ModEffectEvents} 与标记绑定。</li>
+     *   <li>{@code astral_dice:moses_broken} —— 2026-12-05 枪匠技能修订。玩家可清除施加在自身的永久破绽。</li>
      * </ul>
      * 新增条目请附上裁决日期与理由,不要只加 id。
      */
     private static final Set<String> DECLARED_CLEARABLE = Set.of(
-            "astral_dice:marked"
+            "astral_dice:marked",
+            "astral_dice:moses_broken"
     );
 
     /** 受保护记录:玩家 UUID → 效果注册名 → 快照 */
@@ -65,7 +68,8 @@ public final class PlayerEffectProtection {
 
     /** 单个受保护效果的快照:记录时必须带足够信息,以便外部清除后原样补回 */
     private record Observed(Holder<MobEffect> effect, long endTick, int amplifier,
-                            boolean ambient, boolean visible, boolean showIcon) {
+                            boolean ambient, boolean visible, boolean showIcon, boolean abyssReagent,
+                            MobEffectInstance absorptionInstance) {
     }
 
     private PlayerEffectProtection() {
@@ -80,20 +84,46 @@ public final class PlayerEffectProtection {
     public static boolean apply(LivingEntity target, MobEffectInstance instance) {
         boolean applied = EffectTimerGuard.apply(target, instance);
         if (applied && target instanceof Player player) {
-            observe(player, instance);
+            observe(player, instance, false);
         }
         return applied;
     }
 
     /** 按原版计时施加吸收。每次重施加会填充黄心，因此只保留调用方结算的余额。 */
     public static void applyAbsorption(Player player, MobEffectInstance instance, float balance) {
+        applyAbsorption(player, instance, balance, true);
+    }
+
+    public static boolean hasAbyssReagentAbsorption(Player player) {
+        var effects = OBSERVED.get(player.getUUID());
+        var absorption = effects == null ? null : effects.get(ABSORPTION_ID);
+        return absorption != null && absorption.abyssReagent()
+                && absorption.endTick() > player.level().getGameTime()
+                && player.getEffect(absorption.effect()) == absorption.absorptionInstance();
+    }
+
+    /** 结算新吸收前先补回本 tick 排队的余额。 */
+    public static void restorePendingAbsorption(Player player) {
+        UUID uuid = player.getUUID();
+        Map<String, Float> pending = PENDING_RESTORE.get(uuid);
+        if (pending == null) return;
+
+        Float balance = pending.remove(ABSORPTION_ID);
+        Map<String, Observed> observed = OBSERVED.get(uuid);
+        if (balance != null && observed != null) {
+            restorePending(player, observed, ABSORPTION_ID, balance, player.level().getGameTime());
+        }
+    }
+
+    private static void applyAbsorption(Player player, MobEffectInstance instance, float balance, boolean abyssReagent) {
         player.addEffect(instance);
         if (!player.hasEffect(instance.getEffect())) return;
 
         EffectTimerGuard.forget(player, ABSORPTION_ID);
-        player.setAbsorptionAmount(balance);
+        // 暂存的仅是普通吸收。补回时护盾可能已消耗、重授或破损。
+        player.setAbsorptionAmount(balance + RenShieldHealth.remaining(player));
         // 已有时长更长的吸收时，原版可能跳过合并，本次发放仍须登记保护。
-        observe(player, instance);
+        observe(player, instance, abyssReagent);
     }
 
     /** 该效果是否被显式声明为「允许外部清除」 */
@@ -102,7 +132,7 @@ public final class PlayerEffectProtection {
     }
 
     /** 登记保护快照(有限时长、玩家目标、非显式可清除) */
-    private static void observe(Player player, MobEffectInstance instance) {
+    private static void observe(Player player, MobEffectInstance instance, boolean abyssReagent) {
         if (player.level().isClientSide()) return;
         if (instance == null || instance.getEffect() == null) return;
         int duration = instance.getDuration();
@@ -110,13 +140,17 @@ public final class PlayerEffectProtection {
         String id = effectIdOf(instance);
         if (id == null || isDeclaredClearable(id)) return;
         long end = player.level().getGameTime() + duration;
-        Map<String, Observed> map = OBSERVED.computeIfAbsent(player.getUUID(), k -> new HashMap<>());
+        UUID uuid = player.getUUID();
+        Map<String, Observed> map = OBSERVED.computeIfAbsent(uuid, k -> new HashMap<>());
         Observed prev = map.get(id);
         if (prev != null && prev.endTick() > end) {
             end = prev.endTick();
         }
+        MobEffectInstance absorptionInstance = ABSORPTION_ID.equals(id) ? player.getEffect(instance.getEffect()) : null;
         map.put(id, new Observed(instance.getEffect(), end, instance.getAmplifier(),
-                instance.isAmbient(), instance.isVisible(), instance.showIcon()));
+                instance.isAmbient(), instance.isVisible(), instance.showIcon(), abyssReagent, absorptionInstance));
+        Map<String, Float> pending = PENDING_RESTORE.get(uuid);
+        if (pending != null) pending.remove(id);
     }
 
     /**
@@ -133,11 +167,12 @@ public final class PlayerEffectProtection {
             return;
         }
         Map<String, Observed> map = OBSERVED.get(uuid);
-        if (map == null || !map.containsKey(effectId)) return;
+        Observed obs = map == null ? null : map.get(effectId);
+        if (obs == null) return;
         float absorption = 0.0F;
         if (ABSORPTION_ID.equals(effectId)) {
-            absorption = player.getAbsorptionAmount();
-            if (absorption <= 0.0F) {
+            absorption = RenShieldHealth.ordinary(player);
+            if (absorption <= 0.0F || player.getEffect(obs.effect()) != obs.absorptionInstance()) {
                 forget(player, effectId);
                 return;
             }
@@ -155,34 +190,43 @@ public final class PlayerEffectProtection {
         if (map == null || map.isEmpty()) {
             return;
         }
-        if (player.getAbsorptionAmount() <= 0.0F && (pending == null || !pending.containsKey(ABSORPTION_ID))) {
+        if (RenShieldHealth.ordinary(player) <= 0.0F && (pending == null || !pending.containsKey(ABSORPTION_ID))) {
             // 自然耗尽在部分加载器不经过外部移除事件。
             map.remove(ABSORPTION_ID);
         }
         if (pending != null) {
             for (var entry : pending.entrySet()) {
-                String key = entry.getKey();
-                Observed obs = map.get(key);
-                if (obs == null) continue;
-                long remaining = obs.endTick() - now;
-                if (remaining <= 0) {
-                    map.remove(key);
-                    continue;
-                }
-                if (player.isDeadOrDying() || player.hasEffect(obs.effect())) {
-                    continue;
-                }
-                restore(player, obs, (int) Math.min(Integer.MAX_VALUE - 1L, remaining), entry.getValue());
+                restorePending(player, map, entry.getKey(), entry.getValue(), now);
             }
         }
         map.entrySet().removeIf(e -> e.getValue().endTick() + 40L < now);
+    }
+
+    private static void restorePending(Player player, Map<String, Observed> observed,
+                                       String key, float balance, long now) {
+        Observed obs = observed.get(key);
+        if (obs == null) return;
+        long remaining = obs.endTick() - now;
+        if (remaining <= 0) {
+            observed.remove(key);
+            return;
+        }
+        if (player.isDeadOrDying()) return;
+        MobEffectInstance current = player.getEffect(obs.effect());
+        if (current != null) {
+            if (ABSORPTION_ID.equals(key) && current != obs.absorptionInstance()) {
+                observed.remove(key);
+            }
+            return;
+        }
+        restore(player, obs, (int) Math.min(Integer.MAX_VALUE - 1L, remaining), balance);
     }
 
     private static void restore(Player player, Observed obs, int remaining, float absorption) {
         MobEffectInstance effect = new MobEffectInstance(obs.effect(), remaining,
                 obs.amplifier(), obs.ambient(), obs.visible(), obs.showIcon());
         if (absorption > 0.0F) {
-            applyAbsorption(player, effect, Math.max(absorption, player.getAbsorptionAmount()));
+            applyAbsorption(player, effect, Math.max(absorption, RenShieldHealth.ordinary(player)), obs.abyssReagent());
         } else {
             apply(player, effect);
         }
@@ -208,7 +252,7 @@ public final class PlayerEffectProtection {
     }
 
     /** 丢弃某个(玩家,效果)的保护记录与待补回标记 */
-    private static void forget(Player player, String effectId) {
+    public static void forget(Player player, String effectId) {
         UUID uuid = player.getUUID();
         Map<String, Observed> map = OBSERVED.get(uuid);
         if (map != null) {

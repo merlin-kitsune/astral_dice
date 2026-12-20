@@ -1,5 +1,7 @@
 package com.merlinkitsune.astral_dice.item.chip;
 
+import com.merlinkitsune.astral_dice.network.ActionBars;
+import com.merlinkitsune.astral_dice.shop.ChipResearch;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.starengine.api.combat.HostileTargets;
 import com.merlinkitsune.astral_dice.component.AstralGameplayConstants;
@@ -28,7 +30,7 @@ import com.merlinkitsune.starengine.combat.PartyRelations;
  * 诅咒之剑筹码:装备时始终受到"青之诅咒"影响。
  * 骰神赐福期间,每击杀 1 个不少于 20 血的敌对目标,攻击力 +1;
  * 每个骰神赐福效果期间最多触发一次,上限由**前置库常量**
- * {@link AstralGameplayConstants#CURSED_SWORD_BONUS_MAX} 决定(2026-10-02 由 16 上调为 32;该字段不读配置文件)。
+ * {@link AstralGameplayConstants#CURSED_SWORD_CAP} 决定。
  * 移除筹码时清除全部攻击力加成与青之诅咒效果。
  */
 @EventBusSubscriber(modid = com.merlinkitsune.astral_dice.AstralDiceMod.MODID)
@@ -42,9 +44,7 @@ public class CursedSwordChipItem extends BaseChipItem {
         super(properties);
     }
 
-    // 玩家是否佩戴诅咒之剑筹码
     public static boolean isEquipped(net.minecraft.world.entity.LivingEntity player) {
-        // 总闸门(骰子装备和卸除调整):未佩戴骰子 ⇒ 本件功能一律不生效(数值保留)
         if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
         if (player == null) return false;
         var curios = CuriosApi.getCuriosInventory(player);
@@ -53,6 +53,7 @@ public class CursedSwordChipItem extends BaseChipItem {
 
     @Override
     public void onEquip(SlotContext slotContext, ItemStack prevStack, ItemStack stack) {
+        if (ChipResearch.locked(slotContext.entity(), stack)) return;
         if (!(slotContext.entity() instanceof Player player)) return;
         if (player.level().isClientSide()) return;
         // ⚠️ 第 2 参 prevStack 是槽位原内容(**往空槽装备时即 EMPTY**),第 3 参 stack 才是刚装上的那件。
@@ -100,7 +101,7 @@ public class CursedSwordChipItem extends BaseChipItem {
         if (ModAttachments.getCursedSwordBlessingTriggered(player)) return;
         ModAttachments.setCursedSwordBlessingTriggered(player, true);
         int current = ModAttachments.getCursedSwordBonus(player);
-        int max = AstralGameplayConstants.CURSED_SWORD_BONUS_MAX;
+        int max = AstralGameplayConstants.CURSED_SWORD_CAP;
         if (current < max) {
             ModAttachments.setCursedSwordBonus(player, current + 1);
         }
@@ -145,9 +146,7 @@ public class CursedSwordChipItem extends BaseChipItem {
         Long last = BLUE_CURSE_LAST_WARN.get(player);
         if (last != null && now - last < BLUE_CURSE_WARN_INTERVAL_TICKS) return;
         BLUE_CURSE_LAST_WARN.put(player, now);
-        player.sendOverlayMessage(net.minecraft.network.chat.Component
-                .translatable("msg.astral_dice.blue_curse_blocked")
-                .withStyle(net.minecraft.ChatFormatting.RED));
+        ActionBars.deny(player, "msg.astral_dice.blue_curse_blocked");
     }
 
     // 诅咒之剑:每击杀 1 个不少于 20 血敌对目标,攻击力 +1(上限由配置决定)

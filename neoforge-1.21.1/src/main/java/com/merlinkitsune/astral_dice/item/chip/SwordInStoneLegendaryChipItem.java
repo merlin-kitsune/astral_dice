@@ -11,8 +11,8 @@ import net.minecraft.world.entity.LivingEntity;
 import top.theillusivec4.curios.api.CuriosApi;
 
 /**
- * 石中剑-传说：自身骰神赐福结束后，对 24 格内所有敌对目标降下绿色+金色粒子打击；
- * 粒子落到目标头顶时才结算「自身全部状态层数 × 2」的魔法伤害，最低 4 点。
+ * 石中剑-传说：自身骰神赐福结束后，对 24 格内所有敌对目标降下金绿色石中剑；
+ * 剑尖到达目标头顶时才结算状态种数与总层数之和的技能伤害，最低 4 点。
  *
  * <p>层数 = 每个 MobEffectInstance 的 amplifier + 1 之和；统计时排除刚刚结束的骰神赐福本身。
  */
@@ -36,12 +36,12 @@ public class SwordInStoneLegendaryChipItem extends BaseChipItem {
         if (player.isDeadOrDying()) return;
         if (!(player.level() instanceof ServerLevel serverLevel)) return;
 
-        int layers = 0;
+        int damage = 0;
         for (MobEffectInstance instance : player.getActiveEffects()) {
             if (instance.getEffect().value() == ModEffects.DICE_BLESSING.get()) continue;
-            layers += instance.getAmplifier() + 1;
+            damage += instance.getAmplifier() + 2;
         }
-        int damage = Math.max(4, layers * 2);
+        damage = Math.max(4, damage);
         SwordInStoneRainManager.launch(serverLevel, player, RADIUS, damage);
     }
 }

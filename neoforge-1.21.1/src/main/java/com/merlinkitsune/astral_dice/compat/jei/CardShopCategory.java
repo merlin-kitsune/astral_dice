@@ -51,28 +51,27 @@ public class CardShopCategory implements IRecipeCategory<CardShopRecipe> {
     /** 价格说明，%s = 基础售价（星币）。 */
     private static final String KEY_PRICE = "jei.astral_dice.card_shop.price";
 
-    /** 类别尺寸（background 为 null，必须自报宽高）。 */
-    private static final int WIDTH = 210;
+    /** 类别尺寸（与 JEI 标准面板宽度一致，background 为 null，必须自报宽高）。 */
+    private static final int WIDTH = 160;
     private static final int HEIGHT = 64;
 
     /** 商店方块槽（催化剂）。 */
-    private static final int SHOP_SLOT_X = 6;
-    private static final int SHOP_SLOT_Y = 6;
+    private static final int SHOP_SLOT_X = 31;
+    private static final int SHOP_SLOT_Y = 7;
     /** 星币槽（入场货币）。 */
-    private static final int COIN_SLOT_X = 6;
-    private static final int COIN_SLOT_Y = 32;
+    private static final int COIN_SLOT_X = 58;
+    private static final int COIN_SLOT_Y = 7;
     /** 卡牌输出槽。 */
-    private static final int CARD_SLOT_X = 54;
-    private static final int CARD_SLOT_Y = 6;
+    private static final int CARD_SLOT_X = 111;
+    private static final int CARD_SLOT_Y = 7;
     /** 商店方块到卡牌的箭头。 */
-    private static final int ARROW_X = 28;
-    private static final int ARROW_Y = 7;
+    private static final int ARROW_X = 82;
+    private static final int ARROW_Y = 8;
 
-    /** 文字区：x 起点与最大宽度（超宽自动折行）。 */
-    private static final int TEXT_X = 80;
-    private static final int TEXT_MAX_WIDTH = WIDTH - TEXT_X - 8;
-    private static final int OBTAIN_TEXT_Y = 10;
-    private static final int PRICE_TEXT_Y = 40;
+    /** 文字区：水平居中、最大宽度（超宽自动折行）。 */
+    private static final int TEXT_PADDING = 6;
+    private static final int TEXT_MAX_WIDTH = WIDTH - 2 * TEXT_PADDING;
+    private static final int OBTAIN_TEXT_Y = 30;
     /** 与 JEI 默认文字色一致（深灰）。 */
     private static final int TEXT_COLOR = 0xFF404040;
 
@@ -127,12 +126,15 @@ public class CardShopCategory implements IRecipeCategory<CardShopRecipe> {
     public void setRecipe(IRecipeLayoutBuilder builder, CardShopRecipe recipe, IFocusGroup focuses) {
         // 催化剂：卡牌商店方块本体（JEI 会据此把本类别挂到方块物品的「用途」页）
         builder.addSlot(RecipeIngredientRole.CATALYST, SHOP_SLOT_X, SHOP_SLOT_Y)
+                .setStandardSlotBackground()
                 .addItemStack(new ItemStack(ModBlocks.CARD_SHOP.get()));
         // 输入：星币（交易用的货币）
         builder.addInputSlot(COIN_SLOT_X, COIN_SLOT_Y)
+                .setStandardSlotBackground()
                 .addItemStack(new ItemStack(ModItems.STAR_COIN.get()));
         // 输出：本记录对应的可售卡
         builder.addOutputSlot(CARD_SLOT_X, CARD_SLOT_Y)
+                .setOutputSlotBackground()
                 .addItemStack(new ItemStack(recipe.card()));
     }
 
@@ -141,17 +143,20 @@ public class CardShopCategory implements IRecipeCategory<CardShopRecipe> {
             double mouseX, double mouseY) {
         this.arrow.draw(guiGraphics, ARROW_X, ARROW_Y);
         Font font = Minecraft.getInstance().font;
-        drawWrapped(guiGraphics, font, Component.translatable(KEY_OBTAIN), TEXT_X, OBTAIN_TEXT_Y);
-        drawWrapped(guiGraphics, font, Component.translatable(KEY_PRICE, CardShopCatalog.BASE_PRICE),
-                TEXT_X, PRICE_TEXT_Y);
+        int y = drawCenteredWrapped(guiGraphics, font, Component.translatable(KEY_OBTAIN), OBTAIN_TEXT_Y);
+        drawCenteredWrapped(guiGraphics, font, Component.translatable(KEY_PRICE, CardShopCatalog.BASE_PRICE), y + 2);
     }
 
-    /** 把一段文本按 {@link #TEXT_MAX_WIDTH} 折行后绘制（行距 = 字高 + 2）。 */
-    private static void drawWrapped(GuiGraphics guiGraphics, Font font, Component text, int x, int y) {
+    /** 把一段文本按 {@link #TEXT_MAX_WIDTH} 折行并水平居中绘制。 */
+    private static int drawCenteredWrapped(GuiGraphics guiGraphics, Font font, Component text, int y) {
         List<FormattedCharSequence> lines = font.split(text, TEXT_MAX_WIDTH);
-        int lineStep = font.lineHeight + 2;
-        for (int i = 0; i < lines.size(); i++) {
-            guiGraphics.drawString(font, lines.get(i), x, y + i * lineStep, TEXT_COLOR, false);
+        int lineStep = font.lineHeight + 1;
+        for (FormattedCharSequence line : lines) {
+            if (y + font.lineHeight > HEIGHT) break;
+            int x = (WIDTH - font.width(line)) / 2;
+            guiGraphics.drawString(font, line, x, y, TEXT_COLOR, false);
+            y += lineStep;
         }
+        return y;
     }
 }

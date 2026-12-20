@@ -54,8 +54,13 @@ public final class ChipShopDiscounts {
         return Math.max(MIN_PRICE, basePrice - Math.max(0, discount));
     }
 
-    /** 按持有者当前折扣折算单价。 */
+    /** 报价优先使用兑换券，其次应用限时折扣和大甩卖折扣。 */
     public static int effectivePrice(LivingEntity living, int basePrice) {
-        return effectivePrice(basePrice, remaining(living));
+        ChipShopState state = living != null ? ChipShopState.get(living) : ChipShopState.EMPTY;
+        if (state.vouchers() > 0) return 0;
+        int price = effectivePrice(basePrice, remaining(living));
+        return state.clearanceDiscount()
+                ? effectivePrice(price, DISCOUNT)
+                : price;
     }
 }

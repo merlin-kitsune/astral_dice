@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.entity;
 
+import com.merlinkitsune.astral_dice.effect.ClaudeBanEffect;
 import com.merlinkitsune.astral_dice.damage.ModDamageTypes;
 import com.merlinkitsune.astral_dice.item.sign.Z3000SignItem;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -102,6 +103,10 @@ public class GrapplingHookEntity extends Projectile {
             this.discard();
             return;
         }
+        if (!Z3000SignItem.isEquipped(owner)) {
+            this.end(owner, "unequipped");
+            return;
+        }
         if (++this.age > MAX_LIFE_TICKS) {
             this.end(owner, "timeout");
             return;
@@ -189,6 +194,7 @@ public class GrapplingHookEntity extends Projectile {
                     Mth.floor(x), Mth.floor(z));
             y = Math.max(y, ground);
         }
+        if (ClaudeBanEffect.banned(target)) return;
         target.teleportTo(x, y, z);
         target.setDeltaMovement(Vec3.ZERO);
         target.hurtMarked = true;

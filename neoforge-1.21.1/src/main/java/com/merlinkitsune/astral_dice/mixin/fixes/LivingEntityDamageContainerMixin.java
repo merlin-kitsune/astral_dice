@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 /**
  * 修补 NeoForge 21.1.x 的 {@code LivingEntity#hurt} 伤害容器栈泄漏。
  *
- * <p>NeoForge 21.1.235 的 {@code hurt} 在 push 之后调用
+ * <p>NeoForge 21.1.235 的 {@code hurt}（2026-12-19 实读 {@code neoforge-21.1.268-sources.jar} 确认仍存在）在 push 之后调用
  * {@code CommonHooks.onEntityIncomingDamage(...)}，事件被取消时直接 {@code return false} 而**不 pop**，
  * {@code damageContainers} 因此每取消一次就多残留一层 {@code DamageContainer}
  * （本模组有三处取消点：骇客「网络防火墙」末影珍珠免疫、枪匠破绽闪避、肾上腺素-高效闪避）。

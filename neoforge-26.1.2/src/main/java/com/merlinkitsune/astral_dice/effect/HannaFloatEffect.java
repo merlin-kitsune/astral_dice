@@ -9,9 +9,9 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 
 /**
- * 「魔女漂浮」:人偶师立牌(hanna)主动「漂浮魔法」施加于**自身**的有限时长效果(1:00 = 1200 tick)。
+ * 「魔女漂浮」:人偶师立牌(hanna)主动「漂浮魔法」施加于**自身**的有限时长效果(0:30 = 600 tick)。
  *
- * <p>技能原文(用户 2026-09-21):「使自身获得 魔女漂浮 (1:00),在此期间你的移动速度 +20%,
+ * <p>技能原文(用户 2026-09-21):「使自身获得 魔女漂浮 (0:30),在此期间你的移动速度 +20%,
  * 掉落伤害 -100%,任何对你的近战攻击都会被闪避,你也无法使用末影珍珠进行转移。」四条语义的落点:
  * <ul>
  *   <li><b>移动速度 +20%</b> —— 本类的 {@code MOVEMENT_SPEED} 修饰器({@code ADD_MULTIPLIED_TOTAL} 0.2),
@@ -30,8 +30,8 @@ import net.minecraft.world.entity.player.Player;
  * 先例:nardis / zhao / teru 三批的主动效果均复用立牌图)。
  */
 public class HannaFloatEffect extends MobEffect {
-    /** 效果时长:1:00 = 1200 tick(技能原文「魔女漂浮 (1:00)」) */
-    public static final int DURATION_TICKS = 1200;
+    /** 效果时长:0:30 = 600 tick(技能原文「魔女漂浮 (0:30)」) */
+    public static final int DURATION_TICKS = 600;
 
     public HannaFloatEffect() {
         super(MobEffectCategory.BENEFICIAL, 0x9B7EDE);

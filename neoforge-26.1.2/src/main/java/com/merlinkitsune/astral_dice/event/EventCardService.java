@@ -4,6 +4,7 @@ import com.merlinkitsune.astral_dice.audio.ModSounds;
 import com.merlinkitsune.astral_dice.audio.SoundPlayback;
 import com.merlinkitsune.starengine.api.astral.event.AstralEvent;
 import com.merlinkitsune.astral_dice.network.EventCardPayload;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.server.level.ServerPlayer;
@@ -17,7 +18,7 @@ import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * 事件效果卡的服务端编排（用户裁决 2026-10-10）。
+ * 事件效果卡的服务端编排。
  *
  * <p>顺序：**先给受影响玩家下发弹卡包（并播放 `event_fade_in`）**，卡动画 {@link #CARD_ANIM_TICKS}t
  * （1.4s）+ {@link #SETTLE_BUFFER_TICKS}t（0.5s）缓冲 = {@link #DELAY_TICKS}t（1.9s）后，才执行事件本身
@@ -78,14 +79,13 @@ public final class EventCardService {
         LOGGER.info("AP_EVENT_CARD: shown:{}:exec_at={}", event.id(), level.getGameTime() + DELAY_TICKS);
     }
 
-    /** 到点执行（由 {@link EventEffects#onPlayerTick} **每 tick** 调一次，见该类注释「消除结算时机漂移」）。 */
-    public static void drain(ServerLevel level) {
+    /** 在服务器 tick 结束时执行到期任务，包含暂时无人在线的服务器。 */
+    public static void drain(MinecraftServer server) {
         if (QUEUE.isEmpty()) return;
-        long now = level.getGameTime();
         // ⚠️ 必须**快照迭代 + 先移除后执行**：结算动作内部可能再次 schedule（如「取长补短」先治疗后伤害），
         //    直接在 removeIf 里执行会 ConcurrentModificationException（实测：治疗已生效、1s 后的伤害永远不执行）。
         for (Pending pending : new ArrayList<>(QUEUE)) {
-            if (pending.executeAt() > now) continue;
+            if (pending.level().getServer() != server || pending.executeAt() > pending.level().getGameTime()) continue;
             QUEUE.remove(pending);
             try {
                 pending.action().accept(pending.level());
@@ -93,6 +93,10 @@ public final class EventCardService {
                 LOGGER.warn("AP_EVENT_CARD: exec_failed:{}", ex.toString());
             }
         }
+    }
+
+    static void clear(MinecraftServer server) {
+        QUEUE.removeIf(pending -> pending.level().getServer() == server);
     }
 
     /** 单个玩家播放一个音效。 */
@@ -120,7 +124,7 @@ public final class EventCardService {
             case "problem_delivery" -> targets.forEach(p -> playTo(p, ModSounds.EVENT_POISONING.get()));
             case "crowded_passage" -> targets.forEach(p -> playTo(p, ModSounds.EVENT_TRANSPORT.get()));
             case "angel_descent" -> targets.forEach(p -> playTo(p, ModSounds.EVENT_HEAL.get()));
-            case "gift_from_sky" -> targets.forEach(p -> playTo(p, ModSounds.EVENT_BONUS.get()));
+            case "gift_from_sky", "chip_clearance" -> targets.forEach(p -> playTo(p, ModSounds.EVENT_BONUS.get()));
             default -> { }
         }
     }

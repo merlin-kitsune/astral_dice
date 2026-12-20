@@ -38,6 +38,7 @@ public class ModItemModelProvider extends ItemModelProvider {
         basicItem(ModItems.DEFENSE_CARD_MEDIUM.get());
         basicItem(ModItems.DEFENSE_CARD_LARGE.get());
         basicItem(ModItems.DEFENSE_CARD_EPIC.get());
+        basicItem(ModItems.DEFENSE_CARD_DODGE_COUNTER.get());
         basicItem(ModItems.EFFECT_CARD_KING_POWER.get());
         basicItem(ModItems.EFFECT_CARD_BERSERK.get());
         basicItem(ModItems.EFFECT_CARD_UNWAVERING.get());
@@ -76,6 +77,7 @@ public class ModItemModelProvider extends ItemModelProvider {
         basicItem(ModItems.HAND_FAN_BIG_CHIP.get());
         basicItem(ModItems.STAR_PLATE.get());
         basicItem(ModItems.GOLDEN_STAR_PLATE.get());
+        basicItem(ModItems.MAGIC_CORE.get());
         basicItem(ModItems.REGENERATION_REAGENT.get());
         basicItem(ModItems.CONDUCTIVE_WIRE.get());
         basicItem(ModItems.STAR_COIN_DUST.get());
@@ -100,6 +102,12 @@ public class ModItemModelProvider extends ItemModelProvider {
         basicItem(ModItems.MAMUSHI_SIGN.get());
         basicItem(ModItems.SHERRY_SIGN.get());
         basicItem(ModItems.HANNA_SIGN.get());
+        basicItem(ModItems.EMA_SIGN.get());
+        basicItem(ModItems.HIRO_SIGN.get());
+        basicItem(ModItems.CLAUDE_SIGN.get());
+        basicItem(ModItems.GPT_SIGN.get());
+        basicItem(ModItems.GEMINI_SIGN.get());
+        basicItem(ModItems.LUKA_SIGN.get());
         basicItem(ModItems.KANGEL_SIGN.get());
         basicItem(ModItems.AME_SIGN.get());
         basicItem(ModItems.MEGAS_SIGN.get());
@@ -117,6 +125,9 @@ public class ModItemModelProvider extends ItemModelProvider {
         basicItem(ModItems.HUO_CARD.get());
         basicItem(ModItems.CHOCOLATE_CAKE.get());
         basicItem(ModItems.HAMBURGER.get());
+        basicItem(ModItems.EFFECT_CARD_DONUT.get());
+        basicItem(ModItems.EFFECT_CARD_RALLY.get());
+        basicItem(ModItems.EFFECT_CARD_ASSAULT_CHALLENGE.get());
         basicItem(ModItems.LUXURY_FEAST.get());
         basicItem(ModItems.YOU_HAVE_I_HAVE.get());
         basicItem(ModItems.EXPRESS_DELIVERY.get());
@@ -157,6 +168,7 @@ public class ModItemModelProvider extends ItemModelProvider {
         basicItem(ModItems.MEMBER_RECOMMENDATION_CHIP.get());
         basicItem(ModItems.BOOKMARK_CHIP.get());
         basicItem(ModItems.PIGGY_BANK_CHIP.get());
+        basicItem(ModItems.RECURRENCE_CHIP.get());
         basicItem(ModItems.SMART_WATCH_CHIP.get());
         basicItem(ModItems.ELECTRIC_GLOVE_CHIP.get());
         basicItem(ModItems.AIRBAG_CHIP.get());
@@ -171,6 +183,16 @@ public class ModItemModelProvider extends ItemModelProvider {
         basicItem(ModItems.ABYSS_REAGENT_CHIP.get());
         basicItem(ModItems.INFINITE_GRID_CHIP.get());
         basicItem(ModItems.SENSOR_CHIP.get());
+        basicItem(ModItems.ELEGANT_FEATHER_CHIP.get());
+        basicItem(ModItems.TEA_CAKE_CHIP.get());
+        basicItem(ModItems.LITTLE_SNAKE_PLUSH_CHIP.get());
+        basicItem(ModItems.LITTLE_CARP_PLUSH_CHIP.get());
+        basicItem(ModItems.SURGING_TIDE_CHARM_CHIP.get());
+        basicItem(ModItems.PSYCHEDELIC_SEAFOOD_SOUP_CHIP.get());
+        basicItem(ModItems.ANCIENT_STAFF_CHIP.get());
+        basicItem(ModItems.SWORD_SHIELD_PENDANT_CHIP.get());
+        basicItem(ModItems.FINE_SWORD_SHIELD_CHIP.get());
+        basicItem(ModItems.DESSERT_FLAG_CHIP.get());
         basicItem(ModItems.SWORD_IN_STONE_EPIC_CHIP.get());
         basicItem(ModItems.SWORD_IN_STONE_LEGENDARY_CHIP.get());
         basicItem(ModItems.PERFECT_BRANCH_CHIP.get());

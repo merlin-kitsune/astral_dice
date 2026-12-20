@@ -9,13 +9,13 @@
       "item": "minecraft:quartz"
     },
     "D": {
-      "item": "astral_dice:golden_dice"
+      "item": "astral_dice:diamond_dice"
     },
     "E": {
       "item": "astral_dice:blank_sign"
     },
-    "I": {
-      "item": "minecraft:iron_ingot"
+    "P": {
+      "item": "astral_dice:star_plate"
     },
     "S": {
       "item": "minecraft:stone_bricks"
@@ -24,7 +24,7 @@
   "pattern": [
     "SBS",
     "CEC",
-    "IDI"
+    "PDP"
   ],
   "result": {
     "item": "astral_dice:alana_sign"

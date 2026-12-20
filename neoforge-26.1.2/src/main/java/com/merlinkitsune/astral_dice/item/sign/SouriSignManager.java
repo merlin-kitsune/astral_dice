@@ -1,5 +1,9 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
+import com.merlinkitsune.astral_dice.advancement.Attempt;
+import com.merlinkitsune.astral_dice.advancement.Adv;
+
+import com.merlinkitsune.astral_dice.item.CounterStateManager;
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.astral_dice.combat.DiceCombatModifiers;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
@@ -24,7 +28,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * 金鲤立牌（souri，传奇）的服务端权威管理器：金鳞 / 金鲤化龙 / 可激活反击次数 / 饮品拾取。
+ * 金鲤立牌（souri，传奇）的服务端权威管理器：金鳞 / 金鲤化龙 / 饮品拾取。
  *
  * <h2>状态真值</h2>
  * <ul>
@@ -32,9 +36,7 @@ import java.util.UUID;
  *   <li>金鳞 = 玩家附件 {@code SOURI_GOLD_SCALES}（0..{@link #GOLD_SCALE_MAX}），HUD 由
  *       {@code souri_gold_scale} 效果镜像；</li>
  *   <li>金鲤化龙 = 锁存态效果 {@code souri_dragon}（金鳞首次达到 4 层时授予，卸下立牌时清除）；</li>
- *   <li>反击 = 可激活次数复用附件 {@code REN_COUNTER_CHARGES}（佩戴金鲤时上限 {@link #COUNTER_MAX}）；
- *       激活与 10 秒状态由 {@code CounterStateManager} 统一管理：每次成功激活消耗 1 层，
- *       状态期间免费反击，反击命中本身不再扣层。</li>
+ *   <li>反击每次从未激活变为激活时获得 1 层金鳞。</li>
  * </ul>
  *
  * <h2>属性收益</h2>
@@ -56,30 +58,13 @@ public final class SouriSignManager {
     /** 金鲤化龙后，每层金鳞提供的攻击力 */
     public static final int ATTACK_PER_SCALE = 1;
 
-    /** 金鲤佩戴时的可激活反击次数上限（用户裁决：与金鳞上限对齐） */
-    public static final int COUNTER_MAX = 4;
-
     /** 防御力修饰器的固定 key（幂等覆盖） */
     public static final String DEFENSE_KEY = "souri_gold_scale";
 
     private SouriSignManager() {
     }
 
-
-    // ══════════════════════════════════════════════════════════════════════════
-    //  反击可激活次数（佩戴金鲤时上限 4；状态本体由 CounterStateManager 管理）
-    // ══════════════════════════════════════════════════════════════════════════
-
-    /** 增加可激活次数（仅在佩戴金鲤时由本立牌调用；上限 {@link #COUNTER_MAX}）。 */
-    public static void addCounter(Player player, int delta) {
-        if (player == null || player.level().isClientSide() || delta <= 0) return;
-        int total = Math.min(COUNTER_MAX, ModAttachments.getRenCounterCharges(player) + delta);
-        ModAttachments.setRenCounterCharges(player, total);
-    }
-
-    // ══════════════════════════════════════════════════════════════════════════
     //  金鳞 / 金鲤化龙
-    // ══════════════════════════════════════════════════════════════════════════
 
     public static int getGoldScales(Player player) {
         if (player == null) return 0;
@@ -112,7 +97,7 @@ public final class SouriSignManager {
     /** 重挂防御力（每层金鳞 +{@link #DEFENSE_PER_SCALE}），层数 0 时自动摘除修饰符。 */
     public static void refreshDefense(Player player) {
         if (player == null || player.level().isClientSide()) return;
-        DiceCombatModifiers.setDefenseArmorBonus(player, DEFENSE_KEY, getGoldScales(player) * DEFENSE_PER_SCALE);
+        DiceCombatModifiers.setDefenseArmorBonus(player, DEFENSE_KEY, SouriSignItem.isEquipped(player) ? getGoldScales(player) * DEFENSE_PER_SCALE : 0);
     }
 
     /** 把附件层数镜像到 HUD 效果（amplifier = 层数 - 1；层数 0 时摘除图标）。 */
@@ -176,6 +161,8 @@ public final class SouriSignManager {
         }
         for (SouriDrinkEntity drink : doomed) {
             drink.setVariant(SouriDrinkEntity.Variant.BREW);
+            if (trigger.getUUID().equals(drink.getOwnerUUID()) && getGoldScales(trigger) >= GOLD_SCALE_MAX)
+                Attempt.current(trigger, "brew").targets.add(drink.getUUID());
         }
         return doomed.size();
     }
@@ -187,7 +174,6 @@ public final class SouriSignManager {
         if (player.isDeadOrDying()) return;
         ModAttachments.setSouriAwakening(player, 0);
         ModAttachments.setSouriGoldScales(player, 0);
-        ModAttachments.setRenCounterCharges(player, 0);
         DiceCombatModifiers.setDefenseArmorBonus(player, DEFENSE_KEY, 0);
         if (player.hasEffect(ModEffects.SOURI_GOLD_SCALE)) {
             com.merlinkitsune.starengine.event.ModEffectRemoval.remove(player, ModEffects.SOURI_GOLD_SCALE);
@@ -208,9 +194,7 @@ public final class SouriSignManager {
         refreshGoldScaleHud(player);
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  饮品拾取
-    // ══════════════════════════════════════════════════════════════════════════
 
     /** 拾取方身上已有葫芦饮或仙酿 ⇒ 拒绝拾取（用户需求：一次只能拾取一个）。 */
     public static boolean isDrinkBlocked(LivingEntity entity) {
@@ -241,17 +225,24 @@ public final class SouriSignManager {
 
         // 被动「不醉不归」：任意角色拾取 ⇒ 立牌持有者（放置者）+1 层反击
         UUID ownerId = drink.getOwnerUUID();
+        var brew = Attempt.find(picker, "brew");
+        if (picker.getUUID().equals(ownerId) && brew != null && brew.targets.remove(drink.getUUID())
+                && picker.hasEffect(ModEffects.IMMORTAL_BREW)) Adv.award(picker, "h51");
         if (ownerId != null) {
             var server = picker.level().getServer();
             ServerPlayer owner = server == null ? null : server.getPlayerList().getPlayer(ownerId);
             if (owner != null && SouriSignItem.isEquipped(owner)) {
-                addCounter(owner, 1);
+                CounterStateManager.grant(owner, 1);
             }
         }
 
         // 联动「留给你的」：拾取者佩戴蛟龙立牌 ⇒ 蛟龙觉醒 +1（葫芦饮）/ +2（仙酿）
         if (MamushiSignItem.isEquipped(picker)) {
+            boolean wasDragon = MamushiSignItem.isDragonForm(picker);
             MamushiSignItem.addAwakening(picker, variant == SouriDrinkEntity.Variant.BREW ? 2 : 1);
+            var scales = Attempt.find(picker, "scales");
+            if (!wasDragon && MamushiSignItem.isDragonForm(picker) && scales != null && scales.targets.contains(ownerId))
+                Adv.pair(picker, Adv.online(picker, ownerId), "h48");
         }
 
         // 白色粒子（拾取反馈）
@@ -265,8 +256,8 @@ public final class SouriSignManager {
         }
     }
 
-    /** actionbar 统一走 {@link BaseSignItem#sendSignActionBar}（同包可见，黄色样式与其它立牌一致）。 */
+
     public static void sendActionBar(Player player, String key, Object... args) {
-        BaseSignItem.sendSignActionBar(player, key, args);
+        SignActionBar.sendSignActionBar(player, key, args);
     }
 }

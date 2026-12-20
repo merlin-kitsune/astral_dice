@@ -14,14 +14,10 @@ tasks.named('wrapper', Wrapper).configure {
     distributionType = Wrapper.DistributionType.BIN
 }
 
-// `gradlew build` 会按名字在**全部四个**子项目上执行 build 任务(即同时构建 1.21.1 + 1.20.1 + 26.1.2 + fabric 1.20.1);
-// 四条线共用同一套分发任务口径(同一套 pushToDevRun / pushToRootBuild / pushToGame,均 finalizedBy build)
-// —— 各线的构建插件不同(ModDevGradle / ModDevGradle LegacyForge / Fabric Loom),产物去向一致;
-// 也可以显式指定单个子项目:
+// 根 build 会构建三个子项目。只归集本地产物时请使用各线的 pushToRootBuild。
 //   ./gradlew :neoforge-1.21.1:build     # 1.21.1 NeoForge
 //   ./gradlew :forge-1.20.1:build        # 1.20.1 Forge
 //   ./gradlew :neoforge-26.1.2:build     # 26.1.2 NeoForge
-//   ./gradlew :fabric-1.20.1:build       # 1.20.1 Fabric(第四条线,2026-10-01 并入本分支)
 
 
 // === 整合包（Minecraft 实例）根目录：全局唯一解析点 ===

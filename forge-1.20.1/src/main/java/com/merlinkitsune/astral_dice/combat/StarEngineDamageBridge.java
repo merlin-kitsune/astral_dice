@@ -1,9 +1,14 @@
 package com.merlinkitsune.astral_dice.combat;
 
+import com.merlinkitsune.astral_dice.damage.DamageRuleRegistry;
+import com.merlinkitsune.astral_dice.item.sign.BaseSignItem;
 import com.merlinkitsune.starengine.api.combat.damage.DamageContext;
 import com.merlinkitsune.starengine.api.combat.damage.DamagePhase;
+import net.minecraft.world.entity.player.Player;
+import net.minecraftforge.event.entity.player.AttackEntityEvent;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
+import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -17,8 +22,26 @@ public final class StarEngineDamageBridge {
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void refreshAttackerUpgradeAttributes(AttackEntityEvent event) {
+        Player player = event.getEntity();
+        com.merlinkitsune.astral_dice.item.sign.HiroSignItem.breakStealth(player);
+        if (!player.level().isClientSide()) BaseSignItem.refreshUpgradeAttributes(player);
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void applyImmunity(LivingAttackEvent event) {
+        if (DamageRuleRegistry.isImmune(event.getEntity(), event.getSource())) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void incoming(LivingHurtEvent event) {
+        if (event.getEntity() instanceof Player player && !player.level().isClientSide()) {
+            BaseSignItem.refreshUpgradeAttributes(player);
+        }
         float before = event.getAmount();
+        com.merlinkitsune.astral_dice.item.sign.HiroSignItem.breakStealth(event.getSource().getEntity());
         DamageContext context = DamageBridge.fire(DamagePhase.INCOMING, event.getEntity(), event.getSource(), before);
         if (context.isCanceled()) {
             event.setCanceled(true);

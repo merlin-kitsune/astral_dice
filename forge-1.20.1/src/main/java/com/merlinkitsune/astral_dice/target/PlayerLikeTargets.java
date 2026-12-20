@@ -131,8 +131,10 @@ public final class PlayerLikeTargets {
         }
         for (Handler handler : HANDLERS.values()) {
             if (!handler.matches(receiver)) continue;
+            ItemStack delivered = card.copy();
             boolean ok = handler.giveCard(giver, receiver, card);
             if (ok) {
+                com.merlinkitsune.astral_dice.item.sign.CardGivenHooks.fireDelivered(giver, receiver, delivered);
                 // 与玩家路径同口径:附属生物收牌同样触发「给牌」类被动（少主立牌 A 面）
                 CardGivenHooks.fire(giver, receiver);
             }

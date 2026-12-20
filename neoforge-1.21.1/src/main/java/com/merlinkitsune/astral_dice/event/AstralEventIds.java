@@ -5,8 +5,7 @@ import net.minecraft.resources.ResourceLocation;
 /**
  * 全部事件 id 常量(2026-10-10 事件体系重写)。
  *
- * <p>共 <b>13 条</b>事件:用户点名的 12 个新事件(空壳) + 秘密侦探的「调查阶段」(一条事件关联 4 张图标,
- * {@code inPublicPool=true} 但需队内有秘密侦探才可能抽到)。
+ * <p>隐匿调查使用四张阶段图标，独立于全体事件池。
  * id 一律 ascii snake_case;图标 = {@code assets/astral_dice/textures/gui/event/<id>.png}。
  */
 public final class AstralEventIds {
@@ -20,7 +19,7 @@ public final class AstralEventIds {
         return ResourceLocation.fromNamespaceAndPath(NAMESPACE, path);
     }
 
-    // ── 公开事件池(12 条空壳;另加下方 1 条秘密侦探专属 ⇒ 静态在池 13) ──
+    // ── 公开抽取的全体事件 ──
     public static final ResourceLocation RED_HEAT_WARNING = id("red_heat_warning");
     public static final ResourceLocation SWIFT_STRIDE = id("swift_stride");
     public static final ResourceLocation STORM_APPROACHING = id("storm_approaching");
@@ -33,7 +32,9 @@ public final class AstralEventIds {
     public static final ResourceLocation PROBLEM_DELIVERY = id("problem_delivery");
     public static final ResourceLocation CROWDED_PASSAGE = id("crowded_passage");
     public static final ResourceLocation BATTLE_FRENZY = id("battle_frenzy");
+    public static final ResourceLocation MONEY_BOMB = id("money_bomb");
+    public static final ResourceLocation CHIP_CLEARANCE = id("chip_clearance");
 
-    // ── 秘密侦探专属(阶级事件;已 inPublicPool=true,额外条件是队内存在秘密侦探) ──
+    // ── 队伍专属隐匿调查 ──
     public static final ResourceLocation INVESTIGATION_STAGE = id("investigation_stage");
 }

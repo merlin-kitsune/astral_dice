@@ -1,8 +1,10 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
+import com.merlinkitsune.astral_dice.advancement.Attempt;
+
+import com.merlinkitsune.astral_dice.item.CounterStateManager;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.entity.GrapplingHookEntity;
-import com.merlinkitsune.astral_dice.event.WeirdDiceHandler;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.chip.CurrentCoreChipItem;
 import com.merlinkitsune.astral_dice.target.TargetSelectionManager;
@@ -32,8 +34,8 @@ import org.slf4j.LoggerFactory;
  *
  * <p>被动「回收利用」:
  * <ul>
- *   <li>每击杀一个敌对目标,使主动技能剩余冷却 -33%,每分钟最多触发一次;</li>
- *   <li>每击杀 2 个最大生命不少于 20 的敌对目标,攻击力 +1,最多 +12。</li>
+ *   <li>每击杀一个敌对目标,使主动技能剩余冷却 -10%,每分钟最多触发一次;</li>
+ *   <li>每击杀 2 个最大生命不少于 20 的敌对目标,攻击力 +1,最多 +10。</li>
  * </ul>
  */
 public class Z3000SignItem extends BaseSignItem {
@@ -41,9 +43,10 @@ public class Z3000SignItem extends BaseSignItem {
 
     public static final double RANGE = 16.0D;
     public static final float ACTIVE_DAMAGE = 5.0F;
-    public static final int ATTACK_CAP = 12;
+    public static final int ATTACK_CAP = 10;
     public static final int HEALTHY_KILLS_PER_STACK = 2;
     public static final double HEALTHY_KILL_THRESHOLD = 20.0D;
+    public static final int COOLDOWN_REDUCTION_PERCENT = 10;
     public static final long COOLDOWN_REDUCTION_INTERVAL_TICKS = 1200L;
     private static final String ATTACK_MODIFIER_KEY = "z3000_attack_bonus";
     /** 被拖拽标记前缀；后缀是拖拽者 UUID，击杀时据此补发反击层。 */
@@ -63,7 +66,7 @@ public class Z3000SignItem extends BaseSignItem {
 
             @Override
             public TargetType targetType() {
-                return TargetType.ENEMY;
+                return TargetType.ENEMY_OR_RIVAL;
             }
 
             @Override
@@ -72,17 +75,16 @@ public class Z3000SignItem extends BaseSignItem {
                     return;
                 }
                 if (target.distanceToSqr(player) > RANGE * RANGE) {
-                    sendSignActionBar(player, "msg.astral_dice.z3000_too_far");
+                    sendSignActionBarColored(player, SignActionBar.DENY_COLOR, "msg.astral_dice.z3000_too_far");
                     LOGGER.info("AP_Z3000_REJECT reason=too_far player={} target={}",
                             player.getName().getString(), target.getName().getString());
                     return;
                 }
                 GrapplingHookEntity hook = new GrapplingHookEntity(player.serverLevel(), player, target,
-                        ACTIVE_DAMAGE);
+                        SignSkillUpgrade.Z3000_DRAG_DAMAGE.value(player, (int) ACTIVE_DAMAGE));
                 player.serverLevel().addFreshEntity(hook);
-                long cooldown = WeirdDiceHandler.signCooldownTicks(player);
-                ModAttachments.setSignActiveCooldownEnd(player, player.level().getGameTime() + cooldown);
-                ModAttachments.setSignActiveMaxCooldown(player, cooldown);
+                recordActiveCooldown(player, "astral_dice:z3000_sign");
+                long cooldown = ModAttachments.getSignActiveMaxCooldown(player);
                 CurrentCoreChipItem.onActiveSkillUsed(player);
                 sendSignActionBar(player, "msg.astral_dice.z3000_pull", target.getDisplayName());
                 LOGGER.info("AP_Z3000_ACTIVE player={} target={} dist={} cooldown={}",
@@ -122,10 +124,11 @@ public class Z3000SignItem extends BaseSignItem {
     protected void onKill(Player killer, LivingEntity killed) {
         if (killed instanceof Player || !PartyRelations.isHostileTo(killer, killed)) return;
         if (wasDraggedBy(killed, killer)) {
-            SouriSignManager.addCounter(killer, 1);
+            Attempt.begin(killer, "drag").target = killed.getUUID();
+            CounterStateManager.grant(killer, 1);
             LOGGER.info("AP_Z3000_DRAG_KILL player={} target={} counter={}",
                     killer.getName().getString(), killed.getName().getString(),
-                    ModAttachments.getRenCounterCharges(killer));
+                    CounterStateManager.charges(killer));
         }
         if (killed.getMaxHealth() >= HEALTHY_KILL_THRESHOLD) {
             int progress = ModAttachments.getZ3000HealthyKills(killer) + 1;
@@ -144,7 +147,7 @@ public class Z3000SignItem extends BaseSignItem {
         long end = ModAttachments.getSignActiveCooldownEnd(killer);
         if (end <= now) return;
         long remaining = end - now;
-        long reduced = Math.max(0L, (remaining * 67L + 99L) / 100L);
+        long reduced = remaining - remaining * COOLDOWN_REDUCTION_PERCENT / 100L;
         ModAttachments.setSignActiveCooldownEnd(killer, now + reduced);
         ModAttachments.setZ3000LastCooldownReduction(killer, now);
         LOGGER.info("AP_Z3000_RECYCLE player={} target={} remaining={}->{}",
@@ -159,7 +162,7 @@ public class Z3000SignItem extends BaseSignItem {
     public static void refreshAttackBonus(Player player) {
         if (player == null || player.level().isClientSide()) return;
         SignAttributeUtil.apply(player, Attributes.ATTACK_DAMAGE, ATTACK_MODIFIER_KEY,
-                ModAttachments.getZ3000AttackStacks(player), AttributeModifier.Operation.ADD_VALUE);
+                isEquipped(player) ? Math.min(ATTACK_CAP, ModAttachments.getZ3000AttackStacks(player)) : 0, AttributeModifier.Operation.ADD_VALUE);
     }
 
     public static boolean isEquipped(Player player) {

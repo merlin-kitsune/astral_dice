@@ -1,5 +1,9 @@
 package com.merlinkitsune.astral_dice.item;
 
+import com.merlinkitsune.astral_dice.combat.CardRegistry;
+import com.merlinkitsune.astral_dice.item.card.AssaultChallengeCardItem;
+import com.merlinkitsune.astral_dice.item.card.RallyCardItem;
+import com.merlinkitsune.astral_dice.item.card.DonutCardItem;
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.astral_dice.block.ModBlocks;
 import net.minecraft.world.item.BlockItem;
@@ -19,6 +23,7 @@ import com.merlinkitsune.astral_dice.item.chip.FlashlightBurstChipItem;
 import com.merlinkitsune.astral_dice.item.chip.FortuneStickChipItem;
 import com.merlinkitsune.astral_dice.item.chip.AbyssReagentChipItem;
 import com.merlinkitsune.astral_dice.item.chip.InfiniteGridChipItem;
+import com.merlinkitsune.astral_dice.item.chip.BattleChipItem;
 import com.merlinkitsune.astral_dice.item.chip.SensorChipItem;
 import com.merlinkitsune.astral_dice.item.chip.HolySwordGuardChipItem;
 import com.merlinkitsune.astral_dice.item.chip.SwordInStoneLegendaryChipItem;
@@ -107,6 +112,7 @@ import com.merlinkitsune.astral_dice.item.chip.BigBowlStewChipItem;
 import com.merlinkitsune.astral_dice.item.chip.MemberRecommendationChipItem;
 import com.merlinkitsune.astral_dice.item.chip.BookmarkChipItem;
 import com.merlinkitsune.astral_dice.item.chip.PiggyBankChipItem;
+import com.merlinkitsune.astral_dice.item.chip.RecurrenceChipItem;
 import com.merlinkitsune.astral_dice.item.chip.SmartWatchChipItem;
 import com.merlinkitsune.astral_dice.item.chip.ElectricGloveChipItem;
 import com.merlinkitsune.astral_dice.item.chip.AirbagChipItem;
@@ -127,7 +133,6 @@ public class ModItems {
             net.minecraft.tags.ItemTags.create(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
                     AstralDiceMod.MODID, "effect_cards"));
 
-    // ═══════════════════════════════════════════════════════════════════════════
     // 本模组稀有度标准(2026-09-25 起改为**自有 5 档**;等级/常量名/颜色码的权威在前置库 starengine):
     //   白 = 普通   → 原版 Rarity.COMMON(本模组**唯一**保留的原版档,直接写 Rarity.COMMON)
     //   水蓝 #55FFFF = 稀有 → AstralRarities.rare()      扩展常量 ASTRAL_DICE_RARE
@@ -150,16 +155,9 @@ public class ModItems {
     //   稀有 → "rarity": "RARE"、史诗 → "EPIC"、传奇 → "LEGENDARY"、普通 → "COMMON"(一一对应);
     //   传奇档的筹码与立牌不进入奖励池 astral_rews。
     //   ⚠️ 巅峰档**没有**数据层对应值 ⇒ 巅峰物品不得写入任何赏金池(守门脚本会报错,属预期的 fail-loud)。
-    // 骰子品质按升级链配色:基础=普通(白)、黄金=稀有(浅蓝)、钻石=史诗(粉紫)、合金=传奇(金)、
-    //   下界之星骰子=巅峰(亮红,T4 奇异品阶);合金与下界之星骰子均不参与赏金板。
-    // ⚠️ **2026-09-26 用户裁决「战斗牌稀有度统一为蓝色(稀有)」**:攻击-中/大/特大、暗影突袭、
-    //   防御-中/大/特大 = 稀有(rare);**例外** 只有 名刀·嘎呜切(史诗 epic)/ 蓄力(传奇 legendary)/
-    //   全力攻击(巅峰 pinnacle)**保持原档**;撕咬 / 龙之咆哮 = 奇特(bizarre,沿用「专属牌 = 奇特」惯例,
-    //   同日经用户确认保留 —— 不得随手改成稀有)。
     //   ⚠️ 改这些牌(或任何入池物品)的 rarity,**必须**同步三线赏金池 `astral_rews.json` 的 `"rarity"` 字段
     //      (守门 `scripts/verify/verify_bountiful_pools.py` 按「物品档位 ↔ 数据层 rarity」映射比对,漏改即红)。
     // 新增物品时按此标准选择 rarity,并保持与图标边框颜色一致;若参与赏金,同步维护 astral_objs/astral_rews。
-    // ═══════════════════════════════════════════════════════════════════════════
 
     public static final DeferredItem<Item> DICE = registerItem("dice",
             () -> new DiceCurioItem(new Item.Properties()
@@ -220,7 +218,7 @@ public class ModItems {
                     .stacksTo(1)
                     .rarity(AstralRarities.legendary())));
 
-    // 紫晶骰子:与钻石骰子同阶(tag dice_t2),可由钻石骰子升级;远程/魔法攻击也触发战斗骰并追加骰点伤害(不触发骰神赐福)
+    // 紫晶骰子：本模组魔法命中时追加 1d6 点伤害。
     public static final DeferredItem<Item> AMETHYST_DICE = registerItem("amethyst_dice",
             () -> new DiceCurioItem(new Item.Properties()
                     .stacksTo(1)
@@ -243,46 +241,34 @@ public class ModItems {
     // 重要:item 参数必须传 Supplier 延迟解析(() -> X.get()),禁止在静态初始化阶段调用
     //      DeferredHolder.get()——注册表未加载完成时会抛 IllegalStateException。
     static {
-        // 卡牌栏格数按品阶登记(第 4 参 cardSlots,与星级无关);星级只影响费用上限与赐福强度
-        // 基础骰子:筹码栏 0★0/1★1/2★2/3★3
+        // 卡牌栏格数按品阶登记(第 4 参 cardSlots,与星级无关);星级影响筹码栏位、费用上限与赐福强度
+        // 筹码栏位为各骰子的起始格数加星级，普通骰子从 0 格开始。
         DiceTierRegistry.register(new DiceTier("dice", () -> DICE.get(),
                 s -> s, 4));
-        // 金骰子:筹码栏 0★1/1★2/2★3/3★4
         DiceTierRegistry.register(new DiceTier("golden_dice", () -> GOLDEN_DICE.get(),
-                s -> 1 + s, 8));
-        // 玻璃骰子:与金骰子同阶(筹码栏 0★1/1★2/2★3/3★4)
+                s -> 2 + s, 8));
         DiceTierRegistry.register(new DiceTier("glass_dice", () -> GLASS_DICE.get(),
-                s -> 1 + s, 8));
-        // 钻石骰子:筹码栏 0★2/1★3/2★4/3★5
+                s -> 2 + s, 8));
         DiceTierRegistry.register(new DiceTier("diamond_dice", () -> DIAMOND_DICE.get(),
-                s -> 2 + s, 10));
-        // 合金骰子:筹码栏 0★3/1★4/2★5/3★6
+                s -> 3 + s, 10));
         DiceTierRegistry.register(new DiceTier("netherite_dice", () -> NETHERITE_DICE.get(),
-                s -> 3 + s, 12));
-        // 绿宝石骰子:与钻石骰子同阶(筹码栏 0★2/1★3/2★4/3★5)
-        DiceTierRegistry.register(new DiceTier("emerald_dice", () -> EMERALD_DICE.get(),
-                s -> 2 + s, 10));
-        // 黑曜石骰子:与钻石骰子同阶(筹码栏 0★2/1★3/2★4/3★5)
-        DiceTierRegistry.register(new DiceTier("obsidian_dice", () -> OBSIDIAN_DICE.get(),
-                s -> 2 + s, 10));
-        // 下界岩骰子:与金骰子同阶(筹码栏 0★1/1★2/2★3/3★4)
-        DiceTierRegistry.register(new DiceTier("netherrack_dice", () -> NETHERRACK_DICE.get(),
-                s -> 1 + s, 8));
-        // 诡异骰子:与钻石骰子同阶(筹码栏 0★2/1★3/2★4/3★5)
-        DiceTierRegistry.register(new DiceTier("weird_dice", () -> WEIRD_DICE.get(),
-                s -> 2 + s, 10));
-        // 绯红骰子:与下界合金骰子同阶(筹码栏 0★3/1★4/2★5/3★6)
-        DiceTierRegistry.register(new DiceTier("crimson_dice", () -> CRIMSON_DICE.get(),
-                s -> 3 + s, 12));
-        // 紫晶骰子:与钻石骰子同阶(筹码栏 0★2/1★3/2★4/3★5)
-        DiceTierRegistry.register(new DiceTier("amethyst_dice", () -> AMETHYST_DICE.get(),
-                s -> 2 + s, 10));
-        // 末影骰子:与下界合金骰子同阶(筹码栏 0★3/1★4/2★5/3★6)
-        DiceTierRegistry.register(new DiceTier("ender_dice", () -> ENDER_DICE.get(),
-                s -> 3 + s, 12));
-        // 下界之星骰子:T4 奇异品阶(筹码栏 0★4/1★5/2★6/3★7,比 T3 多 1 格)
-        DiceTierRegistry.register(new DiceTier("nether_star_dice", () -> NETHER_STAR_DICE.get(),
                 s -> 4 + s, 12));
+        DiceTierRegistry.register(new DiceTier("emerald_dice", () -> EMERALD_DICE.get(),
+                s -> 3 + s, 10));
+        DiceTierRegistry.register(new DiceTier("obsidian_dice", () -> OBSIDIAN_DICE.get(),
+                s -> 3 + s, 10));
+        DiceTierRegistry.register(new DiceTier("netherrack_dice", () -> NETHERRACK_DICE.get(),
+                s -> 2 + s, 8));
+        DiceTierRegistry.register(new DiceTier("weird_dice", () -> WEIRD_DICE.get(),
+                s -> 3 + s, 10));
+        DiceTierRegistry.register(new DiceTier("crimson_dice", () -> CRIMSON_DICE.get(),
+                s -> 4 + s, 12));
+        DiceTierRegistry.register(new DiceTier("amethyst_dice", () -> AMETHYST_DICE.get(),
+                s -> 3 + s, 10));
+        DiceTierRegistry.register(new DiceTier("ender_dice", () -> ENDER_DICE.get(),
+                s -> 4 + s, 12));
+        DiceTierRegistry.register(new DiceTier("nether_star_dice", () -> NETHER_STAR_DICE.get(),
+                s -> 5 + s, 12));
     }
 
     public static final DeferredItem<Item> ATTACK_CARD_MEDIUM = registerItem("attack_card_medium",
@@ -300,7 +286,7 @@ public class ModItems {
     public static final DeferredItem<Item> ATTACK_CARD_EPIC = registerItem("attack_card_epic",
             () -> new CardItem(new Item.Properties()
                     .stacksTo(16)
-                    .rarity(AstralRarities.rare())
+                    .rarity(AstralRarities.epic())
                     .component(ModDataComponents.CARD_USES.get(), AppliedStone.defaultUses("epic")), "epic"));
 
     public static final DeferredItem<Item> ATTACK_CARD_SHADOW_STRIKE = registerItem("attack_card_shadow_strike",
@@ -361,8 +347,13 @@ public class ModItems {
     public static final DeferredItem<Item> DEFENSE_CARD_EPIC = registerItem("defense_card_epic",
             () -> new CardItem(new Item.Properties()
                     .stacksTo(16)
-                    .rarity(AstralRarities.rare())
+                    .rarity(AstralRarities.epic())
                     .component(ModDataComponents.CARD_USES.get(), AppliedStone.defaultUses("defense_epic")), "defense_epic"));
+
+    public static final DeferredItem<Item> DEFENSE_CARD_DODGE_COUNTER = registerItem("defense_card_dodge_counter",
+            () -> new CardItem(new Item.Properties().stacksTo(16).rarity(AstralRarities.epic())
+                    .component(ModDataComponents.CARD_USES.get(), AppliedStone.defaultUses(CardRegistry.DODGE_COUNTER_TYPE)),
+                    CardRegistry.DODGE_COUNTER_TYPE));
 
     // 路障(效果牌,2026-10-17):在视线命中的方块面上放一座路障(30 点耐久 / 6 格拉仇恨 / 栅栏级挡路)。
     // 实现形态 = 可见实体(entity/BarricadeEntity) + 隐形碰撞方块(block/BarricadeBlock)。品质:稀有
@@ -407,25 +398,25 @@ public class ModItems {
                     .stacksTo(16)
                     .rarity(AstralRarities.rare())));
 
-    // 对怪激光(伤害效果牌):远程和魔法伤害 +4。品质:青(蓝)
+    // 对怪激光(伤害效果牌)：激光命中时造成基础 4 点魔法伤害。
     public static final DeferredItem<Item> MONSTER_LASER_CARD = registerItem("effect_card_monster_laser",
             () -> new MonsterLaserCardItem(new Item.Properties()
                     .stacksTo(16)
                     .rarity(AstralRarities.rare())));
 
-    // 对怪板砖(伤害效果牌):远程和魔法伤害 +6
+    // 对怪板砖(伤害效果牌)：板砖命中时造成基础 6 点魔法伤害。
     public static final DeferredItem<Item> MONSTER_BRICK_CARD = registerItem("effect_card_monster_brick",
             () -> new MonsterBrickCardItem(new Item.Properties()
                     .stacksTo(16)
                     .rarity(AstralRarities.epic())));
 
-    // 轨道炮(伤害效果牌):远程和魔法伤害 +8。品质:黄(金)
+    // 轨道炮(伤害效果牌)：光柱命中时造成基础 8 点魔法伤害。
     public static final DeferredItem<Item> ORBITAL_STRIKE_CARD = registerItem("effect_card_orbital_strike",
             () -> new OrbitalStrikeCardItem(new Item.Properties()
                     .stacksTo(16)
                     .rarity(AstralRarities.legendary())));
 
-    // 定向爆破(伤害效果牌):远程和魔法伤害 +5,并对目标周围 6 格敌对目标造成同样伤害。品质:黄(金)
+    // 定向爆破(伤害效果牌)：主目标与周围 6 格的敌对目标各受基础 5 点魔法伤害。
     public static final DeferredItem<Item> DIRECTIONAL_BLAST_CARD = registerItem("effect_card_directional_blast",
             () -> new DirectionalBlastCardItem(new Item.Properties()
                     .stacksTo(16)
@@ -452,7 +443,7 @@ public class ModItems {
                     .rarity(AstralRarities.rare())));
 
     // 卡牌商店方块(物品形态):放置后右键打开「卡牌商店」界面。
-    // ⚠️ 2026-10-14:三个商店方块(卡牌商店 / 筹码商店 / 抽奖盒)一律**不可堆叠** ⇒ 改用带属性的
+    // ⚠️ 三个商店方块(卡牌商店 / 筹码商店 / 抽奖盒)一律**不可堆叠** ⇒ 改用带属性的
     //    ITEMS.register + new BlockItem(…, new Item.Properties().stacksTo(1))(统一改用 ITEMS.register + new BlockItem 以保证两线调用点同形)。
     public static final DeferredItem<BlockItem> CARD_SHOP = ITEMS.register("card_shop",
             () -> new BlockItem(ModBlocks.CARD_SHOP.get(), new Item.Properties().stacksTo(1)));
@@ -551,7 +542,7 @@ public class ModItems {
                     .stacksTo(1)
                     .rarity(AstralRarities.rare())));
 
-    // 标记喷罐:对目标造成远程或魔法伤害后,使目标获得一层"标记"
+    // 标记喷罐：本模组魔法命中时施加一层标记。
     public static final DeferredItem<Item> MARKER_SPRAYER_CHIP = registerItem("marker_sprayer_chip",
             () -> new MarkerSprayerChipItem(new Item.Properties()
                     .stacksTo(1)
@@ -569,7 +560,7 @@ public class ModItems {
                     .stacksTo(1)
                     .rarity(AstralRarities.epic())));
 
-    // 忍术飞镖:效果牌出牌数+1;伤害效果牌生效期间远程/魔法伤害获得目标标记层数加成
+    // 忍术飞镖：效果牌出牌数 +1，魔法伤害按目标的标记层数增加。
     public static final DeferredItem<Item> NINJA_STAR_CHIP = registerItem("ninja_star_chip",
             () -> new NinjaStarChipItem(new Item.Properties()
                     .stacksTo(1)
@@ -596,6 +587,21 @@ public class ModItems {
             () -> new Item(new Item.Properties()
                     .stacksTo(64)
                     .rarity(AstralRarities.legendary())));
+
+    public static final DeferredItem<Item> MAGIC_CORE = registerItem("magic_core", () -> new Item(new Item.Properties()));
+
+    public static final DeferredItem<Item> PARTY_TERMINAL = registerItem("party_terminal",
+            () -> new PartyTerminalItem(new Item.Properties()));
+    public static final DeferredItem<Item> MYSTERY_FLASH_STARLIGHT = registerItem("mystery_flash_starlight",
+            () -> new Item(new Item.Properties().stacksTo(1)));
+    public static final DeferredItem<Item> MYSTERY_FLASH_HEALING = registerItem("mystery_flash_healing",
+            () -> new Item(new Item.Properties().stacksTo(1)));
+    public static final DeferredItem<Item> MYSTERY_FLASH_MARK = registerItem("mystery_flash_mark",
+            () -> new Item(new Item.Properties().stacksTo(1)));
+    public static final DeferredItem<Item> MYSTERY_FLASH_CHARGE = registerItem("mystery_flash_charge",
+            () -> new Item(new Item.Properties().stacksTo(1)));
+    public static final DeferredItem<Item> MYSTERY_FLASH_ADVANCED = registerItem("mystery_flash_advanced",
+            () -> new Item(new Item.Properties().stacksTo(1)));
 
     // === 新材料(1.2.0):合成材料,本身不参与配方 ===
     // 再生试剂:再生相关的试剂(动态贴图,2 帧)
@@ -660,7 +666,6 @@ public class ModItems {
                     .stacksTo(1)
                     .rarity(AstralRarities.epic())));
 
-    // 拳击手套-高级:骰神赐福攻击力 +8
     public static final DeferredItem<Item> BOXING_GLOVES_HIGH = registerItem("boxing_gloves_high_chip",
             () -> new BoxingGlovesChipItem(new Item.Properties()
                     .stacksTo(1)
@@ -696,7 +701,6 @@ public class ModItems {
                     .stacksTo(1)
                     .rarity(AstralRarities.epic()), MotoHelmetChipItem.DEFENSE_MEDIUM, 0));
 
-    // 摩托头盔-高级:防御力 +6,盔甲韧性 +2(仅高级拥有韧性;代码折算护甲 +12)
     public static final DeferredItem<Item> MOTO_HELMET_HIGH = registerItem("moto_helmet_high_chip",
             () -> new MotoHelmetChipItem(new Item.Properties()
                     .stacksTo(1)
@@ -763,7 +767,7 @@ public class ModItems {
                     .stacksTo(1)
                     .rarity(AstralRarities.epic())));
 
-    // 贯穿之铳:伤害效果牌生效时,对敌对目标远程/魔法伤害额外增加目标防御力点数
+    // 贯穿之铳：魔法伤害增加目标的防御力点数。
     public static final DeferredItem<Item> PIERCING_GUN = registerItem("piercing_gun_chip",
             () -> new PiercingGunChipItem(new Item.Properties()
                     .stacksTo(1)
@@ -811,7 +815,6 @@ public class ModItems {
                     .stacksTo(1)
                     .rarity(AstralRarities.epic())));
 
-    // 永动机:触发骰神赐福时,充能 +6
     public static final DeferredItem<Item> PERPETUAL_MOTION = registerItem("perpetual_motion_chip",
             () -> new PerpetualMotionChipItem(new Item.Properties()
                     .stacksTo(1)
@@ -846,6 +849,10 @@ public class ModItems {
             () -> new PiggyBankChipItem(new Item.Properties()
                     .stacksTo(1)
                     .rarity(AstralRarities.rare())));
+    public static final DeferredItem<Item> RECURRENCE_CHIP = registerItem("recurrence_chip",
+            () -> new RecurrenceChipItem(new Item.Properties()
+                    .stacksTo(1)
+                    .rarity(AstralRarities.rare())));
 
     // 智能手表:物品栏卡牌不足 10 张时,每击杀 1 个敌对目标获得一张随机卡牌
     public static final DeferredItem<Item> SMART_WATCH_CHIP = registerItem("smart_watch_chip",
@@ -853,8 +860,7 @@ public class ModItems {
                     .stacksTo(1)
                     .rarity(AstralRarities.epic())));
 
-    // 电击手套:使用效果牌时充能 +1;充能 ≥4 时使用伤害效果牌会消耗 4 层充能,使本周期内远程/魔法伤害
-    // 同时命中目标 3 格范围内的其他敌对目标(每周期一次,史诗)
+    // 电击手套：伤害效果牌触发延迟电击，成功命中时取得充能。
     public static final DeferredItem<Item> ELECTRIC_GLOVE_CHIP = registerItem("electric_glove_chip",
             () -> new ElectricGloveChipItem(new Item.Properties()
                     .stacksTo(1)
@@ -878,20 +884,18 @@ public class ModItems {
                     .stacksTo(1)
                     .rarity(AstralRarities.legendary())));
 
-    // 磨刀石:生命值为 50% 或更低时攻击力 +4、受到伤害 -2;生命值 >1 时受到的伤害不超过剩余生命值(史诗)
     public static final DeferredItem<Item> WHETSTONE_CHIP = registerItem("whetstone_chip",
             () -> new WhetstoneChipItem(new Item.Properties()
                     .stacksTo(1)
                     .rarity(AstralRarities.epic())));
 
-    // 额外电池(史诗/无流派):装备时立牌主动技能冷却时间 -50%(纯查询加减成,卸下即失效)
     public static final DeferredItem<Item> EXTRA_BATTERY_CHIP = registerItem("extra_battery_chip",
             () -> new ExtraBatteryChipItem(new Item.Properties()
                     .stacksTo(1)
                     .rarity(AstralRarities.epic())));
 
     // 紫色飞星(史诗):路过敌对目标 ⇒ 使其受到 1 点伤害并自身 +1 层「星光」;每 10 秒触发一次。
-    // 与金色飞星共用同一冷却计时器(用户裁决);两枚共用 ShootingStarChipItem,差异全在执行器 ShootingStarManager。
+    // 与金色飞星共用同一冷却计时器;两枚共用 ShootingStarChipItem,差异全在执行器 ShootingStarManager。
     public static final DeferredItem<Item> PURPLE_SHOOTING_STAR_CHIP = registerItem("purple_shooting_star_chip",
             () -> new ShootingStarChipItem(new Item.Properties()
                     .stacksTo(1)
@@ -929,11 +933,32 @@ public class ModItems {
                     .stacksTo(1)
                     .rarity(AstralRarities.epic())));
 
-    // 感测装置(史诗/标记):攻击的目标每 3 层标记使其战斗骰点 -1(最多 -4);闪避成功后给攻击者 1 层标记。
+    // 感测装置(稀有/标记):攻击的目标每 3 层标记使其战斗骰点 -1(最多 -4);闪避成功后给攻击者 1 层标记。
     public static final DeferredItem<Item> SENSOR_CHIP = registerItem("sensor_chip",
             () -> new SensorChipItem(new Item.Properties()
                     .stacksTo(1)
-                    .rarity(AstralRarities.epic())));
+                    .rarity(AstralRarities.rare())));
+
+    public static final DeferredItem<Item> ELEGANT_FEATHER_CHIP = registerItem("elegant_feather_chip",
+            () -> new BattleChipItem(new Item.Properties().stacksTo(1).rarity(AstralRarities.rare())));
+    public static final DeferredItem<Item> TEA_CAKE_CHIP = registerItem("tea_cake_chip",
+            () -> new BattleChipItem(new Item.Properties().stacksTo(1).rarity(AstralRarities.rare())));
+    public static final DeferredItem<Item> LITTLE_SNAKE_PLUSH_CHIP = registerItem("little_snake_plush_chip",
+            () -> new BattleChipItem(new Item.Properties().stacksTo(1).rarity(AstralRarities.epic())));
+    public static final DeferredItem<Item> LITTLE_CARP_PLUSH_CHIP = registerItem("little_carp_plush_chip",
+            () -> new BattleChipItem(new Item.Properties().stacksTo(1).rarity(AstralRarities.epic())));
+    public static final DeferredItem<Item> SURGING_TIDE_CHARM_CHIP = registerItem("surging_tide_charm_chip",
+            () -> new BattleChipItem(new Item.Properties().stacksTo(1).rarity(AstralRarities.rare())));
+    public static final DeferredItem<Item> PSYCHEDELIC_SEAFOOD_SOUP_CHIP = registerItem("psychedelic_seafood_soup_chip",
+            () -> new BattleChipItem(new Item.Properties().stacksTo(1).rarity(AstralRarities.rare())));
+    public static final DeferredItem<Item> ANCIENT_STAFF_CHIP = registerItem("ancient_staff_chip",
+            () -> new BattleChipItem(new Item.Properties().stacksTo(1).rarity(AstralRarities.epic())));
+    public static final DeferredItem<Item> SWORD_SHIELD_PENDANT_CHIP = registerItem("sword_shield_pendant_chip",
+            () -> new BattleChipItem(new Item.Properties().stacksTo(1).rarity(AstralRarities.epic())));
+    public static final DeferredItem<Item> FINE_SWORD_SHIELD_CHIP = registerItem("fine_sword_shield_chip",
+            () -> new BattleChipItem(new Item.Properties().stacksTo(1).rarity(AstralRarities.legendary())));
+    public static final DeferredItem<Item> DESSERT_FLAG_CHIP = registerItem("dessert_flag_chip",
+            () -> new BattleChipItem(new Item.Properties().stacksTo(1).rarity(AstralRarities.legendary())));
 
     // 石中剑-精良:触发骰神赐福时,自身与队伍角色获得「圣剑守护」1:00(攻击力 +2/受到伤害 -2)
     public static final DeferredItem<Item> SWORD_IN_STONE_EPIC_CHIP = registerItem("sword_in_stone_epic_chip",
@@ -947,7 +972,7 @@ public class ModItems {
                     .stacksTo(1)
                     .rarity(AstralRarities.legendary())));
 
-    // 完美树枝:赐福 +1 层超强精力,死亡 -1 层;每层攻击力 +2/防御力 +1,最多 10 层
+    // 完美的树枝:赐福 +1 层超强精力,死亡 -1 层;每层攻击力 +2/防御力 +1,最多 10 层
     public static final DeferredItem<Item> PERFECT_BRANCH_CHIP = registerItem("perfect_branch_chip",
             () -> new PerfectBranchChipItem(new Item.Properties()
                     .stacksTo(1)
@@ -977,7 +1002,7 @@ public class ModItems {
     public static final DeferredItem<Item> HAIQING_SIGN = registerItem("haiqing_sign",
             () -> new HaiqingSignItem(new Item.Properties()
                     .stacksTo(1)
-                    .rarity(AstralRarities.rare())));
+                    .rarity(AstralRarities.epic())));
 
     // 命运的指引(专属功能效果牌,击杀带虚弱印记的目标获取)
     public static final DeferredItem<Item> FATE_GUIDANCE_CARD = registerItem("effect_card_fate_guidance",
@@ -1005,6 +1030,15 @@ public class ModItems {
                     .rarity(AstralRarities.rare())));
 
     // 汉堡:使用后恢复 8 点生命值
+    public static final DeferredItem<Item> EFFECT_CARD_DONUT = registerItem("effect_card_donut",
+            () -> new DonutCardItem(new Item.Properties().stacksTo(16).rarity(AstralRarities.epic())));
+
+    public static final DeferredItem<Item> EFFECT_CARD_RALLY = registerItem("effect_card_rally",
+            () -> new RallyCardItem(new Item.Properties().stacksTo(16).rarity(AstralRarities.rare())));
+
+    public static final DeferredItem<Item> EFFECT_CARD_ASSAULT_CHALLENGE = registerItem("effect_card_assault_challenge",
+            () -> new AssaultChallengeCardItem(new Item.Properties().stacksTo(16).rarity(AstralRarities.epic())));
+
     public static final DeferredItem<Item> HAMBURGER = registerItem("effect_card_hamburger",
             () -> new HamburgerCardItem(new Item.Properties()
                     .stacksTo(16)
@@ -1028,11 +1062,11 @@ public class ModItems {
                     .stacksTo(16)
                     .rarity(AstralRarities.epic())));
 
-    // 大当家立牌(命名:fen):养精蓄锐计数器 + 战斗爽主动;配方=钻石骰子+星盘 → 传奇
+    // 大当家立牌(fen)，史诗，使用黄金骰子和星盘合成。
     public static final DeferredItem<Item> FEN_SIGN = registerItem("fen_sign",
             () -> new FenSignItem(new Item.Properties()
                     .stacksTo(1)
-                    .rarity(AstralRarities.legendary())));
+                    .rarity(AstralRarities.epic())));
 
     // 骇客立牌(命名:nancy_lu):网络防火墙被动 + 远程侵入主动
     public static final DeferredItem<Item> NANCY_LU_SIGN = registerItem("nancy_lu_sign",
@@ -1040,11 +1074,10 @@ public class ModItems {
                     .stacksTo(1)
                     .rarity(AstralRarities.epic())));
 
-    // 枪匠立牌(命名:moses):弱点识破 + 破绽;主动弱点反击,主动冷却 120 秒(史诗)
     public static final DeferredItem<Item> MOSES_SIGN = registerItem("moses_sign",
             () -> new MosesSignItem(new Item.Properties()
                     .stacksTo(1)
-                    .rarity(AstralRarities.epic())));
+                    .rarity(AstralRarities.legendary())));
 
     // 肉弹战车立牌(命名:pandaman,稀有):治疗/生命上限被动 + 大吃特吃主动
     public static final DeferredItem<Item> PANDAMAN_SIGN = registerItem("pandaman_sign",
@@ -1052,13 +1085,10 @@ public class ModItems {
                     .stacksTo(1)
                     .rarity(AstralRarities.rare())));
 
-    // 游戏大师立牌(命名:ren,史诗):鼠鼠救我被动(5:00 无盾自动补「1 张随机卡牌 + 护盾」)
-    // + 熊孩子特权主动(选任意玩家或自身);盾 = 5 黄心 + 抗性提升 + 1 层反击;配方=基础骰子(纸×4 + 星币×3) → 史诗
-    // (2026-09-25 修正:上一批误把本立牌改成「奇特」,本批按用户裁决改回史诗 —— 奇特的立牌是怪力侦探与人偶师。)
     public static final DeferredItem<Item> REN_SIGN = registerItem("ren_sign",
             () -> new RenSignItem(new Item.Properties()
                     .stacksTo(1)
-                    .rarity(AstralRarities.epic())));
+                    .rarity(AstralRarities.legendary())));
 
     // 风水师立牌(命名:zhao,传奇):被动「福祸相倚」(骰点 1→符卡-祸 / 6→符卡-福)
     // + 被动「完美帮手」(对装备大当家立牌者施加白泽赐福时给 1 层养精蓄锐)
@@ -1070,57 +1100,59 @@ public class ModItems {
                     .stacksTo(1)
                     .rarity(AstralRarities.legendary())));
 
-    // 教主立牌(命名:teru,传奇):被动「狐光」(层数资源;合成/获得/装备攻击牌 +1 层,带防刷守卫)
-    // + 主动「降神」(目标选择器,只能选**其他玩家**:锁定目标 50% 攻防给自己,持续到目标下一次骰神赐福结束;
-    //   目标每攻击一个新目标消耗 1 层狐光,按「狐光攻击基数 + 剩余层数」追加骰战攻击力)。
-    // 传奇品质 = ASTRAL_DICE_LEGENDARY(本模组「金=传奇」映射,见本类顶部的稀有度标准)。
+    // 教主立牌（史诗）：降神与狐光。
     public static final DeferredItem<Item> TERU_SIGN = registerItem("teru_sign",
             () -> new TeruSignItem(new Item.Properties()
                     .stacksTo(1)
-                    .rarity(AstralRarities.legendary())));
+                    .rarity(AstralRarities.epic())));
 
-    // 绿洲女王立牌(命名:nardis,稀有):被动「威压」(每装配 1 张攻击牌攻击力 +2 / 每装配 1 张防御牌防御力 +2;
-    //   2026-09-21 用户裁决由 +1 小幅加强,常量 = NardisSignItem.BONUS_PER_CARD)
-    // + 主动「女王特权」(立即获得 3 张随机临时牌,有效期 3:00;临时牌只能装备与使用,
-    //   不可丢弃/不可放入其它容器,到期连同已装配的一并清除;效果 HUD 计时器图标 = 立牌贴图)。
-    // 稀有品质 = ASTRAL_DICE_RARE;配方 = 黄金骰子(无星盘)档(同史莱姆 lulu / 上班族 padman)。
     public static final DeferredItem<Item> NARDIS_SIGN = registerItem("nardis_sign",
             () -> new NardisSignItem(new Item.Properties()
                     .stacksTo(1)
-                    .rarity(AstralRarities.rare())));
+                    .rarity(AstralRarities.epic())));
 
-    // 蛟龙立牌(命名:mamushi,传奇):**技能(主动/被动)待用户裁决** —— 本批只落资产与注册,
-    // 物品类未覆写 handleUse ⇒ 主动暂无任何效果(契约兜底会打 WARN,见 MamushiSignItem 类 javadoc);
-    // 技能定稿后在此补技能注释并在物品类内实现。
-    // 传奇品质 = ASTRAL_DICE_LEGENDARY(本模组「金=传奇」映射);配方 = 钻石骰子 + 黄金星盘档(照大当家立牌 fen)。
     public static final DeferredItem<Item> MAMUSHI_SIGN = registerItem("mamushi_sign",
             () -> new MamushiSignItem(new Item.Properties()
                     .stacksTo(1)
                     .rarity(AstralRarities.legendary())));
 
-    // 怪力侦探立牌(命名:sherry,奇特):主动「怪力投掷」把 12 格内全部敌对目标按抛物线扔到玩家面前 2 格,
-    // **落地之后**造成 2 点伤害并施加 1 层「标记」(推理时间满 5 层 ⇒ 额外 5 点);被动「侦探出击」按
-    // 「攻击 ≥20 血敌对目标」累积「推理时间」(上限 5,**死亡不清**,骰神赐福结束后 −1 层),
-    // 「挚友守护」为同队装备人偶师立牌的玩家减伤 1 点。
-    // 奇特品质 = ASTRAL_DICE_BIZARRE(2026-09-25 用户裁决「专属牌 + 怪力侦探和人偶师改奇特」);
-    // 配方 = 紫晶骰子 + 黄金星盘档(2026-09-25 用户裁决:骰子由钻石骰子改紫晶骰子)。
     public static final DeferredItem<Item> SHERRY_SIGN = registerItem("sherry_sign",
             () -> new com.merlinkitsune.astral_dice.item.sign.SherrySignItem(new Item.Properties()
                     .stacksTo(1)
                     .rarity(AstralRarities.bizarre())));
 
-    // 人偶师立牌(命名:hanna,奇特):被动「幻想千金」(战斗骰点 = 6 ⇒ 1 星币;路过 3 格内友方玩家 ⇒
-    // 该玩家 1 星币 + 自身 1 层「人偶制作」,自身处于「魔女漂浮」时该玩家改为 3 星币;「人偶制作」满 7 层
-    // ⇒ 归零转为「人偶完成」,此后路过额外给该玩家 迅捷 II (1:00) + 3 星币;整体每 1:00 仅触发 1 次)
-    // + 被动「挚友祝福」(路过装备「怪力侦探」立牌的玩家 ⇒ 该玩家获得 力量 II (1:00) + 抗性提升 (1:00)
-    // + 1 层「推理时间」;每 1:00 仅触发 1 次)
-    // + 主动「漂浮魔法」(自身 魔女漂浮 1:00:移速 +20%、掉落伤害 -100%、近战攻击被闪避、禁用末影珍珠)。
-    // 奇特品质 = ASTRAL_DICE_BIZARRE(2026-09-25 用户裁决;上一批漏改,本批补上);
-    // 配方 = 紫晶骰子 + 黄金星盘×2 档(2026-09-25 用户裁决:两个线位改黄金星盘、骰子改紫晶骰子)。
     public static final DeferredItem<Item> HANNA_SIGN = registerItem("hanna_sign",
             () -> new com.merlinkitsune.astral_dice.item.sign.HannaSignItem(new Item.Properties()
                     .stacksTo(1)
                     .rarity(AstralRarities.bizarre())));
+
+    public static final DeferredItem<Item> EMA_SIGN = registerItem("ema_sign",
+            () -> new com.merlinkitsune.astral_dice.item.sign.EmaSignItem(new Item.Properties()
+                    .stacksTo(1)
+                    .rarity(AstralRarities.bizarre())));
+
+    public static final DeferredItem<Item> HIRO_SIGN = registerItem("hiro_sign",
+            () -> new com.merlinkitsune.astral_dice.item.sign.HiroSignItem(new Item.Properties()
+                    .stacksTo(1)
+                    .rarity(AstralRarities.bizarre())));
+
+    public static final DeferredItem<Item> CLAUDE_SIGN = registerItem("claude_sign",
+            () -> new com.merlinkitsune.astral_dice.item.sign.ClaudeSignItem(new Item.Properties()
+                    .stacksTo(1)
+                    .rarity(AstralRarities.bizarre())));
+    public static final DeferredItem<Item> GPT_SIGN = registerItem("gpt_sign",
+            () -> new com.merlinkitsune.astral_dice.item.sign.GptSignItem(new Item.Properties()
+                    .stacksTo(1)
+                    .rarity(AstralRarities.bizarre())));
+    public static final DeferredItem<Item> GEMINI_SIGN = registerItem("gemini_sign",
+            () -> new com.merlinkitsune.astral_dice.item.sign.GeminiSignItem(new Item.Properties()
+                    .stacksTo(1)
+                    .rarity(AstralRarities.bizarre())));
+
+    public static final DeferredItem<Item> LUKA_SIGN = registerItem("luka_sign",
+            () -> new com.merlinkitsune.astral_dice.item.sign.LukaSignItem(new Item.Properties()
+                    .stacksTo(1)
+                    .rarity(AstralRarities.epic())));
 
     // 超天酱立牌(命名:kangel,奇特):主动「网络天使」(立即获得 min(1 + 粉丝数, 10) 星币;
     // 粉丝数 ≥ 3 ⇒ 生命值恢复全满;粉丝数 ≥ 9 ⇒ 友方玩家各得 3 星币 —— 有队伍发全队,
@@ -1147,7 +1179,7 @@ public class ModItems {
     // 机械师立牌(命名:megas,传奇):被动「物资补充」(手牌<6 张时每 1:00 自动获得 1 张随机卡牌)
     // + 主动「轨道轰炸」(指定 1 个敌对目标,消耗物品栏全部手牌,对目标及其周围 12 格范围轰炸;
     // 每 2 张卡 +1 次轰炸(上限 10 次),单次命中随机 1 怪 +2 点基础伤害 + 每张战斗牌费用×2;
-    // 技能伤害无视防御(真伤);消耗 ≥6 张触发「精准打击」,每命中 +1 层,每层使目标受轰炸伤害 +1、永久到死亡)。
+    // 技能伤害无视防御;消耗 ≥6 张触发「精准打击」,每命中 +1 层,每层使目标受轰炸伤害 +1、永久到死亡)。
     // 传奇品质 = ASTRAL_DICE_LEGENDARY。
     public static final DeferredItem<Item> MEGAS_SIGN = registerItem("megas_sign",
             () -> new com.merlinkitsune.astral_dice.item.sign.MegasSignItem(new Item.Properties()
@@ -1164,15 +1196,12 @@ public class ModItems {
                     .stacksTo(1)
                     .rarity(AstralRarities.epic())));
 
-    // ── 本批 4 个新立牌（2026-10-18）──
     // 调酒师立牌(jill,奇特):被动「改变生活」/ 主动「调制人生」(选目标 + 选 3 张牌调制)
     public static final DeferredItem<Item> JILL_SIGN = registerItem("jill_sign",
             () -> new com.merlinkitsune.astral_dice.item.sign.JillSignItem(new Item.Properties()
                     .stacksTo(1)
                     .rarity(AstralRarities.bizarre())));
 
-    // 少主立牌(al,史诗):被动「双赢」(给牌双方 +1 星光 / 主动后双方筹码 -5 + 刷新 / 每 4 层星光 +1 攻防)
-    //   主动「强者怜悯」:选一名类玩家目标 → 选 1~3 张牌送给对方 → 获得张数 ×2 星币
     public static final DeferredItem<Item> SOURI_SIGN = registerItem("souri_sign",
             () -> new com.merlinkitsune.astral_dice.item.sign.SouriSignItem(new Item.Properties()
                     .stacksTo(1)
@@ -1183,8 +1212,6 @@ public class ModItems {
                     .stacksTo(1)
                     .rarity(AstralRarities.epic())));
 
-    // 小猎手立牌(inkshadow,稀有):主动「暗影之门」两端传送门 / 被动「双生之影」攻击叠加 + 门前法伤
-    // 2026-11-10 用户裁决:品质由史诗降为稀有(ASTRAL_DICE_RARE),配方随之简化
     public static final DeferredItem<Item> INKSHADOW_SIGN = registerItem("inkshadow_sign",
             () -> new com.merlinkitsune.astral_dice.item.sign.InkShadowSignItem(new Item.Properties()
                     .stacksTo(1)
@@ -1196,13 +1223,13 @@ public class ModItems {
                     .stacksTo(1)
                     .rarity(AstralRarities.bizarre())));
 
-    // 修女立牌(alana,稀有):被动「鼓起勇气」/ 主动「铁处女」(30 秒免疫 + 半透明)
+    // 修女立牌（alana，史诗）
     public static final DeferredItem<Item> ALANA_SIGN = registerItem("alana_sign",
             () -> new com.merlinkitsune.astral_dice.item.sign.AlanaSignItem(new Item.Properties()
                     .stacksTo(1)
-                    .rarity(AstralRarities.rare())));
+                    .rarity(AstralRarities.epic())));
 
-    // 大肥鱼立牌(deepseek,奇特,仅创造获得):被动「摸鱼中」/ 主动「大口干饭」
+    // 大肥鱼立牌
     public static final DeferredItem<Item> DEEPSEEK_SIGN = registerItem("deepseek_sign",
             () -> new com.merlinkitsune.astral_dice.item.sign.DeepseekSignItem(new Item.Properties()
                     .stacksTo(1)
@@ -1220,9 +1247,8 @@ public class ModItems {
                     .stacksTo(1)
                     .rarity(AstralRarities.rare())));
 
-    // 原型(2026-11-12):垃圾桶立牌「过来把你」动态管道试验用的隐藏物品。
+    // 垃圾桶立牌管道模型的显示物品。
     // 只作为 Display.ItemDisplay 的模型载体(管道节 / 吸引头),不放进创造栏,
-    // 也不参与配方;正式立牌落地时再决定是否保留。
     public static final DeferredItem<Item> VACUUM_PIECE = registerItem("vacuum_piece",
             () -> new Item(new Item.Properties()));
 

@@ -1,7 +1,12 @@
 package com.merlinkitsune.astral_dice.item;
 
+import com.merlinkitsune.astral_dice.network.ActionBars;
+import com.merlinkitsune.astral_dice.shop.ChipResearch;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
+import com.merlinkitsune.astral_dice.shop.ChipSchoolRules;
+import com.merlinkitsune.astral_dice.shop.ChipShopCatalog.School;
+import com.merlinkitsune.astral_dice.target.PlayerLikeTargets;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -11,18 +16,21 @@ import top.theillusivec4.curios.api.SlotContext;
 import top.theillusivec4.curios.api.type.inventory.ICurioStacksHandler;
 import com.merlinkitsune.astral_dice.item.dice.DiceCurioItem;
 import com.merlinkitsune.astral_dice.item.sign.BaseSignItem;
-import com.merlinkitsune.starengine.component.GameplayConstants;
-import com.merlinkitsune.astral_dice.network.ModNetwork.ActionBarMessage;
-import net.minecraft.ChatFormatting;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import com.merlinkitsune.astral_dice.network.ModNetwork;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.util.EnumSet;
+import java.util.Set;
 
 /**
  * 栏位校验与装备工具:立牌/筹码/骰子只能放入各自原本的饰品栏,
  * 提供下蹲右键自动装备与重复装备限制的通用逻辑。
  */
 public final class CurioSlotUtil {
+    private static final Logger LOGGER = LoggerFactory.getLogger(CurioSlotUtil.class);
+
     private CurioSlotUtil() {
     }
 
@@ -49,7 +57,7 @@ public final class CurioSlotUtil {
     /**
      * 玩家是否装备了**任一满足条件**的饰品(遍历全部饰品槽)。
      *
-     * <p>2026-10-03 新增:充能类筹码的装备判定需按「物品类型集合」(10 枚)筛选,而四条线的
+     * <p>充能类筹码的装备判定需按「物品类型集合」(10 枚)筛选,而三条线的
      * Curios 入口各不相同(官方 API / 库 `CuriosCompat` / 模组 `compat.curios`)⇒ 统一收敛到
      * 本类,调用方(如 {@code ChargeManager})不再直接触碰 Curios API。
      */
@@ -88,7 +96,7 @@ public final class CurioSlotUtil {
     /**
      * 返回**第一个**满足条件的已装备饰品（副本）；未命中返回 {@link ItemStack#EMPTY}。
      *
-     * <p>2026-10-28 新增：非玩家骰战的骰子能力注册表需要拿到实际物品栈（hasAnyCurioMatching
+     * <p>非玩家骰战的骰子能力注册表需要拿到实际物品栈（hasAnyCurioMatching
      * 只返回 boolean），同时继续遵守「Curios 入口一律收敛到本类」的纪律。
      */
     public static ItemStack findFirstCurioMatching(LivingEntity entity, java.util.function.Predicate<ItemStack> predicate) {
@@ -158,17 +166,135 @@ public final class CurioSlotUtil {
         }
     }
 
+    public static boolean canEquipChipSchool(SlotContext context, ItemStack stack) {
+        if (ChipResearch.locked(context.entity(), stack)) return false;
+        return context.cosmetic() || CuriosCompat.getCuriosInventory(context.entity())
+                .flatMap(inventory -> inventory.getStacksHandler("chip"))
+                .map(handler -> canEquipChipSchool(handler, context.index(), stack))
+                .orElse(true);
+    }
+
+    private static boolean canEquipChipSchool(ICurioStacksHandler handler, int replacedSlot, ItemStack stack) {
+        School candidate = ChipSchoolRules.schoolOf(stack);
+        if (candidate == School.GENERIC) {
+            return true;
+        }
+        var stacks = handler.getStacks();
+        Set<School> schools = EnumSet.noneOf(School.class);
+        for (int i = 0; i < stacks.getSlots(); i++) {
+            ItemStack equipped = stacks.getStackInSlot(i);
+            if (i == replacedSlot) {
+                // Curios can revalidate the stack already in this slot.
+                if (equipped == stack) {
+                    return true;
+                }
+                continue;
+            }
+            School school = ChipSchoolRules.schoolOf(equipped);
+            if (school != School.GENERIC) {
+                schools.add(school);
+            }
+        }
+        return ChipSchoolRules.allows(schools, candidate);
+    }
+
+    public static Set<School> equippedChipSchools(LivingEntity holder) {
+        Set<School> schools = EnumSet.noneOf(School.class);
+        forEachCurioStack(holder, "chip",
+                stack -> ChipSchoolRules.tryInclude(schools, ChipSchoolRules.schoolOf(stack)));
+        return schools;
+    }
+
+    /** Direct slot writes can skip Curios validation. Check before passive and equip callbacks. */
+    public static void rejectLockedChips(Player player) {
+        CuriosCompat.getCuriosInventory(player).flatMap(inv -> inv.getStacksHandler("chip")).ifPresent(handler -> {
+            var stacks = handler.getStacks();
+            int mask = -1;
+            for (int i = 0; i < stacks.getSlots(); i++) {
+                ItemStack stack = stacks.getStackInSlot(i);
+                if (stack.isEmpty()) continue;
+                if (mask == -1) mask = ChipResearch.permissions(player);
+                if (!ChipResearch.locked(mask, stack.getItem())) continue;
+                stacks.setStackInSlot(i, ItemStack.EMPTY);
+                returnUnequippedChip(player, handler, i, stack);
+            }
+        });
+    }
+
+    /** Reconciles legacy loadouts and restores that same invariant after a slot rebuild. */
+    public static void enforceChipSchoolLimit(LivingEntity holder, ICurioStacksHandler handler) {
+        var stacks = handler.getStacks();
+        if (stacks.getSlots() == 0) return;
+        int mask = ChipResearch.permissions(holder);
+        Set<School> schools = EnumSet.noneOf(School.class);
+        for (int i = 0; i < stacks.getSlots(); i++) {
+            ItemStack stack = stacks.getStackInSlot(i);
+            if (stack.isEmpty()) continue;
+            School school = ChipResearch.permittedSchool(mask, stack.getItem().builtInRegistryHolder());
+            if (school != null && ChipSchoolRules.tryInclude(schools, school)) {
+                continue;
+            }
+            stacks.setStackInSlot(i, ItemStack.EMPTY);
+            returnUnequippedChip(holder, handler, i, stack);
+        }
+    }
+
+    public static void returnUnequippedChip(LivingEntity holder, ICurioStacksHandler handler,
+                                           int index, ItemStack stack) {
+        if (stack.isEmpty()) {
+            return;
+        }
+        notifyChipUnequipIfUntracked(holder, handler, index, stack);
+        if (holder instanceof Player player) {
+            if (ChipResearch.locked(player, stack)) {
+                // An existing possession is being returned. Do not send it through new-item pickup.
+                var inventory = player.getInventory();
+                int slot = inventory.getFreeSlot();
+                if (slot < 0) player.drop(stack, false);
+                else inventory.setItem(slot, stack);
+            } else {
+                player.getInventory().placeItemBackInInventory(stack);
+            }
+        } else if (!PlayerLikeTargets.giveItem(holder, stack) && !stack.isEmpty()) {
+            holder.spawnAtLocation(stack);
+        }
+    }
+
+    private static void notifyChipUnequipIfUntracked(LivingEntity holder, ICurioStacksHandler handler,
+                                                      int index, ItemStack stack) {
+        var stacks = handler.getStacks();
+        try {
+            if (index < stacks.getSlots() && stacks.getPreviousStackInSlot(index).is(stack.getItem())) {
+                return; // Curios will dispatch the normal unequip on its next update.
+            }
+        } catch (IndexOutOfBoundsException ignored) {
+            // Curios can restore the slot contents before resizing its previous-stack list.
+        }
+        // A loaded or rebuilt slot can lack the previous stack while its equip bonuses persist.
+        SlotContext context = new SlotContext("chip", holder, index, false, handler.isVisible());
+        try {
+            CuriosApi.getCurio(stack).ifPresent(curio -> curio.onUnequip(context, ItemStack.EMPTY));
+        } catch (RuntimeException exception) {
+            LOGGER.warn("Failed to clear unequipped chip {} from {} in slot {}", stack, holder.getName().getString(),
+                    index, exception);
+        }
+    }
+
     // 下蹲右键自动装备:将手中物品放入指定饰品栏的第一个空槽位(仅服务端执行)
     public static InteractionResultHolder<ItemStack> tryAutoEquip(Player player, ItemStack stack, String slotId) {
+        if ("chip".equals(slotId) && ChipResearch.locked(player, stack)) {
+            if (player instanceof ServerPlayer sp) {
+                ActionBars.deny(sp, "msg.astral_dice.chip_locked");
+            }
+            return InteractionResultHolder.fail(stack);
+        }
         if (player.level().isClientSide()) {
             return InteractionResultHolder.success(stack);
         }
         // 立牌/筹码需要先佩戴骰子
         if (!"dice".equals(slotId) && !hasDiceEquipped(player)) {
             if (player instanceof ServerPlayer sp) {
-                ModNetwork.sendToPlayer(sp,
-                        new ModNetwork.ActionBarMessage(Component.translatable("msg.astral_dice.need_dice")
-                                .withStyle(ChatFormatting.RED), GameplayConstants.ACTIONBAR_DURATION_TICKS));
+                ActionBars.deny(sp, "msg.astral_dice.need_dice");
             }
             return InteractionResultHolder.fail(stack);
         }
@@ -186,6 +312,12 @@ public final class CurioSlotUtil {
             return InteractionResultHolder.pass(stack);
         }
         var handler = handlerOpt.get();
+        if ("chip".equals(slotId) && !canEquipChipSchool(handler, -1, stack)) {
+            if (player instanceof ServerPlayer sp) {
+                ActionBars.deny(sp, "msg.astral_dice.chip_school_limit");
+            }
+            return InteractionResultHolder.fail(stack);
+        }
         for (int i = 0; i < handler.getSlots(); i++) {
             if (handler.getStacks().getStackInSlot(i).isEmpty()) {
                 handler.getStacks().setStackInSlot(i, stack.copy());

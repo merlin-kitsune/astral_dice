@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * 立牌半透明渲染（1/2）：带「铁处女」或「摸鱼」的玩家强制走 {@code entityTranslucent} 渲染类型，
+ * 立牌半透明渲染（1/2）：带「铁处女」的玩家强制走 {@code entityTranslucent} 渲染类型，
  * <p>vanilla 渲染器路径：本类在 renderer 层换 RenderType 并压 alpha 栈；
  * 但 YSM 从 EntityRenderDispatcher 的调用点劫持渲染、根本不执行 renderer.render，
  * 那条路径由 DispatcherAlphaMixin + RenderTypeAlphaMixin 在 dispatcher 层覆盖。

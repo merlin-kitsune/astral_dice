@@ -1,5 +1,13 @@
 package com.merlinkitsune.astral_dice.item.sign;
+import com.merlinkitsune.astral_dice.combat.DiceCombatModifiers;
 
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.core.registries.BuiltInRegistries;
+import com.merlinkitsune.starengine.api.astral.AstralDiceApi;
+import com.merlinkitsune.astral_dice.item.ChargeManager;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.component.ModDataComponents;
 import net.minecraft.ChatFormatting;
@@ -15,12 +23,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.SlotContext;
-import top.theillusivec4.curios.api.type.capability.ICurioItem;
+import com.merlinkitsune.astral_dice.item.AstralCurioItem;
 import com.merlinkitsune.astral_dice.item.chip.FanBigChipItem;
 import com.merlinkitsune.astral_dice.item.chip.FanSmallChipItem;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 
-public abstract class BaseSignItem extends Item implements ICurioItem {
+public abstract class BaseSignItem extends Item implements AstralCurioItem {
     private static final Logger LOGGER = LoggerFactory.getLogger(BaseSignItem.class);
     public BaseSignItem(Properties properties) {
         super(properties);
@@ -44,8 +52,8 @@ public abstract class BaseSignItem extends Item implements ICurioItem {
     public void curioTick(SlotContext slotContext, ItemStack stack) {
         if (slotContext.entity().level().isClientSide()) return;
         // 总闸门:未佩戴骰子 ⇒ 立牌的一切持续被动都不生效(值保留在物品数据/附件上)
-        if (slotContext.entity() instanceof net.minecraft.world.entity.player.Player gatePlayer
-                && !CurioSlotUtil.hasDiceEquipped(gatePlayer)) {
+        if (!CurioSlotUtil.hasDiceEquipped(slotContext.entity())) {
+            SignDiceState.suspendEntitySkills(slotContext.entity());
             return;
         }
 
@@ -59,26 +67,67 @@ public abstract class BaseSignItem extends Item implements ICurioItem {
      * 立牌主动技能触发(服务端):触发立牌栏(唯一槽位)中立牌的技能。
      * 判定顺序:
      * 0. 锁定(生效中)态(第二批「三态化」):本主动施加的计时器仍在跑时按键无效;
-     * 1. 玩家级冷却(不受立牌装卸影响):冷却中按键无效;
+     * 1. 玩家级冷却（重新装备外发型立牌须重新计时）:冷却中按键无效;
      * 2. 等待状态(占星师/秘密侦探等需指定目标的技能):等待完成或超时前按键保持无效;
      * 3. 触发成功:施加了计时器的技能进入锁定态(生效中),锁定结束再起冷却;
      *    其余技能立即开始玩家级冷却;等待类技能待其完成指定目标/超时后再计算。
      */
     public static void performSkillForCurio(Player player) {
         if (player.level().isClientSide()) return;
-        // 读取立牌栏(唯一槽位)的立牌:用于技能触发与提示前缀(立牌名称)
-        var curios = CuriosApi.getCuriosInventory(player);
-        if (curios.isEmpty()) return;
-        var handlerOpt = curios.get().getStacksHandler("stand");
-        if (handlerOpt.isEmpty()) return;
-        var handler = handlerOpt.get();
-        if (handler.getSlots() <= 0) return;
-        ItemStack stack = handler.getStacks().getStackInSlot(0);
-        performSkill(player, stack);
+        performSkill(player, equippedSignStack(player));
     }
 
-    // 服务端统一执行立牌主动技能(立牌栏触发与手持立牌右键共用,保证冷却/目标选择/扇子筹码逻辑一致):
-    // 1. 玩家级冷却(不受立牌装卸影响):冷却中按键无效;
+    /** 当前装备立牌施放后的冷却时长，单位为 tick。 */
+    public static int equippedActiveCooldownTicks(Player player) {
+        if (!CurioSlotUtil.hasDiceEquipped(player)
+                || !(equippedSignStack(player).getItem() instanceof BaseSignItem sign)) return 0;
+        return sign.activeCooldownBaseTicks(player);
+    }
+
+    public static boolean refreshUpgradeAttributes(Player player) {
+        return refreshUpgradeAttributes(player, CurioSlotUtil.hasDiceEquipped(player));
+    }
+
+    public static boolean refreshUpgradeAttributes(Player player, boolean diceEquipped) {
+        SignLevelSixEnchantments.refreshFireDuration(player);
+        ItemStack sign = diceEquipped ? equippedSignStack(player) : ItemStack.EMPTY;
+        SignLevelSixEnchantments.refreshRespiration(player, sign);
+        PadmanSignItem.refreshUpgradeSpeed(player, sign);
+        SignLevelUpgrade.StatBonuses bonuses = SignLevelUpgrade.passiveBonuses(sign);
+        int revival = sign.getItem() instanceof HiroSignItem ? HiroSignItem.revivalBonus(player) : 0;
+        DiceCombatModifiers.setAttackPowerBonus(player, "sign_level_attack", bonuses.attackPower() + revival);
+        DiceCombatModifiers.setDefenseArmorBonus(player, "sign_level_defense", bonuses.defensePower());
+        SignAttributeUtil.apply(player, Attributes.MOVEMENT_SPEED, "sign_level_movement_speed",
+                bonuses.movementSpeedPercent() / 100.0D, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+        int health = bonuses.maxHealth() + revival;
+        float previousMaximum = player.getMaxHealth();
+        // Vanilla restores saved health before ticking equipped items.
+        SignAttributeUtil.applyPersistent(player, Attributes.MAX_HEALTH, "sign_level_max_health", health,
+                AttributeModifier.Operation.ADD_VALUE);
+        float maximum = player.getMaxHealth();
+        if (maximum < previousMaximum && player.getHealth() > maximum) {
+            player.setHealth(maximum);
+        }
+        return health > 0;
+    }
+
+    /** Whether this is the equipped stack that receives the active skill key. */
+    public static boolean isActiveSkillSource(Player player, ItemStack stack) {
+        return player != null && !stack.isEmpty() && equippedSignStack(player) == stack;
+    }
+
+    public static ItemStack equippedSignStack(Player player) {
+        var curios = CuriosApi.getCuriosInventory(player);
+        if (curios.isEmpty()) return ItemStack.EMPTY;
+        var handlerOpt = curios.get().getStacksHandler("stand");
+        if (handlerOpt.isEmpty()) return ItemStack.EMPTY;
+        var handler = handlerOpt.get();
+        if (handler.getSlots() <= 0) return ItemStack.EMPTY;
+        return handler.getStacks().getStackInSlot(0);
+    }
+
+    // 服务端统一执行立牌栏主动技能，集中处理冷却、目标选择和筹码响应。
+    // 1. 玩家级冷却（重新装备外发型立牌须重新计时）:冷却中按键无效;
     // 2. 目标选择会话检查(占星师/秘密侦探等需选择目标的技能):选择进行中按键无效;
     // 3. 触发成功:非选择器类技能立即开始玩家级冷却;选择器类技能待确认目标后再开始冷却(取消/超时不冷却)。
     private static void performSkill(Player player, ItemStack stack) {
@@ -88,24 +137,21 @@ public abstract class BaseSignItem extends Item implements ICurioItem {
             notifyActionBar(player, "msg.astral_dice.need_dice", net.minecraft.network.chat.Component.empty(), ChatFormatting.RED);
             return;
         }
+        // A packet can equip and activate before Curios has ticked the slot.
+        SignReequipCooldown.equipped(player, sign);
+        SignDiceState.reconcile(player, true);
         long now = player.level().getGameTime();
         net.minecraft.network.chat.Component signName = stack.getHoverName();
         // 0. 锁定(生效中)态检查(第二批「三态化」第 1/4 条):本主动技能施加的计时器仍在跑时按键无效,
         //    提示"<立牌名>主动技能生效中!"。判定**置于冷却分支之前**,因此锁定期内电流核心筹码
         //    根本走不到冷却分支(不触发、不扣充能),第 5 条自然满足。
+        tickSignActiveLock(player);
         if (isSignActiveLocked(player)) {
-            notifyActionBar(player, "msg.astral_dice.sign_active_in_effect", signName, ChatFormatting.YELLOW);
+            notifyActionBar(player, "msg.astral_dice.sign_active_in_effect", signName, ChatFormatting.RED);
             return;
         }
         // 1. 玩家级冷却检查:冷却中按键默认无效,并明确提示"<立牌名>冷却中"(修复:触发成功与冷却拒绝的反馈混淆)
         //    电流核心筹码:冷却中按下主动技能键 → 按剩余冷却占比消耗充能并立即使冷却完成(佩戴且充能足够时)
-        //    ⚠️ 强制冷却硬闸门(规格 §3.4;当前无实现者 —— 蛟龙已改用锁定态 + skipCooldownAfterLock):优先级**高于**电流核心筹码 ——
-        //       窗口内无条件早退,连"消耗充能立即完成冷却"都不允许触发(不扣充能、不发电流核心文案)。
-        long forcedUntil = sign.forcedCooldownUntil(player);
-        if (forcedUntil > 0 && now < forcedUntil) {
-            notifyActionBar(player, "hud.astral_dice.sign_active_cooldown", signName, ChatFormatting.RED);
-            return;
-        }
         long cdEnd = ModAttachments.getSignActiveCooldownEnd(player);
         if (cdEnd > 0 && now < cdEnd) {
             int coreResult = com.merlinkitsune.astral_dice.item.chip.CurrentCoreChipItem
@@ -124,7 +170,7 @@ public abstract class BaseSignItem extends Item implements ICurioItem {
         //    玩家从未按过键开它,故不得拦住主动技能键(2026-09-24 用户报 BUG:
         //    「手持活体书页时,无法触发主动技能」)。
         if (com.merlinkitsune.astral_dice.target.TargetSelectionManager.isSelectingByKey(player)) return;
-        // 2.5 「目标选择器类」立牌的前置门控(2026-09-17 用户裁决):按下主动键**只**开启目标选择会话并立即返回。
+        // 2.5 「目标选择器类」立牌的前置门控:按下主动键**只**开启目标选择会话并立即返回。
         //     本次主动的效果、玩家级冷却/锁定、电流核心充能、风扇筹码发牌与立牌主动响应事件(含默认提示)
         //     **全部推迟到确认合法目标之后**(恢复点见 resumeGatedActiveSkill);效果与冷却/充能由各
         //     TargetSelectionAction#apply 负责,恢复流程不重复写一次。
@@ -147,7 +193,7 @@ public abstract class BaseSignItem extends Item implements ICurioItem {
             //     返回 false ⇒ 只发提示并立即返回 —— 不开选择会话、不发牌、不进冷却/锁定、不充能。
             //     缺省实现恒为 true ⇒ 其余立牌走与原流程逐字相同的分支。
             if (!sign.canBeginSelectorSession(player)) return;
-            if (com.merlinkitsune.astral_dice.target.TargetSelectionManager.start(serverPlayer, gatedActionId)) {
+            if (com.merlinkitsune.astral_dice.target.TargetSelectionManager.start(serverPlayer, gatedActionId, true)) {
                 com.merlinkitsune.starengine.target.SignSelectionGate.arm(player, gatedActionId, stack);
             }
             // 主动技能**生效**音效（2026-09-27 用户裁决：进入目标选择器也算生效）
@@ -158,7 +204,7 @@ public abstract class BaseSignItem extends Item implements ICurioItem {
         InteractionResultHolder<ItemStack> result = sign.handleUse(player.level(), player, stack);
         if (result.getResult() != InteractionResult.SUCCESS) return;
         // 主动技能**生效**音效（非选择器类立牌的实际施放）
-        // 2026-10-11 用户裁决：所有立牌统一「按下主动技能键（本方法走到 SUCCESS）即播」，
+        // 所有立牌统一「按下主动技能键（本方法走到 SUCCESS）即播」，
         // 不再有「点击使用时不播、等玩家在界面里确认才播」的立牌门控。
         playSkillUseSound(player);
         // 4. 手持风扇-大筹码:使用主动技能后,获得一张随机效果牌(不含专属),并对周围范围内敌对目标施加标记
@@ -176,34 +222,11 @@ public abstract class BaseSignItem extends Item implements ICurioItem {
         //    ⚠️ 判据用 isSelectingByKey:「手持即选择」会话不算「本次主动开了会话」,否则玩家握着效果牌
         //    放技能时会被误判 ⇒ 冷却/锁定与电流核心充能**全部不生效**。
         if (!com.merlinkitsune.astral_dice.target.TargetSelectionManager.isSelectingByKey(player)) {
-            // 强制冷却(规格 §3.4):{@code forcedActiveCooldownTicks() > 0} 的立牌(当前无实现者)
-            // **直接使用该值**,完全不经过 WeirdDiceHandler.signCooldownTicks ⇒ 充能封顶、命运的指引及其它任何减免一律无效(硬闸门同时在冷却判定侧生效)。
-            int forcedCooldown = sign.forcedActiveCooldownTicks();
-            int signCooldownTicks = forcedCooldown > 0
-                    ? forcedCooldown
-                    : sign.activeCooldownBaseTicks(player);
             boolean enteredLock = sign.startActiveLockOnUse(player, now);
-            if (enteredLock) {
-                // ★ 本主动施加了"带时长效果/自身计时器"⇒ 进入锁定(生效中)态。
-                //   锁定期间**不写** sign_active_cooldown_end:冷却要等锁定结束才起(第 13 条:无空档);
-                //   但先把本次冷却基准写进 sign_active_max_cooldown,供锁定期间各减免方读它并累加进减免池。
-                ModAttachments.setSignActiveMaxCooldown(player, signCooldownTicks);
-                // 同处记录「未折电池」基准(命运指引卡减半用;电池只作用于立牌主动冷却本身)。
-                // ⚠️ 取的是**该立牌自身**的基础值(虚方法 no-battery 版),不能用全局常量 —— 否则
-                // Dorothy/Parunan/Sherry 等自定义基准的立牌会被写错(如 Dorothy 2400 被写成 3200/3600)。
-                ModAttachments.setSignActiveMaxCooldownBase(player, sign.activeCooldownBaseTicksNoBattery(player));
-            } else {
-                ModAttachments.setSignActiveCooldownEnd(player, now + signCooldownTicks);
-                // 路线 A:记录本次冷却实际使用的最大冷却值,所有减免方一律读它(不再各自重算基准)
-                ModAttachments.setSignActiveMaxCooldown(player, signCooldownTicks);
-                // 同处记录「未折电池」基准(命运指引卡减半用;电池只作用于立牌主动冷却本身)。
-                // ⚠️ 取的是**该立牌自身**的基础值(虚方法 no-battery 版),不能用全局常量 —— 否则
-                // Dorothy/Parunan/Sherry 等自定义基准的立牌会被写错(如 Dorothy 2400 被写成 3200/3600)。
-                ModAttachments.setSignActiveMaxCooldownBase(player, sign.activeCooldownBaseTicksNoBattery(player));
-            }
+            sign.recordActiveCooldown(player, now, enteredLock);
             // 电流核心筹码:主动技能实际生效时充能 +1(进入锁定时同样计一次;与是否立即起冷却无关)
             com.merlinkitsune.astral_dice.item.chip.CurrentCoreChipItem.onActiveSkillUsed(player);
-            // 诡异骰子(2026-10-20):主动技能**结束** ⇒ 获得 5 点治愈。
+            // 诡异骰子:主动技能**结束** ⇒ 获得 5 点治愈。
             // 瞬时型立牌没有生效期 ⇒ 结束与施放完成同一刻;有生效期的立牌(enteredLock)
             // 由 SignActiveLockMachine#endLockAndStartCooldown 在锁定寿终时结算,两条互斥。
             if (!enteredLock) {
@@ -230,7 +253,7 @@ public abstract class BaseSignItem extends Item implements ICurioItem {
      */
     public static void playSkillUseSound(Player player) {
         if (player == null) return;
-        // 机器行：主动技能音效「按下即时播放」的唯一打点（2026-10-11 用户裁决）。
+        // 机器行：主动技能音效「按下即时播放」的唯一打点。
         // 实机判据：按技能键 ⇒ 本行出现一次；随后在事件选择界面点确认 ⇒ **不再**新增本行。
         LOGGER.info("AP_SIGN_SOUND: skill_use:player={}:pos={},{},{}",
                 player.getName().getString(),
@@ -271,8 +294,12 @@ public abstract class BaseSignItem extends Item implements ICurioItem {
     public static void resumeGatedActiveSkill(Player player, String actionId) {
         com.merlinkitsune.starengine.target.SignSelectionGate.Pending pending =
                 com.merlinkitsune.starengine.target.SignSelectionGate.take(player, actionId);
-        if (pending == null) return;
-        ItemStack stack = pending.stack();
+        if (pending != null) completeTargetedSkill(player, pending.stack());
+    }
+
+    /** Finishes a targeted skill after any required server-side follow-up choice. */
+    protected static void completeTargetedSkill(Player player, ItemStack stack) {
+        if (!CurioSlotUtil.hasDiceEquipped(player)) return;
         // 4. 手持风扇-大/小筹码:确认释放后才发牌(未确认绝不发牌)
         FanBigChipItem.applyAfterSignSkill(player);
         FanSmallChipItem.applyAfterSignSkill(player);
@@ -282,20 +309,26 @@ public abstract class BaseSignItem extends Item implements ICurioItem {
         com.merlinkitsune.starengine.event.SignActiveTriggeredEvent triggered =
                 new com.merlinkitsune.starengine.event.SignActiveTriggeredEvent(player, stack);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(triggered);
-        // 诡异骰子(2026-10-20):目标选择器类立牌的主动在 apply 执行完毕后即「结束」⇒ 结算 5 点治愈。
+        // 诡异骰子:目标选择器类立牌的主动在 apply 执行完毕后即「结束」⇒ 结算 5 点治愈。
         // 若该次施放同时进入了锁定(生效中)态,则改由 SignActiveLockMachine 在锁定寿终时结算,此处跳过。
-        if (getSignActiveLockSignId(player).isEmpty()) {
+        if (stack.getItem() instanceof BaseSignItem sign && sign.endsAtTargetSelection()
+                && getSignActiveLockSignId(player).isEmpty()) {
             com.merlinkitsune.astral_dice.event.WeirdDiceHandler.onSignActiveEnded(player);
         }
     }
 
     // ===== actionbar 反馈:实现已抽到 {@link SignActionBar}(文案键/颜色/时长口径不变,此处只做薄委托)=====
+    /** 调酒师在选择目标后还要确认材料牌。 */
+    protected boolean endsAtTargetSelection() {
+        return true;
+    }
+
     // 立牌主动技能反馈统一发送入口(黄色;供立牌类注册的 SignActiveTriggeredEvent 处理器与 handleUse 调用)
     protected static void sendSignActionBar(Player player, String langKey, Object... args) {
         SignActionBar.sendSignActionBar(player, langKey, args);
     }
 
-    /** 发一条 actionbar 提示（**显式颜色**）。拒绝 / 阻止类提示必须为**红色**（2026-09-27 用户裁决）。 */
+    /** 发一条 actionbar 提示（**显式颜色**）。拒绝 / 阻止类提示必须为**红色**。 */
     protected static void sendSignActionBarColored(Player player, ChatFormatting color, String langKey, Object... args) {
         SignActionBar.sendSignActionBarColored(player, color, langKey, args);
     }
@@ -304,19 +337,6 @@ public abstract class BaseSignItem extends Item implements ICurioItem {
     private static void notifyActionBar(Player player, String langKey, net.minecraft.network.chat.Component signName, ChatFormatting color) {
         SignActionBar.notifyActionBar(player, langKey, signName, color);
     }
-
-    // ===== 旧「待命等待器」已由目标选择器取代(2026-09-17 主线 → dev-next 合并裁决)=====
-    // 主线的待命等待器(isSkillWaiting / tickSignReadyTimeout + sign_ready_type / sign_ready_expire
-    // + 三个立牌的 *_ready 提示效果)在本分支已被 target/TargetSelectionManager + TargetSelectionAction
-    // 的目标选择器整体替换:占星师/秘密侦探/枪匠按下主动键即进入目标选择会话,确认目标后**即时释放**
-    // (取消/超时不消耗冷却),不再"进入待命 → 等下一次攻击命中时释放"。
-    // 故此处不再保留 isSkillWaiting / tickSignReadyTimeout。**冷却门槛分两类(2026-09-17 门控收口)**:
-    // 「目标选择器类」立牌(覆写 selectorActionId() 非 null 者)已在第 2.5 步只开会话并 return ⇒
-    // 冷却与充能由确认时的 TargetSelectionAction#apply 写入(取消/超时 ⇒ 该次主动不进冷却);
-    // 其余立牌照旧在第 6 步立即起玩家级冷却。三态化(锁定 - 生效中)与之**共存**:
-    // 选择器决定"何时释放",锁定决定"释放后的生效期是否算作冷却空档"。
-    // 脚本侧读数 astraldice_ts_* 只反映选择器会话;旧的 sign_ready_type / sign_ready_expire
-    // 附件已废弃(dev-next 侧无任何写入方)。
 
     // ===== 立牌主动技能"三态化"(可用 / 锁定-生效中 / 冷却)=====
     // 第二批改动(见 docs/batch2/PLAN.md §3):主动技能施加的"带时长效果 / 自身计时器"跑完之前处于
@@ -359,78 +379,64 @@ public abstract class BaseSignItem extends Item implements ICurioItem {
         return false;
     }
 
-    /**
-     * 锁定(生效中)态结束时**是否跳过冷却**(默认 false ⇒ 照旧在锁定结束那一刻起冷却)。
-     *
-     * <p>返回 true 的立牌:主动技能的"停机时长"**完全由锁定态表达** ——
-     * {@code SignActiveLockMachine#tickSignActiveLock} 的迁移出口把冷却按 {@code effective = 0} 入账
-     * ({@code sign_active_cooldown_end = now}),即锁定跑完立刻可再次释放,不再追加基础冷却。
-     *
-     * <p>与 {@link #forcedActiveCooldownTicks()} 可观察行为等价:锁定期间 {@link #isSignActiveLocked}
-     * 的判定**前置于**冷却分支 ⇒ 电流核心筹码 / 诡异骰子 / 充能封顶 / 命运的指引等一切减免方都走不到,
-     * 故"N tick 锁定 + 无冷却"与旧「N tick 强制冷却、不可减免」玩家看到的是一致的。
-     * 当前实现者:蛟龙立牌 mamushi(锁定 1:00)。
-     */
-    protected boolean skipCooldownAfterLock() {
-        return false;
+    /** 立牌注册的原始冷却，未计入额外电池。 */
+    final int registeredActiveCooldownTicks() {
+        var id = BuiltInRegistries.ITEM.getKey(this);
+        var entry = AstralDiceApi.sign(id.toString());
+        if (entry == null) {
+            entry = AstralDiceApi.sign(id.getPath());
+        }
+        // 未登记描述符的旧附属立牌沿用历史时长。
+        return entry == null ? 180 * 20 : entry.activeCooldownTicks();
     }
 
-    /**
-     * 本立牌主动技能的**强制冷却**时长(tick)。
-     *
-     * <p>返回 {@code > 0} 时,{@link #performSkill} 第 6 步(冷却入账;规格 §3.4 记作第⑧步)
-     * **直接使用该值**,**不经过** {@code WeirdDiceHandler.signCooldownTicks} ⇒ 充能封顶、命运的指引及其它任何减免一律无效(规格 §3.4 冻结口径;当前无实现者 —— 蛟龙立牌 mamushi
-     * 已改为「锁定 1:00 + 锁定结束无额外冷却」,见 {@link #skipCooldownAfterLock()})。
-     *
-     * <p>缺省 0 = 无强制冷却(其余立牌走原流程,行为逐字不变)。
-     */
-    protected int forcedActiveCooldownTicks() {
-        return 0;
-    }
-
-    /**
-     * 本立牌主动技能的**基础冷却 tick**(仍受既有减免链影响)。
-     *
-     * <p>缺省 = 全局口径 {@code WeirdDiceHandler.signCooldownTicks(player)}(含充能封顶、额外电池筹码
-     * 等全部既有减免)⇒ **其余立牌行为逐字不变**。个别立牌需要**自己的基础值**时覆写本方法
-     * (当前实现者:怪力侦探立牌 sherry = 120 秒,与枪匠立牌同款链)。
-     *
-     * <p>与 {@link #forcedActiveCooldownTicks()} 的区别:后者是「**强制值、不受任何减免**」的硬闸门
-     * (当前无实现者;蛟龙 mamushi 已改用锁定态 + skipCooldownAfterLock);本方法是「**自定义基础值、仍走减免链**」。两者同时非默认时,**强制值优先**。
-     */
     protected int activeCooldownBaseTicks(Player player) {
-        return com.merlinkitsune.astral_dice.event.WeirdDiceHandler.signCooldownTicks(player);
+        return (int) ChargeManager.signCooldownTicks(player, registeredActiveCooldownTicks());
     }
 
-    /**
-     * 本立牌主动技能**基础冷却的「未折电池」版本**(tick)。
-     *
-     * <p>链路与 {@link #activeCooldownBaseTicks(Player)} **完全一致**(自定义基础值、充能封顶、
-     * 诡异骰子折算同名同序),仅跳过「额外电池筹码 ×0.5」这一步 —— 即把其中的
-     * {@code ChargeManager#signCooldownTicks} 换成 {@code ChargeManager#signCooldownTicksBase}。
-     * 覆写者(当前:Dorothy / Parunan / Sherry)必须与 {@code activeCooldownBaseTicks} 逐行镜像。
-     *
-     * <p>用途:与 {@code sign_active_max_cooldown} **同处**写入附件
-     * {@code sign_active_max_cooldown_base}(命运指引卡减半的基准)。电池只作用于立牌主动冷却本身,
-     * 不得连带砍掉本卡的减半收益。
-     */
     protected int activeCooldownBaseTicksNoBattery(Player player) {
-        return (int) com.merlinkitsune.astral_dice.item.ChargeManager.signCooldownTicksBase(
-                player, com.merlinkitsune.astral_dice.component.AstralGameplayConstants.SIGN_ACTIVE_COOLDOWN_TICKS);
+        return (int) ChargeManager.signCooldownTicksBase(player, registeredActiveCooldownTicks());
     }
 
-    /**
-     * 本立牌主动技能的**强制冷却截止刻**(绝对 gameTime;0 = 无)。
-     *
-     * <p>{@link #performSkill} 第 1 步(冷却判定;规格 §3.4 记作第②步)会先读本值:
-     * {@code now < forcedCooldownUntil(player)} 时**无条件**视为冷却中并早退(提示既有冷却文案),
-     * 优先级**高于** {@code CurrentCoreChipItem.tryFinishCooldown} —— 即强制冷却窗口内电流核心筹码
-     * 也无法"消耗充能立即完成冷却"(规格 §3.4)。
-     *
-     * <p>缺省 0 = 无强制冷却(其余立牌行为逐字不变)。
-     */
-    protected long forcedCooldownUntil(Player player) {
-        return 0L;
+    /** 旧存档没有冷却基准时，使用锁定中的立牌或当前装备的立牌。 */
+    public static int resolveActiveCooldownBase(Player player) {
+        BaseSignItem locked = SignActiveLockMachine.lockSignItem(getSignActiveLockSignId(player));
+        if (locked != null) return locked.activeCooldownBaseTicksNoBattery(player);
+        return equippedSignStack(player).getItem() instanceof BaseSignItem sign
+                ? sign.activeCooldownBaseTicksNoBattery(player) : 0;
+    }
+
+    /** 选目标或选牌确认后，由触发的立牌记录冷却和两个减免基准。 */
+    protected static void recordActiveCooldown(Player player, String signId) {
+        recordActiveCooldown(player, signId, false);
+    }
+
+    protected static void recordActiveCooldown(Player player, String signId, boolean locked) {
+        BaseSignItem sign = SignActiveLockMachine.lockSignItem(signId);
+        if (sign != null) sign.recordActiveCooldown(player, player.level().getGameTime(), locked);
+    }
+
+    protected static void startTargetActiveCooldown(Player caster, LivingEntity target, String signId, boolean applied) {
+        SignDiceState.reconcile(caster, true);
+        if (applied) {
+            SignActiveTargetLocks.begin(caster, target, signId);
+            beginActiveLock(caster, signId, 0L);
+        }
+        recordActiveCooldown(caster, signId, applied);
+    }
+
+    private void recordActiveCooldown(Player player, long now, boolean locked) {
+        int cooldown = activeCooldownBaseTicks(player);
+        ModAttachments.setSignActiveCooldownEnd(player, locked ? 0L : now + cooldown);
+        ModAttachments.setSignActiveMaxCooldown(player, cooldown);
+        ModAttachments.setSignActiveMaxCooldownBase(player, activeCooldownBaseTicksNoBattery(player));
+    }
+
+    /** 使用刚施加的效果实例确定自用技能的生效时长。 */
+    protected final boolean lockForEffect(Player player, long now, MobEffectInstance effect) {
+        if (effect == null || effect.getDuration() <= 0) return false;
+        beginActiveLock(player, BuiltInRegistries.ITEM.getKey(this).toString(), now + effect.getDuration());
+        return true;
     }
 
     /** 进入锁定态:写锁定标记与硬上界(宽限/减免池归零,避免跨技能残留) */
@@ -465,8 +471,14 @@ public abstract class BaseSignItem extends Item implements ICurioItem {
         return InteractionResultHolder.fail(stack);
     }
 
+    @Override
+    public void onEquip(SlotContext slotContext, ItemStack prevStack, ItemStack stack) {
+        if (slotContext.entity() instanceof Player player && "stand".equals(slotContext.identifier())
+                && !slotContext.cosmetic()) SignReequipCooldown.equipped(player, this);
+    }
+
     // 立牌被移除时:清除该立牌获得的增益/计数器/累计值,防止反复更换立牌实现效果叠加。
-    // 主动技能冷却为玩家级(ModAttachments.SIGN_ACTIVE_COOLDOWN_END),不受立牌装卸影响。
+    // 主动技能冷却随玩家保存，重装冷却由装备逻辑单独处理。
     // 语义(2026-09-15 用户裁决,S6-C1):只有"玩家有意卸除"才清理;Curios 自身原因导致的重载
     // (from=to 同一物品、物品仍留在槽位)不清理,否则治愈点数等累计值会被反复清零。
     // Curios 官方签名为 onUnequip(SlotContext slotContext, ItemStack newStack, ItemStack stack):
@@ -482,6 +494,9 @@ public abstract class BaseSignItem extends Item implements ICurioItem {
         if (!(slotContext.entity() instanceof Player player)) return;
         if (player.level().isClientSide()) return;
         if (!CurioSlotUtil.isIntentionalUnequip(newStack, stack)) return;
+        if ("stand".equals(slotContext.identifier()) && !slotContext.cosmetic()) {
+            SignReequipCooldown.removed(player, this);
+        }
         clearSignData(player, stack);
     }
 
@@ -492,15 +507,15 @@ public abstract class BaseSignItem extends Item implements ICurioItem {
     // === 战斗钩子(供事件系统统一分发;子类覆写以响应玩家级事件) ===
 
     /**
-     * 佩戴本立牌的玩家造成击杀时触发(由 {@link #invokeKillHooks} 分发)。
+     * 佩戴本立牌的玩家造成击杀时触发(由 {@link SignHookDispatcher#fireKillHooks} 分发)。
      * 子类覆写以实现击杀类被动(如秘密侦探/占星师的击杀奖励)。
      */
     protected void onKill(Player killer, net.minecraft.world.entity.LivingEntity killed) {
     }
 
     /**
-     * 佩戴本立牌的玩家被**敌对目标攻击**时触发(由 {@link #invokeHurtHooks} 分发,并在此统一过闸门)。
-     * 环境伤害(摔落 / 仙人掌 / 着火 / 饥饿…)与自伤**不算**(2026-09-29 用户裁决)。
+     * 佩戴本立牌的玩家被**敌对目标攻击**时触发(由 {@link SignHookDispatcher#fireHurtHooks} 分发,并在此统一过闸门)。
+     * 环境伤害(摔落 / 仙人掌 / 着火 / 饥饿…)与自伤**不算**。
      * 子类覆写以实现受击类被动(如史莱姆立牌的受击 +1 治愈)。
      *
      * <p><b>{@code amount} 口径(2026-10-27 近战审计 D3;2026-10-27 复核订正)</b>:两条线**不同** ——
@@ -512,11 +527,6 @@ public abstract class BaseSignItem extends Item implements ICurioItem {
      * {@code DiceCombatEvents#settleDiceDamage} 的返回值,两者都已扣过吸收)。
      */
     protected void onHurt(Player player, DamageSource source, float amount) {
-    }
-
-    // 分发:玩家造成击杀时,调用其全部已装备立牌的 onKill 钩子
-    public static void invokeKillHooks(Player killer, net.minecraft.world.entity.LivingEntity killed) {
-        SignHookDispatcher.fireKillHooks(killer, killed);
     }
 
     /**
@@ -540,17 +550,6 @@ public abstract class BaseSignItem extends Item implements ICurioItem {
         }
     }
 
-    // 分发:实体造成击杀时调用其全部已装备立牌(玩家与注册生物同一入口)
-    public static void invokeKillHooks(net.minecraft.world.entity.LivingEntity killer,
-                                       net.minecraft.world.entity.LivingEntity killed) {
-        SignHookDispatcher.fireKillHooks(killer, killed);
-    }
-
-    // 分发:实体被敌对目标攻击时调用其全部已装备立牌(玩家与注册生物同一入口)
-    public static void invokeHurtHooks(net.minecraft.world.entity.LivingEntity entity, DamageSource source, float amount) {
-        SignHookDispatcher.fireHurtHooks(entity, source, amount);
-    }
-
     /**
      * 供附属模组触发的主动技能入口（非玩家 owner）。
      *
@@ -559,8 +558,8 @@ public abstract class BaseSignItem extends Item implements ICurioItem {
      * 需要支持类玩家生物主动的立牌应覆写 {@code activateForEntity}。
      */
     public boolean activateFor(net.minecraft.world.entity.LivingEntity owner) {
-        if (owner == null) return false;
-        if (owner instanceof Player) return false;
+        if (owner == null || owner.level().isClientSide() || owner instanceof Player) return false;
+        if (SignEquipCheck.findActiveSign(owner, this).isEmpty()) return false;
         return activateForEntity(owner);
     }
 
@@ -568,14 +567,6 @@ public abstract class BaseSignItem extends Item implements ICurioItem {
     protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
         LOGGER.warn("[Astral Dice][SignSkill] activateForEntity 未被覆写: owner={}", owner.getName().getString());
         return false;
-    }
-
-    // 分发:玩家被**敌对目标攻击**时,调用其全部已装备立牌的 onHurt 钩子
-    // 2026-09-29 用户裁决:受击类被动一律只在该条件下触发 —— 此前是「任何来源的伤害」,
-    // 于是摔落 / 仙人掌 / 着火等环境伤害、以及本模组「符卡-祸」的无来源真伤都会算数。
-    // 闸门放在**分发处**而非各立牌内部 ⇒ 整族口径一致,将来新增受击被动默认即安全。
-    public static void invokeHurtHooks(Player player, DamageSource source, float amount) {
-        SignHookDispatcher.fireHurtHooks(player, source, amount);
     }
 
     /**

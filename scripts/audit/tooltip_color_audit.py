@@ -7,7 +7,7 @@ python 等价移植 旧版 tooltip_color_audit 实现（原 .py 在 92fbeaf 删�
 
 只读审计，不修改任何文件。检查项：
 
-  R1  非时间数值未着黄（§e）
+  R1  带符号的增益未着绿（§a）、代价未着红（§c），或其他非时间数值未着黄（§e）
   R2  时间未着蓝（§9）      —— 形态 M:SS 与 N 秒 / Ns / N seconds
   R3  「<效果名> (<效果时间>)」未整段同色
   R0  行内回落码 ≠ 本行底色码（§r 复位为无颜色=白、§7 复位为灰，都不是「恢复本行底色」）。
@@ -41,23 +41,21 @@ import re
 import sys
 from typing import Dict, List, Optional, Sequence, Tuple
 
-SUBPROJECTS = ["neoforge-1.21.1", "forge-1.20.1", "neoforge-26.1.2", "fabric-1.20.1"]
+SUBPROJECTS = ["neoforge-1.21.1", "forge-1.20.1", "neoforge-26.1.2"]
 # --- 覆盖矩阵声明（2026-10-06 校准；勿删）---
-# 线：4 线全覆盖（原只 2 线，漏 neoforge-26.1.2 / fabric-1.20.1）
-# 语：zh_cn / en_us / ja_jp 三语全覆盖（2026-10-06 Stage 2 纳入 ja_jp）
+# 三条开发线均需检查。
+# 语：zh_cn / zh_tw / en_us / ja_jp 四语全覆盖（2026-12-19 纳入 zh_tw）
 # ja_jp 口径（2026-10-06 逐条裁定；证据 temp/t62-stage2/）——
 #   · R1 在日文上不具判别力：日文正文用「阿拉伯数字 + 量词/助词」计数
 #     （1 回振り / 1 スタック / 2 倍 / ★レベル），与「要着黄的数值」同形。
 #     ⇒ 仅当命中后 1 字为 CJK/假名，且（token 为 ★ 或 token 以空白结尾）时豁免；
 #        数字紧贴 % 或紧贴 CJK 等真数值形态仍会判红（负控见 temp/t62-stage2/）。
 #   · R3 原取「名字捕获串首字符」色码；CJK 无空格时捕获串会越过色码边界、吞到句内
-#     （例 §e+2§7、§9移動速度上昇 (0:10)）⇒ 改取「紧邻 ( 的末字符」色码。
-#   · R2/R0 无需豁免：ja_jp 的 R2 命中 36 处已由 Stage 1 修为 §9；
-#     R0 命中 16 处（4 key × 4 线）为真违规，已同批修为 §r → **该键的行底色**（§6 / §6 / §c / §7，
-#     逐键取自 ModTooltipHandler 的 withStyle；只有 GRAY 那键恰为 §7）。
+#     （例 §a+2§7、§9移動速度上昇 (0:10)）⇒ 改取「紧邻 ( 的末字符」色码。
+#   · R2 校验日文时检查效果颜色。R0 按 ModTooltipHandler.withStyle 的行底色还原文本。
 #   · 残余已知局限：R1 对「未着色数字 + 空白 + CJK 词」形态不再报红（与日文散文计数不可区分）；
 #     名字为混合色（首字符违规/末字符合规）时不再报 R3。
-LANGS = ["zh_cn.json", "en_us.json", "ja_jp.json"]
+LANGS = ["zh_cn.json", "zh_tw.json", "en_us.json", "ja_jp.json"]
 
 # 时间形态：M:SS（两位秒）、N 秒、Ns / N sec / N seconds
 TIME_RE = re.compile(r"(\d+:\d{2}|\d+\s*秒|\d+\s*(?:seconds?|secs?|s)\b)")
@@ -73,6 +71,7 @@ COLOR_CODE = {
     "RED": "§c", "LIGHT_PURPLE": "§d", "YELLOW": "§e", "WHITE": "§f",
 }
 
+SIGNED_RE = re.compile(r"(?<!\d)[+−-](?:\d+(?:\.\d+)?|%(?:\d+\$)?[sdf])(?:%%?)?")
 R1_RE = re.compile(r"[+\-]?\d+(?:\.\d+)?\s*%?|★")
 R3_RE = re.compile(r"([^\s(（:：]+)\s*[(（](\d+:\d{2})[)）]")
 R1B_RE = re.compile(r"[%+×÷~]§[e9]|\-[%+×÷~]?§[e9]")
@@ -81,6 +80,42 @@ CJK_AFTER_RE = re.compile("[\u3005\u3041-\u3096\u30A1-\u30FA\u4E00-\u9FFF\uFF66-
 TOOLTIP_CALL_RE = re.compile(r'tt\(\s*"([^"]+)"')
 TRANSLATABLE_CALL_RE = re.compile(r'Component\.translatable\(\s*"([^"]+)"')
 WITH_STYLE_RE = re.compile(r"\.withStyle\(\s*ChatFormatting\.([A-Z_]+)")
+
+
+# 物品以使用者为视角，状态以持有者为视角。以下降幅有利。
+BENEFICIAL_DECREASES = {
+    "effect.astral_dice.hanna_float.description",
+    "effect.astral_dice.holy_sword_guard.description",
+    "effect.astral_dice.sherry_reasoning.description",
+    "tooltip.astral_dice.chip.extra_battery",
+    "tooltip.astral_dice.chip.member_recommendation",
+    "tooltip.astral_dice.chip.perpetual_motion",
+    "tooltip.astral_dice.chip.sensor",
+    "tooltip.astral_dice.chip.sword_in_stone_epic_chip",
+    "tooltip.astral_dice.chip.whetstone",
+    "tooltip.astral_dice.sign.al_passive",
+    "tooltip.astral_dice.sign.claude_synergy",
+    "tooltip.astral_dice.sign.hanna_active",
+    "tooltip.astral_dice.sign.kangel_note",
+    "tooltip.astral_dice.sign.kangel_passive",
+    "tooltip.astral_dice.sign.luka_passive",
+    "tooltip.astral_dice.sign.sherry_passive",
+    "tooltip.astral_dice.sign.sherry_zhishou_shouhu",
+    "tooltip.astral_dice.sign.sykes_passive",
+    "tooltip.astral_dice.sign_level_three.kangel_sign",
+    "tooltip.astral_dice.weird_dice_cooldown",
+}
+
+
+def signed_color(key: str, token: str, index: int) -> str:
+    if not token.startswith("+"):
+        return "§a" if key in BENEFICIAL_DECREASES else "§c"
+    if key in {"tooltip.astral_dice.ender_dice_rainwater", "effect.astral_dice.abyss_mark.description"}:
+        return "§c"
+    # 狂暴按攻击力、承伤顺序列出两项，只有承伤是代价。
+    if key == "effect.astral_dice.berserk.description" and index == 1:
+        return "§c"
+    return "§a"
 
 
 def _enable_utf8_stdout() -> None:
@@ -242,8 +277,22 @@ def invoke_audit_lang(path: str, codes_by_key: Dict[str, Optional[str]],
                 continue
             problems.append(("R2", key, code, m.group(0)))
 
-        # R1：非时间数值未着黄
+        # 检查整段，包括正负号、动态参数和百分号。区间分隔符不算负号。
+        signed = set()
+        for index, m in enumerate(SIGNED_RE.finditer(text)):
+            if any(t.start() <= m.start() + 1 < t.end() for t in time_matches):
+                continue
+            signed.update(range(m.start(), m.end()))
+            expected = signed_color(key, m.group(0), index)
+            for color in codes[m.start():m.end()]:
+                if color != expected:
+                    problems.append(("R1", key, color, m.group(0) + " 应为 " + expected))
+                    break
+
+        # 其余非时间数值沿用原规则。
         for m in R1_RE.finditer(text):
+            if m.start() in signed:
+                continue
             in_time = False
             for t in time_matches:
                 if t.start() <= m.start() < t.end():
@@ -309,7 +358,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     raw = list(sys.argv[1:] if argv is None else argv)
     ap = argparse.ArgumentParser(
         prog="tooltip_color_audit.py",
-        description="只读审计 tooltip 染色规则（R0/R1/R1b/R2/R3/R4），等价 旧版 tooltip_color_audit 实现。",
+        description="只读审计 tooltip 染色规则（R0/R1/R1b/R2/R3/R4）。",
         epilog="退出码：0 无违规 / 1 有违规 / 2 无法判定（lang 文件缺失或未审到任何文件）",
     )
     ap.add_argument("root_pos", nargs="?", default=None, metavar="Root",

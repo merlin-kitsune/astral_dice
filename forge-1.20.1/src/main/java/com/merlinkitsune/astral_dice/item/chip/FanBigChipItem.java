@@ -1,11 +1,11 @@
 package com.merlinkitsune.astral_dice.item.chip;
+import com.merlinkitsune.astral_dice.combat.RadiusTargets;
 import com.merlinkitsune.starengine.item.CuriosCompat;
 import com.merlinkitsune.starengine.api.combat.HostileTargets;
 
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.phys.AABB;
 
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
@@ -14,7 +14,7 @@ import com.merlinkitsune.astral_dice.component.AstralGameplayConstants;
 import com.merlinkitsune.astral_dice.item.MarkManager;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.chip.VitaminPillChipItem;
-import com.merlinkitsune.astral_dice.item.card.EffectCardUtil;
+import com.merlinkitsune.astral_dice.item.card.RandomCardHandler;
 import com.merlinkitsune.starengine.combat.PartyRelations;
 
 /**
@@ -35,15 +35,14 @@ public class FanBigChipItem extends BaseChipItem {
         if (curios.get().findFirstCurio(s -> s.is(ModItems.HAND_FAN_BIG_CHIP.get())).isEmpty()) return;
 
         // 获得一张随机效果牌(随机池已排除专属牌:活体书页/命运的指引)
-        List<ItemStack> pool = EffectCardUtil.getRandomEffectCardPool();
+        List<ItemStack> pool = RandomCardHandler.getCardPool(RandomCardHandler.CardCategory.EFFECT);
         if (!pool.isEmpty()) {
             ItemStack card = pool.get(ThreadLocalRandom.current().nextInt(pool.size()));
             VitaminPillChipItem.giveCard(player, card);
         }
 
         // 对周围 HAND_FAN_BIG_RANGE 格范围内所有敌对目标施加一层标记
-        AABB aabb = player.getBoundingBox().inflate(com.merlinkitsune.astral_dice.component.AstralGameplayConstants.HAND_FAN_BIG_RANGE);
-        List<LivingEntity> nearby = player.level().getEntitiesOfClass(LivingEntity.class, aabb,
+        List<LivingEntity> nearby = RadiusTargets.find(player.level(), LivingEntity.class, player.position(), com.merlinkitsune.astral_dice.component.AstralGameplayConstants.HAND_FAN_BIG_RANGE,
                 e -> PartyRelations.isHostileTo(player, e) && e.isAlive());
         for (LivingEntity entity : nearby) {
             MarkManager.apply(entity);

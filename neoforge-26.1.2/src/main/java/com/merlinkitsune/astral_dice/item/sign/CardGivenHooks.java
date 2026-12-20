@@ -1,6 +1,8 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -23,6 +25,63 @@ public final class CardGivenHooks {
     }
 
     private static final java.util.List<Listener> LISTENERS = new java.util.ArrayList<>();
+
+    private record DeliveredCards(LivingEntity giver, LivingEntity receiver, ItemStack cards,
+                                  java.util.Set<Player> globalEventRecipients) {}
+
+    private record EventAudience(boolean fullAudience, java.util.Set<Player> globalEventRecipients,
+                                 java.util.List<DeliveredCards> pendingCopies) {}
+
+    private static final ThreadLocal<EventAudience> EVENT_AUDIENCE = new ThreadLocal<>();
+
+    public static boolean isFullAudienceEvent() {
+        EventAudience audience = EVENT_AUDIENCE.get();
+        return audience != null && audience.fullAudience();
+    }
+
+    public static void withEventAudience(boolean fullAudience, Runnable action) {
+        withEventAudience(fullAudience, null, action);
+    }
+
+    public static void withEventAudience(boolean fullAudience, java.util.List<Player> globalEventRecipients,
+                                         Runnable action) {
+        EventAudience previous = EVENT_AUDIENCE.get();
+        var pending = previous == null ? new java.util.ArrayList<DeliveredCards>() : previous.pendingCopies();
+        var recipients = globalEventRecipients == null ? null : java.util.Set.copyOf(globalEventRecipients);
+        EVENT_AUDIENCE.set(new EventAudience(fullAudience, recipients, pending));
+        try {
+            action.run();
+        } finally {
+            if (previous == null) {
+                EVENT_AUDIENCE.remove();
+                // Original event rewards get first use of every recipient's inventory space.
+                for (DeliveredCards delivery : pending) fireCopies(delivery, true);
+            } else {
+                EVENT_AUDIENCE.set(previous);
+            }
+        }
+    }
+
+    /** Copies the delivered stack after the original recipients have received their cards. */
+    public static void fireDelivered(LivingEntity giver, LivingEntity receiver, ItemStack card) {
+        EventAudience audience = EVENT_AUDIENCE.get();
+        var delivery = new DeliveredCards(giver, receiver, card,
+                audience == null ? null : audience.globalEventRecipients());
+        if (audience != null && audience.fullAudience()) {
+            audience.pendingCopies().add(delivery);
+        } else {
+            fireCopies(delivery, false);
+        }
+    }
+
+    private static void fireCopies(DeliveredCards delivery, boolean fullAudience) {
+        try {
+            EmaSignItem.copyDeliveredCards(delivery.giver(), delivery.receiver(), delivery.cards(), fullAudience,
+                    delivery.globalEventRecipients());
+        } catch (RuntimeException exception) {
+            LOGGER.warn("[Astral Dice][CardGiven] failed to copy delivered cards", exception);
+        }
+    }
 
     private CardGivenHooks() {
     }
@@ -47,10 +106,5 @@ public final class CardGivenHooks {
                 LOGGER.warn("[Astral Dice][CardGiven] listener failed", e);
             }
         }
-    }
-
-    /** 兼容旧调用点（发牌方已知为玩家）。 */
-    public static void fire(net.minecraft.server.level.ServerPlayer giver, LivingEntity receiver) {
-        fire((LivingEntity) giver, receiver);
     }
 }

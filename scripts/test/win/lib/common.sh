@@ -11,9 +11,9 @@
 #   * /tmp 写入被沙箱拒绝 → 临时文件只走 Windows 真 TEMP 或仓库内（绝不落 /tmp）
 #   * curl 一律 --noproxy '*'（本机 127.0.0.1 经代理会 000）
 #   * 进程表一律 jps -lvm（JDK 自带；不引入任何外部进程查询工具）
-#   * 脚本不终止任何进程：收停只打印 PID，终止由 Agent 通过 windows MCP 的 Process(kill) 执行
+#   * stop.sh 只列待收停 PID。P0 启动故障由 launch.sh 收停本次带标识的进程。
 #
-# 机器行契约（docs/features/windows-channel-decoupling-spec.md §3）：
+# 机器行契约（scripts/test/TESTING-SPEC.md）：
 #   CHECK: <key>=OK|WARN|FAIL — <detail>
 #   INFO:  <key> — <detail>
 #   ENV_RESULT: OK|WARN|FAIL — <detail>
@@ -22,8 +22,8 @@
 
 MT_COMMON_VERSION="1.0.0-win"
 
-# ── 版本表（五线齐全；注意旧编排器的 $VERSIONS 至今只有三条线）──────────────
-MT_ALL_VERSIONS="1.21.1 1.20.1 26.1.2 fabric-1.20.1 fabric-1.21.1"
+# 三条测试线
+MT_ALL_VERSIONS="1.21.1 1.20.1 26.1.2"
 MT_WORLD_NAME="testworld"
 
 mt_all_versions() { printf '%s' "$MT_ALL_VERSIONS"; }
@@ -38,8 +38,6 @@ mt_subproject() {
         1.21.1)        printf '%s' 'neoforge-1.21.1' ;;
         1.20.1)        printf '%s' 'forge-1.20.1' ;;
         26.1.2)        printf '%s' 'neoforge-26.1.2' ;;
-        fabric-1.20.1) printf '%s' 'fabric-1.20.1' ;;
-        fabric-1.21.1) printf '%s' 'fabric-1.21.1' ;;
         *) return 1 ;;
     esac
 }
@@ -48,8 +46,6 @@ mt_loader() {
     case "${1:-}" in
         1.21.1|26.1.2) printf '%s' 'neoforge' ;;
         1.20.1)        printf '%s' 'forge' ;;
-        fabric-1.20.1) printf '%s' 'fabric' ;;
-        fabric-1.21.1) printf '%s' 'fabric' ;;
         *) return 1 ;;
     esac
 }
@@ -59,28 +55,14 @@ mt_toolchain() {
         1.21.1)        printf '%s' '21' ;;
         1.20.1)        printf '%s' '17' ;;
         26.1.2)        printf '%s' '25' ;;
-        fabric-1.20.1) printf '%s' '17' ;;
-        fabric-1.21.1) printf '%s' '21' ;;
         *) return 1 ;;
     esac
 }
 
-# AutoJS 只投放 1.21.1 与 26.1.2；1.20.1 的 runClient 没有 AutoJS mod。
-# fabric 线不同：它是**条件依赖**（各 fabric 线的 build.gradle 的 autojsTestMod 开关只在
-#   -PautojsTestMod=1 时才 modRuntimeOnly 引入 AutoJS），所以这里不写死 false：
-#   交给 mt_fab_autojs_enabled 实测；未开启时**显式**说明回退 RCON（127.0.0.1:25575），
-#   绝不静默返回 false（静默 false 会让上层把「没装 AutoJS」误判成「永远不可用」）。
+# 两条 NeoForge 使用实例内的 AutoJS，Forge 由 Gradle 注入。
 mt_line_has_autojs() {
     case "${1:-}" in
-        1.21.1|26.1.2) return 0 ;;
-        fabric-*)
-            if mt_fab_autojs_enabled "${MT_SIDE:-}"; then
-                return 0
-            fi
-            printf 'MT_WARN: %s 无 AutoJS（-PautojsTestMod 未开启，见 %s/build.gradle 的 autojsTestMod 开关）→ 回退 RCON（127.0.0.1:%s）\n' \
-                "$1" "$1" "$(mt_fab_rcon_port)" >&2
-            return 1
-            ;;
+        1.20.1|1.21.1|26.1.2) return 0 ;;
         *) return 1 ;;
     esac
 }
@@ -263,8 +245,8 @@ mt_dir_writable() {
 }
 
 # ── 测试台端口（判线与残留核对共用）──────────────────────────────────────
-# 25585 AutoJS / 25565 游戏 / 25575 fabric RCON；同一时刻只允许一条线占用。
-MT_GAME_PORTS="25585 25565 25575"
+# 25585 AutoJS / 25565 游戏；同一时刻只允许一条线占用。
+MT_GAME_PORTS="25585 25565"
 
 # netstat -ano 的 LISTENING 行取 PID（$1 = 端口）；输出每个 pid 一行（已去重）。
 mt_port_pids() {
@@ -299,20 +281,6 @@ mt_cmdline_matches_version() {
     case "$lc" in *"$needle"*) return 0 ;; esac
     case "$lc" in *"run/$sub"*) return 0 ;; esac
     case "$lc" in *"run\\$sub"*) return 0 ;; esac
-    # fabric 线是双 run 目录 <fabric-子项目>/run/<client|server>，路径里没有独立版本号，
-    # 所以上面的 run/<版本> needle 命中不了；改为「子项目名 + run + client|server」兜底匹配，
-    # 避免在双引号内写反斜杠字面量（\\ 在 double-quote 里是转义，曾把行尾引号吃掉导致解析错）。
-    # 只在 fabric 线走这段兜底，且用本版本自己的子项目名（避免 fabric-1.21.1 借到 fabric-1.20.1 的路径）。
-    if mt_is_fabric "$v"; then
-        case "$lc" in *"$sub"*run*client*) return 0 ;; esac
-        case "$lc" in *"$sub"*run*server*) return 0 ;; esac
-        case "$lc" in
-            *"$sub"*)
-                case "$lc" in *runclient*|*runserver*) return 0 ;; esac
-                ;;
-        esac
-    fi
-
     return 1
 }
 
@@ -369,11 +337,12 @@ mt_gradle_daemon_rows() {
     done <<< "$rows"
 }
 
-# ── JDK 发现（Windows 布局：Zulu / Java / Adoptium / Corretto / Gradle 自动下载）──
+# ── JDK 发现（Windows 布局：Microsoft / Zulu / Java / Adoptium / Corretto / Gradle 自动下载）──
 mt_jdk_candidates() {
     local n="${1:-}" c
     [ -n "$n" ] || return 1
     for c in \
+        "/c/Program Files/Microsoft/jdk-$n"* \
         "/c/Program Files/Zulu/zulu-$n" \
         "/c/Program Files/Java/jdk-$n"* \
         "/c/Program Files/Eclipse Adoptium/jdk-$n"* \
@@ -407,7 +376,7 @@ mt_find_jdk_exact() {
     local n="${1:-}" c major
     [ -n "$n" ] || return 1
     # ⚠ 必须用 read 循环而不是 `for c in $(...)`：Windows 路径含空格（Program Files），
-    # 词分割会把 "/c/Program Files/Zulu/zulu-21" 拆成两段。
+    # 词分割会把 "/c/Program Files/Microsoft/jdk-21.0.13.102-hotspot" 拆成两段。
     while IFS= read -r c; do
         [ -n "$c" ] || continue
         major="$(mt_java_major "$c/bin/java.exe" 2>/dev/null || mt_java_major "$c/bin/java" 2>/dev/null || true)"
@@ -551,14 +520,16 @@ mt_strip_headers() {
 }
 
 # 世界闸门（2026-11-26 用户指令）：实机世界必须是超平坦。
-# 只读校验 run/<线>/saves/testworld/level.dat（fabric 为子项目内 run/client）；
+# 只读校验 run/<子项目>/saves/testworld/level.dat。
 # 返回 0=通过，11=BLOCKED（世界缺失或 generator!=flat），2=解释器不可用。
 mt_world_verify() {
     local v="${1:-}" py rc
+    local -a save_args=()
+    if [ -n "${2:-}" ]; then save_args=(--world-name "$2"); fi
     [ -n "$v" ] || { printf 'MT_WORLD: BLOCKED — 缺少版本号\n' >&2; return 2; }
     py="${MT_PYTHON_EXE:-$(command -v python3 2>/dev/null || command -v python 2>/dev/null || true)}"
     [ -n "$py" ] || { printf 'MT_WORLD: BLOCKED — PATH 里没有 python3/python\n' >&2; return 2; }
-    "$py" "${MT_REPO_ROOT:-$PWD}/scripts/test/mt_env.py" world --verify --version "$v"
+    "$py" "${MT_REPO_ROOT:-$PWD}/scripts/test/mt_env.py" world --verify --version "$v" "${save_args[@]}"
     rc=$?
     case "$rc" in
         0|11) return "$rc" ;;
@@ -667,14 +638,3 @@ mt_log_marker_name() {
         *)      printf '%s' '"Total time to load game and open world was"' ;;
     esac
 }
-
-# ── fabric 线库（fabric-<mcver>：双 run 目录 / 条件 AutoJS / RCON）─────────
-# 反向包含：fabric.sh 只调用本文件里的函数，自己不 source 本文件，所以不会循环；
-# 由本文件末尾统一 source，mt.sh / env.sh / launch.sh / stop.sh / phases.sh 都能拿到。
-if [ -z "${MT_FABRIC_LIB_LOADED:-}" ]; then
-    _mt_common_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)"
-    if [ -n "$_mt_common_dir" ] && [ -f "$_mt_common_dir/fabric.sh" ]; then
-        . "$_mt_common_dir/fabric.sh"
-    fi
-    unset _mt_common_dir
-fi

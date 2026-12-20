@@ -8,7 +8,7 @@ import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.resources.Identifier;
 
 /**
- * 路障渲染器（2026-10-17）：{@link LivingEntityRenderer} 的标准装配 ——
+ * 路障渲染器：{@link LivingEntityRenderer} 的标准装配 ——
  * 模型从 {@link BarricadeModel#LAYER_LOCATION} 烘焙，贴图取自
  * {@code assets/astral_dice/textures/entity/barricade.png}（由 bbmodel 的
  * {@code textures[0].source} base64 解出，64×64）。
@@ -43,7 +43,7 @@ public class BarricadeRenderer extends LivingEntityRenderer<BarricadeEntity, Liv
     }
 
     /**
-     * 不显示头顶名条（2026-10-18）：本实体不走 {@code MobRenderer}，而是直接继承
+     * 不显示头顶名条：本实体不走 {@code MobRenderer}，而是直接继承
      * {@link LivingEntityRenderer}；它的 {@code shouldShowName} 只判「距离 + 不在载具里」，
      * <b>不查 {@code customName}</b> —— 原版那条「只有自定义名才画名条」的门禁写在
      * {@code MobRenderer#shouldShowName} 里。所以不覆写的话，立牌类实体头顶会一直画出

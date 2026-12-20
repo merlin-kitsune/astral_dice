@@ -1,46 +1,12 @@
 # -*- coding: utf-8 -*-
-"""Bountiful 赏金板「外部模组物品清除」校验（只读守门）。
+"""检查 Bountiful 实例静态文件中的指定命名空间。
 
-背景
-----
-Bountiful 8.x 自带一批**兼容池**，位于 bountiful 自己的 jar 内：
-  data/bountiful/bounty_pools/<modid>/<pool>.json
-（本机实例里 <modid> = supplementaries，14 文件 / 31 条目，全部 content 指向
- `supplementaries:` 命名空间）。这些条目不是 Supplementaries 注册的，
-而是 Bountiful 主动生成的，会挤占赏金板。
+此工具只核对 JAR、数据包与 config 的排除配置。Astral Dice 在加载或重载后
+还会重建候选池。这里列出的未覆盖原始条目不能证明玩家会在最终赏金板中看到它。
+仓库内的联动规则用 verify_bountiful_pools.py 核对。实际货架须在游戏中验证。
 
-本脚本独立复算「实例里还有哪些赏金池条目引用了目标模组命名空间」，并核验
-两种清除机制是否把每一条都覆盖住：
-
-  机制 A —— config/bountiful/bountiful.json 的 general.dataPathsToExclude
-             每项把 `*` 替换为 `([A-Za-z_/]+)` 构成正则，对
-             ResourceLocation.getPath() 去掉 ".json" 后的字符串做**全串匹配**
-             （反编译 io.ejekta.bountiful.config.ResourceLoadStrategy#getResources 证实）。
-             → "bounty_pools/<modid>/*" 即排除该目录下所有池文件。
-             ⚠️ 该字段由 BountifulIO.reloadConfig() = saveConfig() + loadConfig()
-                先写后读 → **必须在游戏关闭时改文件**，否则运行中改会被内存旧值回写覆盖。
-
-  机制 B —— config/bountiful/bounty_pools/<与 jar 内同名的池>.json
-             把条目键的值设为 null。池身份 = **文件名**（不含目录），config 层与
-             jar 层同名池会合并；反编译 io.ejekta.bountiful.data.Pool#merged 证实：
-               键在 base 中不存在 → 原样放入（null 也放）
-               值 == null          → 覆盖为 null
-               否则                → KudzuVine.graft 深合并
-             随后 Pool#setup 里 `if (json == null) return@forEach` → null 条目被跳过。
-             → 条目被真正移除。config 层文件 Bountiful 从不回写，/reload 即生效。
-
-扫描来源（每个实例）
-  - <root>/mods/*.jar            → data/*/bounty_pools/**.json
-  - <root>/config/bountiful/bounty_pools/*.json
-  - <root>/saves/*/datapacks/*/data/*/bounty_pools/**.json
-  - <root>/datapacks/*/data/*/bounty_pools/**.json
-
-退出码：0 = 目标命名空间条目 0 泄漏且覆盖完整；1 = 有泄漏/覆盖不全。只读。
-
-用法:
-  python scripts/verify/verify_bountiful_instance_exclusions.py
-  python scripts/verify/verify_bountiful_instance_exclusions.py --target supplementaries
-  python scripts/verify/verify_bountiful_instance_exclusions.py --instances "D:\\.minecraft\\versions\\狐の航空学"
+参数 --instances 指定实例根目录，--target 默认 supplementaries。
+退出码 0 表示静态排除完整，1 表示静态配置未覆盖或解析失败，2 表示无可核对样本。
 """
 import argparse
 import glob
@@ -195,7 +161,7 @@ def audit(root, target):
                 leaked += 1
                 leak_rows.append((rel, key, label))
         if not excl and pool not in cfg_null:
-            err("池 %s 既未被 dataPathsToExclude 排除，也没有 config 覆盖文件（可能泄漏）" % rel)
+            err("池 %s 既未被 dataPathsToExclude 排除，也没有 config 覆盖文件（静态排除未覆盖）" % rel)
 
     for rel, key, label in leak_rows:
         print("  ✗ 泄漏: %s :: %s    (来源 %s)" % (rel, key, label))
@@ -246,7 +212,7 @@ def main():
               % (len(roots), scanned_with_jar))
         print("     ⇒ 0 条目覆盖 ≠ 通过；不得判 ALL CLEAR。请用 --instances 指定真实实例根目录。")
         return 2
-    print("RESULT:", "ALL CLEAR" if grand[2] == 0 and not errors else "PROBLEM")
+    print("RESULT (static configuration only):", "ALL CLEAR" if grand[2] == 0 and not errors else "PROBLEM")
     return 0 if grand[2] == 0 and not errors else 1
 
 

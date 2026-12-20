@@ -11,6 +11,9 @@
     "D": {
       "item": "astral_dice:diamond_dice"
     },
+    "I": {
+      "item": "minecraft:gold_ingot"
+    },
     "K": {
       "item": "minecraft:gold_block"
     },
@@ -19,8 +22,8 @@
     }
   },
   "pattern": [
-    "BXB",
-    "KCK",
+    "BKB",
+    "ICI",
     "XDX"
   ],
   "result": {

@@ -1,140 +1,150 @@
 package com.merlinkitsune.astral_dice.item;
 
-
-import com.merlinkitsune.starengine.component.GameplayConstants;
+import com.merlinkitsune.astral_dice.network.ActionBars;
+import com.merlinkitsune.astral_dice.combat.RadiusTargets;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.effect.ConcealmentEffect;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
 import com.merlinkitsune.astral_dice.event.AstralEventDispatcher;
 import com.merlinkitsune.astral_dice.event.AstralEventIds;
+import com.merlinkitsune.astral_dice.event.GlobalEventAudience;
+import com.merlinkitsune.astral_dice.item.sign.SignEquipCheck;
+import com.merlinkitsune.starengine.api.astral.event.AstralEvent;
 import com.merlinkitsune.starengine.api.astral.event.AstralEventTrigger;
-import com.merlinkitsune.starengine.event.EventTargetCollector;
-import com.merlinkitsune.astral_dice.network.ModNetwork.ActionBarMessage;
-import net.minecraft.ChatFormatting;
-import net.minecraft.network.chat.Component;
+import com.merlinkitsune.starengine.combat.PartyRelations;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import com.merlinkitsune.astral_dice.network.ModNetwork;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.living.MobEffectEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
-import com.merlinkitsune.starengine.combat.PartyRelations;
-/**
- * 击杀带「隐匿调查」的目标时登记调查阶段。
- * 阶段效果使用当次击杀的阶段，事件分发器结算进度与立牌联动。
- */
+/** 调查目标的击杀归属和隐匿调查各阶段的效果。 */
 @Mod.EventBusSubscriber(modid = com.merlinkitsune.astral_dice.AstralDiceMod.MODID)
 public final class InvestigationEventUtil {
     private InvestigationEventUtil() {
     }
 
-    // 秘密侦探立牌被动:击杀"隐匿调查"目标后触发调查阶段事件(推进施加者进度)
-    public static void triggerByKill(Player killer, Player applier, int markLevel) {
-        if (killer.level().isClientSide() || applier == null) return;
-        int stage = ModAttachments.getInvestigationStage(applier);
-        if (!AstralEventDispatcher.trigger(killer, applier, AstralEventIds.INVESTIGATION_STAGE,
-                AstralEventTrigger.INVESTIGATION_KILL)) return;
-        applyStageEffects(killer, applier, stage, markLevel);
-        sendInvestigationActionBar(killer);
-    }
-
-    /** 隐匿时长(调查阶段四阶段统一 1:00;2026-09-28 用户裁决) */
+    /** 隐匿调查各阶段持续 1:00。 */
     public static final int CONCEALMENT_TICKS = 1200;
 
-    /** 阶段效果的作用半径(格)。2026-10-03 用户裁决:取代旧口径的「仅真相揭露 + 需 boss 附近时 32 格」。 */
-    public static final double EVENT_TARGET_RADIUS = 64.0D;
+    private static void triggerByKill(Player killer, Player applier) {
+        if (applier == null || killer == null) return;
+        AstralEventDispatcher.trigger(killer, applier, AstralEventIds.INVESTIGATION_STAGE,
+                AstralEventTrigger.INVESTIGATION_KILL);
+    }
 
-    // 应用对应阶段的效果:隐匿(2026-09-28 用户裁决:取代原版「隐身」);
-    // 阶段 II 及以上同时施加调查增益(攻击加成在攻击事件中按阶段/目标标记层数结算)。
-    // ⚠️ 四阶段时长**统一为 1:00**:原来 I/II/III 分别是 0:15 / 0:20 / 0:30。
-    private static void applyStageEffects(Player self, Player applier, int stage, int markLevel) {
-        int duration = CONCEALMENT_TICKS;  // 全线 1:00(2026-09-28 用户裁决)
-        List<Player> recipients = new ArrayList<>();
-        recipients.add(self);
-        if (applier != null && applier != self) {
-            recipients.add(applier);
+    public static void applyStage(ServerLevel level, Player triggerer, Player target,
+                                  AstralEvent event, AstralEventTrigger source, int stage) {
+        int duration = event.defaultDurationTicks();
+        int concealmentAmp;
+        double markRadius;
+        int markStacks;
+        if (stage <= 1) {
+            concealmentAmp = 0;
+            markRadius = 0.0D;
+            markStacks = 0;
+        } else if (stage == 2) {
+            concealmentAmp = 1;
+            markRadius = 6.0D;
+            markStacks = 1;
+        } else if (stage == 3) {
+            concealmentAmp = 1;
+            markRadius = 12.0D;
+            markStacks = 2;
+        } else {
+            concealmentAmp = 2;
+            markRadius = 16.0D;
+            markStacks = 3;
         }
-        // 2026-10-03 用户裁决:阶段效果按「队伍 + 64 格」广播(口径见 PartyRelations#collectEventTargets)——
-        //   触发者有队伍 = 全队 ∪ 64 格内非队友(同队不重复判定);无队伍 = 全部无队伍玩家 ∪ 64 格内所有玩家。
-        //   取代旧口径:仅 stage>=4 才广播、且必须先满足「64 格内存在 boss」才取 32 格内玩家。
-        for (Player p : PartyRelations.collectEventTargets(self, EVENT_TARGET_RADIUS)) {
-            if (!recipients.contains(p)) {
-                recipients.add(p);
+        ConcealmentEffect.apply(target, duration, concealmentAmp);
+        target.addEffect(new MobEffectInstance(ModEffects.INVESTIGATION_BONUS.get(), duration, Math.max(0, Math.min(3, stage - 1)), false, false, true));
+        if (markStacks > 0 && markRadius > 0.0D) {
+            for (LivingEntity hostile : RadiusTargets.find(level, LivingEntity.class, target.position(), markRadius,
+                    e -> e != target && e.isAlive() && !e.isSpectator() && PartyRelations.isHostileTo(target, e))) {
+                for (int i = 0; i < markStacks; i++) {
+                    MarkManager.apply(hostile);
+                }
             }
         }
-        for (Player p : recipients) {
-            ConcealmentEffect.apply(p, duration);
-            // 调查阶段效果:所有受影响的玩家均显示(amplifier = 阶段序号 1=I,2=II,3=III,4=真相揭露)
-            p.addEffect(new MobEffectInstance(ModEffects.INVESTIGATION_BONUS.get(), duration, stage, false, false, true));
+        if (source == AstralEventTrigger.INVESTIGATION_KILL && target == triggerer) {
+            sendInvestigationActionBar(target);
         }
     }
 
     private static void sendInvestigationActionBar(Player player) {
         if (player instanceof ServerPlayer sp) {
-            ModNetwork.sendToPlayer(sp,
-                    new ModNetwork.ActionBarMessage(Component.translatable("msg.astral_dice.investigation_event_triggered")
-                            .withStyle(ChatFormatting.YELLOW), GameplayConstants.ACTIONBAR_DURATION_TICKS));
+            ActionBars.notice(sp, "msg.astral_dice.investigation_event_triggered");
         }
     }
 
-    // 击杀"隐匿调查"目标 → 触发调查阶段事件(全局处理,不要求击杀者佩戴秘密侦探立牌)
-    //
-    // ⚠️ 幂等闸门(2026-10-27 修复「法伤链击杀触发两次」):
-    //   平台把 LivingDeathEvent 派发在 LivingEntity#die 的 `!dead` 守卫**之前**
-    //   (NeoForge CommonHooks.onLivingDeath / Forge ForgeHooks.onLivingDeath 均为 die() 首行),
-    //   而本模组仍有多条「嵌套 hurt」路径(额外加伤 extra_damage / 大当家溅射 / 狂暴反噬)——
-    //   内层 hurt 致死时内层 die() 先派发一次,返回后外层 hurt 仍会再 die() 一次 ⇒ 本处理器被调用两次
-    //   (调查阶段事件结算两次、阶段 +2、阶段效果与 actionbar 各两遍)。
-    //   (法伤加成段自 2026-10-27 起已折叠为单次结算,不再产生第二次 die(),但上述路径仍在,故闸门保留)
-    //   一次死亡只能算一次:结算完之后**立刻清空** undercover_source,第二次调用就在 isEmpty() 处返回。
-    //   清空语义与 onUndercoverRemoved 一致(目标已死,来源不再有意义)。
-    //
-    //   清空放在 triggerByKill **之后**的理由:结算过程若抛异常,来源不会被无谓消耗掉(下次仍可触发)。
-    //   放在 triggerByKill 之后**不影响幂等**:第二次派发发生在本处理器返回**之后**,那时来源已被清空。
-    //
-    //   已知边界(2026-10-27 复核如实登记):本处理器用**默认优先级**,所以
-    //   ① 更高优先级处理器先取消(如气囊 ChipDamageHandler,EventPriority.HIGHEST)→ 平台默认
-    //      receiveCanceled=false,本处理器根本不会被投递,来源自然保留 ⇒ 该场景是安全的;
-    //   ② 同优先级 / 更晚的取消会在来源已清空之后把实体救活 ⇒ 这只目标后续真实击杀不再触发调查阶段。
-    //      例:不死图腾(ChipDamageHandler 同批)与末影骰(EnderDiceHandler#onLivingDeath,无 priority
-    //      ⇒ 同为默认优先级,注册顺序决定先后)。当前不修:强化拒止/隐匿调查的实际目标几乎都是怪物,
-    //      怪物没有保命手段;若日后要彻底兑现「取消即不消耗」,应把本处理器降到 EventPriority.LOWEST
-    //      并确认排在所有保命处理器之后。
+    private static Player resolveKillTriggerer(ServerLevel level, Entity entity) {
+        if (entity instanceof Player player) return player;
+        if (entity instanceof LivingEntity living && MaidHealing.isMaid(living) && entity instanceof OwnableEntity ownable) {
+            UUID ownerId = ownable.getOwnerUUID();
+            return ownerId != null ? GlobalEventAudience.findEligible(level, ownerId) : null;
+        }
+        return null;
+    }
+
+    private static boolean isMaidKill(Entity entity) {
+        return entity instanceof LivingEntity living && MaidHealing.isMaid(living) && entity instanceof OwnableEntity;
+    }
+
     @SubscribeEvent
     public static void onUndercoverInvestigationKill(LivingDeathEvent event) {
         if (event.isCanceled()) return;
         LivingEntity target = event.getEntity();
-        if (target.level().isClientSide()) return;
+        if (!(target.level() instanceof ServerLevel level)) return;
         if (!target.hasEffect(ModEffects.UNDERCOVER_INVESTIGATION.get())) return;
-        if (!(event.getSource().getEntity() instanceof Player killer)) return;
-        Optional<java.util.UUID> source = ModAttachments.getUndercoverSource(target);
+        Entity sourceEntity = event.getSource().getEntity();
+        Player killer = resolveKillTriggerer(level, sourceEntity);
+        boolean maidKill = isMaidKill(sourceEntity);
+        if (killer == null && !maidKill) return;
+        Optional<UUID> source = ModAttachments.getUndercoverSource(target);
         if (source.isEmpty()) return;
-        Player applier = target.level().getPlayerByUUID(source.get());
-        if (applier == null) return;
-        int markLevel = MarkManager.getLevel(target);
-        InvestigationEventUtil.triggerByKill(killer, applier, markLevel);
-        // 幂等闸门:结算完即清空来源,挡住同一死亡的第二次派发(见方法头注释;必须放在结算之后)
+        Player applier = level.getServer().getPlayerList().getPlayer(source.get());
+        if (applier == null || !SignEquipCheck.isEquipped(applier, ModItems.BONNIE_SIGN.get())) return;
+        // 女仆击杀但主人不在线时，由在线的施加者单独触发（不拉入离线主人）。
+        triggerByKill(killer != null ? killer : applier, applier);
         ModAttachments.setUndercoverSource(target, Optional.empty());
     }
 
-    // "隐匿调查"被移除(自然到期/死亡/清除)时清空来源,避免残留 UUID 后续误触发
     @SubscribeEvent
-    public static void onUndercoverRemoved(MobEffectEvent.Remove event) {
+    public static void onEffectRemoved(MobEffectEvent.Remove event) {
         if (event.isCanceled()) return;
         MobEffectInstance effect = event.getEffectInstance();
-        if (effect == null || effect.getEffect() == null
-                || effect.getEffect() != ModEffects.UNDERCOVER_INVESTIGATION.get()) return;
+        if (effect == null || effect.getEffect() == null) return;
         LivingEntity entity = event.getEntity();
         if (entity.level().isClientSide()) return;
-        ModAttachments.setUndercoverSource(entity, Optional.empty());
+        if (effect.getEffect() == ModEffects.UNDERCOVER_INVESTIGATION.get()) {
+            ModAttachments.setUndercoverSource(entity, Optional.empty());
+        } else if (effect.getEffect() == ModEffects.CONCEALMENT.get()) {
+            ConcealmentEffect.clearAggroBroken(entity.getUUID());
+        }
     }
 
+    @SubscribeEvent
+    public static void onConcealmentExpired(MobEffectEvent.Expired event) {
+        MobEffectInstance effect = event.getEffectInstance();
+        if (effect == null || effect.getEffect() == null || effect.getEffect() != ModEffects.CONCEALMENT.get()) return;
+        LivingEntity entity = event.getEntity();
+        if (!entity.level().isClientSide()) ConcealmentEffect.clearAggroBroken(entity.getUUID());
+    }
+
+    @SubscribeEvent
+    public static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (!event.getEntity().level().isClientSide()) {
+            ConcealmentEffect.clearAggroBroken(event.getEntity());
+        }
+    }
 }

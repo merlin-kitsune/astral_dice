@@ -1,5 +1,7 @@
 package com.merlinkitsune.astral_dice.entity;
 
+import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
+import com.merlinkitsune.astral_dice.combat.RadiusTargets;
 import com.merlinkitsune.astral_dice.item.sign.SouriSignManager;
 import com.merlinkitsune.starengine.geckolib.animatable.GeoEntity;
 import com.merlinkitsune.starengine.geckolib.core.animatable.instance.AnimatableInstanceCache;
@@ -125,8 +127,11 @@ public class SouriDrinkEntity extends Entity implements GeoEntity {
     }
 
     private void tryPickup() {
-        for (Player player : this.level().getEntitiesOfClass(Player.class,
-                this.getBoundingBox().inflate(0.9D))) {
+        if (getOwnerUUID() != null && this.level() instanceof ServerLevel serverLevel) {
+            Player owner = serverLevel.getServer().getPlayerList().getPlayer(getOwnerUUID());
+            if (owner != null && !CurioSlotUtil.hasDiceEquipped(owner)) return;
+        }
+        for (Player player : RadiusTargets.find(this.level(), Player.class, this.position(), 0.9D, e -> true)) {
             if (!player.isAlive() || player.isSpectator()) continue;
             if (SouriSignManager.isDrinkBlocked(player)) continue;
             if (this.level() instanceof ServerLevel serverLevel) {

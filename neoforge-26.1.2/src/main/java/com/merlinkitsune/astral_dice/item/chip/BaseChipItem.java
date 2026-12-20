@@ -1,5 +1,8 @@
 package com.merlinkitsune.astral_dice.item.chip;
 
+import com.merlinkitsune.astral_dice.AstralDiceMod;
+import com.merlinkitsune.astral_dice.shop.ChipResearch;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
@@ -8,10 +11,10 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import top.theillusivec4.curios.api.SlotContext;
+import com.merlinkitsune.astral_dice.item.AstralCurioItem;
 import top.theillusivec4.curios.api.type.capability.ICurioItem;
 import com.merlinkitsune.astral_dice.combat.SpellDamageRegistry;
 import com.merlinkitsune.astral_dice.item.card.EffectCardPeriod;
-import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.combat.DiceCombatModifiers;
 
@@ -27,13 +30,11 @@ import com.merlinkitsune.astral_dice.combat.DiceCombatModifiers;
  *
  * 新增筹码时:
  * 1. 继承本类,覆写业务钩子(如 `curioTick` / `onChipUnequip`);
- *    「**装备时**」的逻辑直接覆写 `ICurioItem#onEquip`——本类**没有**
- *    `onChipEquip` 这个钩子(旧 javadoc 误引用了一个不存在的方法,已于 2026-10-01 订正);
- *    参考 `MedkitEmergencyChipItem#onEquip`(⚠️ 2026-10-08:原示例 `AtmChipItem#onEquip` 已随 ATM 机筹码重写而删除)。
+ *    装备时的逻辑覆写 ICurioItem#onEquip，参见 MedkitEmergencyChipItem。
  * 2. 战斗/资源加成统一注册到对应修饰器注册表(DiceCombatModifiers / SpellDamageRegistry / EffectCardPeriod),
  *    不要散落硬编码在事件类中。
  */
-public abstract class BaseChipItem extends Item implements ICurioItem {
+public abstract class BaseChipItem extends Item implements AstralCurioItem {
 
     public BaseChipItem(Properties properties) {
         super(properties);
@@ -42,10 +43,11 @@ public abstract class BaseChipItem extends Item implements ICurioItem {
     @Override
     public boolean canEquip(SlotContext slotContext, ItemStack stack) {
         // 筹码只能放入"chip"饰品栏
-        if (!"chip".equals(slotContext.identifier())) return false;
-        // 禁止重复装备相同的筹码(服务端校验;客户端直接放行避免误判)
+        if (!"chip".equals(slotContext.identifier()) || ChipResearch.locked(slotContext.entity(), stack)) return false;
+        // 流派与重复装备均由服务端校验。
         if (slotContext.entity().level().isClientSide()) return true;
-        return !CurioSlotUtil.hasSameItemEquipped(slotContext.entity(), stack);
+        return !CurioSlotUtil.hasSameItemEquipped(slotContext.entity(), stack)
+                && CurioSlotUtil.canEquipChipSchool(slotContext, stack);
     }
 
     @Override
@@ -59,6 +61,28 @@ public abstract class BaseChipItem extends Item implements ICurioItem {
     }
 
     @Override
+    public void onEquip(SlotContext context, ItemStack previous, ItemStack stack) {
+        AstralCurioItem.super.onEquip(context, previous, stack);
+        if (!context.entity().level().isClientSide() && !CurioSlotUtil.hasDiceEquipped(context.entity())) {
+            setChipAttributes(context, stack, false);
+        }
+    }
+
+    /** Curios 正常穿脱时自行管理属性。只有停用、恢复和移除槽位时才需手动同步。 */
+    public static void setChipAttributes(SlotContext context, ItemStack stack, boolean enabled) {
+        if (!(stack.getItem() instanceof BaseChipItem)) return;
+        ICurioItem.forEachModifier(stack, context, (attribute, modifier) -> {
+            var instance = context.entity().getAttribute(attribute);
+            if (instance == null) return;
+            if (!enabled) {
+                instance.removeModifier(modifier);
+            } else if (instance.getModifier(modifier.id()) == null) {
+                instance.addTransientModifier(modifier);
+            }
+        });
+    }
+
+    @Override
     public void curioTick(SlotContext slotContext, ItemStack stack) {
     }
 
@@ -66,7 +90,7 @@ public abstract class BaseChipItem extends Item implements ICurioItem {
      * 生成唯一的属性修饰器 id(按本物品注册名派生)。
      * 同一属性在不同筹码间必须使用不同修饰器 id,否则 Curios 应用属性时后装者会覆盖先装者。
      */
-    protected net.minecraft.resources.Identifier attributeModifierId(String suffix) {
+    protected Identifier attributeModifierId(String suffix) {
         return attributeModifierId(this, suffix);
     }
 
@@ -76,13 +100,18 @@ public abstract class BaseChipItem extends Item implements ICurioItem {
      * 不得另抄一份 id 拼装规则:两处一旦漂移,"按 id 查修饰器"会静默查空(不报错、只是行为不对)。
      * <p>⚠️ 只可在**注册完成之后**调用(内部读 {@code BuiltInRegistries.ITEM}),不得做成静态常量。
      */
-    public static net.minecraft.resources.Identifier attributeModifierId(
+    public static Identifier attributeModifierId(
             net.minecraft.world.item.Item item, String suffix) {
-        net.minecraft.resources.Identifier key =
+        Identifier key =
                 net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item);
-        return net.minecraft.resources.Identifier.fromNamespaceAndPath(
-                com.merlinkitsune.astral_dice.AstralDiceMod.MODID,
+        return Identifier.fromNamespaceAndPath(
+                AstralDiceMod.MODID,
                 "chip_" + key.getPath() + "_" + suffix);
+    }
+
+    /** Curios 15 在实际应用属性时把槽名和槽位序号追加到基础 ID。 */
+    public static Identifier slottedModifierId(Identifier baseId, int index) {
+        return baseId.withSuffix("/chip/" + index);
     }
 
     // 卸下时通用清理(空实现;子类若需在真正卸下时清理自身数据可覆写)

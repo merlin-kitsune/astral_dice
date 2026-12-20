@@ -1,28 +1,29 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
+import com.merlinkitsune.astral_dice.network.ActionBars;
+import com.merlinkitsune.astral_dice.advancement.Attempt;
+
+import com.merlinkitsune.starengine.event.EffectTimerGuard;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
 import com.merlinkitsune.astral_dice.effect.MisfortuneEffect;
 import com.merlinkitsune.astral_dice.effect.ZhaoBlessingEffect;
-import com.merlinkitsune.astral_dice.event.WeirdDiceHandler;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.card.FuCardItem;
 import com.merlinkitsune.astral_dice.item.card.HuoCardItem;
 import com.merlinkitsune.astral_dice.item.chip.CurrentCoreChipItem;
-import com.merlinkitsune.astral_dice.network.ActionBarPayload;
 import com.merlinkitsune.starengine.target.SelfTargetable;
-import com.merlinkitsune.starengine.component.GameplayConstants;
-import com.merlinkitsune.starengine.event.EventTargetCollector;
+import com.merlinkitsune.starengine.target.SelectorTargets;
+import com.merlinkitsune.starengine.event.ModEffectRemoval;
 import com.merlinkitsune.starengine.target.TargetSelectionAction;
 import com.merlinkitsune.starengine.target.TargetSelectionRegistry;
 import com.merlinkitsune.starengine.api.target.TargetType;
-import net.minecraft.ChatFormatting;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.bus.api.EventPriority;
@@ -30,7 +31,6 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingHealEvent;
 import net.neoforged.neoforge.event.entity.living.MobEffectEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import top.theillusivec4.curios.api.CuriosApi;
@@ -55,7 +55,7 @@ import com.merlinkitsune.starengine.combat.PartyRelations;
  * {@link FenSignItem#addRecharge} 入口),**不新建任何效果**。
  *
  * <h2>主动「白泽赐福」</h2>
- * 目标选择器类技能({@link TargetType#PLAYER},可选任意玩家或**自身**;按下主动键只开启选择会话,
+ * 目标选择器类技能({@link TargetType#PLAYER_OR_REGISTERED},可选玩家、注册生物或**自身**;按下主动键只开启选择会话,
  * 确认后才施效并起玩家级冷却):
  * <ol>
  *   <li>对目标施加「白泽赐福」({@code astral_dice:zhao_blessing};时长见下方「2 分钟延迟计时」);</li>
@@ -63,7 +63,7 @@ import com.merlinkitsune.starengine.combat.PartyRelations;
  *   <li>目标装备大当家立牌 ⇒ 「养精蓄锐」全满(完美帮手)。</li>
  * </ol>
  *
- * <h2>「白泽赐福」的时长与移除(2026-09-27 用户裁决重写:不再绑定骰神赐福)</h2>
+ * <h2>「白泽赐福」的时长与移除</h2>
  * <b>需求</b>:白泽赐福**不再**以「骰神赐福结束」为移除时机;改为**固定 2:00 时长**,但计时必须
  * **等被施加者实施一次有效攻击(近战或远程,须命中)**之后才启动 —— 施加瞬间效果**立即生效**(溢出治疗转攻击力照常)。
  * <ul>
@@ -93,10 +93,7 @@ import com.merlinkitsune.starengine.combat.PartyRelations;
  *
  * <h2>「心意相连」(由大当家立牌调用)</h2>
  * {@link #onAllyActiveSkill}:大当家立牌使用主动技能时,**同队**中装备风水师立牌的玩家各获得
- * 1 张符卡-福;**未组队时不生效**。组队判定**必须**先经
- * {@link EventTargetCollector#hasAnyTeam}(否则会被该收集器"无队伍 ⇒ 全服在线玩家"的既有回退
- * 放大成全服发牌),再取 {@link EventTargetCollector#collectTeamPlayers}(原生 team / FTB Teams /
- * OPAC 三套系统一处收口)。
+ * 1 张符卡-福;**未组队时不生效**。仅收集在线的星之骰戏队员。
  *
  * <p>图标 = {@code images/风水师立牌.png}(实装路径 {@code textures/item/zhao_sign.png});
  * 主动效果图标复用同一张图({@code textures/mob_effect/zhao_blessing.png})。
@@ -136,7 +133,7 @@ public class ZhaoSignItem extends BaseSignItem implements SignHooks.DiceJudgment
 
         @Override
         public TargetType targetType() {
-            return TargetType.PLAYER;
+            return TargetType.PLAYER_OR_REGISTERED;
         }
 
         @Override
@@ -153,12 +150,6 @@ public class ZhaoSignItem extends BaseSignItem implements SignHooks.DiceJudgment
         @Override
         public void apply(ServerPlayer player, LivingEntity target) {
             if (!applyBlessing(player, target)) return;
-            // 主动成功施效:开始玩家级冷却(统一经 signCooldownTicks:含充能封顶与额外电池筹码减成)
-            ModAttachments.setSignActiveCooldownEnd(player,
-                    player.level().getGameTime() + WeirdDiceHandler.signCooldownTicks(player));
-            // 冷却口径一致(2026-10-22 补):记录本次实际最大冷却,供「瞬时冷却」/减免换算剩余比例
-            ModAttachments.setSignActiveMaxCooldown(player, (long) (WeirdDiceHandler.signCooldownTicks(player)));
-            // 电流核心筹码:主动技能实际生效时充能 +1
             CurrentCoreChipItem.onActiveSkillUsed(player);
             LOGGER.debug("[Astral Dice][TargetSelection] {} applied to {}({}) by {} self={}",
                     ACTION_ID, target.getId(), target.getName().getString(), player.getName().getString(),
@@ -199,38 +190,40 @@ public class ZhaoSignItem extends BaseSignItem implements SignHooks.DiceJudgment
     /**
      * 施放「白泽赐福」(服务端权威;目标选择器确认与调试/测试入口共用同一实现)。
      *
-     * @return 是否成功(目标必须是玩家)
+     * @return 是否成功(目标必须是玩家或注册生物)
      */
     public static boolean applyBlessing(ServerPlayer caster, LivingEntity target) {
-        if (caster == null || target == null) return false;
+        if (caster == null || target == null || !isEquipped(caster)) return false;
         if (caster.level().isClientSide()) return false;
-        if (!(target instanceof Player receiver)) return false;
+        if (!SelectorTargets.matches(TargetType.PLAYER_OR_REGISTERED, caster, target, true)) return false;
+        LivingEntity receiver = target;
 
-        // ① 状态机初始化(2026-09-27 重写):
+        // ① 状态机初始化:
         //    不再读骰神赐福;倒计时**未启动**(等被施加者首次有效攻击才启动,见 onBlessingTimerAttack)。
+        if (ZhaoBlessingEffect.has(receiver)) endBlessing(receiver);
         ModAttachments.setZhaoBlessingActive(receiver, true);
         ModAttachments.setZhaoBlessingTimerStarted(receiver, false);
         // 新一轮赐福:溢出治疗加成从 0 起算(避免上一轮的残留被继承)
         clearOverflowBonus(receiver);
         // ② 施加「白泽赐福」(时长 = 未启动占位值;首次攻击时由状态机改写为 2400)
         ZhaoBlessingEffect.apply(receiver);
-        // ③ 完美帮手(2026-09-28 用户裁决):目标装备大当家立牌 ⇒ 养精蓄锐**直接全满**(5 层)。
+        // ③ 完美帮手:目标装备大当家立牌 ⇒ 养精蓄锐**直接全满**(5 层)。
         //    复用既有附件计数(ModAttachments#FEN_RECHARGE),不新建效果。
-        if (FenSignItem.isEquipped(receiver)) {
-            FenSignItem.fillRecharge(receiver);
+        if (receiver instanceof Player player && FenSignItem.isEquipped(player)) {
+            FenSignItem.fillRecharge(player);
         }
         // ④ 施法者:1 张符卡-福 + 自身全部符卡-祸 → 符卡-福
-        FuCardItem.give(caster, caster, 1);
+        FuCardItem.give(caster, caster, SignSkillUpgrade.ZHAO_CAST_FU_CARDS.value(caster, 1));
         int converted = HuoCardItem.convertAllToFu(caster);
-        PacketDistributor.sendToPlayer(caster, new ActionBarPayload(
-                Component.translatable("msg.astral_dice.zhao_blessing_applied",
-                                target.getDisplayName(), converted)
-                        .withStyle(ChatFormatting.YELLOW), GameplayConstants.ACTIONBAR_DURATION_TICKS));
+        if (converted > 0 && caster == receiver) Attempt.begin(caster, "curse");
+        ActionBars.notice(caster, "msg.astral_dice.zhao_blessing_applied",
+                target.getDisplayName(), converted);
+        startTargetActiveCooldown(caster, receiver, SIGN_ID, ZhaoBlessingEffect.has(receiver));
         return true;
     }
 
     // ══════════════════════════════════════════════════════════════════════════
-    //  「白泽赐福」的玩家级状态机(2 分钟延迟计时,2026-09-27)
+    //  「白泽赐福」的玩家级状态机(2 分钟延迟计时)
     // ══════════════════════════════════════════════════════════════════════════
 
     /**
@@ -240,12 +233,20 @@ public class ZhaoSignItem extends BaseSignItem implements SignHooks.DiceJudgment
      * <p>幂等且**只启动一次**:已启动则直接返回 ⇒ 后续攻击不回满、不重置。
      * 未处于生效期(无 {@code active} 真值)时无操作。
      */
-    public static void onBlessingTimerAttack(Player player) {
+    public static void onBlessingTimerAttack(LivingEntity player) {
         if (player == null || player.level().isClientSide()) return;
         if (!ModAttachments.isZhaoBlessingActive(player)) return;
+        if (!SignActiveTargetLocks.isTargetEffectEnabled(player, SIGN_ID)) {
+            endBlessing(player);
+            return;
+        }
         if (ModAttachments.isZhaoBlessingTimerStarted(player)) return;
         ModAttachments.setZhaoBlessingTimerStarted(player, true);
         ZhaoBlessingEffect.startTimer(player);
+        if (!ZhaoBlessingEffect.has(player)) {
+            endBlessing(player);
+            return;
+        }
         LOGGER.debug("[Astral Dice][Zhao] 2 分钟倒计时启动(首次有效攻击): player={}",
                 player.getName().getString());
     }
@@ -265,9 +266,13 @@ public class ZhaoSignItem extends BaseSignItem implements SignHooks.DiceJudgment
      * </ol>
      * ⚠️ 本方法**不刷新**已存在效果的剩余时长 —— 那会让 2:00 永远走不完。
      */
-    public static void tickBlessing(Player player) {
+    public static void tickBlessing(LivingEntity player) {
         if (player == null || player.level().isClientSide()) return;
         if (!ModAttachments.isZhaoBlessingActive(player)) return;
+        if (!SignActiveTargetLocks.isTargetEffectEnabled(player, SIGN_ID)) {
+            endBlessing(player);
+            return;
+        }
 
         MobEffectInstance inst = player.getEffect(ModEffects.ZHAO_BLESSING);
         if (inst == null) {
@@ -292,10 +297,8 @@ public class ZhaoSignItem extends BaseSignItem implements SignHooks.DiceJudgment
      * <p>回收动作**单一**({@link #clearOverflowBonus}),被本方法 / tick 的自检 /
      * {@link #onZhaoBlessingRemoved} 三处调用,三处均**幂等**。
      */
-    private static void endBlessing(Player player) {
-        clearOverflowBonus(player);
-        ModAttachments.setZhaoBlessingTimerStarted(player, false);
-        ModAttachments.setZhaoBlessingActive(player, false);
+    static void endBlessing(LivingEntity player) {
+        clearBlessingState(player);
         if (player.hasEffect(ModEffects.ZHAO_BLESSING)) {
             // 走本模组统一内部移除通道(不会被"外部清除拦截器"拦下)
             ZhaoBlessingEffect.remove(player);
@@ -303,7 +306,32 @@ public class ZhaoSignItem extends BaseSignItem implements SignHooks.DiceJudgment
     }
 
     /** 溢出治疗加成的**唯一回收动作**(整数部分 + 余数累加器一并归零;幂等) */
-    private static void clearOverflowBonus(Player player) {
+    private static void clearBlessingState(LivingEntity receiver) {
+        SignActiveTargetLocks.endEffect(receiver, SIGN_ID);
+        clearOverflowBonus(receiver);
+        ModAttachments.setZhaoBlessingTimerStarted(receiver, false);
+        ModAttachments.setZhaoBlessingActive(receiver, false);
+    }
+
+    @SubscribeEvent
+    public static void onZhaoBlessingExpired(MobEffectEvent.Expired event) {
+        LivingEntity receiver = event.getEntity();
+        var instance = event.getEffectInstance();
+        if (!receiver.level().isClientSide() && SIGN_ID.equals(SignActiveTargetLocks.signIdForEffect(instance))) {
+            clearBlessingState(receiver);
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onBlessingTargetDeath(LivingDeathEvent event) {
+        LivingEntity receiver = event.getEntity();
+        if (!receiver.level().isClientSide() && ModAttachments.isZhaoBlessingActive(receiver)) {
+            endBlessing(receiver);
+        }
+    }
+
+    private static void clearOverflowBonus(LivingEntity player) {
+        Attempt.take(player, "curse");
         ModAttachments.clearZhaoOverflowBonus(player);
     }
 
@@ -315,17 +343,14 @@ public class ZhaoSignItem extends BaseSignItem implements SignHooks.DiceJudgment
      */
     @SubscribeEvent
     public static void onZhaoBlessingRemoved(MobEffectEvent.Remove event) {
-        if (event.isCanceled()) return;
-        if (!(event.getEntity() instanceof Player player)) return;
+        if (event.isCanceled() || ModEffectRemoval.isInternal() || EffectTimerGuard.isForcedRemoval()) return;
+        LivingEntity player = event.getEntity();
         if (player.level().isClientSide()) return;
         MobEffectInstance instance = event.getEffectInstance();
-        if (instance == null || instance.getEffect() == null
-                || instance.getEffect().value() != ModEffects.ZHAO_BLESSING.get()) {
+        if (!SIGN_ID.equals(SignActiveTargetLocks.signIdForEffect(instance))) {
             return;
         }
-        clearOverflowBonus(player);
-        ModAttachments.setZhaoBlessingTimerStarted(player, false);
-        ModAttachments.setZhaoBlessingActive(player, false);
+        clearBlessingState(player);
     }
 
     /**
@@ -337,9 +362,7 @@ public class ZhaoSignItem extends BaseSignItem implements SignHooks.DiceJudgment
      */
     public static void onOwnerDeathCleanup(Player player) {
         if (player == null || player.level().isClientSide()) return;
-        clearOverflowBonus(player);
-        ModAttachments.setZhaoBlessingActive(player, false);
-        ModAttachments.setZhaoBlessingTimerStarted(player, false);
+        clearBlessingState(player);
         ModAttachments.setHuoCardNextDamageTick(player, 0L);
         if (player.hasEffect(ModEffects.ZHAO_BLESSING)) {
             ZhaoBlessingEffect.remove(player);
@@ -358,9 +381,7 @@ public class ZhaoSignItem extends BaseSignItem implements SignHooks.DiceJudgment
      */
     public static void onOwnerRelogin(Player player) {
         if (player == null || player.level().isClientSide()) return;
-        clearOverflowBonus(player);
-        ModAttachments.setZhaoBlessingActive(player, false);
-        ModAttachments.setZhaoBlessingTimerStarted(player, false);
+        clearBlessingState(player);
         if (player.hasEffect(ModEffects.ZHAO_BLESSING)) {
             ZhaoBlessingEffect.remove(player);
         }
@@ -384,10 +405,11 @@ public class ZhaoSignItem extends BaseSignItem implements SignHooks.DiceJudgment
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onLivingHeal(LivingHealEvent event) {
         if (event.isCanceled()) return;
-        if (!(event.getEntity() instanceof Player player)) return;
+        LivingEntity player = event.getEntity();
         if (player.level().isClientSide()) return;
         if (!ModAttachments.isZhaoBlessingActive(player)) return;
         if (!player.hasEffect(ModEffects.ZHAO_BLESSING)) return;
+        if (!SignActiveTargetLocks.isTargetEffectEnabled(player, SIGN_ID)) return;
         float amount = event.getAmount();
         if (amount <= 0.0F) return;
         float missing = player.getMaxHealth() - player.getHealth();
@@ -441,9 +463,7 @@ public class ZhaoSignItem extends BaseSignItem implements SignHooks.DiceJudgment
 
     private static void notifyDiceGift(Player player, String langKey) {
         if (!(player instanceof ServerPlayer serverPlayer)) return;
-        PacketDistributor.sendToPlayer(serverPlayer, new ActionBarPayload(
-                Component.translatable(langKey).withStyle(ChatFormatting.YELLOW),
-                GameplayConstants.ACTIONBAR_DURATION_TICKS));
+        ActionBars.notice(serverPlayer, langKey);
     }
 
     // ══════════════════════════════════════════════════════════════════════════
@@ -453,10 +473,7 @@ public class ZhaoSignItem extends BaseSignItem implements SignHooks.DiceJudgment
     /**
      * 「心意相连」:大当家立牌使用主动技能时,**同队**中装备风水师立牌的玩家各获得 1 张符卡-福。
      *
-     * <p>**未组队时不生效**:先判 {@link EventTargetCollector#hasAnyTeam} —— 这一步**不能省**,
-     * 否则"无队伍"会被 {@link EventTargetCollector#collectTeamPlayers} 的既有回退把全服在线玩家
-     * 当成队友(全服发牌)。
-     *
+     * 未组队时不生效。
      * @return 实际收到符卡-福的队友数量(施法者自身不在发放集合内:立牌栏只有一个槽位)
      */
     public static int onAllyActiveSkill(Player fenOwner) {
@@ -468,9 +485,7 @@ public class ZhaoSignItem extends BaseSignItem implements SignHooks.DiceJudgment
             if (!isEquipped(ally)) continue;      // 只发给"装备风水师立牌"的同队者
             FuCardItem.give(ally, ally, 1);       // 绑定**受赠者**(§7.2 发放路径 3)
             if (ally instanceof ServerPlayer serverAlly) {
-                PacketDistributor.sendToPlayer(serverAlly, new ActionBarPayload(
-                        Component.translatable("msg.astral_dice.xinyi_linked_granted")
-                                .withStyle(ChatFormatting.YELLOW), GameplayConstants.ACTIONBAR_DURATION_TICKS));
+                ActionBars.notice(serverAlly, "msg.astral_dice.xinyi_linked_granted");
             }
             granted++;
         }
@@ -505,5 +520,11 @@ public class ZhaoSignItem extends BaseSignItem implements SignHooks.DiceJudgment
     @Override
     protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
         return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.deny("zhao", owner, "needs_player_session");
+    }
+
+    public static int activeOverflowAttackBonus(LivingEntity target) {
+        if (!target.hasEffect(ModEffects.ZHAO_BLESSING) || !ModAttachments.isZhaoBlessingActive(target)) return 0;
+        if (!target.level().isClientSide() && !SignActiveTargetLocks.isTargetEffectEnabled(target, SIGN_ID)) return 0;
+        return ModAttachments.getZhaoOverflowBonus(target);
     }
 }

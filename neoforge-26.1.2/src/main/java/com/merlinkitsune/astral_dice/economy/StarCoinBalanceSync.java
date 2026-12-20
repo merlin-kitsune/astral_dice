@@ -15,7 +15,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * <p><b>为什么不用「改动点各自推一次」</b>：余额的改动来源不止我们自己的按钮 ——
  * 中央发币漏斗 {@code ResourceConversion.giveItem}、拾取吸收钩子、库的 {@code /starcoin} 命令、
- * 以及第三方（FTB 等）经 {@link StarEngineEconomy} 的直接写入，全都会改余额。挨个挂勾必然漏。
+ * 以及第三方模组经 {@link StarEngineEconomy} 的直接写入，全都会改余额。挨个挂勾必然漏。
  * 所以这里用**低频轮询 + 变化才发包**：每 {@value #INTERVAL_TICKS} tick（1 秒）读一次余额，
  * 与「上次发给该玩家的值」不同才发。任何来源的改动都会在 1 秒内自动出现在余额条上。
  *

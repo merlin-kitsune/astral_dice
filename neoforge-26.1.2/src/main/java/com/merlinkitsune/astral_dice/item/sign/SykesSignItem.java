@@ -5,16 +5,15 @@ import com.merlinkitsune.astral_dice.block.ModBlocks;
 import com.merlinkitsune.astral_dice.entity.ModEntityTypes;
 import com.merlinkitsune.astral_dice.entity.SykeTentacleEntity;
 import com.merlinkitsune.astral_dice.item.AbyssMarkManager;
-import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -23,17 +22,14 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
-import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.MobEffectEvent;
-import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.SlotContext;
 
 /**
  * 魔渊幼体立牌（sykes，传奇）。
  *
  * <p><b>主动「魔域转化」</b>：对着方块右键，在准星指向的相邻格放置一根 {@link SykeTentacleEntity}
- * （同时占格：放下 {@code abyss_tentacle_collision} 隐形方块），触须居中的 5×5 格地表即「魔渊区域」，
+ * （同时占格：放下 {@code abyss_tentacle_collision} 隐形方块），触须周围半径 2.5 格内的区域即「魔渊区域」，
  * 任何进入的敌对目标都会被触须主动攻击。
  *
  * <p><b>被动「触须深渊」</b>：进入「魔渊区域」的敌对目标立即获得 1 层「渊蚀印记」，此后每次被
@@ -50,26 +46,17 @@ import top.theillusivec4.curios.api.SlotContext;
 @EventBusSubscriber(modid = AstralDiceMod.MODID)
 public class SykesSignItem extends BaseSignItem {
 
-    /** 立牌注册 id。 */
     public static final String SIGN_ID = AstralDiceMod.MODID + ":sykes_sign";
 
     /** 主动施放距离（格）。 */
     private static final int PLACE_RANGE = 12;
 
-    /** 饰品槽判定（与其它立牌同款）。 */
-    private static final String SLOT_ID = "stand";
-
     public SykesSignItem(Properties properties) {
         super(properties);
     }
 
-    /** 玩家是否佩戴着魔渊幼体立牌。 */
     public static boolean wearsSign(Player player) {
-        if (player == null) return false;
-        var curios = CuriosApi.getCuriosInventory(player);
-        return curios.isPresent()
-                && curios.get().getStacksHandler(SLOT_ID).isPresent()
-                && curios.get().findFirstCurio(s -> s.is(ModItems.SYKES_SIGN.get())).isPresent();
+        return SignEquipCheck.isEquipped(player, ModItems.SYKES_SIGN.get());
     }
 
     /** 供振动拦截 mixin 使用：该实体的振动不应触发幽匿感测体 / 尖啸体。 */
@@ -82,23 +69,23 @@ public class SykesSignItem extends BaseSignItem {
         if (level.isClientSide()) return InteractionResult.SUCCESS;
 
         if (!(player.pick(PLACE_RANGE, 0.0F, false) instanceof BlockHitResult hit)) {
-            sendSignActionBar(player, "msg.astral_dice.abyss_no_ground");
+            sendSignActionBarColored(player, SignActionBar.DENY_COLOR, "msg.astral_dice.abyss_no_ground");
             return InteractionResult.FAIL;
         }
         BlockPos pos = hit.getBlockPos().relative(hit.getDirection());
         BlockState target = level.getBlockState(pos);
         if (!target.canBeReplaced()) {
-            sendSignActionBar(player, "msg.astral_dice.abyss_no_ground");
+            sendSignActionBarColored(player, SignActionBar.DENY_COLOR, "msg.astral_dice.abyss_no_ground");
             return InteractionResult.FAIL;
         }
         BlockPos below = pos.below();
         if (!level.getBlockState(below).isFaceSturdy(level, below, Direction.UP)) {
-            sendSignActionBar(player, "msg.astral_dice.abyss_no_ground");
+            sendSignActionBarColored(player, SignActionBar.DENY_COLOR, "msg.astral_dice.abyss_no_ground");
             return InteractionResult.FAIL;
         }
         if (player.distanceToSqr(pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D)
                 > (double) (PLACE_RANGE * PLACE_RANGE)) {
-            sendSignActionBar(player, "msg.astral_dice.abyss_no_ground");
+            sendSignActionBarColored(player, SignActionBar.DENY_COLOR, "msg.astral_dice.abyss_no_ground");
             return InteractionResult.FAIL;
         }
 
@@ -106,7 +93,9 @@ public class SykesSignItem extends BaseSignItem {
         if (tentacle == null) {
             return InteractionResult.FAIL;
         }
-        tentacle.bindTo(pos, player.getUUID());
+        tentacle.bindTo(pos, player.getUUID(),
+                SignSkillUpgrade.SYKES_TENTACLE_TICKS.value(stack, SykeTentacleEntity.ATTACK_INTERVAL_TICKS),
+                SignSkillUpgrade.SYKES_AGGRO_RADIUS.value(stack, (int) SykeTentacleEntity.AGGRO_RADIUS));
         level.setBlockAndUpdate(pos, ModBlocks.ABYSS_TENTACLE_COLLISION.get().defaultBlockState());
         level.addFreshEntity(tentacle);
 
@@ -116,41 +105,29 @@ public class SykesSignItem extends BaseSignItem {
         return InteractionResult.CONSUME;
     }
 
-    /**
-     * 被动「触须深渊」：佩戴者攻击敌对目标时，按目标已有的「渊蚀印记」层数额外加伤。
-     *
-     * <p>施印只由「魔渊区域」入场与「魔渊触须」命中承担；玩家攻击不再施印。
-     */
-    @SubscribeEvent
-    public static void onAttackHostile(LivingDamageEvent.Pre event) {
-        LivingEntity victim = event.getEntity();
-        if (victim.level().isClientSide()) return;
-        if (!(event.getSource().getDirectEntity() instanceof Player attacker)) return;
-        if (attacker == victim) return;
-        if (!wearsSign(attacker)) return;
-        if (!(victim instanceof Enemy)) return;
-
-        int stacks = AbyssMarkManager.getStacks(victim);
-        if (stacks > 0) {
-            event.setNewDamage(event.getNewDamage() + stacks);
-        }
-        // 被动第一条改为「进入魔渊区域 / 被触须命中」加层；玩家攻击只按既有层数加伤。
-    }
-
-    /** 受到来自监守者的伤害 -50%。 */
-    @SubscribeEvent
-    public static void onWardenDamage(LivingIncomingDamageEvent event) {
-        if (!(event.getEntity() instanceof Player player)) return;
-        if (player.level().isClientSide()) return;
-        if (!wearsSign(player)) return;
-        if (!(event.getSource().getEntity() instanceof Warden)) return;
-        event.setAmount(event.getAmount() * 0.5F);
+    /** 监守者的伤害减半，沿用同一次命中的受击方倍率。 */
+    public static double wardenDamageFactor(LivingEntity victim, net.minecraft.world.damagesource.DamageSource source) {
+        return source.getEntity() instanceof Warden && victim instanceof Player player && wearsSign(player) ? 0.5D : 1.0D;
     }
 
     /**
      * 状态下发闸门（{@code LivingEntity#addEffect} 走本事件）：魔渊触须一律不吃任何状态效果；
      * 佩戴者不吃尖啸体的黑暗。
      */
+    private static final ThreadLocal<Boolean> SHRIEKER_DARKNESS = new ThreadLocal<>();
+
+    public static void applyShriekerDarkness(ServerLevel level, net.minecraft.world.phys.Vec3 position,
+                                               Entity source, int radius) {
+        Boolean previous = SHRIEKER_DARKNESS.get();
+        SHRIEKER_DARKNESS.set(true);
+        try {
+            Warden.applyDarknessAround(level, position, source, radius);
+        } finally {
+            if (previous == null) SHRIEKER_DARKNESS.remove();
+            else SHRIEKER_DARKNESS.set(previous);
+        }
+    }
+
     @SubscribeEvent
     public static void onEffectApplicable(MobEffectEvent.Applicable event) {
         if (event.getEntity() instanceof SykeTentacleEntity) {
@@ -160,7 +137,7 @@ public class SykesSignItem extends BaseSignItem {
         MobEffectInstance instance = event.getEffectInstance();
         if (instance == null) return;
         if (instance.getEffect().value() != MobEffects.DARKNESS.value()) return;
-        if (event.getEntity() instanceof Player player && wearsSign(player)) {
+        if (Boolean.TRUE.equals(SHRIEKER_DARKNESS.get()) && event.getEntity() instanceof Player player && wearsSign(player)) {
             event.setResult(MobEffectEvent.Applicable.Result.DO_NOT_APPLY);
         }
     }
@@ -170,8 +147,9 @@ public class SykesSignItem extends BaseSignItem {
         super.curioTick(slotContext, stack);
         if (!(slotContext.entity() instanceof Player player)) return;
         if (player.level().isClientSide()) return;
-        if (!wearsSign(player) || !CurioSlotUtil.hasDiceEquipped(player)) {
-            AbyssMarkManager.clearAttackBonus(player);
+        if (!wearsSign(player)) {
+            AbyssMarkManager.clearOwnerBonus(player);
+        super.clearSignData(player, stack);
             return;
         }
         if (player.tickCount % 20 == 0) {
@@ -181,11 +159,11 @@ public class SykesSignItem extends BaseSignItem {
 
     @Override
     protected void clearSignData(Player player, ItemStack stack) {
-        AbyssMarkManager.clearAttackBonus(player);
+        AbyssMarkManager.clearOwnerBonus(player);
+        super.clearSignData(player, stack);
     }
 
 
-    // 2026-11-11 P1 补齐：与 P0 同口径的机器可读拒绝。
     @Override
     protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
         return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.deny("sykes", owner, "needs_player_aim");

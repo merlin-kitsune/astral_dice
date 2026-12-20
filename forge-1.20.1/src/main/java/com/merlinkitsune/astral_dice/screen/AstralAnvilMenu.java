@@ -1,51 +1,40 @@
 package com.merlinkitsune.astral_dice.screen;
 
 import com.merlinkitsune.astral_dice.block.ModBlocks;
+import com.merlinkitsune.astral_dice.component.ModDataComponents;
+import com.merlinkitsune.astral_dice.component.WeaponEnhancement;
 import com.merlinkitsune.astral_dice.data.AstralDiceDataStore;
+import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.item.DiceStarUpgrade;
+import com.merlinkitsune.astral_dice.item.dice.DiceCurioItem;
+import com.merlinkitsune.astral_dice.item.sign.SignLevelUpgrade;
+import com.merlinkitsune.astral_dice.item.sign.BaseSignItem;
 import com.merlinkitsune.astral_dice.shop.ChipShopState;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.ContainerLevelAccess;
-import net.minecraft.world.inventory.DataSlot;
 import net.minecraft.world.inventory.ItemCombinerMenu;
 import net.minecraft.world.inventory.ItemCombinerMenuSlotDefinition;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 
-/**
- * 星愿铁砧菜单（2026-11-15）：骰子 + 两格材料的升星台。
- *
- * <p>槽位：0 = 骰子、1/2 = 材料、3 = 结果；玩家物品栏由 {@link ItemCombinerMenu} 基类补齐。
- *
- * <p>材料与费用由数据包 {@code data/<namespace>/astral_dice/anvil/*.json} 驱动：
- * {@code materials} 面额表优先，{@code material_tag}（默认
- * {@code astral_dice:astral_anvil_materials}）收录但未列面额的材料按 1 计。
- *
- * <p>星愿铁砧没有耐久：本类不调用 {@code AnvilBlock#damage}，{@link #isValidBlock(BlockState)}
- * 也只认 {@link ModBlocks#ASTRAL_ANVIL}。
- */
+/** Astral Anvil with manual inputs and a recipe preview for the equipped item. */
 public class AstralAnvilMenu extends ItemCombinerMenu {
-
-    /** 骰子输入槽。 */
-    public static final int INPUT_SLOT = 0;
-    /** 材料槽 A。 */
-    public static final int MATERIAL_SLOT_FIRST = 1;
-    /** 材料槽 B。 */
-    public static final int MATERIAL_SLOT_SECOND = 2;
-    /** 结果槽（3 个输入槽之后）。 */
+    public static final int INPUT_SLOT = AstralAnvilUpgrade.INPUT;
+    public static final int MATERIAL_SLOT_FIRST = AstralAnvilUpgrade.FIRST_MATERIAL;
+    public static final int MATERIAL_SLOT_SECOND = AstralAnvilUpgrade.SECOND_MATERIAL;
     public static final int RESULT_SLOT = 3;
 
-    /** 经验消耗：服务端 createResult 写入，客户端经 {@link DataSlot} 同步。 */
-    private final DataSlot cost = DataSlot.standalone();
-
-    /** 本次 createResult 选中的材料面额总量，onTake 扣料时复用。 */
-    private int materialCost;
+    private final AstralAnvilUpgrade upgrade;
 
     public AstralAnvilMenu(int containerId, Inventory inventory) {
         this(containerId, inventory, ContainerLevelAccess.NULL);
@@ -53,50 +42,157 @@ public class AstralAnvilMenu extends ItemCombinerMenu {
 
     public AstralAnvilMenu(int containerId, Inventory inventory, ContainerLevelAccess access) {
         super(ModMenuTypes.ASTRAL_ANVIL.get(), containerId, inventory, access);
-        this.addDataSlot(this.cost);
+        this.upgrade = new AstralAnvilUpgrade(this.player, this.inputSlots, this.resultSlots,
+                AstralAnvilMenu::denominationOf, ItemStack::isSameItemSameTags, this::equipped, this::syncOffhand);
+        this.upgrade.dataSlots().forEach(this::addDataSlot);
     }
 
     @Override
     protected ItemCombinerMenuSlotDefinition createInputSlotDefinitions() {
         return ItemCombinerMenuSlotDefinition.create()
-                .withSlot(INPUT_SLOT, 26, 38, DiceStarUpgrade::isDice)
+                .withSlot(INPUT_SLOT, 26, 38, AstralAnvilUpgrade::acceptsInput)
                 .withSlot(MATERIAL_SLOT_FIRST, 71, 38, AstralAnvilMenu::isMaterial)
                 .withSlot(MATERIAL_SLOT_SECOND, 89, 38, AstralAnvilMenu::isMaterial)
-                .withResultSlot(RESULT_SLOT, 134, 38)
+                .withResultSlot(RESULT_SLOT, AstralAnvilControls.RESULT_X, AstralAnvilControls.RESULT_Y)
                 .build();
+    }
+
+    public int getCost() {
+        return this.upgrade.cost();
+    }
+
+    public int bindingSelection() {
+        return this.upgrade.selection();
+    }
+
+    public int bindingConfirmationButton() {
+        return this.upgrade.confirmationButton();
+    }
+
+    public boolean isBound() {
+        return this.upgrade.isBound();
+    }
+
+    public Component getHint() {
+        return this.upgrade.hint();
+    }
+
+    public boolean canAffordUpgrade() {
+        return this.upgrade.canAfford();
     }
 
     @Override
     public void createResult() {
-        ItemStack input = this.inputSlots.getItem(INPUT_SLOT);
-        ItemStack material1 = this.inputSlots.getItem(MATERIAL_SLOT_FIRST);
-        ItemStack material2 = this.inputSlots.getItem(MATERIAL_SLOT_SECOND);
-        this.materialCost = 0;
+        this.upgrade.refreshResult();
+    }
 
-        ItemStack result = ItemStack.EMPTY;
-        if (DiceStarUpgrade.isDice(input) && areValidMaterials(material1, material2)) {
-            int required = DiceStarUpgrade.starCoinCost(DiceStarUpgrade.starLevel(input));
-            if (required > 0 && totalDenomination(material1) + totalDenomination(material2) >= required) {
-                ItemStack candidate = DiceStarUpgrade.resultFor(input);
-                if (!candidate.isEmpty()) {
-                    result = candidate;
-                    this.materialCost = required;
+    @Override
+    protected boolean mayPickup(Player player, boolean hasItem) {
+        return this.upgrade.mayTakeManualResult();
+    }
+
+    @Override
+    protected void onTake(Player player, ItemStack stack) {
+        if (!player.level().isClientSide() && !this.isBound()) {
+            boolean diceUpgrade = DiceStarUpgrade.isDice(this.inputSlots.getItem(AstralAnvilUpgrade.INPUT));
+            this.upgrade.takeManualResult();
+            this.finishUpgrade(player, diceUpgrade);
+            this.broadcastChanges();
+        }
+    }
+
+    @Override
+    public boolean clickMenuButton(Player player, int id) {
+        if (player != this.player || player.level().isClientSide()) {
+            return false;
+        }
+        if (id == AstralAnvilUpgrade.SIGN || id == AstralAnvilUpgrade.DICE) {
+            this.resetQuickCraft();
+            this.upgrade.toggle(id);
+        } else if (AstralAnvilUpgrade.isConfirmationButton(id)) {
+            boolean diceUpgrade = this.bindingSelection() == AstralAnvilUpgrade.DICE;
+            if (this.upgrade.confirmBoundUpgrade(id, (equipped, result) -> ModDataComponents.WEAPON_ENHANCEMENT.set(equipped,
+                    ModDataComponents.WEAPON_ENHANCEMENT.getOrDefault(result, WeaponEnhancement.EMPTY)))) {
+                if (diceUpgrade) {
+                    DiceCurioItem.refreshChipSlotCount(player);
+                } else {
+                    BaseSignItem.refreshUpgradeAttributes(player);
                 }
+                this.finishUpgrade(player, diceUpgrade);
             }
+        } else if (id == AstralAnvilUpgrade.STORE_MANUAL_RESULT && !this.isBound()) {
+            ItemStack carried = this.getCarried();
+            if (carried.isEmpty()) {
+                this.quickMoveStack(player, RESULT_SLOT);
+            } else if (AstralAnvilUpgrade.acceptsInput(carried)
+                    && this.moveItemStackTo(carried, RESULT_SLOT + 1, this.slots.size(), false) && carried.isEmpty()) {
+                this.setCarried(ItemStack.EMPTY);
+            }
+        } else {
+            return super.clickMenuButton(player, id);
         }
-        this.resultSlots.setItem(0, result);
-        if (!this.player.level().isClientSide()) {
-            this.cost.set(result.isEmpty() ? 0 : DiceStarUpgrade.xpCostFor(input));
+        this.broadcastChanges();
+        return true;
+    }
+
+    private ItemStack equipped(String slotId) {
+        ItemStack[] found = {ItemStack.EMPTY};
+        CurioSlotUtil.forEachCurioStack(this.player, slotId, stack -> {
+            if (found[0].isEmpty()) {
+                found[0] = stack;
+            }
+        });
+        return found[0];
+    }
+
+    private void syncOffhand() {
+        if (this.player instanceof ServerPlayer server) {
+            server.connection.send(new ClientboundContainerSetSlotPacket(-2, 0, Inventory.SLOT_OFFHAND,
+                    server.getInventory().getItem(Inventory.SLOT_OFFHAND).copy()));
         }
     }
 
-    private static boolean areValidMaterials(ItemStack material1, ItemStack material2) {
-        return (material1.isEmpty() || isMaterial(material1)) && (material2.isEmpty() || isMaterial(material2));
+    private void finishUpgrade(Player player, boolean diceUpgrade) {
+        if (diceUpgrade && player instanceof ServerPlayer serverPlayer) {
+            ChipShopState.store(serverPlayer, ChipShopState.get(serverPlayer).withDiceStarUpgradeRefreshes(serverPlayer));
+        }
+        this.access.execute((level, pos) -> level.levelEvent(1030, pos, 0));
     }
 
-    /** 材料槽可放：数据包面额 > 0，或命中 {@code material_tag}（按 1 计）。 */
+    @Override
+    public void removed(Player player) {
+        this.upgrade.releaseBinding(materials -> this.clearContainer(player, materials));
+        super.removed(player);
+    }
+
+    @Override
+    public void clicked(int slotId, int button, ClickType clickType, Player player) {
+        if (!this.isBoundSlot(slotId)) {
+            super.clicked(slotId, button, clickType, player);
+        }
+    }
+
+    @Override
+    public boolean canTakeItemForPickAll(ItemStack stack, Slot slot) {
+        return !this.isBoundSlot(slot.index) && super.canTakeItemForPickAll(stack, slot);
+    }
+
+    @Override
+    public boolean canDragTo(Slot slot) {
+        return !this.isBoundSlot(slot.index) && super.canDragTo(slot);
+    }
+
+    private boolean isBoundSlot(int slotId) {
+        return this.isBound() && slotId >= INPUT_SLOT && slotId <= RESULT_SLOT;
+    }
+
+    @Override
+    protected boolean isValidBlock(BlockState state) {
+        return state.is(ModBlocks.ASTRAL_ANVIL.get());
+    }
+
     private static boolean isMaterial(ItemStack stack) {
-        return !stack.isEmpty() && denominationOf(stack) > 0;
+        return SignLevelUpgrade.isMaterial(stack) || (!stack.isEmpty() && denominationOf(stack) > 0);
     }
 
     private static int denominationOf(ItemStack stack) {
@@ -105,83 +201,25 @@ public class AstralAnvilMenu extends ItemCombinerMenu {
         if (configured > 0) {
             return configured;
         }
-        ResourceLocation tagId = ResourceLocation.tryParse(AstralDiceDataStore.anvil().materialTag());
-        if (tagId == null) {
-            return 0;
-        }
-        TagKey<net.minecraft.world.item.Item> tag = TagKey.create(Registries.ITEM, tagId);
-        return stack.is(tag) ? 1 : 0;
-    }
-
-    private static int totalDenomination(ItemStack stack) {
-        return denominationOf(stack) * stack.getCount();
-    }
-
-    /** 当前经验消耗（客户端读同一个 {@link DataSlot}）。 */
-    public int getCost() {
-        return this.cost.get();
+        ResourceLocation tag = ResourceLocation.tryParse(AstralDiceDataStore.anvil().materialTag());
+        return tag != null && stack.is(TagKey.create(Registries.ITEM, tag)) ? 1 : 0;
     }
 
     @Override
-    protected boolean mayPickup(Player player, boolean hasStack) {
-        int required = this.cost.get();
-        return required > 0 && (player.getAbilities().instabuild || player.experienceLevel >= required);
-    }
-
-    @Override
-    protected void onTake(Player player, ItemStack stack) {
-        int xpCost = this.cost.get();
-        int consumed = this.materialCost;
-
-        // 与普通铁砧一致：创造模式不扣经验（AnvilMenu#onTake 的语义），但不做耐久损坏。
-        if (!player.getAbilities().instabuild) {
-            player.giveExperienceLevels(-xpCost);
+    public ItemStack quickMoveStack(Player player, int index) {
+        if (this.isBoundSlot(index) || index == RESULT_SLOT && !this.mayPickup(player, true)) {
+            return ItemStack.EMPTY;
         }
-
-        if (player instanceof ServerPlayer serverPlayer) {
-            ChipShopState.store(serverPlayer, ChipShopState.get(serverPlayer).withRefreshGranted());
-        }
-
-        this.inputSlots.setItem(INPUT_SLOT, ItemStack.EMPTY);
-        this.consumeMaterials(consumed);
-        if (!player.level().isClientSide()) {
-            this.cost.set(0);
-        }
-        // 播放原版铁砧使用音效（与 AnvilMenu#onTake 一致）
-        this.access.execute((level, pos) -> level.levelEvent(1030, pos, 0));
-        this.broadcastChanges();
-    }
-
-    /** 扣材料：先槽 1 后槽 2，按面额扣；面额不可拆时可能略超扣。 */
-    private void consumeMaterials(int totalValue) {
-        int remaining = totalValue;
-        for (int index = MATERIAL_SLOT_FIRST; index <= MATERIAL_SLOT_SECOND && remaining > 0; index++) {
-            ItemStack material = this.inputSlots.getItem(index);
-            while (remaining > 0 && !material.isEmpty()) {
-                int value = Math.max(1, denominationOf(material));
-                material.shrink(1);
-                if (material.isEmpty()) {
-                    this.inputSlots.setItem(index, ItemStack.EMPTY);
-                } else {
-                    this.inputSlots.setItem(index, material);
-                }
-                remaining -= value;
-            }
-        }
-    }
-
-    @Override
-    protected boolean isValidBlock(BlockState state) {
-        return state.is(ModBlocks.ASTRAL_ANVIL.get());
+        return super.quickMoveStack(player, index);
     }
 
     @Override
     protected boolean canMoveIntoInputSlots(ItemStack stack) {
-        return DiceStarUpgrade.isDice(stack) || isMaterial(stack);
+        return !this.isBound() && (AstralAnvilUpgrade.acceptsInput(stack) || isMaterial(stack));
     }
 
     @Override
     public int getSlotToQuickMoveTo(ItemStack stack) {
-        return DiceStarUpgrade.isDice(stack) ? INPUT_SLOT : MATERIAL_SLOT_FIRST;
+        return AstralAnvilUpgrade.acceptsInput(stack) ? INPUT_SLOT : MATERIAL_SLOT_FIRST;
     }
 }

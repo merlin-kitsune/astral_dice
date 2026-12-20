@@ -1,0 +1,53 @@
+package com.merlinkitsune.astral_dice.item.card;
+
+import com.merlinkitsune.astral_dice.advancement.CardGoals;
+
+import com.merlinkitsune.astral_dice.item.sign.EmaSignItem;
+import com.merlinkitsune.astral_dice.combat.TeamTargets;
+import com.merlinkitsune.starengine.api.target.TargetType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+
+public final class DonutCardItem extends BaseEffectCardItem {
+    public static final String TYPE_ID = "donut";
+    public static final double LOCK_RANGE = 16.0D;
+    public static final float HEAL_AMOUNT = 6.0F;
+    public static final float LOW_HEALTH_FRACTION = 0.5F;
+    public static final float LOW_HEALTH_HEAL_AMOUNT = 10.0F;
+
+    static {
+        registerSelectorAction(TYPE_ID, TargetType.NON_HOSTILE, true, LOCK_RANGE, TeamTargets::isFriendly);
+    }
+
+    public DonutCardItem(Properties properties) {
+        super(properties);
+    }
+
+    @Override
+    protected String cardTypeId() {
+        return TYPE_ID;
+    }
+
+    @Override
+    public String selectorActionId() {
+        return TYPE_ID;
+    }
+
+    @Override
+    protected boolean isHealingCard() {
+        return true;
+    }
+
+    @Override
+    protected boolean tryApplyEffect(Level level, Player user, LivingEntity target, ItemStack stack) {
+        if (!target.isAlive() || !TeamTargets.isFriendly(user, target)) return false;
+        float amount = target.getHealth() <= target.getMaxHealth() * LOW_HEALTH_FRACTION
+                ? LOW_HEALTH_HEAL_AMOUNT : HEAL_AMOUNT;
+        float before = target.getHealth();
+        var issuer = com.merlinkitsune.astral_dice.item.sign.Permissions.healWithCredit(user, target, amount + EmaSignItem.cardHealingBonus(user, target));
+        CardGoals.donut(user, target, before, issuer);
+        return true;
+    }
+}

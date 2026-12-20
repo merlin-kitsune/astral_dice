@@ -1,5 +1,7 @@
 package com.merlinkitsune.astral_dice.mixin.container;
 
+import net.minecraft.world.entity.player.Inventory;
+import com.merlinkitsune.astral_dice.shop.ChipResearch;
 import com.merlinkitsune.astral_dice.item.card.TemporaryCardUtil;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
@@ -34,8 +36,17 @@ public abstract class ContainerMoveGuardMixin {
                                                    boolean reverseDirection,
                                                    CallbackInfoReturnable<Boolean> cir) {
         if (stack == null || stack.isEmpty()) return;
-        if (!TemporaryCardUtil.isTemporary(stack)) return;
         AbstractContainerMenu self = (AbstractContainerMenu) (Object) this;
+        ChipResearch topic = ChipResearch.required(stack.getItem());
+        if (topic != null) {
+            for (int i = Math.max(0, startIndex); i < endIndex && i < self.slots.size(); i++) {
+                if (self.slots.get(i).container instanceof Inventory inventory && !topic.unlocked(inventory.player)) {
+                    cir.setReturnValue(false);
+                    return;
+                }
+            }
+        }
+        if (!TemporaryCardUtil.isTemporary(stack)) return;
         boolean playerOwnedOrPermissive =
                 TemporaryCardUtil.isRangePlayerOwnedOrPermissive(self.slots, startIndex, endIndex);
         if (TemporaryCardUtil.isPlacementBlocked(stack, playerOwnedOrPermissive)) {

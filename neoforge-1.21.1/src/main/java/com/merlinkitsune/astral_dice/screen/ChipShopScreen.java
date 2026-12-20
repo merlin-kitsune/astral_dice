@@ -4,6 +4,7 @@ import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.astral_dice.client.ChipShopClientState;
 import com.merlinkitsune.astral_dice.network.ChipShopBuyPayload;
 import com.merlinkitsune.astral_dice.network.ChipShopRefreshPayload;
+import com.merlinkitsune.astral_dice.shop.ChipSchoolRules;
 import com.merlinkitsune.astral_dice.shop.ChipShopCatalog;
 import com.merlinkitsune.astral_dice.shop.ChipShopMenu;
 import net.minecraft.client.gui.GuiGraphics;
@@ -14,47 +15,12 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 
+import java.util.List;
+
 /**
- * 筹码商店界面（**界面骨架批 + 逻辑批已合流**：图标 blit / 品质外框 / 确认与刷新发包 / 拒绝红闪；判据正本
- * {@code docs/chip-shop-ui-spec.md}，机器判据 {@code scripts/verify/verify_chip_shop_ui.py}）。
- *
- * <p><b>整屏 284x183</b>，全部坐标为 GUI 内绝对像素；条带内的素材坐标另用「条带内相对坐标」
- * （{@link #stripX}/{@link #stripY} 换算），常量一律照规范 §3 的实测值逐字定义。
- *
- * <p><b>绘制顺序（规范 §4 的 10 步，逐步号对应代码）</b>：本类把 ①..⑨ 全部落在 {@link #renderBg}
- * 里 —— 原版 {@code AbstractContainerScreen#render} 的次序恰好是
- * {@code renderBg → 槽位循环（含悬停高亮与物品）→ renderLabels → tooltip}，
- * 所以「⑨ 面板底图 → 槽位物品/高亮」与「⑩ tooltip 最后」天然成立；筹码格（隐藏候选槽，坐标 -10000）
- * 原版不会弹 tooltip ⇒ 本类仅覆写 {@code render} 在最后补画筹码格 tooltip（需求 1，见 {@link #renderChipTooltips}）；
- * 条带（y 6..84）与面板（y 89..175）在纵向完全不重叠 ⇒ ⑧ 按钮不会被 ⑨ 的槽位绘制干扰。
- * 标题/物品栏标签的原版绘制已由构造器挪到屏幕外。
- *
- * <p><b>交互口径（规范 §5，硬约束）</b>：
- * <ul>
- *   <li>单击筹码格 = **只选中**（改 {@link ChipShopClientState#select}），不产生任何请求；
- *       再次单击同一格仍只是选中（本类**没有**双击判定）；</li>
- *   <li>购买**只能**点确认按钮；刷新**只能**点刷新按钮 —— 两个按钮各自独占一个分支；</li>
- *   <li>没有拖拽路径：本类**不覆写**鼠标拖动回调，也不持有任何拖拽/双击状态字段
- *       （守门 G4 会拒绝这类标识符）；</li>
- *   <li>点击空白**不清除**已选：本类没有「清选」分支，未命中任何格/按钮时一律交回原版处理
- *       （物品栏槽位照常可点）。</li>
- * </ul>
- *
- * <p><b>两个按钮的职责（逻辑批）</b>：确认按钮 → 发 C2S {@link ChipShopBuyPayload}（**全类唯一的购买请求出口**）；
- * 刷新按钮 → 次数为 0 时**只红闪、不发包**，否则发 C2S {@link ChipShopRefreshPayload}。两者都只表达「意图」，
- * 价格 / 余额 / 扣款 / 发货一律由服务端 {@link ChipShopMenu} 结算（服务端权威）。
- *
- * <p><b>读数来源（每 tick 同步）</b>：候选与数量类读数全部经 {@link #containerTick()} 从菜单（隐藏候选槽 + DataSlot）
- * 抄进 {@link ChipShopClientState}；失败提示走 S2C {@code ChipShopDenyPayload} → {@link ChipShopClientState#notifyDeny}。
- * 本类**不持有**任何业务状态（两个 {@code *PressTicks} 只是按下态动画，两个 {@code *RequestCount} 只是只读探针）。
- *
- * <p><b>筹码图标 = 商店专用素材</b>：候选格画的是 {@link ChipShopCatalog.Entry#iconLocation()}
- * （32x32 的商店图标，按 id 入库），**不是**筹码的物品贴图（两者逐字节不同，见逻辑计划 §7 取证件）。
- *
- * <p><b>品质外框（2026-10-22 用户裁决：恢复绘制）</b>：{@code images/shop/unbord_chips} 那套无边框素材
- * 指的是**图标素材本身**（与本目录 {@code chip_shop/chips/<chip_id>.png} 67/67 逐字节一致）；筹码格脚下仍叠
- * {@code chipshop_quality_1/2/3} 的 28x28 描边环（稀有 / 史诗 / 传奇三色），2026-10-21 曾整圈删除、现恢复。
- * 图标以 {@link #CHIP_ICON_OFF} 内缩 2 px 画在描边环内侧，两者不重叠。
+ * 筹码商店视图。从菜单同步候选筹码、价格和剩余刷新次数。
+ * 点筹码只选中。确认和刷新按钮各自发出对应请求，服务端校验并结算。
+ * 隐藏槽中的候选不会使用原版悬停提示。筹码提示在容器画完后手动绘制。
  */
 public class ChipShopScreen extends AbstractContainerScreen<ChipShopMenu> {
 
@@ -69,6 +35,13 @@ public class ChipShopScreen extends AbstractContainerScreen<ChipShopMenu> {
     private static final int STRIP_Y = 6;
     private static final int STRIP_W = 216;
     private static final int STRIP_H = 78;
+
+    /** 流派图标在条带内右对齐，紧邻右侧内边框。 */
+    private static final int SCHOOL_ICON_RIGHT_X = 211;
+    private static final int SCHOOL_ICON_Y = 5;
+    private static final int SCHOOL_ICON_SIZE = 12;
+    private static final int SCHOOL_ICON_GAP = 3;
+    private static final int SCHOOL_ICON_SRC_SIZE = 32;
 
     /** 条带内五格的相对 x（格距 43、格宽 40）：0 确认按钮、1/2/3 筹码位、4 刷新按钮 */
     private static final int[] CELL_X = {3, 45, 88, 131, 174};
@@ -197,6 +170,9 @@ public class ChipShopScreen extends AbstractContainerScreen<ChipShopMenu> {
     private static final String TEX_CONFIRM_PUSH = "chipshop_confirm_push.png";
     private static final String TEX_REFRESH = "chipshop_refresh.png";
     private static final String TEX_REFRESH_PUSH = "chipshop_refresh_push.png";
+    private static final List<ResourceLocation> SCHOOL_ICONS = ChipSchoolRules.SPECIALIZED_SCHOOLS.stream()
+            .map(school -> tex("chip_school/" + school.key() + ".png"))
+            .toList();
     /** 品质外框（2026-10-22 恢复绘制）：稀有 / 史诗 / 传奇三档 28x28 纯描边环 */
     private static final String TEX_QUALITY_1 = "chipshop_quality_1.png";
     private static final String TEX_QUALITY_2 = "chipshop_quality_2.png";
@@ -279,6 +255,7 @@ public class ChipShopScreen extends AbstractContainerScreen<ChipShopMenu> {
         // ② 条带深底（frame_2）→ ③ 格轮廓（frame_1）
         blitStrip(guiGraphics, tex(TEX_STRIP_FRAME_2), 0, 0, STRIP_W, STRIP_H);
         blitStrip(guiGraphics, tex(TEX_STRIP_FRAME_1), 0, 0, STRIP_W, STRIP_H);
+        renderEquippedSchools(guiGraphics);
         // ④ 品质外框 → ⑤ 筹码物品图标（无筹码则不画，二者共用同一循环以免顺序错位）
         renderOffers(guiGraphics);
         // ⑤b 悬停格图标的灰色覆盖层（压在图标上、被 ⑥ 选中标记与 ⑦ 文字压在它上面；2026-10-13 新增）
@@ -294,9 +271,27 @@ public class ChipShopScreen extends AbstractContainerScreen<ChipShopMenu> {
         // ⑩ 容器槽位 tooltip 由原版 AbstractContainerScreen#render 收尾绘制；筹码格 tooltip 由本类覆写的 render 补画
     }
 
+    private void renderEquippedSchools(GuiGraphics guiGraphics) {
+        int mask = this.getMenu().equippedSchoolMask();
+        if (mask == 0) {
+            return;
+        }
+        int width = Integer.bitCount(mask) * (SCHOOL_ICON_SIZE + SCHOOL_ICON_GAP) - SCHOOL_ICON_GAP;
+        int x = SCHOOL_ICON_RIGHT_X - width;
+        for (int index = 0; index < SCHOOL_ICONS.size(); index++) {
+            if ((mask & (1 << index)) == 0) {
+                continue;
+            }
+            guiGraphics.blit(SCHOOL_ICONS.get(index), stripX(x), stripY(SCHOOL_ICON_Y),
+                    SCHOOL_ICON_SIZE, SCHOOL_ICON_SIZE, 0.0F, 0.0F, SCHOOL_ICON_SRC_SIZE, SCHOOL_ICON_SRC_SIZE,
+                    SCHOOL_ICON_SRC_SIZE, SCHOOL_ICON_SRC_SIZE);
+            x += SCHOOL_ICON_SIZE + SCHOOL_ICON_GAP;
+        }
+    }
+
     /**
      * ④ + ⑤：三个筹码位的品质外框（28x28 纯描边环）与 24x24 物品图标（空筹码位两者都不画）。
-     * <p>2026-10-22 用户裁决：品质外框**恢复绘制**（三色描边环 = 稀有 / 史诗 / 传奇）；2026-10-21 的
+     * <p>品质外框**恢复绘制**（三色描边环 = 稀有 / 史诗 / 传奇）；2026-10-21 的
      * 「无边框」只针对**图标素材本身**，图标仍按 28x28 格位内缩 {@link #CHIP_ICON_OFF} 居中画在外框内侧。
      */
     private void renderOffers(GuiGraphics guiGraphics) {
@@ -425,7 +420,7 @@ public class ChipShopScreen extends AbstractContainerScreen<ChipShopMenu> {
     }
 
     /**
-     * cell1..3 筹码名（2026-10-13）：
+     * cell1..3 筹码名：
      * <ul>
      *   <li>空候选 ⇒ 维持 {@link #drawLabel} 的「无」灰字居中（不滚）；</li>
      *   <li>非空且文本宽 ≤ {@link #CHIP_NAME_INNER_W}(38) ⇒ 居中（现状口径，不滚）；</li>

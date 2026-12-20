@@ -1,7 +1,23 @@
 package com.merlinkitsune.astral_dice.combat;
 
+import com.merlinkitsune.astral_dice.advancement.Attempt;
+
+import com.merlinkitsune.astral_dice.item.chip.BattleChipItem;
+import com.merlinkitsune.astral_dice.item.sign.SignEquipCheck;
+import com.merlinkitsune.astral_dice.item.sign.SouriSignItem;
+import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
+import com.merlinkitsune.astral_dice.item.sign.ZhaoSignItem;
+import com.merlinkitsune.astral_dice.item.sign.MisakiSkill;
+import com.merlinkitsune.astral_dice.item.sign.SignSkillUpgrade;
+import com.merlinkitsune.starengine.combat.CombatFormula;
 import com.merlinkitsune.astral_dice.AstralDiceMod;
+import com.merlinkitsune.astral_dice.component.AstralGameplayConstants;
+import com.merlinkitsune.astral_dice.effect.BerserkEffect;
+import com.merlinkitsune.astral_dice.effect.KingPowerEffect;
+import com.merlinkitsune.astral_dice.effect.BlueCurseEffect;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
+import com.merlinkitsune.astral_dice.effect.UnwaveringEffect;
+import com.merlinkitsune.astral_dice.effect.DragonRoarBreakEffect;
 import com.merlinkitsune.astral_dice.component.AppliedStone;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.component.ModDataComponents;
@@ -18,6 +34,7 @@ import com.merlinkitsune.astral_dice.item.chip.FlashlightBurstChipItem;
 import com.merlinkitsune.astral_dice.item.chip.CutterBladeChipItem;
 import com.merlinkitsune.astral_dice.item.sign.FenSignItem;
 import com.merlinkitsune.astral_dice.item.sign.NancyLuSignItem;
+import com.merlinkitsune.astral_dice.item.sign.MosesEnigmaticLink;
 import com.merlinkitsune.astral_dice.item.sign.MosesSignItem;
 import com.merlinkitsune.astral_dice.effect.WeaknessRevealEffect;
 import com.merlinkitsune.astral_dice.item.sign.JasmineSignItem;
@@ -32,16 +49,20 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.core.Holder;
+import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.effect.MobEffects;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import top.theillusivec4.curios.api.CuriosApi;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -54,15 +75,13 @@ import com.merlinkitsune.starengine.api.combat.HostileTargets;
  * 骰神赐福攻防修饰器注册表:管理攻击力/防御力修饰器的有序注册与内置修饰器。
  *
  * 内置修饰器覆盖:
- * - 效果类加成(王之力/狂暴/力量 / 抗性);
+ * - 受击修饰和独立追加伤害
  * - 卡牌掷骰(攻击/防御);
  * - 全部立牌与筹码的战斗加成(护法 misaki/扫地机 jasmine/吸血鬼 papara/秘密侦探 bonnie/
- *   上班族 padman/调查阶段,以及美工刀/瞄具/标靶/手电筒等筹码)。
+ *   上班族 padman/隐匿调查,以及美工刀/瞄具/标靶/手电筒等筹码)。
  *
  * 防御力规范(必须遵守):**仅战斗牌(防御牌)参与骰战防御修饰器**(只有防御牌数值是区间变动,
- * 由 {@link CardRegistry} 掷骰);效果牌/立牌/筹码提供的防御力一律折算为真实护甲
- * (1 防御力 = 1÷护甲系数 护甲值),经 {@link #setDefenseArmorBonus} 挂到玩家 ARMOR 属性——
- * 骰战经护甲项(护甲×0.30,取自库 CombatFormula)自动计入,原版伤害管线(骰战伤害无穿透标志)同样按真实护甲减伤。
+ * 由 {@link CardRegistry} 掷骰。固定防御点数先计入，护甲与韧性随后折算。
  *
  * 附属内容(新立牌/筹码/效果/联动)实现 {@link AttackPowerModifier} / {@link DefensePowerModifier}
  * 并通过 register 注册即可影响攻防,无需修改 DiceCombatEvents 主流程。
@@ -75,6 +94,7 @@ public final class DiceCombatModifiers {
     // 额外加伤修饰器表(与攻击力修饰器**分离**:见 extraDamageOf 的口径说明)
     private static final List<ExtraDamageModifier> EXTRA_DAMAGE_MODIFIERS = new ArrayList<>();
 
+    private static final List<AttackPowerModifier> BUILTIN_ATTACK_MODIFIERS = new ArrayList<>();
     private static final List<AttackPowerModifier> ATTACK_MODIFIERS = new ArrayList<>();
     private static final List<DefensePowerModifier> DEFENSE_MODIFIERS = new ArrayList<>();
 
@@ -91,12 +111,21 @@ public final class DiceCombatModifiers {
         DEFENSE_MODIFIERS.add(modifier);
     }
 
+    static double builtinAttackPower(DiceCombatContext ctx, double attack) {
+        if (ctx != null) {
+            for (AttackPowerModifier modifier : BUILTIN_ATTACK_MODIFIERS) {
+                attack = modifier.apply(ctx, attack);
+            }
+        }
+        return attack;
+    }
+
     public static List<AttackPowerModifier> attackModifiers() {
         return List.copyOf(ATTACK_MODIFIERS);
     }
 
     /**
-     * **额外加伤**唯一求值入口:命中落地后按独立伤害类型({@code astral_dice:extra_damage})单独结算的加伤合计。
+     * **额外加伤**修饰器在这里汇总，结算时与状态属性增量合并为一次 {@code astral_dice:extra_damage} 命中。
      *
      * <p>与 {@link #attackModifiers()} **分离**:这些加伤不得并进「攻击力」—— 否则会污染依赖「攻击力快照」
      * 的效果(教主立牌降神的「狐光攻击基数」)⇒ 2026-09-25 用户裁决拆成独立通道,文案一律称「攻击伤害」
@@ -109,6 +138,47 @@ public final class DiceCombatModifiers {
             sum += Math.max(0, modifier.extraDamage(ctx));
         }
         return sum;
+    }
+
+    /** 由立牌、筹码和效果牌状态直接提供的攻击点数。 */
+    static int statusAttackPower(LivingEntity attacker) {
+        var kingPower = attacker.getEffect(ModEffects.KING_POWER);
+        var berserk = attacker.getEffect(ModEffects.BERSERK);
+        int bonus = (kingPower == null ? 0 : KingPowerEffect.ATTACK_BONUS_PER_LEVEL * AstralGameplayConstants.stackedEffectLevel(kingPower.getAmplifier()))
+                + (berserk == null ? 0 : BerserkEffect.ATTACK_BONUS_PER_LEVEL * AstralGameplayConstants.stackedEffectLevel(berserk.getAmplifier()));
+        if (attacker.hasEffect(ModEffects.HOLY_SWORD_GUARD)) bonus += 2;
+        bonus += com.merlinkitsune.astral_dice.effect.ConcealmentEffect.attackBonus(attacker);
+        if (attacker.hasEffect(ModEffects.FEN_FRENZY)
+                && CurioSlotUtil.hasDiceEquipped(attacker)) {
+            bonus += attacker instanceof Player holder ? SignSkillUpgrade.FEN_ACTIVE_ATTACK.value(holder, 3) : 3;
+        }
+        if (attacker instanceof Player player) {
+            var energy = player.getEffect(ModEffects.SUPER_ENERGY);
+            if (energy != null) bonus += 2 * Math.min(10, energy.getAmplifier() + 1);
+            if (player.hasEffect(ModEffects.GOURD_DRINK)) {
+                bonus += (int) com.merlinkitsune.astral_dice.effect.GourdDrinkEffect.ATTACK_BONUS;
+            }
+            if (player.hasEffect(ModEffects.IMMORTAL_BREW)) {
+                bonus += (int) com.merlinkitsune.astral_dice.effect.ImmortalBrewEffect.ATTACK_BONUS;
+            }
+            if (SouriSignItem.isEquipped(player) && player.hasEffect(ModEffects.SOURI_DRAGON)) {
+                bonus += com.merlinkitsune.astral_dice.item.sign.SouriSignManager.getGoldScales(player)
+                        * com.merlinkitsune.astral_dice.item.sign.SouriSignManager.ATTACK_PER_SCALE;
+            }
+
+            bonus += NancyLuSignItem.getActiveAttackBonus(player);
+            if (MosesSignItem.isEquipped(player)) bonus += WeaknessRevealEffect.attackBonus(player);
+        }
+        if (attacker.hasEffect(ModEffects.MISAKI_BURST)
+                && !SignEquipCheck.findActiveSign(attacker, ModItems.MISAKI_SIGN.get()).isEmpty()) {
+            bonus += MisakiSkill.ACTIVE_ATTACK_BONUS;
+        }
+        bonus += ZhaoSignItem.activeOverflowAttackBonus(attacker);
+        return bonus;
+    }
+
+    static int investigationAttackPower(LivingEntity attacker, LivingEntity target) {
+        return 0;
     }
 
     /** 额外加伤修饰器:返回本次命中应额外结算的点数(0 = 不适用)。 */
@@ -158,6 +228,47 @@ public final class DiceCombatModifiers {
     }
 
     /** 本次伤害应应用的受击侧倍率乘积(纯函数,不落地状态) */
+    /** Flat +1 damage when target has Marked across all damage types (excluding derivative extra_damage sub-hits). */
+    static int baseMarkDamageBonus(LivingEntity target, DamageSource source) {
+        if (source.is(com.merlinkitsune.astral_dice.damage.ModDamageTypes.EXTRA_DAMAGE)) return 0;
+        return MarkManager.getLevel(target) > 0 ? 1 : 0;
+    }
+
+    /** Bonus damage from Concealment II (+1.0x Marked) / III (+1.5x Marked, +1.0x extra vs Boss); keeps fractions. */
+    static double concealmentMarkDamageBonus(LivingEntity target, DamageSource source) {
+        if (!(source.getEntity() instanceof Player player) || player == target) return 0.0D;
+        if (source.is(com.merlinkitsune.astral_dice.damage.ModDamageTypes.EXTRA_DAMAGE)
+                || source.is(com.merlinkitsune.astral_dice.damage.ModDamageTypes.UNREDUCIBLE_DAMAGE)) {
+            return 0.0D;
+        }
+        double bonus = com.merlinkitsune.astral_dice.effect.ConcealmentEffect.markedBonusDamage(player, target);
+        if (bonus > 0.0D && !player.level().isClientSide()) {
+            var stage = Attempt.find(player, "investigation");
+            if (stage != null && stage.ready) stage.target = target.getUUID();
+        }
+        return bonus;
+    }
+
+    /** Fixed damage from signs that reward attacking marked targets. */
+    static int markedTargetDamageBonus(LivingEntity target, DamageSource source) {
+        if (!(source.getEntity() instanceof Player player) || player == target) return 0;
+        if (source.is(com.merlinkitsune.astral_dice.damage.ModDamageTypes.EXTRA_DAMAGE)
+                || source.is(com.merlinkitsune.astral_dice.damage.ModDamageTypes.UNREDUCIBLE_DAMAGE)) {
+            return 0;
+        }
+        int bonus = MarkManager.getLevel(target) > 0 && hasCurio(player, ModItems.BONNIE_SIGN.get())
+                ? SignSkillUpgrade.BONNIE_MARK_DAMAGE.value(player, 3) : 0;
+        int abyssStacks = com.merlinkitsune.astral_dice.item.AbyssMarkManager.getStacks(target);
+        java.util.UUID abyssOwner = abyssStacks > 0
+                ? com.merlinkitsune.astral_dice.item.AbyssMarkManager.getOwner(target) : null;
+        if (abyssOwner != null
+                && abyssOwner.equals(player.getUUID())
+                && com.merlinkitsune.astral_dice.item.sign.SykesSignItem.wearsSign(player)) {
+            bonus += abyssStacks;
+        }
+        return bonus;
+    }
+
     private static double victimDamageFactor(LivingEntity victim, DamageSource source) {
         if (victim == null) return 1.0;
         double factor = 1.0;
@@ -223,16 +334,106 @@ public final class DiceCombatModifiers {
         return armorValueForDefensePoints(defensePoints, entity instanceof Player);
     }
 
-    /**
-     * **有效护甲**(防御力换算与骰战结算的唯一读法):取 ARMOR 属性的 double 终值。
-     *
-     * <p>不能用 {@code LivingEntity#getArmorValue()}:它是 {@code Mth.floor(ARMOR)},而本模组
-     * 折算出的护甲常带小数(如「防御力 +8」= 26.6667 护甲)⇒ 先截断会让防御力少算 1 点
-     * (2 + 26 x 0.30 = 9.8 ⇒ 9,而非 10;2026-10-25 实机暴露)。护甲上限已移除,不需要再钳制。
-     */
-    public static double effectiveArmorPoints(net.minecraft.world.entity.LivingEntity entity) {
-        if (entity == null) return 0.0D;
-        return Math.max(0.0D, entity.getAttributeValue(Attributes.ARMOR));
+    private record DefenseAttribute(double weighted, double astral) {}
+
+    private static final EquipmentSlot[] EQUIPMENT_SLOTS = EquipmentSlot.values();
+
+    /** Read each slot's own modifiers for the base-defense readout. */
+    static int equipmentDefenseOf(Player player) {
+        var armor = new HashMap<Identifier, AttributeModifier>();
+        var toughness = new HashMap<Identifier, AttributeModifier>();
+        for (EquipmentSlot slot : EQUIPMENT_SLOTS) {
+            ItemStack stack = player.getItemBySlot(slot);
+            if (stack.isEmpty()) continue;
+            var equipment = stack.getOrDefault(DataComponents.ATTRIBUTE_MODIFIERS, ItemAttributeModifiers.EMPTY);
+            equipment.forEach(slot, (attribute, modifier) -> {
+                if (attribute.equals(Attributes.ARMOR)) armor.put(modifier.id(), modifier);
+                if (attribute.equals(Attributes.ARMOR_TOUGHNESS)) toughness.put(modifier.id(), modifier);
+            });
+        }
+        double armorPoints = equipmentAttributeValue(player.getAttribute(Attributes.ARMOR), armor.values());
+        double toughnessPoints = equipmentAttributeValue(player.getAttribute(Attributes.ARMOR_TOUGHNESS), toughness.values());
+        double defense = armorPoints * CombatFormula.PLAYER_ARMOR_COEF + toughnessPoints * CombatFormula.PLAYER_TOUGHNESS_COEF;
+        return (int) Math.floor(defense + 1.0E-6D);
+    }
+
+    private static double equipmentAttributeValue(AttributeInstance instance, Iterable<AttributeModifier> equipment) {
+        if (instance == null) return 0.0;
+        var adjustment = new AttributeAdjustment();
+        for (AttributeModifier modifier : equipment) applyAttributeModifier(adjustment, modifier);
+        return instance.getAttribute().value().sanitizeValue(adjustment.value(instance.getBaseValue()));
+    }
+
+    /** 护甲与韧性、固定防御和属性权重在显示与战斗中采用同一口径。 */
+    public static int defensePowerBeforeRolls(LivingEntity entity) {
+        double defense = defensePowerBeforeRolls(entity, false, 0.0);
+        return (int) Math.floor(defense + 1.0E-6D);
+    }
+
+    static double defensePowerBeforeRolls(LivingEntity entity, boolean bypassArmor, double modifier) {
+        double defense = Math.max(0.0, defensePower(entity, bypassArmor) + modifier);
+        return entity instanceof Player ? defense : Math.floor(defense + 1.0E-6D);
+    }
+
+    private static double defensePower(LivingEntity entity, boolean bypassArmor) {
+        var armorAttribute = entity.getAttribute(Attributes.ARMOR);
+        var toughnessAttribute = entity.getAttribute(Attributes.ARMOR_TOUGHNESS);
+        boolean player = entity instanceof Player;
+        boolean checkCurse = player && !bypassArmor;
+        var armorCurse = checkCurse ? MosesEnigmaticLink.armorCurseModifier(armorAttribute) : null;
+        var toughnessCurse = checkCurse ? MosesEnigmaticLink.armorCurseModifier(toughnessAttribute) : null;
+        boolean suppressCurse = (armorCurse != null || toughnessCurse != null)
+                && MosesEnigmaticLink.isActive((Player) entity);
+        var armor = defenseAttribute(armorAttribute, bypassArmor, suppressCurse ? armorCurse : null);
+        var toughness = defenseAttribute(toughnessAttribute, bypassArmor, suppressCurse ? toughnessCurse : null);
+        var unwavering = entity.getEffect(ModEffects.UNWAVERING);
+        double astral = unwavering == null ? 0.0 : UnwaveringEffect.defensePoints(unwavering.getAmplifier());
+        if (entity.hasEffect(ModEffects.BLUE_CURSE)) astral -= BlueCurseEffect.DEFENSE_PENALTY;
+        double armorCoefficient = player ? CombatFormula.PLAYER_ARMOR_COEF : CombatFormula.MOB_ARMOR_COEF;
+        double toughnessCoefficient = player ? CombatFormula.PLAYER_TOUGHNESS_COEF : CombatFormula.MOB_TOUGHNESS_COEF;
+        astral += armor.astral() * armorCoefficient + toughness.astral() * toughnessCoefficient;
+        if (bypassArmor) return astral;
+
+        // The native armor and toughness operands already include their attribute adjustments.
+        return astral + armor.weighted() * armorCoefficient + toughness.weighted() * toughnessCoefficient;
+    }
+
+    /** Native armor and toughness include all modifiers except a temporarily suppressed ring curse. */
+    public static double vanillaArmorAttribute(LivingEntity entity, Holder<Attribute> attribute) {
+        if (entity instanceof Player player) {
+            AttributeInstance instance = entity.getAttribute(attribute);
+            AttributeModifier curse = MosesEnigmaticLink.armorCurseModifier(instance);
+            if (curse != null && MosesEnigmaticLink.isActive(player)) {
+                var adjustment = new AttributeAdjustment();
+                for (AttributeModifier modifier : instance.getModifiers()) {
+                    if (modifier != curse) applyAttributeModifier(adjustment, modifier);
+                }
+                return instance.getAttribute().value().sanitizeValue(adjustment.value(instance.getBaseValue()));
+            }
+        }
+        return entity.getAttributeValue(attribute);
+    }
+
+    private static DefenseAttribute defenseAttribute(AttributeInstance instance, boolean bypassArmor,
+                                                     AttributeModifier ignoredCurse) {
+        if (instance == null) return new DefenseAttribute(0.0, 0.0);
+        double astral = 0.0;
+        var weighted = new AttributeAdjustment();
+        for (AttributeModifier modifier : instance.getModifiers()) {
+            if (modifier == ignoredCurse) continue;
+            if (UnwaveringEffect.ARMOR_MODIFIER_ID.equals(modifier.id())) continue;
+            if (isAstralFlatModifier(modifier)) {
+                astral += modifier.amount();
+            } else if (!bypassArmor) {
+                if (DragonRoarBreakEffect.ARMOR_MODIFIER_ID.equals(modifier.id())) {
+                    astral += modifier.amount();
+                } else {
+                    applyAttributeModifier(weighted, modifier);
+                }
+            }
+        }
+        if (bypassArmor) return new DefenseAttribute(0.0, astral);
+        return new DefenseAttribute(instance.getAttribute().value().sanitizeValue(weighted.value(instance.getBaseValue())), astral);
     }
 
     /**
@@ -241,27 +442,11 @@ public final class DiceCombatModifiers {
      * 通过瞬态 ARMOR 属性修饰器施加:仅当数值变化时才增删(避免每 tick 属性同步)。
      * 数值 ≤ 0 时移除修饰器(护甲属性下限 0,负防御自然失效)。
      *
-     * <p><b>口径修正(2026-10-25 用户裁决)</b>:旧实现按固定「×2.0 护甲」折算 —— 那只是旧防御公式「2 + 护甲÷2」的遗留
+     * <p><b>口径修正</b>:旧实现按固定「×2.0 护甲」折算 —— 那只是旧防御公式「2 + 护甲÷2」的遗留
      * (当时 2 护甲恰 = 1 防御力)。公式改为「2 + 护甲×0.30 + 0.85×韧性」后,同一折算只兑现 60% 的
      * {@code defensePoints} ⇒ 文案「防御力 +X」与实机读数不符(数值口径失真)。现按系数倒数换算:
      * 玩家 +X 防御力落 +X 防御力(≈3.33X 护甲),生物按 0.40 系数(2.5X 护甲)。
      */
-    static {
-        registerAttackModifier((ctx, attackPower) -> {
-            if (ctx.attacker.level().isClientSide()) return attackPower;
-            if (ctx.attacker.hasEffect(com.merlinkitsune.astral_dice.effect.ModEffects.HOLY_SWORD_GUARD)) {
-                attackPower += 2.0;
-            }
-            if (ctx.attacker instanceof Player player) {
-                var energy = player.getEffect(com.merlinkitsune.astral_dice.effect.ModEffects.SUPER_ENERGY);
-                if (energy != null) {
-                    attackPower += 2.0 * Math.min(10, energy.getAmplifier() + 1);
-                }
-            }
-            return attackPower;
-        });
-    }
-
     public static void setDefenseArmorBonus(Player player, String modifierKey, int defensePoints) {
         if (player == null || player.level().isClientSide()) return;
         AttributeInstance attr = player.getAttribute(Attributes.ARMOR);
@@ -295,7 +480,7 @@ public final class DiceCombatModifiers {
      *
      * <p>与 {@link #setDefenseArmorBonus} 同一口径：效果牌/立牌/事件提供的<b>攻击力点数</b>直接挂到
      * {@code ATTACK_DAMAGE} 属性（系数 1.0），由 {@link #attackPowerOf} 自动计入本模组的攻击力模型；
-     * 传 {@code attackPoints <= 0} 表示移除。**瞬态**：死亡/重登即丢失（用户裁决 2026-10-10）。
+     * 传 {@code attackPoints <= 0} 表示移除。**瞬态**：死亡/重登即丢失。
      *
      * <p>用 {@code LivingEntity} 形参是为了同时服务敌对生物（「雷暴将至」给范围内怪物 +2 攻击力）。
      */
@@ -349,7 +534,7 @@ public final class DiceCombatModifiers {
 
 
     /**
-     * **战斗牌专用掷骰**(2026-09-26 用户裁决):单次随机 + **点数越高命中率越低**。
+     * **战斗牌专用掷骰**:单次随机 + **点数越高命中率越低**。
      *
      * <p>取值范围 {@code [min, max]};令 {@code n = max - min + 1}、{@code j = 结果 - min}(0 基),
      * 权重 {@code w(j) = (2n - 1) - j} —— 最低点权重 {@code 2n-1}、最高点权重 {@code n}(比 ≈ 2:1),
@@ -380,7 +565,7 @@ public final class DiceCombatModifiers {
     }
 
     // 玩家是否佩戴指定 Curios 物品
-    /** G6(2026-11-08)：玩家专属修饰器在注册生物上按「不适用」跳过。 */
+    /** G6：玩家专属修饰器在注册生物上按「不适用」跳过。 */
     private static Player playerOrNull(DiceCombatContext ctx) {
         return ctx != null && ctx.attacker instanceof Player p ? p : null;
     }
@@ -394,33 +579,14 @@ public final class DiceCombatModifiers {
     }
 
     static {
-        // === 内置:效果类攻击加成(王之力/狂暴/力量) ===
-        registerAttackModifier((ctx, ap) -> {
-            var kingPower = ctx.attacker.getEffect(ModEffects.KING_POWER);
-            if (kingPower != null) {
-                ap += 5 * (kingPower.getAmplifier() + 1);
-            }
-            var berserk = ctx.attacker.getEffect(ModEffects.BERSERK);
-            if (berserk != null) {
-                ap += 3 * (berserk.getAmplifier() + 1);
-            }
-            return ap;
-        });
-        registerAttackModifier((ctx, ap) -> {
-            var strength = ctx.attacker.getEffect(MobEffects.STRENGTH);
-            if (strength != null) {
-                ap += (strength.getAmplifier() + 1) * 2;
-            }
-            return ap;
-        });
-
         // === 内置:攻击卡掷骰(仅收集结果写入上下文,不直接修改攻击力;
         //       骰点+卡牌总和作为 diceAttackBonus 统一经七咒减益后在主方法加入) ===
-        registerAttackModifier((ctx, ap) -> {
-            // 显示口径不掷卡：骰战里的随机点数不属于「固定攻击力」，不得进 HUD（2026-10-25 用户裁决）
+        BUILTIN_ATTACK_MODIFIERS.add((ctx, ap) -> {
+            // 显示口径不掷卡：骰战里的随机点数不属于「固定攻击力」，不得进 HUD
             if (ctx.displaySnapshot) return ap;
             int sum = 0;
             for (AppliedStone stone : ctx.enhancement.appliedStones()) {
+                if (stone.deferred() || (ctx.counterattack && CardRegistry.isDefense(stone.type()))) continue;
                 // 掷骰逻辑统一由 CardRegistry 提供(含 shadow_strike/charge/full_power/meito 等特殊卡)
                 // 玻璃骰子:攻击牌点数始终取最大值
                 sum += CardRegistry.roll(stone.type(), ctx, ctx.attackerCardsMax);
@@ -429,8 +595,8 @@ public final class DiceCombatModifiers {
             return ap;
         });
 
-        // === 内置:护法立牌(misaki)被动与爆发 ===
-        registerAttackModifier((ctx, ap) -> {
+        // === 内置:护法立牌(misaki)剑气 ===
+        BUILTIN_ATTACK_MODIFIERS.add((ctx, ap) -> {
             // 被动:层数基础伤害加成(1层+1,2层+2,3层+5)
             if (ctx.misakiStacks > 0) {
                 ap += switch (ctx.misakiStacks) {
@@ -439,10 +605,6 @@ public final class DiceCombatModifiers {
                     case 3 -> 5;
                     default -> 0;
                 };
-            }
-            // 爆发期间伤害 +4
-            if (ctx.misakiBurst) {
-                    ap += 4;
             }
             return ap;
         });
@@ -458,7 +620,7 @@ public final class DiceCombatModifiers {
         //   口径内生效。这是 2026-09-25「三项不进攻击力以免污染降神快照」的初衷被本次需求**覆盖**
         //   后的必然结果,不是缺陷(2026-09-26 用户明确选择「进攻击力,快照含它」)。
         // ⚠️ ②「每枚各计 1 份」同样是 2026-09-26 用户裁决:两枚美工刀同时装备 ⇒ 治愈部分**叠加两次**。
-        registerAttackModifier((ctx, ap) -> {
+        BUILTIN_ATTACK_MODIFIERS.add((ctx, ap) -> {
             if (skipOnClient(ctx)) return ap;
             if (!CutterChipItem.isActive(ctx.attacker)) return ap;
             if (hasCurio(ctx.attacker, ModItems.CUTTER_CHIP.get())) ap += CutterChipItem.BASE_ATTACK;
@@ -477,29 +639,37 @@ public final class DiceCombatModifiers {
             return healing * copies;
         });
 
-        // 普通瞄具的固定攻击力始终生效。赐福期间，两种瞄具都可施加标记。
-        registerAttackModifier((ctx, ap) -> {
+        // === 普通瞄具与鹰眼瞄具：赐福期间施加标记，鹰眼另有额外加伤。 ===
+        // ⚠️ 「瞄具类攻击实际上受**骰神赐福门控** —— 不按骰神赐福模式攻击目标
+        //   (近战类)则不应该触发」⇒ 标记与鹰眼的 ×2 都要求 `DICE_BLESSING` 生效;
+        //   普通瞄具的固定 +2 仍**无条件**(与 tooltip 同源:「攻击力 +2。骰神赐福期间攻击时对目标施加 1 层标记」)。
+        //   旧实现只判「是否佩戴」⇒ 未处于赐福期间也会施加标记/加成,与文案不符,本次补齐门控。
+        BUILTIN_ATTACK_MODIFIERS.add((ctx, ap) -> {
             if (skipOnClient(ctx)) return ap;
-            boolean blessed = ctx.attacker.hasEffect(ModEffects.DICE_BLESSING) && !ctx.displaySnapshot;
-            boolean markOnHit = blessed && ctx.event != null;
-            // 骰战参与者的生物近战也结算追加伤害，但没有玩家伤害事件上下文。
-            boolean eagleScope = blessed && ctx.meleeHit
-                    && hasCurio(ctx.attacker, ModItems.EAGLE_SCOPE_CHIP.get());
-            if (eagleScope) {
-                ctx.eagleScopeMarkLevel = MarkManager.getLevel(ctx.target);
-            }
+            boolean blessed = ctx.attacker.hasEffect(ModEffects.DICE_BLESSING);
             if (hasCurio(ctx.attacker, ModItems.SCOPE_CHIP.get())) {
                 ap += 2;
-                if (markOnHit) MarkManager.apply(ctx.target);
+                if (blessed && ctx.event != null) MarkManager.apply(ctx.target);
             }
-            if (eagleScope && markOnHit) MarkManager.apply(ctx.target);
+            if (hasCurio(ctx.attacker, ModItems.EAGLE_SCOPE_CHIP.get())) {
+                if (blessed && !ctx.displaySnapshot) {
+                    ctx.eagleScopeMarkLevel = MarkManager.getLevel(ctx.target);
+                    if (ctx.event != null) MarkManager.apply(ctx.target);
+                }
+            }
             return ap;
         });
-        registerExtraDamageModifier(ctx -> ctx.eagleScopeMarkLevel * EagleScopeChipItem.DAMAGE_PER_MARK);
+
+        // 鹰眼取本次施加标记前的层数计算独立追加伤害。
+        registerExtraDamageModifier(ctx -> {
+            if (ctx.attacker.level().isClientSide() || ctx.eagleScopeMarkLevel <= 0) return 0;
+            if (!hasCurio(ctx.attacker, ModItems.EAGLE_SCOPE_CHIP.get())) return 0;
+            return ctx.eagleScopeMarkLevel * EagleScopeChipItem.DAMAGE_PER_MARK;
+        });
 
         // === 内置:标靶(攻击力+1) ===
         // 手电筒-强光(每 4 星光 +1)自 2026-09-25 起改为**额外加伤**(见下方专属块)。
-        registerAttackModifier((ctx, ap) -> {
+        BUILTIN_ATTACK_MODIFIERS.add((ctx, ap) -> {
             if (hasCurio(ctx.attacker, ModItems.TARGET_CHIP.get())) {
                 ap += 1;
             }
@@ -518,7 +688,7 @@ public final class DiceCombatModifiers {
         });
 
         // === 内置:电流剑(每 4 点充能 +1 攻击力) ===
-        registerAttackModifier((ctx, ap) -> {
+        BUILTIN_ATTACK_MODIFIERS.add((ctx, ap) -> {
             Player __g6p = playerOrNull(ctx);
             if (skipOnClient(ctx)) return ap;
             if (__g6p != null) ap += ElectricSwordChipItem.getAttackBonus(__g6p);
@@ -526,7 +696,7 @@ public final class DiceCombatModifiers {
         });
 
         // === 内置:高级外设(充能 ≥ 4 时攻击力 +4) ===
-        registerAttackModifier((ctx, ap) -> {
+        BUILTIN_ATTACK_MODIFIERS.add((ctx, ap) -> {
             Player __g6p = playerOrNull(ctx);
             if (skipOnClient(ctx)) return ap;
             if (__g6p != null) ap += AdvancedPeripheralsChipItem.getAttackBonus(__g6p);
@@ -534,11 +704,12 @@ public final class DiceCombatModifiers {
         });
 
         // === 内置:夹心饼干-美味(最大生命值超过 20 点的部分,每 4 点 +1 攻击力) ===
-        registerAttackModifier((ctx, ap) -> {
+        BUILTIN_ATTACK_MODIFIERS.add((ctx, ap) -> {
             Player __g6p = playerOrNull(ctx);
             Player p = __g6p;
             if (p == null) return ap;
             if (skipOnClient(ctx)) return ap;
+            ap += BattleChipItem.attackBonus(p);
             if (hasCurio(p, ModItems.SANDWICH_HIGH.get())) {
                 ap += com.merlinkitsune.astral_dice.item.chip.SandwichChipItem.getAttackBonus(p);
             }
@@ -546,33 +717,28 @@ public final class DiceCombatModifiers {
         });
 
         // === 内置:扫地机立牌(jasmine)攻击力增益 ===
-        registerAttackModifier((ctx, ap) -> {
+        BUILTIN_ATTACK_MODIFIERS.add((ctx, ap) -> {
             if (skipOnClient(ctx)) return ap;
-            var curios = CuriosApi.getCuriosInventory(ctx.attacker);
-            if (curios.isPresent()) {
-                var r = curios.get().findFirstCurio(s -> s.is(ModItems.JASMINE_SIGN.get()));
-                if (r.isPresent()) {
-                    ap += JasmineSignItem.getAttackBonus(r.get().stack());
+            ItemStack sign = SignEquipCheck.findActiveSign(ctx.attacker, ModItems.JASMINE_SIGN.get());
+            if (!sign.isEmpty()) {
+                ap += JasmineSignItem.getAttackBonus(sign);
+                if (ctx.attacker.hasEffect(ModEffects.JASMINE_SWEEP)) {
+                    ap += SignSkillUpgrade.JASMINE_ACTIVE_ATTACK.value(sign, 0);
                 }
             }
             return ap;
         });
 
-        // === 内置:吸血鬼立牌(papara)被动(半血或"汲取"期间攻击力+3) ===
-        registerAttackModifier((ctx, ap) -> {
-            Player __g6p = playerOrNull(ctx);
-            Player p = __g6p;
-            if (p == null) return ap;
-            if (skipOnClient(ctx)) return ap;
-            boolean active = p.getHealth() <= p.getMaxHealth() / 2.0f || p.hasEffect(ModEffects.PAPARA_BITE);
-            if (active && hasCurio(p, ModItems.PAPARA_SIGN.get())) {
-                ap += 3;
-            }
-            return ap;
+        // === 内置:吸血鬼立牌(papara)半血被动与汲取的攻击加成 ===
+        BUILTIN_ATTACK_MODIFIERS.add((ctx, ap) -> {
+            if (skipOnClient(ctx) || !(ctx.attacker instanceof Player player)) return ap;
+            boolean lowHealth = player.getHealth() <= player.getMaxHealth() / 2.0F;
+            if (!(lowHealth) || !hasCurio(player, ModItems.PAPARA_SIGN.get())) return ap;
+            return ap + SignSkillUpgrade.PAPARA_POWER.value(player, 3);
         });
 
         // === 内置:拳击手套(初级/中级/高级:骰神赐福攻击力 +1/+3/+5) ===
-        registerAttackModifier((ctx, ap) -> {
+        BUILTIN_ATTACK_MODIFIERS.add((ctx, ap) -> {
             if (hasCurio(ctx.attacker, ModItems.BOXING_GLOVES_LOW.get())) {
                 ap += BoxingGlovesChipItem.BONUS_LOW;
             }
@@ -586,7 +752,7 @@ public final class DiceCombatModifiers {
         });
 
         // === 额外加伤:星币锤(进入骰神赐福消耗星币,按持有总数 30% 加伤,赐福结束清除) ===
-        // 2026-09-25 用户裁决:由「攻击力修饰器」改为**额外加伤修饰器**(独立伤害类型)。
+        // 由「攻击力修饰器」改为**额外加伤修饰器**(独立伤害类型)。
         registerExtraDamageModifier(ctx -> {
             Player __g6p = playerOrNull(ctx);
             if (!hasCurio(ctx.attacker, ModItems.STAR_COIN_HAMMER.get())) return 0;
@@ -594,7 +760,7 @@ public final class DiceCombatModifiers {
         });
 
         // === 内置:诅咒之剑(装备时受青之诅咒;每击杀 1 个不少于 20 血的敌对目标攻击力 +1,上限由配置决定) ===
-        registerAttackModifier((ctx, ap) -> {
+        BUILTIN_ATTACK_MODIFIERS.add((ctx, ap) -> {
             Player __g6p = playerOrNull(ctx);
             if (hasCurio(ctx.attacker, ModItems.CURSED_SWORD.get())) {
                 if (__g6p != null) ap += ModAttachments.getCursedSwordBonus(__g6p);
@@ -603,7 +769,7 @@ public final class DiceCombatModifiers {
         });
 
         // === 内置:复仇之戟(拥有指定负面/诅咒效果时攻击力 +6,只触发一次不叠加) ===
-        registerAttackModifier((ctx, ap) -> {
+        BUILTIN_ATTACK_MODIFIERS.add((ctx, ap) -> {
             Player __g6p = playerOrNull(ctx);
             if (__g6p == null) return ap;
             if (skipOnClient(ctx)) return ap;
@@ -615,7 +781,7 @@ public final class DiceCombatModifiers {
         });
 
         // === 内置:大当家立牌(boss)被动:拥有养精蓄锐时攻击力 +2 ===
-        registerAttackModifier((ctx, ap) -> {
+        BUILTIN_ATTACK_MODIFIERS.add((ctx, ap) -> {
             Player __g6p = playerOrNull(ctx);
             if (__g6p == null) return ap;
             if (skipOnClient(ctx)) return ap;
@@ -626,103 +792,22 @@ public final class DiceCombatModifiers {
             return ap;
         });
 
-        // === 内置:大当家立牌(fen)主动"战斗爽":攻击力 +3(持续 1:00) ===
-        registerAttackModifier((ctx, ap) -> {
-            if (ctx.attacker.hasEffect(ModEffects.FEN_FRENZY)) {
-                ap += 3;
-            }
-            return ap;
+        // === 内置:骇客立牌(nancy_lu)被动攻击力 ===
+        BUILTIN_ATTACK_MODIFIERS.add((ctx, ap) -> {
+            if (skipOnClient(ctx) || !(ctx.attacker instanceof Player player)) return ap;
+            return ap + NancyLuSignItem.getAttackBonus(player);
         });
 
-        // === 内置:风水师立牌(zhao)主动「白泽赐福」—— 溢出治疗等量转化的攻击力(2026-09-26) ===
-        // 加成本身是玩家附件(整数化 + 取整余数留在另一个浮点累加器;唯一写入方 =
-        // ZhaoSignItem#onLivingHeal,唯一回收动作 = clearZhaoOverflowBonus,在"赐福结束/被移除/
-        // 死亡/重登"四条路径上幂等调用),故赐福不存在时该加算项必为 0(回收彻底、与其它来源互不影响)。
-        registerAttackModifier((ctx, ap) -> {
-            Player __g6p = playerOrNull(ctx);
-            if (skipOnClient(ctx)) return ap;
-            if (__g6p != null) ap += ModAttachments.getZhaoOverflowBonus(__g6p);
-            return ap;
-        });
-
-        // === 内置:骇客立牌(nancy_lu)被动攻击/主动远程侵入攻击力 ===
-        registerAttackModifier((ctx, ap) -> {
-            Player __g6p = playerOrNull(ctx);
-            if (skipOnClient(ctx)) return ap;
-            if (__g6p != null) ap += NancyLuSignItem.getAttackBonus(__g6p);
-            if (__g6p != null) ap += NancyLuSignItem.getActiveAttackBonus(__g6p);
-            return ap;
-        });
-
-        // === 内置:秘密侦探立牌(bonnie)被动(攻击带"标记"目标攻击力+3) ===
-        registerAttackModifier((ctx, ap) -> {
-            if (ctx.displaySnapshot || skipOnClient(ctx)) return ap;
-            if (MarkManager.getLevel(ctx.target) > 0 && hasCurio(ctx.attacker, ModItems.BONNIE_SIGN.get())) {
-                ap += 3;
-            }
-            return ap;
-        });
-        // === 内置:枪匠立牌(moses)弱点识破攻击力(每层 +1) ===
-        registerAttackModifier((ctx, ap) -> {
-            Player __g6p = playerOrNull(ctx);
-            if (__g6p == null) return ap;
-            if (skipOnClient(ctx)) return ap;
-            if (MosesSignItem.isEquipped(__g6p)) {
-                if (__g6p != null) ap += WeaknessRevealEffect.getStacks(__g6p);
-            }
-            return ap;
-        });
-
-
-        // === 内置:调查阶段增益(阶段 II 及以上对非 boss 敌对目标/真相揭露对 boss) ===
-        registerAttackModifier((ctx, ap) -> {
-            var investigation = ctx.attacker.getEffect(ModEffects.INVESTIGATION_BONUS);
-            if (investigation == null) return ap;
-            int stage = investigation.getAmplifier(); // 1=I,2=II,3=III,4=真相揭露(I 无攻击加成)
-            int markLevel = MarkManager.getLevel(ctx.target);
-            boolean isBoss = BossEntityUtil.isBossEntity(ctx.target);
-            // 2026-09-24 口径统一:改用**法伤链同一闸门** isBlessingTarget(比 HostileTargets 更宽:
-            // 含非同队玩家 / Boss / 会反击的中立怪)⇒ 与骰神赐福、贯穿之铳、忍术飞镖一致
-            boolean isHostile = com.merlinkitsune.astral_dice.combat.DiceCombatEvents
-                    .isBlessingTarget(ctx.target, ctx.attacker);
-            if (!isBoss && isHostile) {
-                if (stage >= 3) {
-                    ap += 2 + markLevel;
-                } else if (stage == 2) {
-                    ap += 2;
-                }
-            } else if (isBoss && stage == 4) {
-                ap += 2 + markLevel * 2;
-            }
-            return ap;
-        });
-
-        // === 额外加伤:秘密侦探「调查阶段」—— 隐匿被攻击解除后追加「目标标记层数」伤害(2026-09-28 用户裁决) ===
-        // 条件:调查阶段增益仍在 且 隐匿**已解除**(判据见 ConcealmentEffect#revealedMarkDamage);
-        // 走独立伤害类型(不进骰战攻击力),与上方调查阶段的攻击力加成**互不替代**(两者可同时生效)。
-        // ⚠️ 闸门沿用 isBlessingTarget:只有"骰战适用目标"才追加(与上方同源)。
-        registerExtraDamageModifier(ctx -> {
-            Player __g6p = playerOrNull(ctx);
-            if (__g6p == null) return 0;
-            if (__g6p.level().isClientSide()) return 0;
-            if (!com.merlinkitsune.astral_dice.combat.DiceCombatEvents
-                    .isBlessingTarget(ctx.target, __g6p)) return 0;
-            return com.merlinkitsune.astral_dice.effect.ConcealmentEffect
-                    .revealedMarkDamage(__g6p, ctx.target);
-        });
+        // 隐匿 II / III 对带标记目标的追伤已移至 concealmentMarkDamageBonus（保留小数，覆盖近战/远程/法术等独立攻击）。
 
         // === 内置:上班族立牌(padman)攻击力增益 + 破防标志 ===
-        registerAttackModifier((ctx, ap) -> {
+        BUILTIN_ATTACK_MODIFIERS.add((ctx, ap) -> {
             if (skipOnClient(ctx)) return ap;
-            var curios = CuriosApi.getCuriosInventory(ctx.attacker);
-            if (curios.isPresent()) {
-                var r = curios.get().findFirstCurio(s -> s.is(ModItems.PADMAN_SIGN.get()));
-                if (r.isPresent()) {
-                    ItemStack stack = r.get().stack();
-                    ap += PadmanSignItem.getAttackBonus(stack);
-                    if (ctx.baseDice == 6) {
-                        ctx.padmanDefBypass = true;
-                    }
+            ItemStack sign = SignEquipCheck.findActiveSign(ctx.attacker, ModItems.PADMAN_SIGN.get());
+            if (!sign.isEmpty()) {
+                ap += PadmanSignItem.getAttackBonus(sign);
+                if (ctx.baseDice == 6 && !ctx.appealBoost) {
+                    ctx.padmanDefBypass = true;
                 }
             }
             return ap;
@@ -733,7 +818,7 @@ public final class DiceCombatModifiers {
         // tooltip/GUI 走 getDisplayAttackRange 时传的是按卡牌栏实时构建的 enhancement,口径一致
         // (所以不需要第二条链路)。临时牌**同样计入**它只是一张普通战斗牌,只是被打了标记;
         // 被动防御力(+2/防御牌)走真实护甲折算,见 NardisSignItem#onCurioTick。
-        registerAttackModifier((ctx, ap) -> {
+        BUILTIN_ATTACK_MODIFIERS.add((ctx, ap) -> {
             Player __g6p = playerOrNull(ctx);
             if (__g6p == null) return ap;
             if (skipOnClient(ctx)) return ap;
@@ -745,7 +830,7 @@ public final class DiceCombatModifiers {
         });
 
         // === 内置:肾上腺素-高效筹码(生命值为 50% 或更低时攻击力 +8;汲取期间无条件触发) ===
-        registerAttackModifier((ctx, ap) -> {
+        BUILTIN_ATTACK_MODIFIERS.add((ctx, ap) -> {
             Player __g6p = playerOrNull(ctx);
             Player p = __g6p;
             if (p == null) return ap;
@@ -757,7 +842,7 @@ public final class DiceCombatModifiers {
         });
 
         // === 内置:原初核心筹码(每层"赋能"攻击力 +1;防御力经 tick 折算为真实护甲,不在骰战修饰器内) ===
-        registerAttackModifier((ctx, ap) -> {
+        BUILTIN_ATTACK_MODIFIERS.add((ctx, ap) -> {
             Player __g6p = playerOrNull(ctx);
             Player p = __g6p;
             if (p == null) return ap;
@@ -765,17 +850,8 @@ public final class DiceCombatModifiers {
             return ap + com.merlinkitsune.astral_dice.item.chip.PrimordialCoreChipItem.getAttackBonus(p);
         });
 
-        // === 内置:电磁炮筹码(充能不少于 6 层时攻击力 +5) ===
-        registerAttackModifier((ctx, ap) -> {
-            Player __g6p = playerOrNull(ctx);
-            Player p = __g6p;
-            if (p == null) return ap;
-            if (skipOnClient(ctx)) return ap;
-            return ap + com.merlinkitsune.astral_dice.item.chip.RailgunChipItem.getAttackBonus(p);
-        });
-
         // === 内置:磨刀石筹码(生命值为 50% 或更低时攻击力 +4;减伤在受击侧处理) ===
-        registerAttackModifier((ctx, ap) -> {
+        BUILTIN_ATTACK_MODIFIERS.add((ctx, ap) -> {
             Player __g6p = playerOrNull(ctx);
             Player p = __g6p;
             if (p == null) return ap;
@@ -788,33 +864,18 @@ public final class DiceCombatModifiers {
         // 攻击加成真值在**目标**身上(施法瞬间快照),施法者侧只读每 tick 派生出来的镜像缓存
         // (见 item/sign/TeruSignItem#tickCasterSide):目标效果结束/死亡/登出 ⇒ 同 tick 归 0,不留残留。
         // 防御加成同源,但走真实护甲(setDefenseArmorBonus),不在攻击修饰器内。
-        registerAttackModifier((ctx, ap) -> {
+        BUILTIN_ATTACK_MODIFIERS.add((ctx, ap) -> {
             Player __g6p = playerOrNull(ctx);
             if (skipOnClient(ctx)) return ap;
             return __g6p == null ? ap : ap + ModAttachments.getTeruAtkBonusCache(__g6p);
         });
 
-        // === 额外加伤:教主立牌(teru)「狐光」—— 降神目标攻击敌对目标触发「追击」(2026-09-28 用户裁决) ===
-        // 追击伤害 = 狐光攻击基数(施法者快照攻击力 = 施加时的基础攻击力 + 从目标获得的 50%,施法瞬间快照)
-        //           + 当前「狐光」层数;⚠️ **不进骰战攻击力**,按独立伤害类型单独结算(不受目标防御力抵扣、
-        //           不参与全力攻击等倍率)—— 与美工刀"治愈点"同一条链。
-        // 「新目标」判定与消耗/登记全部收敛在 TeruSignItem#descendChaseDamage
-        // (层数已为 0 ⇒ 不消耗、本击不追加;施法者离线 ⇒ 不加成、不消耗)。
-        registerExtraDamageModifier(ctx -> {
-            Player __g6p = playerOrNull(ctx);
-            if (__g6p == null) return 0;
-            if (__g6p.level().isClientSide()) return 0;
-            return com.merlinkitsune.astral_dice.item.sign.TeruSignItem
-                    .descendChaseDamage(__g6p, ctx.target);
-        });
-
-        
-        // === 内置:蛟龙立牌(mamushi)攻击力加成(2026-09-27) ===
+        // === 内置:蛟龙立牌(mamushi)攻击力加成 ===
         // 全部走 MamushiSignItem 的冻结查询方法,**实时谓词**、不落地任何状态:
         // ① 真龙形态(觉醒 ≥ 8 且佩戴立牌)⇒ 攻击力 +5;
         // ② 撕咬锁存(bite_bonus_active,由「触发骰神赐福且装备撕咬」置位、赐福结束清除)
         //    且**仍有骰神赐福** ⇒ +min(觉醒层数, 4)(裁决 4:层数变化即时体现)。
-        registerAttackModifier((ctx, ap) -> {
+        BUILTIN_ATTACK_MODIFIERS.add((ctx, ap) -> {
             Player __g6p = playerOrNull(ctx);
             if (__g6p == null) return ap;
             if (skipOnClient(ctx)) return ap;
@@ -830,57 +891,21 @@ public final class DiceCombatModifiers {
 
         // === 内置:怪力侦探立牌(sherry)「推理时间」—— 每层攻击力 +1 ===
         // 层数真值在附件(死亡不清),这里以**实时谓词**读取、不落地任何状态 ⇒ 层数变化立即体现,
-        // 卸下立牌(clearSignData 归零)后即刻失效。与「弱点识破」同款写法。
-        registerAttackModifier((ctx, ap) -> {
+        // 卸下立牌(clearSignData 归零)后即刻失效。
+        BUILTIN_ATTACK_MODIFIERS.add((ctx, ap) -> {
             Player __g6p = playerOrNull(ctx);
             if (skipOnClient(ctx)) return ap;
             return __g6p == null ? ap : ap + com.merlinkitsune.astral_dice.item.sign.SherrySignItem.getLayers(__g6p);
         });
 
-        // === 内置:地雷女立牌(ame)被动「无法承受的爱」—— 每层「爱」攻击力 +1(2026-10-16) ===
-        // 层数真值在附件(跨死亡保留),这里以**实时谓词**读取、不落地任何状态 ⇒ 层数变化立即体现,
-        // 卸下立牌(clearSignData 归零)后即刻失效。与「推理时间」同款写法。
-        // ⚠️ 防御力(-1/层,最低 0)与「爱 > 4 时最大生命 +(爱 - 4)」都是**瞬态属性修饰器**,
-        //    由 AmeSignItem#onCurioTick 节流重挂,不在骰战修饰器内(照 setDefenseArmorBonus 的既有规范)。
-        registerAttackModifier((ctx, ap) -> {
-            Player __g6p = playerOrNull(ctx);
-            if (__g6p == null) return ap;
-            if (skipOnClient(ctx)) return ap;
-            // 2026-10-16 收口:每层「爱」的攻击加成**只在佩戴地雷女立牌时生效** ⇒
-            // 先过纯槽位闸门(层数跨死亡保留,未重新佩戴的玩家不得吃加成)。
-            if (!com.merlinkitsune.astral_dice.item.sign.AmeSignItem.wearsSign(__g6p)) return ap;
-            return __g6p == null ? ap : ap + com.merlinkitsune.astral_dice.item.sign.AmeSignItem.getLove(__g6p);
-        });
-
-        // === 内置:金鲤立牌(souri,2026-11-09)攻击力加成 ===
-        // ① 葫芦饮(+3)/仙酿(+4)是**定值**攻击加成,由效果存在与否实时判定;
-        // ② 金鲤化龙后按金鳞层数加攻击(层数真值在附件 SOURI_GOLD_SCALES,实时读取)——
-        //    与 1.21.1 参考实现逐字同口径,不落地任何新状态。
-        registerAttackModifier((ctx, ap) -> {
-            if (skipOnClient(ctx)) return ap;
-            if (!(ctx.attacker instanceof Player __sp)) return ap;
-            if (__sp.hasEffect(ModEffects.GOURD_DRINK)) {
-                ap += com.merlinkitsune.astral_dice.effect.GourdDrinkEffect.ATTACK_BONUS;
-            }
-            if (__sp.hasEffect(ModEffects.IMMORTAL_BREW)) {
-                ap += com.merlinkitsune.astral_dice.effect.ImmortalBrewEffect.ATTACK_BONUS;
-            }
-            if (__sp.hasEffect(ModEffects.SOURI_DRAGON)) {
-                ap += com.merlinkitsune.astral_dice.item.sign.SouriSignManager.getGoldScales(__sp)
-                        * com.merlinkitsune.astral_dice.item.sign.SouriSignManager.ATTACK_PER_SCALE;
-            }
-            return ap;
-        });
 
         // === 内置:防御卡掷骰(收集结果写入上下文;目标无骰子时 targetEnhancement 为 null,结果 0)。
-        // 防御力规范:骰战防御修饰器仅保留战斗防御牌(区间变动);效果牌/立牌/筹码的防御力
-        // 统一折算为真实护甲(1 防御力 = 1÷护甲系数 护甲值),由各自 tick 经 setDefenseArmorBonus 挂到 ARMOR 属性,
-        // 骰战经护甲项自动计入(见 DiceCombatEvents 防御结算) ===
         registerDefenseModifier((ctx, dp) -> {
             int sum = 0;
             if (ctx.targetEnhancement != null) {
                 // 防御牌在骰战期间持续生效,每次受击独立随机判定;耐久由防御方在每次受骰战攻击时各扣 1 点
                 for (AppliedStone stone : ctx.targetEnhancement.appliedStones()) {
+                    if (stone.deferred() || (ctx.counterattack && !CardRegistry.isDefense(stone.type()))) continue;
                     // 防御牌掷骰统一由 CardRegistry 提供(未知类型返回 0)
                     // 玻璃骰子:防御牌点数始终取最大值
                     sum += CardRegistry.roll(stone.type(), ctx, ctx.targetCardsMax);
@@ -895,6 +920,7 @@ public final class DiceCombatModifiers {
         // 以"实时谓词"注册、不落地任何状态 ⇒ 脱下末影骰子或离开雨/水后该倍率立即失效。
         // 唯一应用点是 applyVictimDamageModifiers(EnderDiceHandler@HIGH 调用):覆盖环境/怪物/弹射物/
         // 非赐福攻击等全部来源;骰战路径只搬运 instanceVictimFactor,不再二次消费(见 applyVictimDamageModifiers 注释)。
+        registerVictimDamageModifier(com.merlinkitsune.astral_dice.item.sign.SykesSignItem::wardenDamageFactor);
         registerVictimDamageModifier((victim, source) -> {
             if (victim.level().isClientSide()) return 1.0;
             if (!(victim instanceof Player player)) return 1.0;
@@ -923,36 +949,52 @@ public final class DiceCombatModifiers {
      * <p>上下文按既有显示口径构造({@code ctx.target == player} 自己):与 GUI 显示同款近似,
      * 依赖"目标状态"的修饰器(如秘密侦探对带标记目标的加成)在自身身上自然取 0。
      *
-     * <p><b>本口径含手持武器</b>:属性起点是 {@code ATTACK_DAMAGE} 原值,已含主/副手物品的修饰器。
+     * <p><b>本口径含手持武器</b>:骰战属性攻击力已含主/副手物品的修饰器。
      * HUD 攻击力条要的是**不含武器**的版本 ⇒ 用 {@link #attackPowerDisplayOf}。
      */
+    public static int attackPowerOf(LivingEntity entity) {
+        if (entity instanceof Player player) return attackPowerOf(player);
+        var attribute = diceAttackAttribute(entity, entity.getAttribute(Attributes.ATTACK_DAMAGE));
+        return (int) Math.max(0, Math.floor(com.merlinkitsune.starengine.combat.TargetBattleStats.baseAttack(entity)
+                + attribute.base() + attribute.astral() + attribute.statusBonus()));
+    }
+
+    public static int defensePowerOf(LivingEntity entity) {
+        return entity instanceof Player player ? defensePowerOf(player) : defensePowerBeforeRolls(entity);
+    }
+
     public static int attackPowerOf(Player player) {
         return attackPowerOf(player, false);
     }
 
     private static int attackPowerOf(Player player, boolean forHud) {
         if (player == null) return 0;
-        WeaponEnhancement enhancement = WeaponEnhancement.EMPTY;
-        ItemStack diceStack = ItemStack.EMPTY;
-        var curios = CuriosApi.getCuriosInventory(player);
-        if (curios.isPresent()) {
-            var r = curios.get().findFirstCurio(com.merlinkitsune.astral_dice.item.dice.DiceCurioItem::isDiceItem);
-            if (r.isPresent()) {
-                diceStack = r.get().stack();
-                enhancement = diceStack.getOrDefault(ModDataComponents.WEAPON_ENHANCEMENT.get(), WeaponEnhancement.EMPTY);
-            }
-        }
+        ItemStack diceStack = equippedPowerDice(player);
+        WeaponEnhancement enhancement = powerEnhancement(diceStack);
         if (forHud) return getDisplayAttackRange(player, diceStack, enhancement).min();
-        return (int) Math.floor(attackPowerBase(player, diceStack, enhancement, enchantedAttackDamage(player)));
+        return (int) Math.floor(attackPowerBase(player, diceStack, enhancement, playerBaseAttackDamage(player)));
     }
 
-    /**
-     * 玩家的**防御力**(与 GUI/tooltip 同源的口径):{@code 2 + 有效护甲×0.30 + 0.85×盔甲韧性}。
-     *
-     * <p>效果牌/立牌/筹码的防御力都已折算为**真实护甲**(1 防御 = 1/护甲系数 护甲值,见
-     * {@link #setDefenseArmorBonus}),故 {@link #effectiveArmorPoints} 已包含它们 ⇒ 本方法自动反映
-     * 「当前实际防御力」。与 {@link #getDisplayDefenseRange} 的基础项逐字同源。
-     */
+    /** 攻击力面板读取手持武器和固定加成，命中后再计算掷骰、附魔与外部正向状态。 */
+    static int attackPowerBeforeRolls(Player player) {
+        ItemStack diceStack = equippedPowerDice(player);
+        return (int) Math.floor(attackPowerBase(player, diceStack, powerEnhancement(diceStack),
+                playerBaseAttackDamage(player), true));
+    }
+
+    private static ItemStack equippedPowerDice(Player player) {
+        var curios = CuriosApi.getCuriosInventory(player);
+        if (curios.isEmpty()) return ItemStack.EMPTY;
+        return curios.get().findFirstCurio(com.merlinkitsune.astral_dice.item.dice.DiceCurioItem::isDiceItem)
+                .map(result -> result.stack()).orElse(ItemStack.EMPTY);
+    }
+
+    private static WeaponEnhancement powerEnhancement(ItemStack diceStack) {
+        return diceStack.isEmpty() ? WeaponEnhancement.EMPTY
+                : diceStack.getOrDefault(ModDataComponents.WEAPON_ENHANCEMENT.get(), WeaponEnhancement.EMPTY);
+    }
+
+    /** 当前防御力点数快照，供技能取值。 */
     public static int defensePowerOf(Player player) {
         return defensePowerOf(player, false);
     }
@@ -964,42 +1006,9 @@ public final class DiceCombatModifiers {
 
     private static int defensePowerOf(Player player, boolean forHud) {
         if (player == null) return 0;
-        WeaponEnhancement enhancement = WeaponEnhancement.EMPTY;
-        var curios = CuriosApi.getCuriosInventory(player);
-        if (curios.isPresent()) {
-            var r = curios.get().findFirstCurio(com.merlinkitsune.astral_dice.item.dice.DiceCurioItem::isDiceItem);
-            if (r.isPresent()) {
-                enhancement = r.get().stack()
-                        .getOrDefault(ModDataComponents.WEAPON_ENHANCEMENT.get(), WeaponEnhancement.EMPTY);
-            }
-        }
+        WeaponEnhancement enhancement = powerEnhancement(equippedPowerDice(player));
         if (forHud) return getDisplayDefenseRange(player, enhancement).min();
         return (int) Math.floor(defensePowerBase(player, enhancement) + 1.0E-6D);
-    }
-
-    /**
-     * 属性攻击力经**附魔加伤链**之后的**替换式**结果（2026-09-26 裁决④：附魔项加入显示口径）。
-     *
-     * <p>与结算侧 {@code DiceCombatEvents#enchantDamageDelta} 同源 —— 都用
-     * {@code EnchantmentHelper.modifyDamage}（即 {@code ServerPlayer#getEnchantedDamage} 的底层调用）。
-     * 上下文按既有显示口径近似：{@code target} / {@code source} 均取玩家自身
-     * （与 {@link #attackPowerBase} 构造 {@code ctx} 的方式同款；依赖目标类型的附魔在此自然取 0）。
-     *
-     * <p>⚠️ <b>客户端环境下恒等于无附魔的原值</b>：{@code EnchantmentHelper.modifyDamage} 需要
-     * {@code ServerLevel}（原版 API 的硬限制，客户端不存在该类）⇒ 只能返回 {@code ATTACK_DAMAGE} 原值。
-     * 影响面 = 依赖本值的 **tooltip 区间在客户端不含附魔加伤** —— 与**原版行为一致**
-     * （原版客户端 tooltip 同样不显示武器附魔加伤）。若日后要求客户端也显示，须改走 S2C 同步。
-     *
-     * <p>服务端消费点（降神快照 {@link #attackPowerOf}、骰战结算）**含**附魔加伤。
-     */
-    static double enchantedAttackDamage(Player player) {
-        double base = player.getAttributeValue(Attributes.ATTACK_DAMAGE);
-        if (!(player.level() instanceof net.minecraft.server.level.ServerLevel level)) {
-            return base;
-        }
-        return net.minecraft.world.item.enchantment.EnchantmentHelper.modifyDamage(
-                level, player.getMainHandItem(), player,
-                player.damageSources().playerAttack(player), (float) base);
     }
 
     /** 从调用方提供的属性起点计算攻击力。 */
@@ -1017,20 +1026,14 @@ public final class DiceCombatModifiers {
                                           double attackDamageStart, boolean displaySnapshot) {
         if (enhancement == null) enhancement = WeaponEnhancement.EMPTY;
         int misakiStar = enhancement.starLevel();
-        int misakiStacks = 0;
-        boolean misakiBurst = player.hasEffect(ModEffects.MISAKI_BURST);
-        var curios = CuriosApi.getCuriosInventory(player);
-        if (curios.isPresent()) {
-            var r = curios.get().findFirstCurio(s -> s.is(ModItems.MISAKI_SIGN.get()));
-            if (r.isPresent()) {
-                misakiStacks = r.get().stack().getOrDefault(ModDataComponents.MISAKI_SIGN_STACKS.get(), 0);
-            }
-        }
+        ItemStack misaki = SignEquipCheck.findActiveSign(player, ModItems.MISAKI_SIGN.get());
+        int misakiStacks = misaki.isEmpty() ? 0 : misaki.getOrDefault(ModDataComponents.MISAKI_SIGN_STACKS.get(), 0);
+        boolean misakiBurst = !misaki.isEmpty() && player.hasEffect(ModEffects.MISAKI_BURST);
         DiceCombatContext ctx = new DiceCombatContext(
                 player, player, null, 0, diceStack, enhancement, false,
                 misakiBurst, misakiStar, misakiStacks);
         ctx.displaySnapshot = displaySnapshot;
-        double ap = attackDamageStart;
+        double ap = builtinAttackPower(ctx, attackDamageStart);
         for (AttackPowerModifier modifier : attackModifiers()) {
             ap = modifier.apply(ctx, ap);
         }
@@ -1038,7 +1041,7 @@ public final class DiceCombatModifiers {
     }
 
     /**
-     * HUD 攻击力条使用的手持槽位：主手 + 副手（用户裁决）。
+     * HUD 攻击力条使用的手持槽位：主手 + 副手。
      *
      * <p>⚠️ 副手这一项对**原版**武器是空操作：本版剑走 {@code Item} 的 {@code sword(…)}
      * 属性工厂，{@code ATTACK_DAMAGE} / {@code ATTACK_SPEED} 两项的 slot group 都写作
@@ -1071,27 +1074,87 @@ public final class DiceCombatModifiers {
      */
     private static double attackDamageExcludingHeldWeapon(Player player) {
         AttributeInstance instance = player.getAttributes().getInstance(Attributes.ATTACK_DAMAGE);
-        if (instance == null) return player.getAttributeValue(Attributes.ATTACK_DAMAGE);
+        if (instance == null) return 0.0;
         Set<Identifier> held = heldWeaponModifierIds(player);
         Set<Identifier> lastHeld = LAST_HELD_WEAPON_MODIFIERS.get(player);
         Set<Identifier> excluded = new HashSet<>(held);
         if (lastHeld != null) excluded.addAll(lastHeld);
         if (!held.isEmpty()) LAST_HELD_WEAPON_MODIFIERS.put(player, Set.copyOf(held));
-        if (excluded.isEmpty()) return player.getAttributeValue(Attributes.ATTACK_DAMAGE);
-        double base = instance.getBaseValue();
-        double added = 0;
-        double multipliedBase = 0;
-        double multipliedTotal = 1;
+        return attackAttribute(player, instance, excluded, true).total();
+    }
+
+    record AttackAttribute(double astral, double base, double statusBonus) {
+        double total() {
+            return astral + base;
+        }
+    }
+
+    static AttackAttribute plainAttackAttribute(LivingEntity attacker, AttributeInstance instance) {
+        return attackAttribute(attacker, instance, Set.of(), false);
+    }
+
+    static double playerBaseAttackDamage(Player player) {
+        return diceAttackAttribute(player, player.getAttribute(Attributes.ATTACK_DAMAGE)).total();
+    }
+
+    static AttackAttribute diceAttackAttribute(LivingEntity attacker, AttributeInstance instance) {
+        return attackAttribute(attacker, instance, Set.of(), true);
+    }
+
+    private static AttackAttribute attackAttribute(LivingEntity attacker, AttributeInstance instance,
+                                                   Set<Identifier> excluded, boolean separateStatus) {
+        double astral = statusAttackPower(attacker);
+        if (instance == null) return new AttackAttribute(astral, 0.0, 0.0);
+        Set<Identifier> effects = separateStatus ? positiveEffectAttackModifiers(attacker, instance) : Set.of();
+        double attributeBase = attacker instanceof Player
+                ? Math.max(0.0, instance.getBaseValue() - 1.0) : instance.getBaseValue();
+        var base = new AttributeAdjustment();
+        var full = effects.isEmpty() ? base : new AttributeAdjustment();
         for (AttributeModifier modifier : instance.getModifiers()) {
             if (excluded.contains(modifier.id())) continue;
-            switch (modifier.operation()) {
-                case ADD_VALUE -> added += modifier.amount();
-                case ADD_MULTIPLIED_BASE -> multipliedBase += modifier.amount();
-                case ADD_MULTIPLIED_TOTAL -> multipliedTotal *= 1.0 + modifier.amount();
+            if (isAstralFlatModifier(modifier)) {
+                astral += modifier.amount();
+                continue;
             }
+            if (full != base) applyAttributeModifier(full, modifier);
+            if (!effects.contains(modifier.id())) applyAttributeModifier(base, modifier);
         }
-        // ATTACK_DAMAGE 是 RangedAttribute(0..2048):原版 calculateValue 末尾会 sanitize,这里对齐下界
-        return Math.max(0.0, (base + added) * (1.0 + multipliedBase) * multipliedTotal);
+        double baseValue = base.value(attributeBase);
+        double status = full.value(attributeBase) - baseValue;
+        return new AttackAttribute(astral, instance.getAttribute().value().sanitizeValue(baseValue),
+                Double.isFinite(status) ? Math.max(0.0, status) : 0.0);
+    }
+
+    private static Set<Identifier> positiveEffectAttackModifiers(LivingEntity attacker, AttributeInstance instance) {
+        var effects = attacker.getActiveEffects();
+        if (effects.isEmpty()) return Set.of();
+        Set<Identifier> ids = new HashSet<>();
+        for (var active : effects) {
+            active.getEffect().value().createModifiers(active.getAmplifier(), (attribute, modifier) -> {
+                if (attribute.value() == Attributes.ATTACK_DAMAGE.value()) {
+                    addPositiveAttackModifier(instance, ids, modifier.id());
+                }
+            });
+        }
+        return ids;
+    }
+
+    private static void addPositiveAttackModifier(AttributeInstance instance, Set<Identifier> ids, Identifier id) {
+        AttributeModifier current = instance.getModifier(id);
+        if (current != null && current.amount() > 0.0 && !isAstralFlatModifier(current)) ids.add(id);
+    }
+
+    private static void applyAttributeModifier(AttributeAdjustment adjustment, AttributeModifier modifier) {
+        switch (modifier.operation()) {
+            case ADD_VALUE -> adjustment.added += modifier.amount();
+            case ADD_MULTIPLIED_BASE -> adjustment.multipliedBase += modifier.amount();
+            case ADD_MULTIPLIED_TOTAL -> adjustment.multipliedTotal *= 1.0 + modifier.amount();
+        }
+    }
+
+    private static boolean isAstralFlatModifier(AttributeModifier modifier) {
+        return modifier.operation() == AttributeModifier.Operation.ADD_VALUE && modifier.amount() > 0.0
+                && AstralDiceMod.MODID.equals(modifier.id().getNamespace());
     }
 
     /** 主手 / 副手物品提供的 {@code ATTACK_DAMAGE} 修饰器 id（与原版 collectEquipmentChanges 同源的枚举方式）。 */
@@ -1107,7 +1170,7 @@ public final class DiceCombatModifiers {
         return ids;
     }
 
-    /** 防御力基础值(2 + 护甲×0.30 + 0.85×韧性,取自库 CombatFormula);{@link #getDisplayDefenseRange} 与 {@link #defensePowerOf} 共用 */
+    /** 显示和技能快照使用掷骰前的防御点数。 */
     private static double defensePowerBase(Player player, WeaponEnhancement enhancement) {
         if (enhancement == null) enhancement = WeaponEnhancement.EMPTY;
         DiceCombatContext ctx = new DiceCombatContext(
@@ -1117,20 +1180,14 @@ public final class DiceCombatModifiers {
         for (DefensePowerModifier modifier : defenseModifiers()) {
             modifierDefense = modifier.apply(ctx, modifierDefense);
         }
-        // 效果牌/立牌/筹码的防御力已折算为真实护甲(1 防御力 = 1/护甲系数 护甲值,见 setDefenseArmorBonus),
-        // effectiveArmorPoints() 已包含其瞬态修饰器;此处 modifierDefense 恒为 0(仅防御卡掷骰写 ctx.defenseCardSum)
-        // ⚠️ 护甲 20 硬上限已于 2026-09-26 移除;公式下沉至库 CombatFormula,与骰战结算**同源**,
-        //    避免「HUD/tooltip 一个值、结算另一个值」的漂移。
-        double effectiveArmor = Math.max(0, effectiveArmorPoints(player) + armorValueForDefensePoints(modifierDefense, true));
-        double toughness = player.getAttributeValue(Attributes.ARMOR_TOUGHNESS);
-        return com.merlinkitsune.starengine.combat.CombatFormula.playerDefense(effectiveArmor, toughness);
+        return defensePowerBeforeRolls(player, false, modifierDefense);
     }
 
     // 菜单显示上下限，HUD 读取同一区间的下限。
     public static PowerRange getDisplayAttackRange(Player player, ItemStack diceStack, WeaponEnhancement enhancement) {
         if (player == null) return new PowerRange(0, 0);
         double base = attackPowerBase(player, diceStack, enhancement, attackDamageExcludingHeldWeapon(player), true);
-        return displayCardRange((int) Math.floor(base), enhancement, false);
+        return displayCardRange(base, enhancement, false);
     }
 
     public static PowerRange getDisplayDefenseRange(Player player, WeaponEnhancement enhancement) {
@@ -1139,19 +1196,22 @@ public final class DiceCombatModifiers {
         return displayCardRange(base, enhancement, true);
     }
 
-    private static PowerRange displayCardRange(int base, WeaponEnhancement enhancement, boolean defense) {
-        if (enhancement == null) return new PowerRange(base, base);
-        int min = base;
-        int max = base;
+    private static PowerRange displayCardRange(double base, WeaponEnhancement enhancement, boolean defense) {
+        if (enhancement == null) return new PowerRange((int) Math.floor(base), (int) Math.floor(base));
+        int min = 0;
+        int max = 0;
+        boolean fullPower = false;
         for (AppliedStone stone : enhancement.appliedStones()) {
-            if (stone.uses() <= 0) continue;
+            if (stone.deferred() || stone.uses() <= 0) continue;
             String type = stone.type();
             CardRegistry.CardType card = CardRegistry.get(type);
             if (card == null || card.isDefense() != defense) continue;
             min += CardRegistry.minRoll(type);
             max += CardRegistry.maxRoll(type);
+            fullPower |= "full_power".equals(type);
         }
-        return new PowerRange(min, max);
+        return new PowerRange((int) Math.floor(MeleeCombatRules.attackWithCards(base, min, fullPower)),
+                (int) Math.floor(MeleeCombatRules.attackWithCards(base, max, fullPower)));
     }
 
 

@@ -1,21 +1,21 @@
 # AGENTS-kimi —— Kimi Code 专属规则
 
-> 生效：2026-10-24。适用工作树 `D:\MCProject\astral_dice_multiloader`（分支 `multi-main`）。
-> 本文件**只对 Kimi Code 生效**。DSH 读 `docs/agent/AGENTS-dsh.md`，Codex 读 `docs/agent/AGENT-SPLIT.md`；公共分派见根 `AGENTS.md`。
+> 适用工作树和分支以根 `AGENTS.md` 及当前检出为准。
+> 本文件**只对 Kimi Code 生效**。DSH 读 `docs/agent/AGENTS-dsh.md` / `AGENTS-dsh-linux.md`，Codex 读 `docs/agent/AGENTS-codex.md`，Gemini 读 `docs/agent/AGENTS-gemini.md`；公共分派见根 `AGENTS.md`。
 
 ## 0. 用户三项明确纪律（2026-10-24，优先于本文其余条款）
 
-1. **工具选择：Git Bash 优先**。默认用 Git Bash 跑 shell 语义命令；**只有**确需 bash 语义时才用 `bash <绝对路径>`（仓库既有的旧脚本已于 2026-11-09 全部删除）。
+1. **工具选择：Git Bash 优先**。默认用 Git Bash 跑 shell 语义命令；**只有**确需 bash 语义时才用 `bash <绝对路径>`。
 2. **K3.1 长上下文任务一律交给 Kimi 原生子代理**（`Agent` / `AgentSwarm`）；**所有子代理只能显式使用 `model="DeepSeek/deepseek-flash"`**，禁止 `primary`、主代理同模型或 resume 其他模型的代理；主会话只收结论与证据，不自己吞大文件、长日志、整份源码。
-3. **版本迭代必须新建交接文档**：每个版本 / 每批交接都新开 `docs/handover-<版本或日期>-<主题>.md`；**禁止**把旧交接文档改名、覆盖或原地重写。
+3. 版本迭代与批次交接必须新建独立文档，禁止把旧交接文档改名、覆盖或原地重写。
 
 ## 1. 接手顺序（每次新会话先做，一律实读）
 
-1. `git -C D:/MCProject/astral_dice_multiloader status --short -uall` + `git -C ... log -1 --oneline`：确认分支、HEAD、是否有他人未提交改动。
-2. 读 `docs/handover-2026-10-24-kimi-takeover.md`（Kimi 当前接手正本）；再用 `ls docs/handover-*` 找最新一份，与 `docs/handover-new-session-context.md` 交叉核对。
+1. `git -C D:/MCProject/astral_dice_multiloader-next status --short -uall` + `git -C ... log -1 --oneline`：确认分支、HEAD、是否有他人未提交改动。
+2. 读最新的本宿主交接与 `KNOWN-ISSUES.md`，核实当前待办。
 3. 读 `docs/agent/PROJECT-REFERENCE.md`（当前工程参考：拓扑、各线基线、目录职责、常用命令）。
 4. 要具体规则 ⇒ 在 `docs/agent/AGENTS-full.md` 里**按标题名检索**（`grep -n '^#' docs/agent/AGENTS-full.md`，行号总表见 `docs/agent/AGENTS-TOC.md`），只取命中区间 `sed -n '<a>,<b>p'`。
-5. 若第 2 / 3 步的两份 Kimi 文档尚未创建（后续任务才落盘）：改读 `docs/handover-new-session-context.md` 与 `docs/handover-*.md` 最新一份，并在回报里点明缺哪份。
+5. 若缺少交接材料，按当前仓库与用户指令核对，说明未确认范围。
 6. 不信文档里的版本号 / 行号 / 计数（都是快照）；文档与工作树冲突时以工作树为准，并如实点出差异。
 
 ## 2. 工作树与分支归属
@@ -57,7 +57,7 @@
 
 | 本仓任务类型 | 必须使用的职业开场 |
 |---|---|
-| 写 / 改模组代码（任一子项目） | 「你是一位专业的 Minecraft 模组开发者（`<neoforge-1.21.1 / forge-1.20.1 / neoforge-26.1.2 / fabric-1.20.1>` / MC `<版本>`），精通 mixin 与本仓多线对等纪律；交付前必须 `./gradlew :<线>:classes` 编译通过并贴出命令输出」 |
+| 写 / 改模组代码（任一子项目） | 「你是一位专业的 Minecraft 模组开发者（`<neoforge-1.21.1 / forge-1.20.1 / neoforge-26.1.2>` / MC `<版本>`），精通 mixin 与本仓多线对等纪律；交付前必须 `./gradlew :<线>:classes` 编译通过并贴出命令输出」 |
 | 跨线移植 | 「你是一位 Minecraft 跨加载器移植工程师，按 `docs/compat-*.md` 差异映射逐项落地，禁止整分支 merge，移植后必须逐项核对本线特有内容未被覆盖」 |
 | 读文件 / 取证 / 摸清现状 | 「你是一位专注的项目文件分析员，只做只读取证，输出结论 + `文件:行号` 证据，不做任何修改」 |
 | 语言表 / 文案 / 术语 | 「你是一位 Minecraft 本地化（i18n）工程师，精通 lang/JSON 结构与术语一致性」 |
@@ -81,7 +81,7 @@
 
 ## 6. 构建与部署副作用
 
-- 编译只用**定向任务**：`cd /d/MCProject/astral_dice_multiloader && ./gradlew :neoforge-1.21.1:classes`（同理 `:forge-1.20.1:classes` / `:neoforge-26.1.2:classes` / `:fabric-1.20.1:classes`）。
+- 编译只用**定向任务**：`cd /d/MCProject/astral_dice_multiloader-next && ./gradlew :neoforge-1.21.1:classes`（同理 `:forge-1.20.1:classes` / `:neoforge-26.1.2:classes`）。
 - **`gradlew build` 不是纯编译**：旧流程里它会在收尾阶段把产物投放到整合包 `run/<线>/mods`（部署副作用）。Kimi **默认不跑 `build` / `deploy` / 任何投放脚本**；确需时先说清会写哪些目录，拿到明确授权再跑。
 - 构建前：查 `D:/MCProject/.agent-locks/`；查 `build/` 最近修改时间（近 30 分钟有写入却无锁 ⇒ 可能他人正在编译，等待或询问）。
 - 构建后：产物以工作树 `build/libs` 为唯一来源；做过投放必须 `sha256sum` 核验并贴原文，不把同名当新构建。
@@ -99,7 +99,7 @@
 ## 8. 路径与 git 纪律
 
 - 路径写**绝对路径**，或先 `cd` 到目标树；`git` 一律 `git -C <工作树绝对路径> <子命令>`。
-- **本地 commit 默认允许**：每完成一个可独立验证的改动单元立即本地提交；只 `add` 自己改的文件并逐文件列名，**禁止** `add -A` / `add .`。**push / 打 tag 默认不做**，须用户明确要求（2026-11-22 用户裁决：撤销「不擅自提交」）。
+- **早提交、勤提交，默认不 push / 打 tag**：本地提交按根 `AGENTS.md` 第 3 / 8 条执行，只 `add` 自己改的文件并逐文件列名，**禁止** `add -A` / `add .`；远程推送与打 tag 须用户明确要求。
 - 远程 git 操作（fetch / pull / push / clone）必须走本地代理 `http://127.0.0.1:7897`，不绕过直连。
 - `models/`、`images/`、`sound/` 是随时更新的素材目录：只动任务指定的那一个文件，其余不碰。
 - `git status` 里出现不属于自己的改动（含未跟踪文件）⇒ 立即停手、报告，不 `stash` / 不 `checkout` / 不 `add` / 不删。
@@ -107,7 +107,7 @@
 
 ## 9. 版本迭代与交接文档
 
-- 每进入**新版本 / 新批次**，**新建**一份交接文档：`docs/handover-<版本或日期>-<主题>.md`（当前 Kimi 接手掌：`docs/handover-2026-10-24-kimi-takeover.md`）。
+- 每进入新版本或新批次，新建一份带版本或日期和主题的交接文档。
 - **禁止**把旧交接文档改名、覆盖或原地重写来「变成新的」：旧文件是历史证据，只允许追加，不得改写既有结论。
 - 交班至少覆盖：日期 / 分支 / HEAD / 各线 `mod_version` / 工作树残留 / 已完成 / 遗留（销账或新增，**禁止静默删**）/ 新坑 / 关键路径。
 - 未实机的欠账、无法测度的判据、与规格不一致（REFUTED）的差异**如实登记**。
@@ -115,17 +115,17 @@
 
 ## 10. 互斥锁协议（可执行）
 
-锁目录：`D:/MCProject/.agent-locks/`（在仓库之外，不入 git）。DSH 用 `dsh.lock`，Kimi 用 `kimi.lock`，Codex 用 `codex.lock`。
+锁目录：`D:/MCProject/.agent-locks/`（在仓库之外，不入 git）。DSH 用 `dsh.lock`，Kimi 用 `kimi.lock`，Codex 用 `codex.lock`，Gemini 用 `gemini.lock`。
 
 **写文件 / 跑 Gradle 之前先查：**
 
 ```bash
 ls -la /d/MCProject/.agent-locks/ 2>/dev/null
-cat /d/MCProject/.agent-locks/{dsh,codex}.lock 2>/dev/null   # PID/TIME/TASK 三行
+cat /d/MCProject/.agent-locks/{dsh,codex,gemini}.lock 2>/dev/null   # PID/TIME/TASK 三行
 ```
 
-- `dsh.lock` 或 `codex.lock` **活跃**（PID 存活）时，等待或询问用户。保留其他宿主的锁，只读任务可以继续。
-- `dsh.lock` 或 `codex.lock` 陈旧（PID 已不存在）时，保留锁并记录 PID 和时间，交用户裁决。
+- `dsh.lock`、`codex.lock` 或 `gemini.lock` **活跃**（PID 存活）时，等待或询问用户。保留其他宿主的锁，只读任务可以继续。
+- 上述他宿主锁陈旧（PID 已不存在）时，保留锁并记录 PID 和时间，交用户裁决。
 - 自己的 `kimi.lock` 残留 ⇒ 说明上一轮未清理，先核对 TASK 是否为本轮再替换。
 
 **开始动工作树时创建自己的锁：**
@@ -140,12 +140,12 @@ printf 'PID=%s\nTIME=%s\nTASK=%s\n' "$$" "$(date -Iseconds)" "<任务名>" > /d/
 rm -f /d/MCProject/.agent-locks/kimi.lock
 ```
 
-- 只清理 `kimi.lock`；`dsh.lock`、`codex.lock` 和未知锁文件均保留。
+- 只清理 `kimi.lock`；`dsh.lock`、`codex.lock`、`gemini.lock` 和未知锁文件均保留。
 - 本轮只执行协议检查，**不预先创建**锁文件：锁只在真正动工作树的那一轮创建。
 
 ## 11. 收尾自查清单
 
-1. `git -C D:/MCProject/astral_dice_multiloader status --short -uall` —— 只应出现自己改的文件；他人改动与素材目录改动如实列出，不代改。
+1. `git -C D:/MCProject/astral_dice_multiloader-next status --short -uall` —— 只应出现自己改的文件；他人改动与素材目录改动如实列出，不代改。
 2. `git -C ... rev-parse --short HEAD` —— 默认口径下不应有新提交。
 3. `ls /d/MCProject/.agent-locks/` —— 自己的 `kimi.lock` 已清理。
 4. 报告涉及版本号 / 路径 / 行号的，全部用命令重算，不抄旧文档。

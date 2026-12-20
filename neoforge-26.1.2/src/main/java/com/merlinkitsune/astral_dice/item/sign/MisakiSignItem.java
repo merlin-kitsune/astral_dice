@@ -1,108 +1,171 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
-import net.minecraft.world.InteractionResult;
+import com.merlinkitsune.astral_dice.advancement.Adv;
 
+import com.merlinkitsune.astral_dice.combat.AttackFx;
+import com.merlinkitsune.astral_dice.audio.ModSounds;
+import com.merlinkitsune.astral_dice.audio.SoundPlayback;
+import com.merlinkitsune.astral_dice.combat.TeamTargets;
 import com.merlinkitsune.astral_dice.component.AppliedStone;
-import com.merlinkitsune.starengine.component.GameplayConstants;
 import com.merlinkitsune.astral_dice.component.ModDataComponents;
+import com.merlinkitsune.astral_dice.damage.ModDamageTypes;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
+import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
+import com.merlinkitsune.astral_dice.item.ModItems;
+import com.merlinkitsune.astral_dice.item.chip.CurrentCoreChipItem;
+import com.merlinkitsune.astral_dice.item.chip.VitaminPillChipItem;
+import com.merlinkitsune.astral_dice.target.PlayerLikeTargets;
+import com.merlinkitsune.starengine.api.target.TargetType;
+import com.merlinkitsune.starengine.target.SignSelectionGate;
+import com.merlinkitsune.starengine.target.TargetSelectionAction;
+import com.merlinkitsune.starengine.target.TargetSelectionRegistry;
+import net.minecraft.ChatFormatting;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.Level;
-import top.theillusivec4.curios.api.CuriosApi;
-
-import java.util.concurrent.ThreadLocalRandom;
-import com.merlinkitsune.astral_dice.item.ModItems;
-import com.merlinkitsune.astral_dice.item.chip.VitaminPillChipItem;
-import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
 
 public class MisakiSignItem extends BaseSignItem implements SignStackCounters {
+    public static final String SIGN_ID = "astral_dice:misaki_sign";
+    public static final String ACTION_ID = "misaki_sakura_slash";
+
+    static {
+        TargetSelectionRegistry.register(new SakuraSlashAction());
+    }
+
     public MisakiSignItem(Properties properties) {
         super(properties);
     }
 
     @Override
-    protected InteractionResult handleUse(Level level, Player player, ItemStack stack) {
-        if (!level.isClientSide()) {
-            // 主动技能:获得"爆发"效果 2:00(visible=true 使效果图标在 HUD 正常显示)
-            PlayerEffectProtection.apply(player, new MobEffectInstance(ModEffects.MISAKI_BURST, 2400, 0, false, true, true));
+    protected String selectorActionId() {
+        return ACTION_ID;
+    }
 
-            // 若被动层数已达 3 层:减少 2 层,并向物品栏增加一张"名刀嘎呜切"
-            int stacks = stack.getOrDefault(ModDataComponents.MISAKI_SIGN_STACKS.get(), 0);
-            if (stacks >= 3) {
-                stack.set(ModDataComponents.MISAKI_SIGN_STACKS.get(), stacks - 2);
-                ItemStack meito = new ItemStack(ModItems.ATTACK_CARD_MEITO.get());
-                VitaminPillChipItem.giveCard(player, meito);
-            }
+    private static final class SakuraSlashAction implements TargetSelectionAction {
+        @Override
+        public String id() {
+            return ACTION_ID;
         }
-        return InteractionResult.SUCCESS;
+
+        @Override
+        public TargetType targetType() {
+            return TargetType.ENEMY_OR_RIVAL;
+        }
+
+        @Override
+        public double radius() {
+            return MisakiSkill.ACTIVE_RANGE;
+        }
+
+        @Override
+        public void apply(ServerPlayer player, LivingEntity target) {
+            var pending = SignSelectionGate.take(player, ACTION_ID);
+            if (pending == null || !canTarget(player, target)) return;
+            ItemStack stand = SignEquipCheck.findActiveSign(player, ModItems.MISAKI_SIGN.get());
+            if (!(stand.getItem() instanceof MisakiSignItem sign)) return;
+            if (!cast((ServerLevel) player.level(), player, target, stand)) {
+                sendSignActionBarColored(player, ChatFormatting.RED, "msg.astral_dice.target_select.invalid_target");
+                return;
+            }
+            boolean locked = sign.lockForEffect(player, player.level().getGameTime(), player.getEffect(ModEffects.MISAKI_BURST));
+            recordActiveCooldown(player, SIGN_ID, locked);
+            CurrentCoreChipItem.onActiveSkillUsed(player);
+            completeTargetedSkill(player, pending.stack());
+        }
+    }
+
+    public static boolean canTarget(Player caster, LivingEntity target) {
+        return validTarget(caster, target) && TeamTargets.isHostileTo(caster, target)
+                && (!(target instanceof Player player) || caster.canHarmPlayer(player));
+    }
+
+    private static boolean validTarget(LivingEntity caster, LivingEntity target) {
+        return caster.isAlive() && target != null && target != caster && target.isAlive()
+                && !target.isSpectator() && caster.level() == target.level();
+    }
+
+    private static boolean cast(ServerLevel level, LivingEntity caster, LivingEntity target, ItemStack stand) {
+        int stacks = stand.getOrDefault(ModDataComponents.MISAKI_SIGN_STACKS.get(), 0);
+        var impact = target.position();
+        if (!target.hurtServer(level, ModDamageTypes.skillDamage(level, caster), activeDamage(stand))) return false;
+        if (!caster.isAlive() || SignEquipCheck.findActiveSign(caster, ModItems.MISAKI_SIGN.get()) != stand) return false;
+        AttackFx.SAKURA.begin(caster, target, impact).impact(target, impact);
+        SoundPlayback.playAt(level, impact.x, impact.y, impact.z, ModSounds.MISAKI_BLADE.get());
+        PlayerEffectProtection.apply(caster,
+                new MobEffectInstance(ModEffects.MISAKI_BURST, MisakiSkill.ACTIVE_DURATION_TICKS, 0, false, false, true));
+
+        boolean exchange = stacks >= MisakiSkill.MAX_SWORD_AURA;
+        if (exchange && !(caster instanceof Player)
+                && !PlayerLikeTargets.giveItem(caster, new ItemStack(ModItems.ATTACK_CARD_MEITO.get()))) {
+            return true;
+        }
+        int next = MisakiSkill.swordAuraAfterCast(stacks, meitoExchangeCost(stand));
+        stand.set(ModDataComponents.MISAKI_SIGN_STACKS.get(), next);
+        if (exchange && caster instanceof Player player) {
+            VitaminPillChipItem.giveCard(player, new ItemStack(ModItems.ATTACK_CARD_MEITO.get()));
+            Adv.step(player, "h06", "exchanged");
+        }
+        return true;
+    }
+
+    public static int activeDamage(ItemStack stand) {
+        return SignSkillUpgrade.MISAKI_ACTIVE_DAMAGE.value(stand, MisakiSkill.ACTIVE_DAMAGE);
+    }
+
+    public static int meitoExchangeCost(ItemStack stand) {
+        return SignSkillUpgrade.MISAKI_MEITO_COST.value(stand, MisakiSkill.MEITO_EXCHANGE_COST);
+    }
+
+    public static int meitoRequiredAura(ItemStack stand) {
+        return MisakiSkill.MAX_SWORD_AURA;
     }
 
     @Override
     public void clearSignData(Player player, ItemStack stack) {
         super.clearSignData(player, stack);
-        // 清除剑气层数
         stack.set(ModDataComponents.MISAKI_SIGN_STACKS.get(), 0);
     }
 
-    // 第二批「三态化」:主动施加 "爆发" 2:00 ⇒ 进入锁定(生效中)态;锁定结束才起主动技能冷却
-    @Override
-    protected boolean startActiveLockOnUse(Player player, long now) {
-        net.minecraft.world.effect.MobEffectInstance instance = player.getEffect(ModEffects.MISAKI_BURST);
-        if (instance == null) return false;
-        beginActiveLock(player, "astral_dice:misaki_sign", now + instance.getDuration());
-        return true;
-    }
-
-    // 门控效果实例仍在:效果被外力提前移除时锁定提前结束(硬上界不延长)
     @Override
     protected boolean isGateEffectActive(Player player) {
         return player.hasEffect(ModEffects.MISAKI_BURST);
     }
 
-    // 装备护法立牌时,"名刀嘎呜切"费用降低为 3 点
     public static int getMeitoCost(Player player) {
         return hasMisakiEquipped(player) ? 3 : AppliedStone.cost(player, "meito");
     }
 
-    // 名刀费用考虑护法立牌后的实际费用
-    /** G6(2026-11-08)：非玩家宿主按基础费用结算（护法立牌折扣只对玩家生效）。 */
-    public static int effectiveCost(net.minecraft.world.entity.LivingEntity holder, String type) {
-        return effectiveCost(holder instanceof Player p ? p : null, type);
+    public static int effectiveCost(LivingEntity holder, String type) {
+        return effectiveCost(holder instanceof Player player ? player : null, type);
     }
 
     public static int effectiveCost(Player player, String type) {
-        if ("meito".equals(type)) {
-            return getMeitoCost(player);
-        }
-        return AppliedStone.cost(player, type);
+        return "meito".equals(type) ? getMeitoCost(player) : AppliedStone.cost(player, type);
     }
 
     public static boolean hasMisakiEquipped(Player player) {
-        if (player == null) return false;   // 无玩家上下文 ⇒ 不享受立牌折扣(1.5.1:防 Curios 侧 NPE)
-        var curios = CuriosApi.getCuriosInventory(player);
-        return curios.isPresent() && curios.get().findFirstCurio(s -> s.is(ModItems.MISAKI_SIGN.get())).isPresent();
+        return SignEquipCheck.isEquipped(player, ModItems.MISAKI_SIGN.get());
     }
 
-    // 2026-11-11 P1 补齐：爆发 2400t；层数 ≥3 时扣 2 层并补一张名刀（与 P0 同口径：非玩家走 PlayerLikeTargets.giveItem，玩家路径在 handleUse）。
     @Override
-    protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
-        if (owner.level().isClientSide()) {
-            return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.deny("misaki", owner, "client_side");
+    protected boolean activateForEntity(LivingEntity owner) {
+        if (!(owner.level() instanceof ServerLevel level) || !(owner instanceof Mob mob)) {
+            return SignEntitySkills.deny("misaki", owner, "no_combat_target");
         }
-        owner.addEffect(new net.minecraft.world.effect.MobEffectInstance(
-                com.merlinkitsune.astral_dice.effect.ModEffects.MISAKI_BURST, 2400, 0, false, true, true));
-        com.merlinkitsune.astral_dice.item.CurioSlotUtil.mutateFirstCurioMatching(owner,
-                s -> s.is(com.merlinkitsune.astral_dice.item.ModItems.MISAKI_SIGN.get()), live -> {
-                    int stacks = live.getOrDefault(com.merlinkitsune.astral_dice.component.ModDataComponents.MISAKI_SIGN_STACKS.get(), 0);
-                    if (stacks >= 3) {
-                        live.set(com.merlinkitsune.astral_dice.component.ModDataComponents.MISAKI_SIGN_STACKS.get(), stacks - 2);
-                        net.minecraft.world.item.ItemStack meito = new net.minecraft.world.item.ItemStack(
-                                com.merlinkitsune.astral_dice.item.ModItems.ATTACK_CARD_MEITO.get());
-                        com.merlinkitsune.astral_dice.target.PlayerLikeTargets.giveItem(owner, meito);
-                    }
-                });
-        return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.ok("misaki", owner, 2400);
+        LivingEntity target = mob.getTarget();
+        if (!validTarget(owner, target) || owner.distanceToSqr(target) > MisakiSkill.ACTIVE_RANGE * MisakiSkill.ACTIVE_RANGE
+                || (owner instanceof OwnableEntity ownable && ownable.getOwner() instanceof Player player
+                    && !TeamTargets.isHostileTo(player, target))) {
+            return SignEntitySkills.deny("misaki", owner, "no_combat_target");
+        }
+        if (owner.hasEffect(ModEffects.MISAKI_BURST)) return SignEntitySkills.deny("misaki", owner, "active");
+        ItemStack stand = SignEquipCheck.findActiveSign(owner, ModItems.MISAKI_SIGN.get());
+        return !stand.isEmpty() && cast(level, owner, target, stand)
+                && SignEntitySkills.ok("misaki", owner, MisakiSkill.ACTIVE_DURATION_TICKS);
     }
 }

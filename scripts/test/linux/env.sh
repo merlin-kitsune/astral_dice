@@ -9,7 +9,7 @@
 # 本脚本只读：不运行 gradle、不启动游戏、不写 run/ 下任何文件。
 #
 # 用法：
-#   scripts/test/linux/env.sh                        # 检查全部四条线
+#   scripts/test/linux/env.sh                        # 检查全部三线
 #   scripts/test/linux/env.sh --version 1.21.1       # 只检查一条线
 #   scripts/test/linux/env.sh --quiet                # 只打印 CHECK/结果行
 #
@@ -29,7 +29,7 @@ QUIET=0
 FAILS=0
 WARNS=0
 OKS=0
-ALL_VERSIONS="1.21.1 1.20.1 26.1.2 fabric-1.20.1 fabric-1.21.1"
+ALL_VERSIONS="1.21.1 1.20.1 26.1.2"
 
 usage() {
     sed -n '14,20p' "$0" | sed -E 's/^# ?//'
@@ -60,8 +60,6 @@ line_project() {
         1.21.1)        echo "neoforge-1.21.1" ;;
         1.20.1)        echo "forge-1.20.1" ;;
         26.1.2)        echo "neoforge-26.1.2" ;;
-        fabric-1.20.1) echo "fabric-1.20.1" ;;
-        fabric-1.21.1) echo "fabric-1.21.1" ;;
         *) return 1 ;;
     esac
 }
@@ -70,8 +68,6 @@ line_jdkver() {
         1.21.1)        echo 21 ;;
         1.20.1)        echo 17 ;;
         26.1.2)        echo 25 ;;
-        fabric-1.20.1) echo 17 ;;
-        fabric-1.21.1) echo 21 ;;
         *) return 1 ;;
     esac
 }
@@ -143,12 +139,7 @@ fi
 for v in $VERSIONS; do
     proj="$(line_project "$v")" || { log_fail "version_$v" "未知版本"; continue; }
     toolchain_ver="$(line_jdkver "$v")"
-    # fabric 线 Loom runDir 是 <proj>/run/client；其它三线是仓库根 run/<子项目名>
-    # （2026-11-12 起 run 目录改名 run/neoforge-1.21.1 等，不再拼裸版本号）
-    case "$v" in
-        fabric-*) run_dir="$REPO_ROOT/$proj/run/client" ;;
-        *)        run_dir="$REPO_ROOT/run/$proj" ;;
-    esac
+    run_dir="$REPO_ROOT/run/$proj"
 
     jdk_home="$(jdk_home_for "$toolchain_ver" || true)"
     if [ -z "$jdk_home" ]; then
@@ -180,13 +171,11 @@ for v in $VERSIONS; do
             log_info "mods_$v" "$run_dir/mods 共 $mods_n 个条目；autojs=$aj_n；rhino=$rh_n"
             if [ "$aj_n" -gt 0 ]; then
                 log_ok "autojs_jar_$v" "AutoJS jar 在位（$aj_n 个）：$aj_names"
-            elif [ "${v#fabric-}" != "$v" ]; then
-                log_info "autojs_jar_$v" "mods 无 AutoJS jar（fabric 线由 -PautojsTestMod=1 注入 dev classpath，属预期；launch.sh 会附加该参数并按 AutoJS 主判据等 READY）"
+            elif [ "$v" = "1.20.1" ]; then
+                log_info "autojs_jar_$v" "Forge 的 AutoJS 由 Gradle 注入"
             else
-                log_warn "autojs_jar_$v" "$run_dir/mods 无 AutoJS*.jar（AutoJS 通道会 BLOCKED；1.20.1/fabric 也可由 build.gradle modRuntimeOnly 提供）"
+                log_warn "autojs_jar_$v" "$run_dir/mods 无 AutoJS*.jar"
             fi
-        elif [ "${v#fabric-}" != "$v" ]; then
-            log_info "mods_$v" "$run_dir/mods 不存在（fabric 线 mods 由 Loom dev classpath 装配；AutoJS 用 -PautojsTestMod=1 注入）"
         else
             log_warn "mods_$v" "run/$proj/mods 不存在（env 装配尚未执行；Linux 侧暂无自动装配）"
         fi
@@ -229,7 +218,7 @@ scan_clients() {
         [ "$(cat "$p/comm" 2>/dev/null || true)" = "java" ] || continue
         cwd="$(readlink "$p/cwd" 2>/dev/null || true)"
         case "$cwd" in
-            "$REPO_ROOT"/run/*|"$REPO_ROOT"/fabric-*/run/*) printf '%s|%s\n' "$pid" "$cwd" ;;
+            "$REPO_ROOT"/run/*) printf '%s|%s\n' "$pid" "$cwd" ;;
         esac
     done
 }
@@ -261,8 +250,6 @@ fi
 for v in $VERSIONS; do
     if [ -f "$REPO_ROOT/run/start-$v.sh" ]; then
         log_info "start_sh_$v" "run/start-$v.sh 已存在（launch.sh 将优先复用它）"
-    elif [ "${v#fabric-}" != "$v" ]; then
-        log_info "start_sh_$v" "无 run/start-$v.sh（fabric 线预期走 gradlew 回退：bash ./gradlew :$proj:runClient -PautojsTestMod=1）"
     else
         log_info "start_sh_$v" "run/start-$v.sh 不存在（launch.sh 回退到 bash ./gradlew :<线>:runClient）"
     fi
@@ -302,7 +289,7 @@ fi
 
 daemon_jdk="/usr/lib/jvm/java-21-openjdk-amd64"
 if [ -x "$daemon_jdk/bin/java" ]; then
-    log_ok gradle_daemon_jvm "Gradle daemon JVM 需 ≥21：$daemon_jdk 在位（四线统一；toolchain 17/21/25 由 Gradle 自动发现）"
+    log_ok gradle_daemon_jvm "Gradle daemon JVM 需 ≥21：$daemon_jdk 在位（三线统一；toolchain 17/21/25 由 Gradle 自动发现）"
 else
     log_fail gradle_daemon_jvm "缺少 Gradle daemon JVM ≥21：$daemon_jdk（用 JAVA_HOME=17 会在配置期崩：Dependency requires at least JVM runtime version 21. This build uses a Java 17 JVM.）"
 fi
@@ -319,13 +306,13 @@ if [ ! -d "$mc_home" ]; then
     log_warn pack_root "整合包根目录不存在：$mc_home（设 MC_HOME，或确认 /mnt/d 已挂载）"
 else
     missing=""
-    for p in "狐の航空学 Voxy Edition" "1.20.1-Forge 模组测试" "26.1.2-NeoForge 模组测试" "1.20.1-Fabric 模组测试"; do
+    for p in "狐の航空学 Voxy Edition" "1.20.1-Forge 模组测试" "26.1.2-NeoForge 模组测试"; do
         [ -d "$mc_home/versions/$p/mods" ] || missing="$missing $p"
     done
     if [ -n "$missing" ]; then
         log_warn pack_dirs "整合包根=$mc_home，缺 mods 目录:$missing"
     else
-        log_ok pack_dirs "整合包根=$mc_home，四线目标 mods 目录齐全"
+        log_ok pack_dirs "整合包根=$mc_home，三线目标 mods 目录齐全"
     fi
 fi
 

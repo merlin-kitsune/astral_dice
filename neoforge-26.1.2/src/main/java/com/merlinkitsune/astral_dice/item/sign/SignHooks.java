@@ -39,11 +39,6 @@ public final class SignHooks {
         void handleDiceBlessingEnded(Player player);
     }
 
-    /** 攻击已带破绽的目标（枪匠「弱点识破」）。 */
-    public interface BrokenTargetAttack {
-        void handleAttackBrokenTarget(Player player, LivingEntity target);
-    }
-
     /** 骰点定稿（风水师「福祸相倚」，返回发放的卡牌类型）。 */
     public interface DiceJudgmentRoll {
         String handleDiceRollResult(Player player, int dice);
@@ -54,7 +49,7 @@ public final class SignHooks {
         void handleDiceRollResult(Player player, int dice);
     }
 
-    /** 闪避/反击类触发（枪匠获得 1 层「弱点识破」）。 */
+    /** 闪避/反击类触发（枪匠获得 1 层「精密技巧」）。 */
     public interface DodgeCounter {
         void handleDodgeCounter(Player player, LivingEntity target);
     }

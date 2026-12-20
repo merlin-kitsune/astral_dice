@@ -20,6 +20,7 @@ public class ModPayloads {
         // NeoForge 在配置阶段逐通道比较两端版本号,不等即握手失败 → 1.1.X 客户端无法加入 1.2.0 服务端;
         // 同二号位的 1.2.x ↔ 1.2.y 版本号字符串相同,照常放行。
         PayloadRegistrar registrar = event.registrar(VersionGate.interopVersion());
+        com.merlinkitsune.astral_dice.party.PartyWire.register(registrar);
         registrar.optional().playToClient(
                 CombatPowerSnapshotPayload.TYPE,
                 CombatPowerSnapshotPayload.STREAM_CODEC,
@@ -34,7 +35,6 @@ public class ModPayloads {
                         DamageNumberStore.add(payload.entityId(), payload.bonusDamage(), payload.color(),
                                 payload.x(), payload.y(), payload.z()))
         );
-        // 光束 FX（激光 / 轨道炮）→ 客户端：服务端每 tick 下发一条已冻结两端点的光线，客户端只画不追实体。
         // 事件效果卡（S2C）：客户端弹卡动画；事件结算由服务端延后执行（见 EventCardService）。
         // 26.1.2 移植时该条被漏掉 ⇒ 覆盖层永远收不到卡，本处按 1.21.1 基准补回。
         registrar.playToClient(
@@ -45,9 +45,9 @@ public class ModPayloads {
                                 payload.eventId(), payload.durationTicks(), payload.tier()))
         );
         registrar.playToClient(
-                BeamFxPayload.TYPE,
-                BeamFxPayload.STREAM_CODEC,
-                (payload, context) -> context.enqueueWork(() -> BeamFxPayload.handle(payload)));
+                AttackFxPayload.TYPE,
+                AttackFxPayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() -> AttackFxPayload.handle(payload)));
         registrar.playToClient(
                 ActionBarPayload.TYPE,
                 ActionBarPayload.STREAM_CODEC,
@@ -84,6 +84,12 @@ public class ModPayloads {
                                 payload.radius(), payload.durationTicks(), payload.actionId(), payload.allowSelf(),
                                 payload.holdToSelect()))
         );
+        registrar.optional().playToClient(
+                TargetSelectEligibilityPayload.TYPE,
+                TargetSelectEligibilityPayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() ->
+                        TargetSelectionClient.updateEligibleTargets(payload.token(), payload.entityIds()))
+        );
         registrar.playToServer(
                 TargetSelectConfirmPayload.TYPE,
                 TargetSelectConfirmPayload.STREAM_CODEC,
@@ -101,7 +107,7 @@ public class ModPayloads {
                 TargetSelectClosePayload.STREAM_CODEC,
                 TargetSelectClosePayload::handle
         );
-        // 2026-11-01 补齐:卡牌选择确认(C→S)/服务端权威关闭(S→C)两条通道(此前有类、有发送点却从未注册)。
+        // 卡牌选择确认(C→S)/服务端权威关闭(S→C)两条通道(此前有类、有发送点却从未注册)。
         registrar.playToServer(
                 CardChoiceConfirmPayload.TYPE,
                 CardChoiceConfirmPayload.STREAM_CODEC,

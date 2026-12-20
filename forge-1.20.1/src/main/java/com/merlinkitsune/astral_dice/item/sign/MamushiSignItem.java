@@ -1,5 +1,8 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
+import com.merlinkitsune.astral_dice.advancement.Attempt;
+import com.merlinkitsune.astral_dice.advancement.Adv;
+
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.effect.DragonRoarBreakEffect;
@@ -9,9 +12,6 @@ import com.merlinkitsune.starengine.event.EffectTimerGuard;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.card.DragonCardUtil;
 import com.merlinkitsune.astral_dice.item.card.RandomCardHandler;
-import com.merlinkitsune.starengine.event.EventTargetCollector;
-import com.merlinkitsune.starengine.item.CuriosCompat;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
@@ -65,17 +65,13 @@ import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
  * ④此后主动技给自己发的是龙之咆哮。可见载体 = {@link ModEffects#MAMUSHI_DRAGON}(常驻效果,图标 = 立牌贴图)。
  *
  * <h2>主动「连锁反应」(规格 §2.4)</h2>
- * <b>非选择器类</b>:覆写 {@link #handleUse}(首行客户端早退)与 {@link #startActiveLockOnUse}
- * (进入锁定态),**不覆写** {@code selectorActionId}。
+ * 通过 {@link #handleUse} 直接施放，成功后立即开始冷却。
  * <ol>
  *   <li>发放前判定一次真龙形态(裁决 D6);</li>
  *   <li>先给自己 1 张({@code dragon ? 龙之咆哮 : 撕咬}),走专属发放形状
  *       ({@code ExclusiveCardUtil.setOwner} + 发牌漏斗,giver 透传);</li>
  *   <li>再对收集到的目标各发 1 张随机牌;目标**当前没有任何本模组卡牌**时额外再发 1 张(裁决 D1);</li>
  *   <li>无任何合格目标仍算成功(自身那张照发、照常进冷却);</li>
- *   <li>锁定(生效中)态 {@link #ACTIVE_LOCK_TICKS}(1:00):锁定期间按键无效(提示「主动技能生效中」),
- *       电流核心筹码不可绕过;**锁定结束不追加冷却**({@link #skipCooldownAfterLock} 返回 true
- *       ⇒ 锁定跑完即可再次释放,等价旧「强制冷却 1:00、不可减免」;框架同上)。</li>
  * </ol>
  *
  * <h2>撕咬 / 龙之咆哮(规格 §2.6 / §2.7)</h2>
@@ -92,7 +88,7 @@ import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
  *
  * <h2>卸下(规格 §2.5)</h2>
  * {@link #clearSignData}:觉醒归零、撕咬锁存清除、移除 {@code mamushi_dragon} 效果、清静态批次表;
- * **不清** {@code sign_active_cooldown_end} / 锁定态 {@code sign_active_lock_*}
+ * **不清** {@code sign_active_cooldown_end}
  * (冷却为玩家级,既有口径不随装卸重置)。
  *
  * <h2>1.20.1 平台适配(相对 1.21.1 的镜像改写)</h2>
@@ -111,13 +107,10 @@ import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
  *       见 {@link #collectActiveTargets} —— 工厂本体仍保留为通用 API,勿删。</li>
  * </ul>
  */
-// 主动停机 = 锁定 60s,锁定结束无额外冷却(等价旧「强制冷却 1:00,不可减免」)
 public class MamushiSignItem extends BaseSignItem
         implements SignHooks.BiteBlessingTrigger, SignHooks.BlessingEnded, SignHooks.DragonRoar {
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  常量(规格 §1 冻结:两线同名同值)
-    // ══════════════════════════════════════════════════════════════════════════
 
     /** 立牌的物品注册 id(调试读数用) */
     public static final String SIGN_ID = "astral_dice:mamushi_sign";
@@ -134,8 +127,6 @@ public class MamushiSignItem extends BaseSignItem
     public static final double ACTIVE_RANGE = 12.0;
     /** 安全上限(人数) */
     public static final int ACTIVE_MAX_TARGETS = 32;
-    /** 主动「连锁反应」的锁定(生效中)时长(1:00;锁定结束即再次可用,无额外冷却) */
-    public static final int ACTIVE_LOCK_TICKS = 1200;
 
     /** 撕咬:费用 */
     public static final int BITE_COST = 2;
@@ -158,9 +149,7 @@ public class MamushiSignItem extends BaseSignItem
     /** 龙之咆哮命中护甲修正(−8 护甲 = −4 点防御) */
     public static final double ROAR_ARMOR_DELTA = DragonRoarBreakEffect.ARMOR_DELTA;
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  觉醒计数的服务端静态批次表(规格 §2.1 第 2 条)
-    // ══════════════════════════════════════════════════════════════════════════
 
     /** 一次发牌事件的批次:同一个 gameTime 内的受益人集合 */
     private static final class Batch {
@@ -182,9 +171,7 @@ public class MamushiSignItem extends BaseSignItem
         super(properties);
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  主动「连锁反应」(非选择器类;规格 §2.4)
-    // ══════════════════════════════════════════════════════════════════════════
 
     @Override
     protected InteractionResultHolder<ItemStack> handleUse(Level level, Player player, ItemStack stack) {
@@ -197,7 +184,7 @@ public class MamushiSignItem extends BaseSignItem
         // ① 自身:走专属发放形状(setOwner 绑定 + 发牌漏斗 + giver 透传 ⇒ 觉醒计数生效)
         DragonCardUtil.giveExclusiveCard(player, player, dragon, 1);
         // ② 其他目标:12 格内友方队友(真龙形态 ⇒ 同维度全体),距离升序,32 人上限
-        //    目标集合见 collectActiveTargets(严格同维度 → 排除自己 → 有队伍只取同队 / 未组队不做队伍过滤
+        //    目标集合见 collectActiveTargets(严格同维度 → 排除自己 → 仅同队玩家
         //    → 距离 ≤ 12(真龙形态不限)→ 距离升序 → 32 人上限)
         for (Player target : collectActiveTargets(player, dragon)) {
             // D1「目标当前未持有卡牌 ⇒ 额外一张」必须在**第一次发牌之前**求值:
@@ -210,41 +197,20 @@ public class MamushiSignItem extends BaseSignItem
             }
             // 小心思：目标佩戴金鲤立牌时，本次主动发牌使其 +1 层金鳞
             if (SouriSignItem.isEquipped(target)) {
+                int scales = SouriSignManager.getGoldScales(target);
                 SouriSignManager.addGoldScale(target);
+                if (SouriSignManager.getGoldScales(target) > scales && Adv.teammates(player, target))
+                    Attempt.current(player, "scales").targets.add(target.getUUID());
             }
         }
         return InteractionResultHolder.success(stack);
     }
 
-    /**
-     * 主动「连锁反应」的目标集合(两线同法;归一平台 API 后两线逐行等价):
-     * <ol>
-     *   <li>候选 = 佩戴者**所在维度**的在线玩家(**严格同维度**,绝不并入其它维度的队友);</li>
-     *   <li>排除自己(已死亡者同样排除 —— 沿用原 {@code RandomCardHandler.collectTargets} 的既有口径);</li>
-     *   <li>佩戴者**有队伍** ⇒ 只保留**同队**成员({@link EventTargetCollector#hasAnyTeam} 为真时取
-     *       {@link EventTargetCollector#collectTeamPlayers});**未组队** ⇒ **不做**队伍过滤
-     *       (该维度所有其他玩家都算"符合条件");未组队分支自己从本维度取候选,**不依赖**库侧
-     *       "无队伍 ⇒ 全服在线玩家"的既有回退;</li>
-     *   <li>距离过滤:非真龙形态 ⇒ 距离 ≤ {@link #ACTIVE_RANGE};真龙形态 ⇒ 不限制(同维度全体);</li>
-     *   <li>按距离**升序**排序(平局按 UUID 稳定);</li>
-     *   <li>最多 {@link #ACTIVE_MAX_TARGETS} 人(**截断发生在排序之后**)。</li>
-     * </ol>
-     *
-     * <p>⚠️ **不得**改回 {@code GiveoutScope.aroundWithTeam} / {@code wholeDimensionWithTeam}:
-     * 那两个作用域是「范围内全部玩家 ∪ 队友(不限距离)」的**并集** —— 与需求「12 格内所有**友方队友**」
-     * 不符(队伍外的近处玩家会拿到牌、超出 12 格的队友也会拿到牌),真龙形态下还会并入其它维度的
-     * FTB/OPAC 队友(见规格 §7 第 1 条)。
-     */
+    /** 同维度在线队友按距离及 UUID 排序，真龙形态只解除距离限制。 */
     private static List<Player> collectActiveTargets(Player wearer, boolean dragon) {
-        List<Player> candidates = new ArrayList<>();
-        if (PartyRelations.hasTeam(wearer)) {
-            // ③ 有队伍 ⇒ 只取同队成员(库侧可能返回其它维度的 FTB/OPAC 队友 ⇒ 交给下方同维度过滤)
-            candidates.addAll(PartyRelations.collectTeamPlayers(wearer));
-        } else if (wearer.level() instanceof ServerLevel serverLevel) {
-            // ③ 未组队 ⇒ 不做队伍过滤:本维度在线玩家(自己稍后排除)
-            candidates.addAll(serverLevel.players());
-        }
-        double rangeSqr = ACTIVE_RANGE * ACTIVE_RANGE;
+        List<Player> candidates = PartyRelations.collectTeamPlayers(wearer);
+        double range = SignSkillUpgrade.MAMUSHI_MORTAL_RANGE.value(wearer, (int) ACTIVE_RANGE);
+        double rangeSqr = range * range;
         List<Player> sorted = candidates.stream()
                 .distinct()
                 .filter(p -> p != wearer && p.isAlive())                    // ② 排除自己
@@ -258,37 +224,7 @@ public class MamushiSignItem extends BaseSignItem
                 : sorted;
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
-    //  主动锁定(生效中)态(复用通用 beginActiveLock 机制)
-    // ══════════════════════════════════════════════════════════════════════════
-
-    /**
-     * 本次主动触发成功时进入锁定(生效中)态(硬上界 = {@link #ACTIVE_LOCK_TICKS},1:00):
-     * 锁定期间按键无效(提示「主动技能生效中」),电流核心筹码无法绕过;
-     * 锁定结束**不起冷却**(见 {@link #skipCooldownAfterLock}):60s 一到即可再次释放,无额外空档。
-     */
-    @Override
-    protected boolean startActiveLockOnUse(Player player, long now) {
-        beginActiveLock(player, SIGN_ID, now + ACTIVE_LOCK_TICKS);
-        return true;
-    }
-
-    /**
-     * 主动停机 = 锁定 60s,锁定结束**无额外冷却**(等价旧「强制冷却 1:00,不可减免」)。
-     *
-     * <p>规格 §3.4 的旧表述是「1200t 强制冷却」,现以锁定态表达同一可观察行为:锁定期间
-     * {@code BaseSignItem#performSkill} 第 0 步先判 {@code isSignActiveLocked} ⇒ 按键无效(提示
-     * 「主动技能生效中」),电流核心筹码与任何减免都无法介入;锁定跑完即可再次释放,
-     * 不再额外挂基础冷却(FX1 回归修复)。
-     */
-    @Override
-    protected boolean skipCooldownAfterLock() {
-        return true;
-    }
-
-    // ══════════════════════════════════════════════════════════════════════════
     //  觉醒层数 / 真龙形态(规格 §2.1 / §2.2)
-    // ══════════════════════════════════════════════════════════════════════════
 
     /** 佩戴本立牌(stand 饰品槽) */
     public static boolean isEquipped(Player player) {
@@ -402,9 +338,7 @@ public class MamushiSignItem extends BaseSignItem
         BATCHES.remove(player.getUUID());
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  牌转换:撕咬 → 龙之咆哮(规格 §2.3)
-    // ══════════════════════════════════════════════════════════════════════════
 
     /**
      * 进入真龙形态时的**一次性、幂等**转换:背包/副手 + 骰子卡牌栏里的撕咬全部转成龙之咆哮。
@@ -428,9 +362,7 @@ public class MamushiSignItem extends BaseSignItem
         MamushiDragonEffect.apply(player);
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  撕咬:赐福触发/结束(规格 §2.6)
-    // ══════════════════════════════════════════════════════════════════════════
 
     /**
      * 骰神赐福**触发**时调用(挂点 = {@code combat/DiceCombatEvents} 的赐福触发块,与既有
@@ -460,9 +392,7 @@ public class MamushiSignItem extends BaseSignItem
         setBiteBonusActive(player, false);
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  龙之咆哮:命中减益(规格 §2.7)
-    // ══════════════════════════════════════════════════════════════════════════
 
     /**
      * 对**被攻击的目标**施加「缓慢 III 1:00」+「破防({@code ARMOR -8} = 怪物减 3.2 / 玩家减 2.4 点防御)1:00」。
@@ -526,9 +456,7 @@ public class MamushiSignItem extends BaseSignItem
         DragonCardUtil.giveExclusiveCard(giver, receiver, roar, count);
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  立牌 tick / 卸下(规格 §3.7 / §2.5)
-    // ══════════════════════════════════════════════════════════════════════════
 
     /**
      * 立牌 tick:①真龙形态 ⇒ 效果 {@code refresh},否则 {@code remove};
@@ -565,7 +493,7 @@ public class MamushiSignItem extends BaseSignItem
      * 卸下立牌(只在"玩家有意卸除"时到达,见 {@code BaseSignItem#onUnequip} +
      * {@code CurioSlotUtil.isIntentionalUnequip}):觉醒归零、撕咬锁存清除、移除真龙形态效果、清批次表。
      *
-     * <p>**不清**玩家级冷却({@code sign_active_cooldown_end} / 锁定态 {@code sign_active_lock_*})
+     * <p>**不清**玩家级冷却({@code sign_active_cooldown_end})
      * —— 冷却为玩家级,既有口径不随装卸重置(规格 §2.5)。
      */
     @Override
@@ -577,7 +505,6 @@ public class MamushiSignItem extends BaseSignItem
         clearBatches(player);
     
 }
-    // 2026-11-09（A）：类玩家宿主的主动入口 —— 当前语义依赖玩家侧通道，显式拒绝并留锚点。
     @Override
     protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
         return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.deny("mamushi", owner, "needs_player_card_channel");

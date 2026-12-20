@@ -1,5 +1,7 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
+import com.merlinkitsune.astral_dice.damage.DamageRuleRegistry;
+import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -46,9 +48,9 @@ public final class SignHookDispatcher {
         return index < 0 ? SIGN_PRIORITY.size() : index;
     }
 
-    /** 遍历玩家当前装备的全部立牌（客户端 / null 早退，与既有 invoke*Hooks 同口径）。 */
-    private static void forEachSign(Player player, Consumer<BaseSignItem> action) {
-        if (player == null || player.level().isClientSide()) return;
+    /** 仅在服务端分发给佩戴骰子的实体。 */
+    private static void forEachSign(LivingEntity player, Consumer<BaseSignItem> action) {
+        if (player == null || player.level().isClientSide() || !CurioSlotUtil.hasDiceEquipped(player)) return;
         CuriosApi.getCuriosInventory(player).ifPresent(handler -> {
             var results = handler.findCurios(s -> s.getItem() instanceof BaseSignItem);
             List<BaseSignItem> signs = new ArrayList<>(results.size());
@@ -65,23 +67,18 @@ public final class SignHookDispatcher {
         });
     }
 
-    /** 玩家造成击杀时,调用其全部已装备立牌的 {@code onKill} 钩子(实现自 {@code BaseSignItem#invokeKillHooks})。 */
-    public static void fireKillHooks(Player killer, LivingEntity killed) {
-        forEachSign(killer, sign -> sign.onKill(killer, killed));
+    public static void fireKillHooks(LivingEntity killer, LivingEntity killed) {
+        forEachSign(killer, sign -> sign.onKillEntity(killer, killed));
     }
 
-    /**
-     * 玩家被**敌对目标攻击**时,调用其全部已装备立牌的 {@code onHurt} 钩子
-     * (实现自 {@code BaseSignItem#invokeHurtHooks})。
-     *
-     * <p>2026-09-29 用户裁决:受击类被动一律只在该条件下触发 —— 此前是「任何来源的伤害」,
-     * 于是摔落 / 仙人掌 / 着火等环境伤害、以及本模组「符卡-祸」的无来源真伤都会算数。
-     * 闸门保持在**分发处**(先于遍历),与原直调口径一致。
-     */
-    public static void fireHurtHooks(Player player, DamageSource source, float amount) {
-        if (player == null || player.level().isClientSide()) return;
-        if (!com.merlinkitsune.astral_dice.combat.DiceCombatEvents.isHostileAttack(player, source)) return;
-        forEachSign(player, sign -> sign.onHurt(player, source, amount));
+    /** 玩家受击被动只响应敌对攻击，排除环境伤害和自伤。 */
+    public static void fireHurtHooks(LivingEntity entity, DamageSource source, float amount) {
+        if (entity == null || source == null || entity.level().isClientSide()) return;
+        boolean hostile = entity instanceof Player player
+                ? com.merlinkitsune.astral_dice.combat.DiceCombatEvents.isHostileAttack(player, source)
+                : source.getEntity() instanceof LivingEntity attacker && attacker != entity && attacker.isAlive();
+        if (!hostile) return;
+        forEachSign(entity, sign -> sign.onHurtEntity(entity, source, amount));
     }
 
     /**
@@ -120,15 +117,6 @@ public final class SignHookDispatcher {
         });
     }
 
-    /** 攻击已带破绽的目标。 */
-    public static void fireAttackBrokenTarget(Player player, LivingEntity target) {
-        forEachSign(player, sign -> {
-            if (sign instanceof SignHooks.BrokenTargetAttack hook) {
-                hook.handleAttackBrokenTarget(player, target);
-            }
-        });
-    }
-
     /** 骰点定稿（风水师：1 ⇒ 符卡-祸 / 6 ⇒ 符卡-福）。 */
     public static void fireDiceJudgmentRoll(Player player, int dice) {
         forEachSign(player, sign -> {
@@ -147,7 +135,7 @@ public final class SignHookDispatcher {
         });
     }
 
-    /** 闪避/反击触发（枪匠获得「弱点识破」层数）。 */
+    /** 闪避成功或反击通过去重后派发一次。 */
     public static void fireDodgeCounter(Player player, LivingEntity target) {
         forEachSign(player, sign -> {
             if (sign instanceof SignHooks.DodgeCounter hook) {
@@ -173,4 +161,22 @@ public final class SignHookDispatcher {
             }
         });
     }
+    /** 实际扣除生命后的立牌反应。免伤或完全吸收的命中不进入这里。 */
+    public static void fireHealthDamage(LivingEntity victim, DamageSource source, float damage) {
+        if (victim.level().isClientSide() || damage <= 0.0F) return;
+        if (victim instanceof Player) {
+            var hit = DamageRuleRegistry.currentHit(source, victim);
+            if (hit != null && hit.actualHealthDamage() > 0.0F) {
+                AlanaSignItem.onHealthDamage(victim, hit.actualHealthDamage());
+            }
+        }
+        HiroSignItem.onHealthDamage(victim, source);
+        PaparaSignItem.onHealthDamage(victim, source, damage);
+        KangelSignItem.onHealthDamage(victim, source);
+        if (victim instanceof Player player && AmeSignItem.isEquipped(player)) {
+            AmeSignItem.addLoveWithGate(player);
+        }
+        com.merlinkitsune.astral_dice.combat.DiceCombatEvents.settleDescentFollowUp(victim, source);
+    }
+
 }

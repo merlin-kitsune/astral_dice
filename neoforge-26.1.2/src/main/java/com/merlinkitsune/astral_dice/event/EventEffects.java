@@ -1,5 +1,9 @@
 package com.merlinkitsune.astral_dice.event;
 
+import com.merlinkitsune.astral_dice.advancement.ShopGoals;
+
+import com.merlinkitsune.astral_dice.effect.ClaudeBanEffect;
+import com.merlinkitsune.astral_dice.combat.RadiusTargets;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.entity.monster.skeleton.AbstractSkeleton;
@@ -8,8 +12,11 @@ import com.merlinkitsune.astral_dice.combat.DiceCombatModifiers;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.damage.ModDamageTypes;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
+import com.merlinkitsune.astral_dice.effect.MoneyBombEffect;
 import com.merlinkitsune.astral_dice.effect.ProblemDeliveryEffect;
 import com.merlinkitsune.astral_dice.effect.ShopBonanzaEffect;
+import com.merlinkitsune.astral_dice.mixin.bridge.MoneyBombDeathAccessor;
+import com.merlinkitsune.astral_dice.shop.ChipShopState;
 import com.merlinkitsune.starengine.api.astral.event.AstralEvent;
 import com.merlinkitsune.starengine.api.astral.event.AstralEventTrigger;
 import com.merlinkitsune.astral_dice.item.ModItems;
@@ -20,7 +27,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
@@ -32,15 +38,19 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import com.merlinkitsune.astral_dice.item.card.DiceCardLoadout;
+import com.merlinkitsune.astral_dice.item.card.TemporaryCardUtil;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.phys.AABB;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * 12 个事件的**具体效果**（2026-10-10 用户逐条清单；作用对象由分发器按「64 格 ∪ 团队」或收窄口径给出）。
@@ -101,7 +111,7 @@ public final class EventEffects {
 
     public static void redHeatWarning(ServerLevel level, Player triggerer, Player target, AstralEvent event,
                                       AstralEventTrigger source, int tier) {
-        // 指示器（用户裁决 1/2）：同名图标的自有 MobEffect ⇒ 原版效果 HUD 双端同步显示
+        // 指示器：同名图标的自有 MobEffect ⇒ 原版效果 HUD 双端同步显示
         target.addEffect(new MobEffectInstance(com.merlinkitsune.astral_dice.effect.ModEffects.RED_HEAT_WARNING,
                 3600, 0, false, false, true));
         setAttack(target, ATK_KEY_PREFIX + "red_heat_warning", 5.0D);
@@ -120,34 +130,45 @@ public final class EventEffects {
 
     public static void stormApproaching(ServerLevel level, Player triggerer, Player target, AstralEvent event,
                                         AstralEventTrigger source, int tier) {
-        // 指示器（用户裁决 1/2）：雷暴将至也会在效果栏显示同名图标；同时作为「夜间刷怪 ×2」钩子的门禁
         target.addEffect(new MobEffectInstance(com.merlinkitsune.astral_dice.effect.ModEffects.STORM_APPROACHING,
-                2400, 0, false, false, true));
+                event.defaultDurationTicks(), 0, false, false, true));
         RandomCardHandler.giveCardTo(target, RandomCardHandler.CardCategory.ALL);
-        // 用户裁决 2026-10-23：触发瞬间在**玩家附近立即刷一波怪**（5–7 只僵尸/骷髅/蜘蛛 + 小概率女巫）。
-        // 放在取 box 之前 ⇒ 这一波怪同样吃到 +2 攻 / +4 护甲的雷暴增益，并在到期回调里一并撤销。
         spawnStormWave(level, target);
-        AABB box = triggerer.getBoundingBox().inflate(event.radius());
-        List<LivingEntity> mobs = new ArrayList<>();
-        for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, box)) {
-            if (e instanceof Enemy) mobs.add(e);
+    }
+
+    private static final Map<LivingEntity, Long> STORM_MOB_BUFF_UNTIL = new HashMap<>();
+
+    /** After spawning the waves, each affected enemy gets one modifier pair across overlapping player areas. */
+    private static void applyStormMobBuffs(AstralEvent event, List<Player> targets) {
+        if (targets.isEmpty() || !(targets.get(0).level() instanceof ServerLevel level)) return;
+        Set<LivingEntity> mobs = new HashSet<>();
+        for (Player target : targets) {
+            if (target.level() instanceof ServerLevel targetLevel) {
+                mobs.addAll(RadiusTargets.find(targetLevel, LivingEntity.class,
+                        target.position(), event.radius(), mob -> mob instanceof Enemy));
+            }
         }
+        if (mobs.isEmpty()) return;
+
+        int duration = event.defaultDurationTicks();
+        long expiresAt = level.getGameTime() + duration;
         for (LivingEntity mob : mobs) {
-            // 攻击力 +2;防御力 +2(1 防御 = 1/生物护甲系数 ⇒ +5 护甲),持续 2:00 后由计时器回调移除
+            STORM_MOB_BUFF_UNTIL.put(mob, expiresAt);
             setMobAttribute(mob, "event_storm_atk", Attributes.ATTACK_DAMAGE, 2.0D);
-            setMobAttribute(mob, "event_storm_def", Attributes.ARMOR,
-                    2 * DiceCombatModifiers.MOB_ARMOR_PER_DEFENSE);
+            setMobAttribute(mob, "event_storm_def", Attributes.ARMOR, 2 * DiceCombatModifiers.MOB_ARMOR_PER_DEFENSE);
         }
-        EventTimerStore.start(target, event.id(), 2400, p -> {
+        EventCardService.schedule(level, duration, ignored -> {
             for (LivingEntity mob : mobs) {
-                setMobAttribute(mob, "event_storm_atk", Attributes.ATTACK_DAMAGE, 0);
-                setMobAttribute(mob, "event_storm_def", Attributes.ARMOR, 0);
+                if (STORM_MOB_BUFF_UNTIL.remove(mob, expiresAt)) {
+                    setMobAttribute(mob, "event_storm_atk", Attributes.ATTACK_DAMAGE, 0);
+                    setMobAttribute(mob, "event_storm_def", Attributes.ARMOR, 0);
+                }
             }
         });
         LOGGER.info("AP_EVENT_EFFECT: storm_approaching:mobs={}:nightSpawnX2=hook", mobs.size());
     }
 
-    // ────────────────────────── 3b. 雷暴将至：立即刷一波怪（用户裁决 2026-10-23） ──────────────────────────
+    // ────────────────────────── 3b. 雷暴将至：立即刷一波怪 ──────────────────────────
 
     /** 一波怪的数量区间（含端点）。 */
     private static final int WAVE_MIN = 5;
@@ -174,7 +195,7 @@ public final class EventEffects {
     /**
      * 在玩家附近刷一波敌怪：5–7 只（僵尸 / 骷髅 / 蜘蛛等概率），另按 {@link #WAVE_WITCH_CHANCE} 追加 1 只女巫。
      *
-     * <p>去重口径（用户裁决 2026-10-23）：玩家半径 32 格内若有其他玩家，则该区域只刷一波 ⇒
+     * <p>去重口径：玩家半径 32 格内若有其他玩家，则该区域只刷一波 ⇒
      * 同一次事件分发里，与已刷波心相距 ≤32 格的玩家直接跳过（多目标事件不会叠出两波）。
      *
      * <p>僵尸与骷髅一律戴头盔：原版 {@code Zombie#aiStep} / {@code AbstractSkeleton#aiStep}
@@ -286,14 +307,14 @@ public final class EventEffects {
         mob.setDropChance(head, 0.0F);
     }
 
-    // ────────────────────────── 4. 取长补短：血量最低者 +8、最高者 -8（集合层结算） ──────────────────────────
+    // ────────────────────────── 4. 取长补短：血量最低者 +6、最高者 -6（集合层结算） ──────────────────────────
 
     /**
      * 集合层结算（由 {@link AstralEventDispatcher} 在逐目标施加之后调用）：
-     * 取受影响玩家中生命值**最低**者 +8、**最高**者 -8（均以 0 为下限）。
-     * 2026-10-27（N4 修复）：-8 **不再是 setHealth 旁路**，改走正常伤害管线（见
+     * 取受影响玩家中生命值**最低**者 +6、**最高**者 -6（均以 0 为下限）。
+     * 2026-10-27（N4 修复）：伤害走正常结算，替代原来的 setHealth 旁路（见
      * {@link #hurtAsEventCardPenalty}）⇒ 会派发伤害事件、可致死、带触发者归因。
-     * 若受影响集合只有一人，只按最低结算（+8），不扣血。
+     * 同一人可以同时是最低和最高，按先治疗、后伤害的顺序结算。
      */
     public static void learnFromOthersApply(Player triggerer, List<Player> targets) {
         if (targets.isEmpty()) return;
@@ -305,18 +326,18 @@ public final class EventEffects {
             if (highest == null || p.getHealth() > highest.getHealth()) highest = p;
         }
         if (lowest == null || highest == null) return;
-        // 用户裁决 2026-10-10：**先治疗、1 秒后再伤害**；无论受影响人数（哪怕只有一人也先 +8 再 −8）。
+        // 用户裁决 2026-10-10：**先治疗、1 秒后再伤害**；无论受影响人数（哪怕只有一人也先 +6 再 −6）。
         final Player healed = lowest;
         final Player damaged = highest;
-        healed.heal(8.0F);
+        healed.heal(6.0F);
         LOGGER.info("AP_EVENT_EFFECT: learn_from_others:heal={}", healed.getName().getString());
         if (healed.level() instanceof ServerLevel lvl) {
-            EventCardService.schedule(lvl, 20, l -> {
-                if (damaged.isAlive()) {
-                    // 2026-10-27（N4 修复）：惩罚性扣血一律走 hurt() 正常管线，不再 setHealth 直改
-                    // （类型 / 归因 / 跳字口径见 hurtAsEventCardPenalty）。
-                    hurtAsEventCardPenalty(l, triggerer, damaged, 8.0F, "learn_from_others");
-                    LOGGER.info("AP_EVENT_EFFECT: learn_from_others:damage={}", damaged.getName().getString());
+            UUID damagedId = damaged.getUUID();
+            EventCardService.schedule(lvl, 20, scheduledLevel -> {
+                ServerPlayer recipient = GlobalEventAudience.findEligible(scheduledLevel, damagedId);
+                if (recipient != null && recipient.isAlive()) {
+                    hurtAsEventCardPenalty((ServerLevel) recipient.level(), triggerer, recipient, 6.0F, "learn_from_others");
+                    LOGGER.info("AP_EVENT_EFFECT: learn_from_others:damage={}", recipient.getName().getString());
                 }
             });
         }
@@ -325,7 +346,7 @@ public final class EventEffects {
     }
 
     /**
-     * 分发器后置钩子：处理需要「整个受影响集合」才能结算的事件（目前只有取长补短）。
+     * 分发器后置钩子：按受影响集合结算取长补短、拥挤通道和雷暴将至的怪物加成。
      *
      * @param triggerer 事件触发者，作为惩罚伤害的 causing entity（{@code EventCardService} 的
      *                  延迟回调里仍持调用当下的实体引用；离线也安全，只影响归因）
@@ -333,6 +354,10 @@ public final class EventEffects {
     public static void afterDispatch(Player triggerer, AstralEvent event, List<Player> targets) {
         if (AstralEventIds.LEARN_FROM_OTHERS.equals(event.id())) {
             learnFromOthersApply(triggerer, targets);
+        } else if (AstralEventIds.CROWDED_PASSAGE.equals(event.id())) {
+            crowdedPassage(targets);
+        } else if (AstralEventIds.STORM_APPROACHING.equals(event.id())) {
+            applyStormMobBuffs(event, targets);
         }
     }
 
@@ -343,7 +368,7 @@ public final class EventEffects {
      *
      * <p>用平台刷怪收尾事件实现（非 mixin）：1.21.1 = {@code FinalizeSpawnEvent}。
      *
-     * <p>2026-10-23 修复（用户裁决）：
+     * <p>2026-10-23 修复：
      * <ol>
      *   <li>只认 {@link EntitySpawnReason#NATURAL} —— 刷怪笼 / {@code /summon} / 结构生成 / 袭击波次 /
      *       僵尸增援 / 村民转化一律不翻倍；</li>
@@ -392,7 +417,7 @@ public final class EventEffects {
 
     /** 附近（64 格内）是否有玩家正处于「雷暴将至」状态。 */
     private static boolean hasStormWatcherNear(ServerLevel level, LivingEntity mob) {
-        for (Player p : level.getEntitiesOfClass(Player.class, mob.getBoundingBox().inflate(64.0D))) {
+        for (Player p : RadiusTargets.find(level, Player.class, mob.position(), 64.0D, e -> true)) {
             if (p.hasEffect(com.merlinkitsune.astral_dice.effect.ModEffects.STORM_APPROACHING)) return true;
         }
         return false;
@@ -408,9 +433,19 @@ public final class EventEffects {
     @net.neoforged.bus.api.SubscribeEvent
     public static void onPlayerTick(net.neoforged.neoforge.event.tick.PlayerTickEvent.Post event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
-        // 事件效果卡：**每 tick** 检查到点结算（不加 10t 门控 ⇒ 消除结算时机漂移）
-        EventCardService.drain(player.level());
         sweepTimers(player);
+    }
+
+    @net.neoforged.bus.api.SubscribeEvent
+    public static void onServerTick(net.neoforged.neoforge.event.tick.ServerTickEvent.Post event) {
+        EventCardService.drain(event.getServer());
+    }
+
+    @net.neoforged.bus.api.SubscribeEvent
+    public static void onServerStopped(net.neoforged.neoforge.event.server.ServerStoppedEvent event) {
+        EventCardService.clear(event.getServer());
+        STORM_MOB_BUFF_UNTIL.keySet().removeIf(mob ->
+                mob.level() instanceof ServerLevel level && level.getServer() == event.getServer());
     }
 
     private static void sweepTimers(ServerPlayer player) {
@@ -459,10 +494,13 @@ public final class EventEffects {
         }
     }
 
-    // ────────────────────────── 6. 手牌抹杀:随机丢弃物品栏里一张随机卡牌 ──────────────────────────
+    // ────────────────────────── 6. 手牌抹杀:抹除骰子上的全部卡牌和物品栏里随机一张卡牌 ──────────────────────────
 
     public static void handErasure(ServerLevel level, Player triggerer, Player target, AstralEvent event,
                                    AstralEventTrigger source, int tier) {
+        int equippedErased = DiceCardLoadout.eraseAll(TemporaryCardUtil.findEquippedDice(target));
+        LOGGER.info("AP_EVENT_EFFECT: hand_erasure:equipped={}:target={}",
+                equippedErased, target.getName().getString());
         List<Integer> cardSlots = new ArrayList<>();
         for (int i = 0; i < target.getInventory().getContainerSize(); i++) {
             if (ModItems.isCardItem(target.getInventory().getItem(i))) cardSlots.add(i);
@@ -473,7 +511,7 @@ public final class EventEffects {
         }
         int slot = cardSlots.get(target.getRandom().nextInt(cardSlots.size()));
         // 用户裁决 2026-10-10：抹杀 = 手牌**直接消失**（不再丢到地上）
-        // 2026-10-21 修正：一次只抹掉 **1 张**。卡牌可堆叠（CardItem = stacksTo(16)），
+        // 一次只抹掉 **1 张**。卡牌可堆叠（CardItem = stacksTo(16)），
         // 旧写法 removeItemNoUpdate(slot) 会把命中槽的**整栈**一次性清空（用户报“丢 1 张却整组消失”）。
         ItemStack stack = target.getInventory().getItem(slot);
         if (stack.isEmpty()) return;
@@ -501,12 +539,36 @@ public final class EventEffects {
     public static void giftFromSky(ServerLevel level, Player triggerer, Player target, AstralEvent event,
                                    AstralEventTrigger source, int tier) {
         RandomCardHandler.giveCardTo(target, RandomCardHandler.CardCategory.ALL);
-        // 2026-10-11 用户裁决：**直接复用本仓「玩家收入星币」的既有代码路径**，不自造钱包分支。
+        // **直接复用本仓「玩家收入星币」的既有代码路径**，不自造钱包分支。
         // 漏斗链路：ResourceConversion#giveItem → StarCoinCurrency#tryAbsorbIntoWallet
         //   → StarEngineEconomy#deposit（入账）+ StarCoinBalanceSync#notifyChanged（立即推余额）；
         // 「获得即入钱包」关闭 / 账本不可用时，漏斗内部自动回退物品栏（满则掉落）。
         giveCoins(target, 3);
         LOGGER.info("AP_EVENT_EFFECT: gift_from_sky:plus=3:target={}", target.getName().getString());
+    }
+
+    /** 金钱炸弹致死时，阻止原版死亡流程复用先前的攻击记录。 */
+    @net.neoforged.bus.api.SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST)
+    public static void onMoneyBombDeath(net.neoforged.neoforge.event.entity.living.LivingDeathEvent event) {
+        if (event.isCanceled() || !event.getSource().is(ModDamageTypes.MONEY_BOMB)) return;
+        LivingEntity victim = event.getEntity();
+        victim.setLastHurtByMob(null);
+        MoneyBombDeathAccessor credit = (MoneyBombDeathAccessor) victim;
+        credit.astralDice$setLastHurtByPlayer(null);
+        credit.astralDice$setLastHurtByPlayerTicks(0);
+    }
+
+    public static void moneyBomb(ServerLevel level, Player triggerer, Player target, AstralEvent event,
+                                 AstralEventTrigger source, int tier) {
+        if (target == triggerer && target instanceof ServerPlayer player) {
+            MoneyBombEffect.arm(player);
+        }
+    }
+
+    public static void chipClearance(ServerLevel level, Player triggerer, Player target, AstralEvent event,
+                                     AstralEventTrigger source, int tier) {
+        ShopGoals.clearance(target);
+        ChipShopState.store(target, ChipShopState.get(target).withClearanceReward());
     }
 
     // ────────────────────────── 9. 天使降临:4 点治疗 ──────────────────────────
@@ -521,58 +583,97 @@ public final class EventEffects {
     public static void problemDelivery(ServerLevel level, Player triggerer, Player target, AstralEvent event,
                                        AstralEventTrigger source, int tier) {
         int duration = ProblemDeliveryEffect.DURATION_TICKS;
-        hurtAsEventCardPenalty(level, triggerer, target, 2.0F, "problem_delivery");
+        var cycle = new ProblemDeliveryCycle(event.id(), target, triggerer, target.level().getGameTime() + duration);
+        EventTimerStore.start(target, event.id(), duration, cycle::expire);
         var deliveryEffect = ModEffects.PROBLEM_DELIVERY;
         PlayerEffectProtection.apply(target, new MobEffectInstance(deliveryEffect,
                 duration, 0, false, false, true));
         PlayerEffectProtection.apply(target, new MobEffectInstance(MobEffects.HUNGER, duration, 0, false, false));
-
-        AtomicBoolean active = new AtomicBoolean(true);
-        EventTimerStore.start(target, event.id(), duration, player -> {
-            active.set(false);
-            setHealBlocked(player, false);
-        });
         setHealBlocked(target, true);
-        // 到期刻仅结束效果。同名事件覆盖时也撤销旧轮尚未结算的伤害。
-        UUID targetId = target.getUUID();
-        UUID triggererId = triggerer == null ? null : triggerer.getUUID();
-        int interval = ProblemDeliveryEffect.DAMAGE_INTERVAL_TICKS;
-        for (int delay = interval; delay < duration; delay += interval) {
-            EventCardService.schedule(level, delay, scheduledLevel -> {
-                if (!active.get()) return;
-                var players = scheduledLevel.getServer().getPlayerList();
-                ServerPlayer recipient = players.getPlayer(targetId);
-                if (recipient == null || !recipient.isAlive() || !recipient.hasEffect(deliveryEffect)
-                        || !EventTimerStore.isActive(recipient, event.id())) return;
-                Player caster = triggererId == null ? null : players.getPlayer(triggererId);
-                hurtAsEventCardPenalty(recipient.level(), caster, recipient, 2.0F, "problem_delivery");
-            });
-        }
+        cycle.hit(level, target, triggerer);
         LOGGER.info("AP_EVENT_EFFECT: problem_delivery:healBlocked=true:target={}", target.getName().getString());
     }
 
-    // ────────────────────────── 11. 拥挤通道:所有受影响玩家被传送到触发者位置 ──────────────────────────
+    /** 每轮只保留一笔待结算伤害，离线或重登保护期间的延迟也计入原到期刻。 */
+    private static final class ProblemDeliveryCycle {
+        private final Identifier eventId;
+        private final UUID targetId;
+        private final UUID triggererId;
+        private final long expiresAt;
+        private int remainingHits = 3;
+        private boolean expired;
 
-    public static void crowdedPassage(ServerLevel level, Player triggerer, Player target, AstralEvent event,
-                                      AstralEventTrigger source, int tier) {
-        if (target == triggerer) return;   // 触发者本身不动
-        target.teleportTo(triggerer.getX(), triggerer.getY(), triggerer.getZ());
-        LOGGER.info("AP_EVENT_EFFECT: crowded_passage:moved={}", target.getName().getString());
+        private ProblemDeliveryCycle(Identifier eventId, Player target, Player triggerer, long expiresAt) {
+            this.eventId = eventId;
+            this.targetId = target.getUUID();
+            this.triggererId = triggerer == null ? null : triggerer.getUUID();
+            this.expiresAt = expiresAt;
+        }
+
+        private void expire(Player player) {
+            expired = true;
+            setHealBlocked(player, false);
+        }
+
+        private void hit(ServerLevel level, Player target, Player triggerer) {
+            if (expired || level.getGameTime() >= expiresAt) return;
+            if (target == null) {
+                schedule(level, 1);
+                return;
+            }
+            if (!target.isAlive() || target.isSpectator() || !target.hasEffect(ModEffects.PROBLEM_DELIVERY)
+                    || !EventTimerStore.isActive(target, eventId)) return;
+
+            if (target instanceof ServerPlayer player && player.connection != null && !player.connection.hasClientLoaded()) {
+                schedule(level, 1);
+                return;
+            }
+
+            hurtAsEventCardPenalty((ServerLevel) target.level(), triggerer, target, 2.0F, "problem_delivery");
+            if (--remainingHits > 0) schedule(level, ProblemDeliveryEffect.DAMAGE_INTERVAL_TICKS);
+        }
+
+        private void schedule(ServerLevel level, int delay) {
+            if (level.getGameTime() + delay >= expiresAt) return;
+            EventCardService.schedule(level, delay, scheduledLevel -> {
+                var players = scheduledLevel.getServer().getPlayerList();
+                Player triggerer = triggererId == null ? null : players.getPlayer(triggererId);
+                hit(scheduledLevel, players.getPlayer(targetId), triggerer);
+            });
+        }
     }
 
-    // ────────────────────────── 12. 战斗爽:2 张「攻击-特大」 ──────────────────────────
+    // ────────────────────────── 11. 拥挤通道:所有受影响玩家传送到随机一名受影响玩家所在位置 ──────────────────────────
+
+    private static void crowdedPassage(List<Player> targets) {
+        if (targets.isEmpty()) return;
+        Player anchor = targets.get(targets.get(0).getRandom().nextInt(targets.size()));
+        if (!(anchor.level() instanceof ServerLevel destination)) return;
+        var position = anchor.position();
+        LOGGER.info("AP_EVENT_EFFECT: crowded_passage:anchor={}", anchor.getName().getString());
+        for (Player target : targets) {
+            if (target == anchor || ClaudeBanEffect.banned(target)) continue;
+            if (target instanceof ServerPlayer player && target.level() != destination) {
+                player.teleportTo(destination, position.x, position.y, position.z,
+                        Set.of(), player.getYRot(), player.getXRot(), false);
+            } else {
+                target.teleportTo(position.x, position.y, position.z);
+            }
+            LOGGER.info("AP_EVENT_EFFECT: crowded_passage:moved={}", target.getName().getString());
+        }
+    }
+
+    // ────────────────────────── 12. 战斗爽:1 张「攻击-特大」 ──────────────────────────
 
     public static void battleFrenzy(ServerLevel level, Player triggerer, Player target, AstralEvent event,
                                     AstralEventTrigger source, int tier) {
-        for (int i = 0; i < 2; i++) {
-            RandomCardHandler.giveFixedCardTo(target, ModItems.ATTACK_CARD_EPIC.get());
-        }
+        RandomCardHandler.giveFixedCardTo(target, ModItems.ATTACK_CARD_EPIC.get());
     }
 
     // ────────────────────────── 事件牌惩罚伤害：唯一口径（N4 / N5，2026-10-27） ──────────────────────────
 
     /**
-     * 事件牌「惩罚性扣血」的**唯一出口**。三处点数（-8 / 4 / 2）全部走这里 ⇒ 类型与归因不可能漂移。
+     * 事件牌「惩罚性扣血」的**唯一出口**。三处点数（6 / 4 / 2）全部走这里 ⇒ 类型与归因不可能漂移。
      *
      * <p><b>为什么是这个伤害类型</b>（{@code astral_dice:unreducible_damage}，数据见
      * {@code data/minecraft/tags/damage_type/*.json}，两线逐字节一致）：
@@ -592,15 +693,8 @@ public final class EventEffects {
      *       ⇒ 打到 0 血不死，掉进 {@code tickDeath()} 异常路径。</li>
      * </ul>
      *
-     * <p><b>归因</b>：用「直接伤害实体 = {@code null}、击杀归属 = 事件触发者」的形状
-     * （{@link com.merlinkitsune.astral_dice.damage.ModDamageTypes#unreducibleDamage}）。直接实体
-     * **刻意**留空 —— 事件牌伤害不该被任何「玩家/生物近战攻击」判定当成一次真刀真枪的命中（否则会重走
-     * 骰战、触发立牌受击被动）；而击杀归属与跳字收件人都认 causing，故保留触发者。
-     *
-     * <p><b>null 兜底</b>：{@code level == null} / {@code target == null} / {@code amount <= 0} 直接 return；
-     * {@code triggerer == null}（外部 CUSTOM 触发，或延迟结算期间触发者已离线）时回落到**受害者本人**
-     * 作 causing —— {@code DamageSource} 构造本身允许 causing 为 null，但用受害者自己可保住「有归因」这一档，
-     * 且不会把伤害记到别人头上。<b>不会 NPE</b>。
+     * <p>触发者可参与玩家 PvP 时保留触发者归因。服务器或队伍禁止互伤时由事件归因，
+     * 使惩罚能作用于所有已选中的玩家。直接伤害实体为空，避免触发近战结算。
      *
      * <p><b>跳字</b>：显式 {@link com.merlinkitsune.astral_dice.combat.DamageNumberAggregator#tag} 登记为
      * SPELL（绿）—— 该聚合器的类型回落表只认 dice / extra / card_spell / skill 四种，
@@ -613,13 +707,13 @@ public final class EventEffects {
     private static boolean hurtAsEventCardPenalty(ServerLevel level, Player triggerer, Player target,
                                                   float amount, String tag) {
         if (level == null || target == null || amount <= 0.0F) return false;
-        Entity causing = triggerer != null ? triggerer : target;
+        Player causing = triggerer != null && target.canHarmPlayer(triggerer) ? triggerer : null;
         DamageSource source = ModDamageTypes.unreducibleDamage(level, causing);
         DamageNumberAggregator.tag(target, source, DamageNumberAggregator.Group.SPELL);
         // 26.1.2：hurt 变 void，用 hurtOrSimulate 拿返回值。
         boolean applied = target.hurtOrSimulate(source, amount);
         LOGGER.info("AP_EVENT_PENALTY: tag={}:target={}:causing={}:amount={}:hurt={}",
-                tag, target.getName().getString(), causing.getName().getString(), amount, applied);
+                tag, target.getName().getString(), causing == null ? "event" : causing.getName().getString(), amount, applied);
         return applied;
     }
 

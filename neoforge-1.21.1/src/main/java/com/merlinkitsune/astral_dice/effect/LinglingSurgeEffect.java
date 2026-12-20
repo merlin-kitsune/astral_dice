@@ -16,8 +16,8 @@ import net.minecraft.world.effect.MobEffectCategory;
  */
 public class LinglingSurgeEffect extends MobEffect {
 
-    /** 效果时长（tick）：1200t = 1 分钟。 */
-    public static final int DURATION_TICKS = 1200;
+    /** 效果时长为 2:00。 */
+    public static final int DURATION_TICKS = 2400;
 
     public LinglingSurgeEffect() {
         super(MobEffectCategory.BENEFICIAL, 0xFF6B2A);

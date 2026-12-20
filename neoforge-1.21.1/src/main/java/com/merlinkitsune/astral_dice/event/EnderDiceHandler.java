@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.event;
 
+import com.merlinkitsune.astral_dice.effect.ClaudeBanEffect;
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.astral_dice.combat.DiceCombatModifiers;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
@@ -87,6 +88,7 @@ public final class EnderDiceHandler {
      * 安全条件:脚下为可站立方块(非空气/水面),落点无方块碰撞、无液体、且不在船上;玩家在水中不触发。
      */
     private static boolean tryTeleportToSafeGround(Player player) {
+        if (ClaudeBanEffect.banned(player)) return false;
         if (player.level().isClientSide()) return false;
         // 玩家在水中时无法触发传送(不死图腾仍正常生效)
         if (player.isInWater()) return false;
@@ -128,14 +130,15 @@ public final class EnderDiceHandler {
     }
 
     /** 播放末影传送粒子与音效(在原位置与落点均播放) */
-    private static void playTeleportEffects(ServerLevel level, Vec3 from, Vec3 to) {
+    public static void playTeleportEffects(ServerLevel level, Vec3 from, Vec3 to) {
+        playTeleportEffectAt(level, from);
+        playTeleportEffectAt(level, to);
+    }
+
+    public static void playTeleportEffectAt(ServerLevel level, Vec3 point) {
         level.sendParticles(ParticleTypes.PORTAL,
-                from.x, from.y + 1.0D, from.z, 40, 0.5D, 0.5D, 0.5D, 0.05D);
-        level.sendParticles(ParticleTypes.PORTAL,
-                to.x, to.y + 1.0D, to.z, 40, 0.5D, 0.5D, 0.5D, 0.05D);
-        level.playSound(null, from.x, from.y, from.z,
-                SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 1.0F, 1.0F);
-        level.playSound(null, to.x, to.y, to.z,
+                point.x, point.y + 1.0D, point.z, 40, 0.5D, 0.5D, 0.5D, 0.05D);
+        level.playSound(null, point.x, point.y, point.z,
                 SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 1.0F, 1.0F);
     }
 

@@ -1,36 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""校验 PartyRelations 的**反射契约**与第三方发布产物是否一致。
+"""检查服务端队伍邀请所用的 FTB Teams 和 OPAC 名单接口。
 
-## 为什么需要这个脚本
-
-`PartyRelations` 用反射接入 FTB Teams / OPAC（不能编译期依赖：三条线装的第三方模组不同）。
-反射的致命弱点是：**签名对不上时不会编译报错，只在运行时静默失效**。
-2026-10-01 实测就踩了这个坑 —— FTB 后端四处签名对不上，整个后端恒为未启用、只打一条 debug。
-
-本脚本把「源码里声明的契约」与「真实 jar 里的方法」逐个比对，把这类失效变成**可断言的红灯**。
-
-## 做法
-
-1. 从 `PartyRelations.java` 解析出：
-   - `Class<?> X = Class.forName("...")` 的变量→类名绑定（常量名会先解析成字符串）；
-   - `VAR = X.getMethod("name", T1.class, T2.class, ...)` 的方法契约。
-   - 特例：访问器类的解析带 fallback（`accessorCls` 先试嵌套接口、失败退回外层类），
-     脚本按同样顺序判定「至少一种形态存在」。
-2. 用 `javap -p -classpath <jar> <cls>` 取真实签名，比对方法名、参数个数、参数类型。
-3. 参数类型比对：JDK 类型按全名比；MC 类型同时接受 **Mojmap 名**与 **intermediary 名**
-   （不同发布方 remap 口径不同：FTB 用 intermediary、OPAC 用 Mojmap）。
-   映射取自 Loom 的 `mappings.tiny`（权威），取不到则退回内置表。
-
-## 覆盖范围（**三条生产线**）
-
-三条线各自有一份 `PartyRelations` 源码，反射契约必须逐线核对 —— 本脚本按
-`neoforge-1.21.1` / `forge-1.20.1` / `neoforge-26.1.2` 逐线跑：
-从该线源码抽契约，再按「加载器 + MC 版本提示」找该线的第三方发布产物（`ftb-teams-<loader>-*.jar` /
-`open-parties-and-claims-<loader>-*.jar`）比对。
-
-⚠️ **产物缺失只跳过对应后端**（SKIP 并记入摘要）—— 本机没有 26.1.2 的第三方产物，
-硬要「三线全亮」会让闸门长期常态变红、反而掩盖真回归。用 `--strict` 可把 SKIP 也判为失败（CI 用）。
+从 PartyInvitations.java 提取反射签名，按加载器和 Minecraft 版本匹配发布包。
+验证成员名单及在线成员接口，不允许通过客户端队伍、同队或盟友接口推定友方关系。
+缺包时默认跳过对应来源，使用 --strict 可将其视为验证失败。
 
 ## 用法
 
@@ -47,10 +21,12 @@
 from __future__ import annotations
 
 import argparse
+import functools
 import os
 import re
 import shutil
 import subprocess
+from starengine_path import starengine_root
 import sys
 import glob
 # --- stdout/stderr 编码自愈（统一口径：python 侧强制 UTF-8；勿删）---
@@ -76,14 +52,10 @@ def _astral_heal_stdio() -> None:  # pragma: no cover - 环境适配
 _astral_heal_stdio()
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# 2026-10-19：PartyRelations 已下沉到前置库 StarEngine（包 com.merlinkitsune.starengine.combat），
-# 主模组不再有该源文件 ⇒ 闸门改读库工作树（可用 STARENGINE_LIB_ROOT 覆盖）。
-STARENGINE_LIB_ROOT = os.environ.get("STARENGINE_LIB_ROOT", "/mnt/d/mcproject/starengine_lib_next")
-PARTY_REL = os.path.join(
-    "common", "src", "main", "java",
-    "com", "merlinkitsune", "starengine", "combat", "PartyRelations.java",
-)
-PARTY = os.path.join(STARENGINE_LIB_ROOT, PARTY_REL)
+# 解析真正持有 FTB / OPAC 反射调用的共享源码，避免空契约造成假绿。
+STARENGINE_LIB_ROOT = starengine_root(REPO)
+PARTY = os.path.join(STARENGINE_LIB_ROOT, "common", "src", "main", "java", "com",
+                     "merlinkitsune", "starengine", "party", "PartyInvitations.java")
 
 # 三条线 → 各后端**允许的产物文件名模式**。
 # ⚠️ 必须是**显式登记**、且不允许「找不到就退回按加载器通配」的模糊回退 ——
@@ -99,15 +71,6 @@ LINE_JARS = {
                         "opac": "open-parties-and-claims-neoforge-*26.1.2*.jar"},
 }
 LINES = list(LINE_JARS)
-
-# javap 打印的是 **descriptor 里的类型名**，不同发布方 remap 口径不同 ⇒ 两种写法都接受。
-# 映射来源：Loom 的 mappings.tiny（official / intermediary / named 三列），见 _load_mc_aliases。
-MC_ALIASES_FALLBACK = {
-    "net.minecraft.world.entity.player.Player": ["net.minecraft.class_1657"],
-    "net.minecraft.server.level.ServerPlayer": ["net.minecraft.class_3222"],
-    "net.minecraft.server.MinecraftServer": ["net.minecraft.server.MinecraftServer"],
-}
-
 
 # ────────────────────────────── javap 定位 ──────────────────────────────
 
@@ -127,34 +90,6 @@ def find_javap() -> str | None:
             return hits[-1]
     return None
 
-
-def loom_mapping_file() -> str | None:
-    candidates = glob.glob(os.path.expanduser(
-        "~/.gradle/caches/fabric-loom/1.20.1/loom.mappings.*/mappings.tiny"))
-    return candidates[0] if candidates else None
-
-
-def load_mc_aliases() -> dict[str, list[str]]:
-    """named(Mojmap) → [intermediary]，外加自身，供参数类型比对时二选一命中。"""
-    aliases = {k: list(v) for k, v in MC_ALIASES_FALLBACK.items()}
-    path = loom_mapping_file()
-    if not path:
-        return aliases
-    try:
-        with open(path, "r", encoding="utf-8") as fh:
-            for line in fh:
-                if not line.startswith("c\t"):
-                    continue
-                parts = line.rstrip("\n").split("\t")
-                if len(parts) < 4:
-                    continue
-                intermediary, named = parts[2], parts[3]
-                aliases.setdefault(named, [])
-                if intermediary not in aliases[named]:
-                    aliases[named].append(intermediary)
-    except OSError:
-        pass
-    return aliases
 
 
 # ────────────────────────────── 源码契约解析 ──────────────────────────────
@@ -230,6 +165,8 @@ def resolve_class_chain(var: str, consts, var_to_const, var_alias, depth: int = 
 
 # 源码里写的简单类型名 → 全名（脚本只支持本文件实际用到的那些）
 SIMPLE_TYPES = {
+    "Player": "net.minecraft.world.entity.player.Player",
+    "ServerPlayer": "net.minecraft.server.level.ServerPlayer",
     "UUID": "java.util.UUID",
     "MinecraftServer": "net.minecraft.server.MinecraftServer",
 }
@@ -238,18 +175,13 @@ SIMPLE_TYPES = {
 def full_type(simple: str, consts: dict) -> str:
     if simple in SIMPLE_TYPES:
         return SIMPLE_TYPES[simple]
-    # 形如 Player / ServerPlayer —— 源码里没写全名，用别名表反查 Mojmap 全名
-    for named in MC_ALIASES:
-        if named.rsplit(".", 1)[-1] == simple:
-            return named
     return simple
 
 
 # ────────────────────────────── javap 执行与解析 ──────────────────────────────
 
-MC_ALIASES: dict[str, list[str]] = {}
 
-
+@functools.lru_cache(maxsize=None)
 def javap_methods(javap: str, jar: str, cls: str) -> tuple[dict[str, list[list[str]]] | None, str]:
     """返回 {方法名: [参数类型列表, ...]}；失败时第二项为错误摘要。"""
     try:
@@ -277,11 +209,7 @@ def javap_methods(javap: str, jar: str, cls: str) -> tuple[dict[str, list[list[s
 
 
 def type_matches(declared_source_type: str, descriptor_type: str, consts: dict) -> bool:
-    expected = full_type(declared_source_type, consts)
-    accepted = {expected}
-    for alias in MC_ALIASES.get(expected, []):
-        accepted.add(alias)
-    return descriptor_type in accepted
+    return descriptor_type == full_type(declared_source_type, consts)
 
 
 def type_matches_loose(descriptor_type: str) -> bool:
@@ -294,7 +222,8 @@ def type_matches_loose(descriptor_type: str) -> bool:
 def payload_for(line: str, kind: str, jars_dir: str):
     """按该线**显式登记**的模式定位第三方发布产物；找不到返回 None（= SKIP，不模糊回退）。"""
     pat = LINE_JARS[line][kind]
-    hits = sorted(glob.glob(os.path.join(jars_dir, pat)))
+    hits = sorted(p for p in glob.glob(os.path.join(jars_dir, pat))
+                  if not p.endswith(("-sources.jar", "-javadoc.jar")))
     if len(hits) > 1:
         print("  ⚠️ %s 的 %s 产物命中多份，取文件名最大者：%s" %
               (line, kind, [os.path.basename(h) for h in hits]))
@@ -316,7 +245,7 @@ def check_line(line: str, javap: str, jars_dir: str, pre_fix: bool, dump: bool):
 
     print()
     print("=" * 126)
-    print("线 %s   源码 %s" % (line, os.path.relpath(src_path, REPO)))
+    print("线 %s   源码 %s" % (line, src_path))
     if not os.path.exists(src_path):
         print("  SKIP —— 找不到源码文件")
         return 0, 0, 1
@@ -332,6 +261,18 @@ def check_line(line: str, javap: str, jars_dir: str, pre_fix: bool, dump: bool):
     print("-" * 126)
 
     consts, var_to_const, var_alias, calls = parse_contract(src)
+
+    if not calls:
+        print("FAIL 未解析出反射契约，请检查 StarEngine 源码路径和调用格式")
+        return 0, 1, 0
+
+    if not pre_fix:
+        names = {call["name"] for call in calls}
+        required = {"getTeamForPlayerID", "getMembers", "getPartyByMember", "getMemberInfoStream", "getUUID"}
+        forbidden = {"getKnownPlayer", "getClientManager", "arePlayersInSameTeam", "isAlly"}
+        if required - names or forbidden & names:
+            print("FAIL 邀请接口缺失或混入直接认队接口", sorted(required - names), sorted(forbidden & names))
+            return 0, 1, 0
 
     def pick_jar(class_name: str):
         return jars["opac"] if class_name.startswith("xaero.") else jars["ftb"]
@@ -408,8 +349,7 @@ def check_line(line: str, javap: str, jars_dir: str, pre_fix: bool, dump: bool):
                     print("   %s" % err)
                     continue
                 for name, sigs in methods.items():
-                    if name in {c["name"] for c in calls} or name in (
-                            "api", "getId", "getTeamId", "isPartyTeam", "isServerTeam", "teamId"):
+                    if name in {c["name"] for c in calls}:
                         for params in sigs:
                             print("   %s(%s)" % (name, ", ".join(params)))
 
@@ -419,7 +359,7 @@ def check_line(line: str, javap: str, jars_dir: str, pre_fix: bool, dump: bool):
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="校验 PartyRelations 反射契约与真实 jar 的一致性（三线）")
+    ap = argparse.ArgumentParser(description="校验 PartyInvitations 反射契约与真实 jar 的一致性（三线）")
     ap.add_argument("--jars", default=os.path.join(REPO, "temp", "party_verify", "jars"),
                     help="存放 ftb-teams / open-parties-and-claims jar 的目录")
     ap.add_argument("--line", action="append", default=None,
@@ -431,15 +371,12 @@ def main() -> int:
                     help="把 SKIP（缺产物 / 无法解析类名）也判为失败")
     args = ap.parse_args()
 
-    global MC_ALIASES
-    MC_ALIASES = load_mc_aliases()
 
     javap = find_javap()
     if not javap:
         print("FAIL 找不到 javap（需要 JDK）")
         return 2
     print("javap      : %s" % javap)
-    print("映射来源   : %s" % (loom_mapping_file() or "(内置表)"))
     print("jar 目录   : %s" % args.jars)
 
     lines = args.line if args.line else sorted(LINE_JARS)

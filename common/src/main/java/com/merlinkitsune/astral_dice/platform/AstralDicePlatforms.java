@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.platform;
 
+
 /**
  * 平台实现的全局持有者(主项目 {@code common} 源码根)。
  *
@@ -19,7 +20,7 @@ public final class AstralDicePlatforms {
     }
 
     /**
-     * 安装平台实现:先做 null 检查,再赋值,最后调用 {@link AstralDicePlatform#install()}。
+     * 安装平台实现:先做 null 检查,再赋值。
      *
      * <p>允许重复安装(后装覆盖先装),便于测试台按线切换;不保留历史实现。
      *
@@ -30,7 +31,6 @@ public final class AstralDicePlatforms {
             throw new NullPointerException("AstralDicePlatform must not be null");
         }
         AstralDicePlatforms.platform = platform;
-        platform.install();
     }
 
     /** 当前已安装的实现;未安装时返回 {@code null}。 */

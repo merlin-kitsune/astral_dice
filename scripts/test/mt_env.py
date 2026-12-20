@@ -68,11 +68,9 @@ GAMERULE_FILE_VERSION = "26.1.2"
 KEEP_INVENTORY_RULE_KEY = "minecraft:keep_inventory"
 
 NEOFORGE_MODS = (
-    ("*modernfix-neoforge*5.27.*.jar", "modernfix-neoforge-5.27.27+mc1.21.1.jar"),
+    ("*modernfix-neoforge*5.2*.jar", "modernfix-neoforge-5.28.0+mc1.21.1.jar"),
 )
 TEST_WINDOW_WIDTH, TEST_WINDOW_HEIGHT, TEST_GUI_SCALE = 1920, 1080, 2
-FLAT_WORLD_MODS = ("collective*", "superflatworldnoslimes*")
-MODS_REQUIRED_GLOBS = ("rhino*", "AutoJS*", *FLAT_WORLD_MODS)
 NEOFORGE_AUTOJS = {
     "1.21.1": "AutoJS-neoforge-1.21.1-1.0.0.jar",
     "26.1.2": "AutoJS-neoforge-26.1-1.0.0.jar",
@@ -319,7 +317,7 @@ def world_generator(level_dat):
     """返回主世界 generator type（取不到返回 ""）。
 
     规则来源：2026-11-02 用户裁决「建立存档一律使用超平坦」。
-    路径：level.dat -> Data.WorldGenSettings.dimensions."minecraft:overworld".generator.type
+    从 level.dat 的 WorldGenSettings 或 26.x 的 data/minecraft/world_gen_settings.dat 读取。
     下界/末地仍是 minecraft:noise，属正常，只看主世界。
     """
     try:
@@ -332,6 +330,15 @@ def world_generator(level_dat):
     if not isinstance(data, (tuple, list)) or len(data) != 2 or not isinstance(data[1], dict):
         return ""
     settings = data[1].get("WorldGenSettings")
+    if settings is None:
+        saved_settings = os.path.join(os.path.dirname(level_dat), "data", "minecraft",
+                                      "world_gen_settings.dat")
+        try:
+            tag, _name, payload = nbt_read(saved_settings)
+        except (OSError, EOFError, NbtError, struct.error):
+            return ""
+        if tag == TAG_COMPOUND and isinstance(payload, dict):
+            settings = payload.get("data")
     if not isinstance(settings, (tuple, list)) or len(settings) != 2 or not isinstance(settings[1], dict):
         return ""
     dims = settings[1].get("dimensions")
@@ -374,12 +381,12 @@ def server_properties_level_type(world_dir):
     return ""
 
 
-def require_flat_world(level_dat, source):
+def require_flat_world(level_dat, source, *, allow_server_properties=True):
     """超平坦规范闸门：返回 "" 表示合规，否则返回要打的 BLOCKED 行。"""
     gen = world_generator(level_dat)
     if gen == GEN_FLAT:
         return ""
-    if not gen:
+    if not gen and allow_server_properties:
         # 26.x：level.dat 无 WorldGenSettings ⇒ 回退到 server.properties 的 level-type
         lt = server_properties_level_type(os.path.dirname(os.path.abspath(level_dat)))
         if lt in ("flat", GEN_FLAT):
@@ -512,7 +519,7 @@ def set_pause_on_lost_focus(paths, enabled):
     return enabled
 
 
-def set_test_window(path, fabric=False):
+def set_test_window(path):
     lines = _read_lines(path) or []
     settings = {
         "fullscreen": "false",
@@ -527,9 +534,6 @@ def set_test_window(path, fabric=False):
     # 这里与全屏一起补写，避免"空 options → 引导页 → quickplay 静默失效"。
     if not any(ln.strip().lower().startswith("onboardaccessibility:") for ln in kept):
         kept.append("onboardAccessibility:false")
-    if fabric:
-        # Fabric 的按键格式没有 Forge 的 :SHIFT / :CONTROL 后缀。
-        kept = [":".join(line.split(":", 2)[:2]) if line.lstrip().startswith("key_") else line for line in kept]
     kept.extend(f"{key}:{value}" for key, value in settings.items())
     return kept == lines or _write_lines(path, kept)
 
@@ -579,7 +583,7 @@ def pause_lock_enforce(paths):
 
 
 def windowed_enforce(paths):
-    if not set_test_window(_options_path(paths), fabric=mc.is_fabric(paths.version)):
+    if not set_test_window(_options_path(paths)):
         return False
     mc.write_mt_line("MT_WINDOWED: OK — 窗口 1920×1080，GUI 比例 2（" + _options_path(paths) + "）")
     return True
@@ -608,6 +612,9 @@ def archive_legacy_probe_files(paths, *, autojs_jar=None, rhino_on_classpath=Fal
     """指定保留的 AutoJS 文件名。空字符串表示归档所有手装副本。"""
     root, run_dir, mods_dir = _runtime_dirs(paths)
     legacy = []
+    classpath_mods = ("rhino",) if rhino_on_classpath else ()
+    if paths.version == "1.20.1":
+        classpath_mods += ("collective-", "superflatworldnoslimes-", "embeddium-", "oculus-")
     kubejs = os.path.join(run_dir, "kubejs")
     if os.path.lexists(kubejs):
         legacy.append(kubejs)
@@ -621,7 +628,7 @@ def archive_legacy_probe_files(paths, *, autojs_jar=None, rhino_on_classpath=Fal
                 legacy.append(os.path.join(mods_dir, name))
             elif stem.startswith("autojs") and autojs_jar is not None and os.path.normcase(name) != os.path.normcase(autojs_jar):
                 legacy.append(os.path.join(mods_dir, name))
-            elif stem.startswith("rhino") and rhino_on_classpath:
+            elif stem.startswith(classpath_mods):
                 legacy.append(os.path.join(mods_dir, name))
     archive = archive_test_files(root, run_dir, legacy, "removed-test-probes-")
     if archive:
@@ -656,27 +663,16 @@ def archive_test_files(root, run_dir, files, prefix):
 
 
 # ── mods ─────────────────────────────────────────────────────────────────
-def _require_jars(paths, patterns=MODS_REQUIRED_GLOBS):
-    """状态判据：ps1 的安装器未复原，改为核对它们要落的 jar 是否已就位。"""
-    missing = []
-    present = []
-    for pattern in patterns:
-        hits = []
-        try:
-            names = os.listdir(paths.mods_dir)
-        except OSError:
-            names = []
-        low_pattern = pattern.lower()
-        for name in names:
-            if not name.lower().endswith(".jar"):
-                continue
-            if low_pattern.endswith("*") and name.lower().startswith(low_pattern[:-1]):
-                hits.append(name)
-        if hits:
-            present.extend(hits)
-        else:
-            missing.append(pattern)
-    return present, missing
+def sync_forge_autojs(paths):
+    root, _, _ = _runtime_dirs(paths)
+    maven = Path(root, "run", ".mt-assets", "maven").resolve()
+    if not maven.is_relative_to(root):
+        raise OSError("Forge 测试 Maven 缓存指向仓库以外：" + str(maven))
+    tool = os.path.join(TEST_DIR, "tools", "publish_autojs_maven.py")
+    result = subprocess.run([sys.executable, tool, "--artifact", "AutoJS-forge-1.20.1",
+                             "--m2-repo", str(maven), "--no-provenance"], check=False)
+    if result.returncode:
+        raise OSError("安装 Forge 测试制品 AutoJS 失败")
 
 
 def sync_neoforge_autojs(version, paths):
@@ -738,77 +734,19 @@ def sync_neoforge_mods(paths):
 
 def cmd_mods(version, side):
     paths = mc.get_paths(version, side)
-    try:
-        on_classpath = mc.is_fabric(version) or version == "1.20.1"
-        autojs_jar = "" if on_classpath else NEOFORGE_AUTOJS[version]
-        if version in NEOFORGE_AUTOJS:
-            sync_neoforge_autojs(version, paths)
-        archive_legacy_probe_files(paths, autojs_jar=autojs_jar, rhino_on_classpath=on_classpath)
-        os.makedirs(paths.mods_dir, exist_ok=True)
-    except OSError as exc:
-        mc.write_mt_error_line("准备测试运行时失败：" + str(exc))
-        return EXIT_ERROR
-
-    if mc.is_fabric(version):
-        # fabric 车道（1.20.1 / 1.21.1）：渲染栈与测试台 mod 一律由该线的 build.gradle 提供，
-        # 不走整合包同步；AutoJS 走 mavenLocal 的运行期 classpath（-PautojsTestMod=1），
-        # 因此 mods/ 里**不得**再出现 AutoJS-*.jar（重复注册会崩，2026-11-03 实测）。
-        names = os.listdir(paths.mods_dir) if os.path.isdir(paths.mods_dir) else []
-        dup = [n for n in names if n.lower().startswith("autojs-") and n.lower().endswith(".jar")]
-        if dup:
-            mc.write_mt_line("MT_MODS: BLOCKED — fabric 的 AutoJS 由 mavenLocal classpath 注入，"
-                             "mods/ 内不得再放同名 jar（重复注册会崩）：" + ", ".join(dup))
-            return EXIT_BLOCKED
-        mc.write_mt_line("MT_MODS: OK — " + version + " 渲染栈与测试台 mod 由 build.gradle 提供；"
-                         "AutoJS 走 mavenLocal classpath（mods/ 无重复件）；mods/ 现有 "
-                         + str(len(names)) + " 个 jar")
-    elif version == "1.20.1":
-        if not os.path.isdir(paths.pack_mods_dir):
-            mc.write_mt_line("MT_MODS: BLOCKED — 生产环境目录不存在 " + paths.pack_mods_dir)
-            return EXIT_BLOCKED
-        try:
-            names = os.listdir(paths.pack_mods_dir)
-        except OSError:
-            names = []
-        for name in names:
-            if "imblocker" in name.lower():
-                mc.write_mt_line("MT_WARN: 生产环境仍含 IMBlocker（" + name + "），需移入 __disabled__")
-                break
-        mc.write_mt_line("MT_MODS: OK — 1.20.1 使用 Gradle 中的 Rhino 和 AutoJS 测试依赖")
-    elif version == GAMERULE_FILE_VERSION:
-        present, missing = _require_jars(paths)
-        if missing:
-            mc.write_mt_line("MT_MODS: BLOCKED — 26.1.2 dev run 缺少 " + ", ".join(missing)
-                             + "（ps1 的 Install-MtProbeRuntime/Install-MtAutoJs 未在本轮复原）")
-            return EXIT_BLOCKED
-        mc.write_mt_line("MT_MODS: OK — 26.1.2 dev run：探针运行时 + Sodium/Iris + 超平坦史莱姆压制"
-                         " + 优化模组（jar 已就位：Rhino 和 AutoJS；"
-                         "ps1 的 Install-* 安装器本轮未复原，未做版本对齐）")
-    else:
+    result = cmd_runtime(version, side)
+    if result != EXIT_PASS:
+        return result
+    if version == "1.21.1":
         copied, missing = sync_neoforge_mods(paths)
-        if missing:
-            mc.write_mt_line("MT_MODS: BLOCKED — 整合包缺少 " + ", ".join(missing))
-            return EXIT_BLOCKED
-        present, lacking = _require_jars(paths)
-        if lacking:
-            mc.write_mt_line("MT_MODS: BLOCKED — " + version + " mods 缺少 " + ", ".join(lacking)
-                             + "（ps1 的 Install-MtProbeHost/Install-MtAutoJs 未在本轮复原）")
-            return EXIT_BLOCKED
-        detail = ("新装 " + str(len(copied)) + " 个") if copied else "已是最新"
-        mc.write_mt_line("MT_MODS: OK — ModernFix " + detail)
-        mc.write_mt_line("MT_MODS: 提示 — 探针宿主 / AutoJS / 优化模组安装器本轮未复原"
-                         "（对应 jar 已就位，视为已满足）")
-
+        if copied:
+            mc.write_mt_line("MT_MODS: 已同步 " + ", ".join(copied))
+        elif missing:
+            mc.write_mt_warn("MT_MODS: 找不到可选的 ModernFix 整合包来源")
     if side == "client":
-        try:
-            prepare_client_shaders(paths)
-        except OSError as exc:
-            mc.write_mt_error_line("准备光影失败：" + str(exc))
-            return EXIT_ERROR
         pause_lock_enforce(paths)
-        if not windowed_enforce(paths):
-            return EXIT_ERROR
         keybind_enforce(paths)
+    mc.write_mt_line("MT_MODS: OK — " + version + " 测试环境就绪")
     return EXIT_PASS
 
 
@@ -901,24 +839,31 @@ def _read_text(path):
         return ""
 
 
-def cmd_world(version, seed, timeout, verify=False):
+def cmd_world(version, seed, timeout, verify=False, world_name=None):
     paths = mc.get_paths(version)
     if verify:
-        level_dat = os.path.join(paths.client_world, "level.dat")
+        world = paths.client_world
+        if world_name is not None:
+            if world_name in ("", ".", "..") or os.path.basename(world_name) != world_name:
+                mc.write_mt_line("MT_WORLD: BLOCKED — 必须指定 saves 下的存档名")
+                return EXIT_BLOCKED
+            world = os.path.join(paths.saves_dir, world_name)
+            if os.path.dirname(os.path.realpath(world)) != os.path.realpath(paths.saves_dir):
+                mc.write_mt_line("MT_WORLD: BLOCKED — 存档不在本测试实例的 saves 目录下（" + world + "）")
+                return EXIT_BLOCKED
+        level_dat = os.path.join(world, "level.dat")
         if not os.path.isfile(level_dat):
-            mc.write_mt_line("MT_WORLD: BLOCKED — 世界不存在（" + paths.client_world
+            mc.write_mt_line("MT_WORLD: BLOCKED — 世界不存在（" + world
                              + "）；先跑 bash scripts/test/win/mt.sh --version " + version + " --phase world")
             return EXIT_BLOCKED
-        bad = require_flat_world(level_dat, "现有世界 " + paths.client_world)
+        bad = require_flat_world(level_dat, "现有世界 " + world,
+                                 allow_server_properties=world_name is None)
         if bad:
             mc.write_mt_line(bad)
             return EXIT_BLOCKED
         mc.write_mt_line("MT_WORLD: OK — 现有世界校验通过（generator=" + GEN_FLAT + "） "
-                         + paths.client_world)
+                         + world)
         return EXIT_PASS
-    # fabric 的 run 目录按 client / server 分侧（mt_compat.run_root），而 get_paths 默认 side=client：
-    # 服务端生成世界必须用 side=server 的目录写 server.properties、盯日志、搬存档。
-    srv = mc.get_paths(version, "server") if mc.is_fabric(version) else paths
     if seed:
         if not _restore_seed(version, paths):
             mc.write_mt_line("MT_WORLD: BLOCKED — 未找到种子包 resources/testworld-seed-"
@@ -950,24 +895,22 @@ def cmd_world(version, seed, timeout, verify=False):
     except OSError as exc:
         mc.write_mt_error_line("创建 saves 目录失败：" + str(exc))
         return EXIT_ERROR
-    if os.path.isfile(srv.latest_log):
+    if os.path.isfile(paths.latest_log):
         try:
-            os.remove(srv.latest_log)
+            os.remove(paths.latest_log)
         except OSError:
             pass
     try:
-        os.makedirs(srv.run_dir, exist_ok=True)
-        with open(os.path.join(srv.run_dir, "server.properties"), "w",
+        os.makedirs(paths.run_dir, exist_ok=True)
+        with open(os.path.join(paths.run_dir, "server.properties"), "w",
                   encoding="ascii", errors="replace", newline="\n") as fh:
             fh.write("\n".join(SERVER_PROPS) + "\n")
     except OSError as exc:
         mc.write_mt_error_line("写 server.properties 失败：" + str(exc))
         return EXIT_ERROR
-    # 专用服务端首启必须自带 eula.txt（2026-11-05 补：fabric-1.21.1 是全新 run/server，
-    # 之前没人在这个目录点过 EULA => "You need to agree to the EULA" 直接退出，
-    # 表现为 MT_WORLD: BLOCKED — 世界未在时限内生成）。
+    # 专用服务端首启需要 eula.txt。
     try:
-        with open(os.path.join(srv.run_dir, "eula.txt"), "w",
+        with open(os.path.join(paths.run_dir, "eula.txt"), "w",
                   encoding="ascii", errors="replace", newline="\n") as fh:
             fh.write("#By changing the setting below to TRUE you are indicating your agreement to our EULA (https://aka.ms/MinecraftEULA).\neula=true\n")
     except OSError as exc:
@@ -975,8 +918,8 @@ def cmd_world(version, seed, timeout, verify=False):
         return EXIT_ERROR
     set_pause_on_lost_focus(paths, False)
 
-    moved = _move_aside_client_mods(srv)
-    baseline = _crash_reports(srv)
+    moved = _move_aside_client_mods(paths)
+    baseline = _crash_reports(paths)
     cmd = _server_cmd(paths, paths.task_server)
     if not cmd:
         _restore_moved(moved)
@@ -984,7 +927,7 @@ def cmd_world(version, seed, timeout, verify=False):
         return EXIT_BLOCKED
     done = False
     crashed = ""
-    log_path = os.path.join(srv.run_dir, "mt_server_gen.log")
+    log_path = os.path.join(paths.run_dir, "mt_server_gen.log")
     proc = None
     try:
         log_handle = open(log_path, "wb")
@@ -1002,12 +945,12 @@ def cmd_world(version, seed, timeout, verify=False):
         deadline = time.time() + max(1, timeout)
         while time.time() < deadline:
             time.sleep(5)
-            if os.path.isfile(srv.latest_log):
-                text = _read_text(srv.latest_log)
+            if os.path.isfile(paths.latest_log):
+                text = _read_text(paths.latest_log)
                 if "Done (" in text:
                     done = True
                     break
-            fresh = _crash_reports(srv) - baseline
+            fresh = _crash_reports(paths) - baseline
             if fresh:
                 crashed = sorted(fresh)[0]
                 mc.write_mt_line("MT_WORLD: FAIL — 生成世界期间产生崩溃报告（" + crashed + "）")
@@ -1019,23 +962,23 @@ def cmd_world(version, seed, timeout, verify=False):
         # 服务端退出要等一下再搬档：runServer 的 java 进程会持有 testworld/session.lock，
         # 未退净就 move 会撞 WinError 33（2026-11-03 实测），且异步退出时 stop 可能一次命不中。
         for _ in range(24):
-            if not mc.stop_version_processes(srv, quiet=True):
+            if not mc.stop_version_processes(paths, quiet=True):
                 break
             time.sleep(2)
         _restore_moved(moved)
         time.sleep(3)
 
-    if os.path.isdir(srv.server_world):
+    if os.path.isdir(paths.server_world):
         shutil.rmtree(paths.client_world, ignore_errors=True)
         # session.lock 是 Windows 上的独占锁残留：搬档前先摘掉，避免整个目录 move 失败。
         try:
-            os.remove(os.path.join(srv.server_world, "session.lock"))
+            os.remove(os.path.join(paths.server_world, "session.lock"))
         except OSError:
             pass
         moved_ok = False
         for attempt in range(3):
             try:
-                shutil.move(srv.server_world, paths.client_world)
+                shutil.move(paths.server_world, paths.client_world)
                 moved_ok = True
                 break
             except OSError as exc:
@@ -1043,7 +986,7 @@ def cmd_world(version, seed, timeout, verify=False):
                     mc.write_mt_warn("MT_WARN: 移动服务端存档失败：" + str(exc))
                 time.sleep(3)
         if moved_ok:
-            shutil.rmtree(srv.server_world, ignore_errors=True)
+            shutil.rmtree(paths.server_world, ignore_errors=True)
     level_dat = os.path.join(paths.client_world, "level.dat")
     if not done or not os.path.isfile(level_dat):
         if crashed:
@@ -1086,7 +1029,7 @@ def asset_matches(path, asset):
         return hashlib.sha512(source.read()).hexdigest() == asset["sha512"]
 
 
-def cached_render_asset(asset, cache_dir):
+def cached_test_asset(asset, cache_dir):
     name = asset["name"]
     cached = os.path.join(cache_dir, name)
     if asset_matches(cached, asset):
@@ -1097,7 +1040,7 @@ def cached_render_asset(asset, cache_dir):
     except (OSError, HTTPException) as exc:
         raise OSError(f"下载 {name} 失败（{exc}）") from exc
     if hashlib.sha512(data).hexdigest() != asset["sha512"]:
-        raise OSError("渲染制品 SHA-512 不符：" + name)
+        raise OSError("测试制品 SHA-512 不符：" + name)
     os.makedirs(cache_dir, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=cache_dir, suffix=".tmp", delete=False) as output:
         temp = output.name
@@ -1111,47 +1054,45 @@ def cached_render_asset(asset, cache_dir):
     return cached
 
 
-def prepare_client_shaders(paths):
-    diagnostic_toggle = {"fabric-1.20.1": "MT_TEST_SODIUM", "fabric-1.21.1": "MT_TEST_IRIS"}.get(paths.version)
-    if diagnostic_toggle and os.environ.get(diagnostic_toggle) == "false":
-        return
+def test_assets():
+    with open(os.path.join(TEST_DIR, "resources", "test-assets.json"), encoding="utf-8") as source:
+        return json.load(source)
+
+
+def install_test_assets(paths, mods, mod_prefixes, pack=None):
     root, run_dir, mods_dir = _runtime_dirs(paths)
-    with open(os.path.join(TEST_DIR, "resources", "render-assets.json"), encoding="utf-8") as source:
-        assets = json.load(source)
-    cache_root = os.path.realpath(os.path.join(root, "run", ".mt-assets"))
-    shader_cache = os.path.join(cache_root, "shaderpacks")
-    mod_cache = os.path.join(cache_root, "mods")
-    for directory in (shader_cache, mod_cache):
-        if not Path(directory).resolve().is_relative_to(root):
-            raise OSError("渲染制品缓存指向仓库外：" + directory)
-    shader_dir = os.path.join(run_dir, "shaderpacks")
-    cfg = shader_config(paths)
-    for path in (shader_dir, cfg):
-        if not Path(path).resolve().is_relative_to(run_dir):
-            raise OSError("光影路径指向运行目录以外：" + path)
-    pack = assets["shaderpack"]
-    renderers = assets["neoforge"].get(paths.version, ())
-    pins = [(pack, shader_cache, shader_dir)]
-    pins.extend((mod, mod_cache, mods_dir) for mod in renderers)
+    cache_root = Path(root, "run", ".mt-assets")
+    mod_cache = cache_root / "mods"
+    if not mod_cache.resolve().is_relative_to(root):
+        raise OSError("测试模组缓存指向仓库外：" + str(mod_cache))
+    pins = [(asset, mod_cache, mods_dir) for asset in mods]
+    if pack:
+        shader_cache = cache_root / "shaderpacks"
+        shader_dir = Path(run_dir, "shaderpacks")
+        if not shader_cache.resolve().is_relative_to(root) or not shader_dir.resolve().is_relative_to(run_dir):
+            raise OSError("光影缓存或安装路径指向测试台之外")
+        pins.append((pack, shader_cache, shader_dir))
     installs = []
     replaced = []
     for asset, cache, target_dir in pins:
         destination = os.path.join(target_dir, asset["name"])
+        if not Path(destination).resolve().is_relative_to(run_dir):
+            raise OSError("测试制品指向运行目录以外：" + destination)
         if asset_matches(destination, asset):
             continue
-        installs.append((cached_render_asset(asset, cache), destination))
+        installs.append((cached_test_asset(asset, cache), destination))
         if os.path.lexists(destination):
             replaced.append(destination)
 
-    if renderers and os.path.isdir(mods_dir):
-        selected = {os.path.normcase(mod["name"]) for mod in renderers}
+    if mods and os.path.isdir(mods_dir):
+        selected = {os.path.normcase(mod["name"]) for mod in mods}
         for name in os.listdir(mods_dir):
             stem = re.sub(r"^(?:\[[^\]]*\]\s*)+", "", name.lower())
-            if stem.startswith(("sodium-neoforge-", "iris-neoforge-")) and stem.endswith(".jar"):
+            if stem.startswith(mod_prefixes) and stem.endswith(".jar"):
                 if os.path.normcase(name) not in selected:
                     replaced.append(os.path.join(mods_dir, name))
 
-    archive = archive_test_files(root, run_dir, replaced, "removed-test-renderers-")
+    archive = archive_test_files(root, run_dir, replaced, "removed-test-assets-")
     installed = []
     try:
         for cached, destination in installs:
@@ -1166,7 +1107,17 @@ def prepare_client_shaders(paths):
                 shutil.move(os.path.join(archive, os.path.basename(path)), path)
         raise
     if archive:
-        mc.write_mt_line("MT_SHADERS: 已归档旧渲染制品 " + archive)
+        mc.write_mt_line("MT_TEST_ASSETS: 已归档替换的测试制品 " + archive)
+
+
+def prepare_client_shaders(paths, assets):
+    _, run_dir, _ = _runtime_dirs(paths)
+    cfg = shader_config(paths)
+    if not Path(cfg).resolve().is_relative_to(run_dir):
+        raise OSError("光影配置指向运行目录以外：" + cfg)
+    pack = assets["shaderpack"]
+    renderers = assets["neoforge"].get(paths.version, ())
+    install_test_assets(paths, renderers, ("sodium-neoforge-", "iris-neoforge-"), pack)
 
     lines = _read_lines(cfg) or []
     properties = {key.strip(): value.strip() for key, _, value in (line.partition("=") for line in lines)}
@@ -1284,35 +1235,54 @@ def cmd_debug(version, pause_lock, keybinds, shaders):
     return rc
 
 
+def set_forge_test_warnings(paths):
+    _, run_dir, _ = _runtime_dirs(paths)
+    path = os.path.join(run_dir, "config", "forge-client.toml")
+    if not Path(path).resolve().is_relative_to(run_dir):
+        raise OSError("Forge 客户端配置指向测试台之外：" + path)
+    lines = _read_lines(path) or []
+    updated = lines.copy()
+    warning = re.compile(r"^(\s*showLoadWarnings\s*=\s*)(?:true|false)(\s*(?:#.*)?)$")
+    for i, line in enumerate(lines):
+        match = warning.match(line)
+        if match:
+            updated[i] = match.group(1) + "false" + match.group(2)
+            break
+    else:
+        for i, line in enumerate(lines):
+            if line.strip() == "[client]":
+                updated.insert(i + 1, "	showLoadWarnings = false")
+                break
+        else:
+            updated.extend(("[client]", "	showLoadWarnings = false"))
+    if updated != lines and not _write_lines(path, updated):
+        raise OSError("写入 Forge 测试配置失败：" + path)
+
+
 def cmd_runtime(version, side):
     paths = mc.get_paths(version, side)
-    marker_only = os.environ.get("MT_ALLOW_NO_AUTOJS") == "1"
-    on_classpath = version not in NEOFORGE_AUTOJS and os.environ.get("MT_AUTOJS_ON_CLASSPATH") == "1"
-    autojs_jar = None if marker_only else NEOFORGE_AUTOJS.get(version)
-    if on_classpath:
-        autojs_jar = ""
-    rhino_on_classpath = on_classpath or version in ("1.20.1", "fabric-1.20.1")
+    on_classpath = version == "1.20.1"
+    autojs_jar = "" if on_classpath else NEOFORGE_AUTOJS.get(version)
     try:
-        if version in NEOFORGE_AUTOJS and not marker_only:
+        assets = test_assets()
+        if version == "1.20.1":
+            sync_forge_autojs(paths)
+        elif version in NEOFORGE_AUTOJS:
+            dependencies = (assets["rhino"], *assets["flatWorld"][version])
+            install_test_assets(paths, dependencies, ("rhino-", "collective-", "superflatworldnoslimes-"))
             sync_neoforge_autojs(version, paths)
-        archive_legacy_probe_files(paths, autojs_jar=autojs_jar, rhino_on_classpath=rhino_on_classpath)
-        if version in NEOFORGE_AUTOJS:
-            _, missing = _require_jars(paths, FLAT_WORLD_MODS if marker_only else MODS_REQUIRED_GLOBS)
-            if missing:
-                mc.write_mt_line("MT_RUNTIME: BLOCKED — 测试运行目录缺少 " + ", ".join(missing))
-                return EXIT_BLOCKED
-    except OSError as exc:
+        archive_legacy_probe_files(paths, autojs_jar=autojs_jar, rhino_on_classpath=on_classpath)
+        if side == "client":
+            if version == "1.20.1":
+                set_forge_test_warnings(paths)
+            prepare_client_shaders(paths, assets)
+            if not windowed_enforce(paths):
+                return EXIT_ERROR
+    except (OSError, ValueError) as exc:
         mc.write_mt_error_line("准备测试运行时失败：" + str(exc))
         return EXIT_ERROR
-    if side == "client":
-        try:
-            prepare_client_shaders(paths)
-        except OSError as exc:
-            mc.write_mt_error_line("准备光影失败：" + str(exc))
-            return EXIT_ERROR
-        if not windowed_enforce(paths):
-            return EXIT_ERROR
     return EXIT_PASS
+
 
 def usage():
     return chr(10).join([
@@ -1321,7 +1291,7 @@ def usage():
         "测试环境准备。",
         "",
         "子命令:",
-        "  mods     归档旧探针文件 + 同步渲染模组 + 校验 options.txt（1.21.1 / fabric / 1.20.1 / 26.1.2）",
+        "  mods     归档旧探针文件 + 同步渲染模组 + 校验 options.txt（1.21.1 / 1.20.1 / 26.1.2）",
         "  runtime  归档旧探针、校验测试依赖，客户端设置 1920×1080 和 GUI 比例 2",
         "  world    重建测试世界（默认起专用服务端生成；--seed 从种子包快恢复）",
         "  world --verify  只读校验现有世界：必须存在且 generator=flat（不重建、不写盘）",
@@ -1330,10 +1300,11 @@ def usage():
         "  debug    options.txt 三项诊断与修复（--pause-lock / --keybinds / --shaders）",
         "",
         "选项:",
-        "  --version <v>             必填：1.21.1 | 1.20.1 | 26.1.2 | fabric-1.20.1 | fabric-1.21.1",
-        "  --side <client|server>  mods 和 runtime 的 Fabric 端，默认 client",
+        "  --version <v>             必填：1.21.1 | 1.20.1 | 26.1.2",
+        "  --side <client>         mods 和 runtime 仅支持 client",
         "  --seed                    world 用种子包快恢复（需要 resources/testworld-seed-<v>.zip）",
         "  --verify                  world 只校验现有世界是否超平坦（供 launch 闸门调用）",
+        "  --world-name <存档名>     world --verify 校验指定的测试存档",
         "  --state <on|off|status>   shaders 用（默认 status）",
         "  --shaders <on|off|status>  debug 用（默认 status）",
         "  --pause-lock <on|off|status>  debug 用（默认 status）",
@@ -1356,6 +1327,7 @@ def main(argv):
     side = "client"
     seed = False
     verify = False
+    world_name = None
     state = "status"
     pause_lock = "status"
     keybinds = "status"
@@ -1368,7 +1340,7 @@ def main(argv):
             mc.write_mt_line(usage())
             return EXIT_PASS
         if token.startswith("-") and key in ("version", "side", "state", "shaders", "pause-lock",
-                                              "keybinds", "timeout"):
+                                              "keybinds", "timeout", "world-name"):
             index += 1
             if index >= len(argv):
                 mc.write_mt_error_line("缺少 --" + key + " 的值")
@@ -1386,6 +1358,8 @@ def main(argv):
                 pause_lock = value.lower()
             elif key == "keybinds":
                 keybinds = value.lower()
+            elif key == "world-name":
+                world_name = value
             else:
                 try:
                     timeout = int(value)
@@ -1419,13 +1393,16 @@ def main(argv):
         return EXIT_ERROR
     if not mc.assert_version(version):
         return EXIT_ERROR
+    if world_name is not None and (cmd != "world" or not verify):
+        mc.write_mt_error_line("--world-name 仅用于 world --verify")
+        return EXIT_ERROR
     if cmd in ("mods", "runtime"):
-        if side != "client" and not (mc.is_fabric(version) and side == "server"):
-            mc.write_mt_error_line("仅支持 client，Fabric 也支持 server")
+        if side != "client":
+            mc.write_mt_error_line("仅支持 client")
             return EXIT_ERROR
         return cmd_mods(version, side) if cmd == "mods" else cmd_runtime(version, side)
     if cmd == "world":
-        return cmd_world(version, seed, timeout, verify)
+        return cmd_world(version, seed, timeout, verify, world_name)
     if cmd == "kill":
         return cmd_kill(version)
     if cmd == "shaders":

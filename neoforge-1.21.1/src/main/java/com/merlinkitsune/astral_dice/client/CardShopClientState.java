@@ -4,23 +4,12 @@ import com.merlinkitsune.astral_dice.network.CardShopTransferListPayload;
 
 import java.util.List;
 
-/**
- * 卡牌商店「二级转账界面」的客户端态：候选玩家名单（UUID + 玩家名 + 星币余额）。
- *
- * <p>**刻意不做任何过滤**（用户 2026-10-08 裁决：转账候选 = 全服在线玩家，不筛选队伍）；
- * 服务端在**打开转账视图**、**点击放大镜刷新**、以及**目标玩家已下线（名单失效）**时重发
- * （见 {@code network/CardShopTransferListPayload}）。⚠️ **转账成功后不会重发** —— 此时界面已退回商店主界面，
- * 且本轮已锁定转账（{@code CardShopMenu#isTransferUsedThisSession()}；2026-10-26 起买牌 / 兑换不再锁）。
- *
- * <p><b>下标口径</b>：{@link #transferCandidates()} 的**完整名单**下标就是转账载荷的目标下标 ——
- * 界面上的搜索过滤只发生在 {@code CardShopScreen} 内部（过滤后行号 → 完整名单下标 的映射），
- * **绝不下发过滤后行号**。
- */
+/** 卡牌商店转账界面收到的在线玩家名单，以及商店拒绝信号的显示状态。 */
 public final class CardShopClientState {
 
     private static volatile List<CardShopTransferListPayload.Entry> transferCandidates = List.of();
 
-    /** 拒绝信号闪烁总时长（tick）：30t = 5t 一相 × 6 相 = 红白交替 **3 次**（2026-10-09 §4 用户裁决） */
+    /** 拒绝信号闪烁总时长（tick）：30t = 5t 一相 × 6 相 = 红白交替 **3 次** */
     public static final int DENY_BLINK_TICKS = 30;
     /** 拒绝信号剩余 tick（0 = 不闪）；由 {@code CardShopDenyPayload} 置位、屏幕每 tick 递减 */
     private static volatile int denyTicks = 0;
@@ -62,7 +51,7 @@ public final class CardShopClientState {
         transferCandidates = List.copyOf(entries);
     }
 
-    /** 完整候选名单（只读；下标 = 转账载荷的目标下标） */
+    /** 服务端按队伍关系排列的候选名单。 */
     public static List<CardShopTransferListPayload.Entry> transferCandidates() {
         return transferCandidates;
     }

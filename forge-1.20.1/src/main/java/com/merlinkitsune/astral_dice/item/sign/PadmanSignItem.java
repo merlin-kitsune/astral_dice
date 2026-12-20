@@ -1,5 +1,7 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import com.merlinkitsune.astral_dice.component.AstralGameplayConstants;
 import com.merlinkitsune.astral_dice.component.ModDataComponents;
 import net.minecraft.world.InteractionResultHolder;
@@ -11,6 +13,8 @@ import top.theillusivec4.curios.api.SlotContext;
 import java.util.concurrent.ThreadLocalRandom;
 
 public class PadmanSignItem extends BaseSignItem implements SignStackCounters {
+
+    private static final String ACTIVE_SPEED_KEY = "padman_active_speed";
 
     public PadmanSignItem(Properties properties) {
         super(properties);
@@ -24,6 +28,7 @@ public class PadmanSignItem extends BaseSignItem implements SignStackCounters {
         // 被动:每 60 秒刷新基础攻防数值(首次佩戴时立即刷新)
         if (lastRefresh == 0L || gameTime - lastRefresh >= AstralGameplayConstants.PADMAN_REFRESH_SECONDS * 20L) {
             refreshBonus(stack);
+            setActiveSpeed(player, stack, false);
             ModDataComponents.PADMAN_LAST_REFRESH.set(stack, gameTime);
         }
         // 防御力折算为真实护甲(1 防御力 = 1÷护甲系数 护甲值;负防御受护甲属性下限 0 约束)
@@ -40,17 +45,30 @@ public class PadmanSignItem extends BaseSignItem implements SignStackCounters {
         ModDataComponents.PADMAN_ATK_BONUS.set(stack, 4);
         ModDataComponents.PADMAN_DEF_BONUS.set(stack, 4);
         ModDataComponents.PADMAN_LAST_REFRESH.set(stack, player.level().getGameTime());
+        setActiveSpeed(player, stack, SignSkillUpgrade.PADMAN_SPEED_PERCENT.value(stack, 0) > 0);
         return InteractionResultHolder.success(stack);
     }
 
     @Override
     public void clearSignData(Player player, ItemStack stack) {
         super.clearSignData(player, stack);
+        setActiveSpeed(player, stack, false);
         // 清除攻防点数与被动刷新计时(重戴后立即刷新),并移除护甲折算修饰器
         ModDataComponents.PADMAN_ATK_BONUS.set(stack, 0);
         ModDataComponents.PADMAN_DEF_BONUS.set(stack, 0);
         ModDataComponents.PADMAN_LAST_REFRESH.set(stack, 0L);
         com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.setDefenseArmorBonus(player, "padman_def_armor", 0);
+    }
+
+    private static void setActiveSpeed(Player player, ItemStack stack, boolean active) {
+        ModDataComponents.PADMAN_ACTIVE_SPEED.set(stack, active);
+        refreshUpgradeSpeed(player, stack);
+    }
+
+    static void refreshUpgradeSpeed(Player player, ItemStack sign) {
+        int percent = ModDataComponents.PADMAN_ACTIVE_SPEED.getOrDefault(sign, false) ? SignSkillUpgrade.PADMAN_SPEED_PERCENT.value(sign, 0) : 0;
+        SignAttributeUtil.apply(player, Attributes.MOVEMENT_SPEED, ACTIVE_SPEED_KEY, percent / 100.0D,
+                AttributeModifier.Operation.MULTIPLY_TOTAL);
     }
 
     private static void refreshBonus(ItemStack stack) {
@@ -71,7 +89,6 @@ public class PadmanSignItem extends BaseSignItem implements SignStackCounters {
         return ModDataComponents.PADMAN_DEF_BONUS.getOrDefault(stack, 0);
     
 }
-    // 2026-11-09（A）：类玩家宿主的主动入口 —— 当前语义依赖玩家侧通道，显式拒绝并留锚点。
     @Override
     protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
         return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.deny("padman", owner, "needs_player_target");

@@ -33,9 +33,9 @@ H4 骰战随机点数不进显示
 H5 手持武器仍被剔除
    H5-a CombatPowerHud 读取 CombatPowerSnapshot，快照由 attackPowerDisplayOf 计算
    H5-b 链上仍存在 attackDamageExcludingHeldWeapon(
-H6 两条线对等
-   H6-a 每线 skipOnClient(ctx) 出现次数 >= 20
-   H6-b 两线次数差 <= 2(neo 把蛟龙「真龙 +5」与「撕咬」合并成一块, 天然比 forge 少 1)
+H6 三条开发线对等
+   H6-a 电磁炮移除攻击修饰器后，Forge 至少 19 处守卫，两条 NeoForge 至少 18 处
+   H6-b 三线次数差 <= 2(neo 把蛟龙「真龙 +5」与「撕咬」合并成一块, 天然比 forge 少 1)
 
 用法
 ----
@@ -55,7 +55,8 @@ except Exception:
     pass
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LINES = ["neoforge-1.21.1", "forge-1.20.1"]   # P0;P1(26.1.2 / fabric)1.5.0 正式版前不移植
+MINIMUM_GUARDS = {"neoforge-1.21.1": 18, "forge-1.20.1": 19, "neoforge-26.1.2": 18}
+LINES = tuple(MINIMUM_GUARDS)
 BASE = os.path.join("src", "main", "java", "com", "merlinkitsune", "astral_dice", "combat")
 MODIFIERS = os.path.join(BASE, "DiceCombatModifiers.java")
 CONTEXT = os.path.join(BASE, "DiceCombatContext.java")
@@ -135,14 +136,14 @@ def check_line(g, line):
 
 def check_parity(g, counts):
     for line, n in counts.items():
-        g.run(n is not None and n >= 20,
-              "%s H6-a: skipOnClient 命中 %s 处, 少于预期的 20 处" % (line, n))
+        minimum = MINIMUM_GUARDS[line]
+        g.run(n is not None and n >= minimum,
+              "%s H6-a: skipOnClient 命中 %s 处，少于预期的 %d 处" % (line, n, minimum))
     got = [v for v in counts.values() if v is not None]
-    if len(got) == 2:
-        g.run(abs(got[0] - got[1]) <= 2,
-              "H6-b: 两线 skipOnClient 次数差 %d > 2(对等性破坏: %s)" % (abs(got[0] - got[1]), got))
+    if len(got) == len(LINES):
+        g.run(max(got) - min(got) <= 2, "H6-b: 三线 skipOnClient 计数差异超过 2（实读 %s）" % got)
     else:
-        g.run(None, "H6-b: 两线次数不齐, 无法判定对等性")
+        g.run(None, "H6-b: 三线计数不齐，无法判定对等性")
 
 
 def main():

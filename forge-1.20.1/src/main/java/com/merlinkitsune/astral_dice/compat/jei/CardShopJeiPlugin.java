@@ -60,7 +60,6 @@ public class CardShopJeiPlugin implements IModPlugin {
             recipes.add(new CardShopRecipe(card));
         }
         registration.addRecipes(CardShopCategory.RECIPE_TYPE, recipes);
-        // 加分项：商店方块自己的「用途」页说明
         registration.addItemStackInfo(new ItemStack(ModBlocks.CARD_SHOP.get()),
                 Component.translatable("jei.astral_dice.card_shop.block_info"));
     }

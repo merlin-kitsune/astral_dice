@@ -1,15 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-verify_medkit_and_removal_invariants.py —— 治愈装备发放与效果移除的静态守门
+verify_medkit_and_removal_invariants.py —— 治愈装备发放与结算的静态守门
 ===============================================================
 
-M1（五线）
+M1（P0 三线）
   医疗箱由装备回调发放。真实死亡清零，重生只回填仍装备筹码的基础层数。登录和切换维度不得发放装备层数。
   周期结算先减半再补基础层数，深渊试剂的伤害吸收仅由该周期结算调用。
-
-M2（Q3 · 效果移除拦截在「目标已无该效果」时放行，fabric）
-  M2-a `ModEffectEvents#onModEffectRemovalPrevented` **必须**含 `hasEffect` 早退判据
 
 退出码
 ------
@@ -47,7 +44,7 @@ _astral_heal_stdio()
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-LINES = ["neoforge-1.21.1", "forge-1.20.1", "neoforge-26.1.2", "fabric-1.20.1", "fabric-1.21.1"]
+LINES = ["neoforge-1.21.1", "forge-1.20.1", "neoforge-26.1.2"]
 
 PKG = "com/merlinkitsune/astral_dice"
 
@@ -66,7 +63,7 @@ def method_body(src, name):
     会跳过字符串 / 字符字面量与行/块注释中的花括号（本仓这些文件里没有，但保持稳健）。
     """
     # 找到方法签名（忽略 @SubscribeEvent 等注解）
-    m = re.search(r"^\s*(?:public|protected|private)\s+(?:static\s+)?\w+\s+"
+    m = re.search(r"^\s*(?:(?:public|protected|private)\s+(?:static\s+)?|static\s+)\w+\s+"
                   + re.escape(name) + r"\s*\(", src, re.MULTILINE)
     if not m:
         return None
@@ -169,6 +166,12 @@ def check_method(path, method, must_have=(), must_not_have=(), label=""):
     return True, ""
 
 
+def file_excludes(path, token, message):
+    if not os.path.isfile(path):
+        return None, "文件不存在: " + os.path.relpath(path, ROOT)
+    return token not in strip_comments(read(path)), message
+
+
 def main():
     verbose = "-v" in sys.argv
     fails = []
@@ -188,11 +191,66 @@ def main():
             fails.append(msg)
             print("  FAIL " + msg)
 
-    print("[M1] 治愈装备发放、死亡和周期结算（五线）")
+    print("[M1] 治愈装备发放、死亡和周期结算（P0 三线）")
+    common = os.path.join(ROOT, "common", "src/main/java", PKG)
+    constants = strip_comments(read(os.path.join(common, "component", "AstralGameplayConstants.java")))
+    run(bool(re.search(r"\bMAX_HEALING\s*=\s*30\s*;", constants)), "治愈上限应为 30 层")
+    run(bool(re.search(r"\bHEALING_HP_PER_POINT\s*=\s*2\s*;", constants)), "每层治愈应恢复 2 点生命")
+    friendly = os.path.join(common, "item", "FriendlyHealing.java")
+    badge = os.path.join(common, "item", "chip", "FriendshipBadgeChipItem.java")
+    chip_dir = os.path.dirname(badge)
+    rewards_path = os.path.join(chip_dir, "TransferRewards.java")
+    rewards = strip_comments(method_body(read(rewards_path), "onTransfer") or "")
+    for chip, key in (("FriendshipBadgeChipItem", "badge"), ("AtmChipItem", "atm")):
+        call = "if (equipped." + key + ") " + chip + ".reward(sender, recipient)"
+        run(rewards.count(call) == 1 and 0 <= rewards.find("sender.getUUID().equals(recipient.getUUID())")
+            < rewards.find("return;") < rewards.find(call), chip + " 转账奖励排除自领，一次只结算一次")
+    slots = strip_comments(read(rewards_path))
+    run(slots.count('forEachCurioStack(sender, "chip"') == 1 and slots.count('hasDiceEquipped(sender)') == 1
+        and slots.count("ChipResearch.permissions(sender)") == 1
+        and slots.count("!ChipResearch.locked(permissions, stack.getItem())") == 2,
+        "发币方只查一次骰子、权限和筹码栏")
+    atm = os.path.join(chip_dir, "AtmChipItem.java")
+    run(*check_method(atm, "reward", must_have=("grant(sender);", "grant(recipient);"),
+                      must_not_have=("isSameTeam", "isEquipped", "else"), label="ATM-transfer"))
+    run(*check_method(atm, "grant", must_have=("StarLightManager.add(player, TRANSFER_STARLIGHT)",
+                                               "new ItemStack(ModItems.STAR_COIN.get(), TRANSFER_COINS)"),
+                      must_not_have=("onTransfer(",), label="ATM-reward"))
+    run(*check_method(friendly, "giveLayers", must_have=("FriendshipBadgeChipItem.onHealApplied(",),
+                      label="M1-layer-only"))
+    run(*check_method(friendly, "heal", must_have=("applyHealing(giver, target, amount, true)",),
+                      label="M1-heal-with-badge"))
+    run(*check_method(friendly, "healWithoutBadge", must_have=("applyHealing(giver, target, amount, false)",),
+                      label="M1-order-no-badge"))
+    run(*check_method(friendly, "applyHealing",
+                      must_have=("target.heal(amount)", "WitherChallenge.healed(giver, target, before)",
+                                 "notifyBadge &&", "restored > 0", "FriendshipBadgeChipItem.onHealingEffect("),
+                      label="M1-canceled-heal"))
+    run(*check_method(badge, "onHealingEffect", must_have=("EventEffects.isHealBlocked(",),
+                      label="M1-healing-block"))
+    run(*check_method(badge, "eligible", must_have=("!giver.getUUID().equals(target.getUUID())",
+                                                  "FriendlyHealing.canReceive(target)", "isEquipped(giver)"),
+                      must_not_have=("PartyRelations", "isSameTeam", "isFriendly", "isHostile"),
+                      label="M1-other-target"))
+    run("PartyRelations" not in read(badge) + slots + read(atm) and "LAST_HEAL" not in slots,
+        "转账不另设队伍门槛，也不计入治疗间隔")
+    run(*check_method(badge, "reward", must_have=("addPersonal(giver,", "addPersonal(target,"),
+                      must_not_have=("giveLayers(", "onHealApplied("), label="M1-no-recursion"))
+    run(*check_method(os.path.join(common, "entity", "AbstractLittleSlime.java"), "tick",
+                      must_not_have=("giveLayers(", "onHealApplied(", "FriendlyHealing.heal("),
+                      label="M1-slime-self-heal"))
+    maid = os.path.join(common, "item", "MaidHealing.java")
+    run(*check_method(maid, "resume",
+                      must_have=("HealingManager.updateEffect(maid)", "schedule(level, maid)"),
+                      label="M1-maid-reload"))
+    run(*check_method(maid, "schedule",
+                      must_have=("getHealingTimerEnd(current) != end", "getHealingPoints(current) / 2",
+                                 "points * AstralGameplayConstants.HEALING_HP_PER_POINT"),
+                      label="M1-maid-cycle"))
     for line in LINES:
         base = os.path.join(ROOT, line, "src/main/java", PKG)
         plh = os.path.join(base, "event", "PlayerLifecycleHandler.java")
-        run(TRIGGER not in strip_comments(read(plh)), line + " 生命周期不能发放医疗箱层数")
+        run(*file_excludes(plh, TRIGGER, line + " 生命周期不能发放医疗箱层数"))
         run(*check_method(plh, "onPlayerDeathClearEffects",
                           must_have=("HealingManager.clear(",), label="M1-death"))
         run(*check_method(plh, "onPlayerRespawn",
@@ -202,20 +260,54 @@ def main():
             cp = os.path.join(base, "item", "chip", chip + ".java")
             run(*check_method(cp, "onEquip", must_have=(TRIGGER,), label="M1-equip"))
         healing = os.path.join(base, "item", "HealingManager.java")
+        run(*check_method(healing, "triggerHealing",
+                          must_have=("total * AstralGameplayConstants.HEALING_HP_PER_POINT",
+                                     "player.getHealth() - before"), label="M1-hp-and-absorption"))
+        run(*check_method(os.path.join(base, "event", "NewSignEvents.java"), "onMaidLoaded",
+                          must_have=("instanceof LivingEntity", "MaidHealing.resume("), label="M1-companion-resume"))
+        potion = os.path.join(base, "mixin", "HealOrHarmMobEffectMixin.java")
+        run(*check_method(potion, "astralDice$popInstantHealSource",
+                          must_have=("MobEffects.INSTANT_HEALTH" if line == "neoforge-26.1.2" else "MobEffects.HEAL",
+                                     "!target.isInvertedHealAndHarm()", "FriendshipBadgeChipItem.onHealingEffect("),
+                          label="M1-instant-heal"))
+        lulu = os.path.join(base, "item", "sign", "LuluSignItem.java")
+        hurt = strip_comments(method_body(read(lulu), "onHurt") or "")
+        gate = "lastHurtTick >= 0 && nowTick - lastHurtTick < HURT_COOLDOWN_TICKS"
+        attachments = read(os.path.join(base, "component", "ModAttachments.java"))
+        run(re.search(r'"lulu_last_hurt_tick", [^\n]*?\(\) -> -1L', attachments) is not None
+            and "HURT_COOLDOWN_TICKS = 300;" in read(lulu)
+            and 0 <= hurt.find("getLuluLastHurtTick(player)") < hurt.find(gate)
+            < hurt.find("return;") < hurt.find("setLuluLastHurtTick(player, nowTick)") < hurt.find("HealingManager.add(player, 1)"),
+            line + " 史莱姆首次受击立即生效，随后间隔 300 tick")
+        menu = os.path.join(base, "shop", "CardShopMenu.java")
+        transfer = strip_comments(method_body(read(menu), "handleTransfer") or "")
+        reward = "TransferRewards.onTransfer(owner, target)"
+        failed = re.search(r"if\s*\(!StarEngineEconomy\.transfer\([^;]+?\)\s*\{[^}]*return;\s*\}", transfer)
+        run(failed is not None and transfer.count(reward) == 1 and transfer.index(reward) >= failed.end()
+            and "AtmChipItem." not in transfer and "ATM_TRANSFER_" not in transfer,
+            line + " 转账失败必须在发放转账奖励前返回，成功后只通知一次")
+        hanna = strip_comments(read(os.path.join(base, "item", "sign", "HannaSignItem.java")))
+        passing = method_body(hanna, "tickPassing") or ""
+        notify = "TransferRewards.onTransfer(wearer, friend)"
+        run(hanna.count("TransferRewards.onTransfer(") == 1 and notify in passing
+            and 0 <= passing.find("giveCoins(friend, floating") < passing.find("giveCoins(friend, COIN_ON_COMPLETE)")
+            < passing.find("setHannaPassCooldownEnd(") < passing.index(notify),
+            line + " 人偶师路过基础和额外发币合计只触发一次转账奖励，掷 6 自领不通知")
         run(*check_method(healing, "replenishAfterDeath",
                           must_have=("grantEquippedMedkits(player, false)", "grantAbyssReagentBase(player)"),
                           must_not_have=("clear(player)", "triggerHealing", ABYSS_HEAL),
                           label="M1-respawn-grants"))
+        run(*check_method(healing, "revokeGrant",
+                          must_not_have=("spend(", "onSpent("), label="M1-revoke-not-spend"))
+        run(*check_method(healing, "spend",
+                          must_have=("LuluPotential.onSpent(player, spent)",), label="M1-spend"))
         run(*check_method(healing, "onTimerEnded",
-                          must_have=("getPoints(player) / 2 + equippedBasePoints(player)", ABYSS_HEAL),
+                          must_have=("before = getPoints(player)", "retained = before / 2",
+                                     "retained + equippedBasePoints(player)", "LuluPotential.onSpent(player, before - retained)", ABYSS_HEAL),
                           label="M1-cycle"))
         combat = os.path.join(base, "combat", "DiceCombatEvents.java")
-        if not os.path.isfile(combat):
-            run(None, "文件不存在: " + os.path.relpath(combat, ROOT))
-        else:
-            combat_code = strip_comments(read(combat))
-            run("HealingManager.onBlessingTriggered(" not in combat_code and ABYSS_HEAL not in combat_code,
-                line + " 战斗或骰神赐福不得调用治愈周期结算")
+        run(*file_excludes(combat, "HealingManager.onBlessingTriggered(", line + " 骰神赐福不能触发治愈"))
+        run(*file_excludes(combat, ABYSS_HEAL, line + " 战斗不能触发深渊试剂"))
         run(*check_method(healing, "updateEffect",
                           must_have=("forceAddEffect(", "EffectTimerGuard.forget("), label="M1-indicator"))
         abyss = os.path.join(base, "item", "chip", "AbyssReagentChipItem.java")
@@ -223,14 +315,6 @@ def main():
                           must_have=("effectiveHeal <= 0.0F", "PlayerEffectProtection.applyAbsorption("),
                           label="M1-absorption"))
         run(*check_method(healing, "equipTrigger", must_not_have=(ABYSS_HEAL,), label="M1-abyss"))
-
-    # ── M2：Q3 效果移除拦截的「无此效果 ⇒ 放行」判据（fabric）─────────────
-    print("[M2] Q3 效果移除拦截判据（fabric）")
-    fab = os.path.join(ROOT, "fabric-1.20.1", "src/main/java", PKG)
-    run(*check_method(os.path.join(fab, "event", "ModEffectEvents.java"),
-                      "onModEffectRemovalPrevented",
-                      must_have=("hasEffect(",),
-                      label="M2-a"))
 
     print()
     if fails:

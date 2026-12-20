@@ -52,8 +52,7 @@ public final class ResourceConversion {
      * 发放物品(背包满则掉落)。
      *
      * <p><b>星币钱包钩子</b>:钱包启用且「获得星币时直接入钱包」打开时,星币/星币袋在**此处**
-     * 被折算进钱包(不进物品栏)。本方法是全模组「给玩家发星币」的中央漏斗,经商立牌
-     * ({@code ParunanSignItem} → {@link #starlightToStarCoins})同样经过它 ⇒ 无需各自改道;
+     * 被折算进钱包(不进物品栏)。卡牌商店兑换星光与经商立牌的额外星币也经过此入口。
      * 关闭开关时行为与改动前**逐字一致**。
      */
     public static void giveItem(Player player, ItemStack stack) {

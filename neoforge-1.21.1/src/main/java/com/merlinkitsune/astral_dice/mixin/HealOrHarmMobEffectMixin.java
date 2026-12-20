@@ -1,6 +1,10 @@
 package com.merlinkitsune.astral_dice.mixin;
 
+import com.merlinkitsune.astral_dice.advancement.WitherChallenge;
+
 import com.merlinkitsune.astral_dice.event.DorothyWarmthHealContext;
+import com.merlinkitsune.astral_dice.item.chip.FriendshipBadgeChipItem;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import org.spongepowered.asm.mixin.Mixin;
@@ -28,6 +32,7 @@ public abstract class HealOrHarmMobEffectMixin {
     private void astralDice$pushInstantHealSource(Entity source, Entity indirectSource,
                                                   LivingEntity target, int amplifier, double health,
                                                   CallbackInfo ci) {
+        WitherChallenge.instant(target, true, indirectSource);
         DorothyWarmthHealContext.push(DorothyWarmthHealContext.Kind.INSTANT, amplifier + 1);
     }
 
@@ -35,18 +40,25 @@ public abstract class HealOrHarmMobEffectMixin {
     private void astralDice$popInstantHealSource(Entity source, Entity indirectSource,
                                                  LivingEntity target, int amplifier, double health,
                                                  CallbackInfo ci) {
+        WitherChallenge.instant(target, false, indirectSource);
         DorothyWarmthHealContext.pop();
+        // 喷溅和滞留的瞬间治疗直接结算，不经过 MobEffectEvent.Added。
+        if ((Object) this == MobEffects.HEAL.value() && !target.isInvertedHealAndHarm()) {
+            FriendshipBadgeChipItem.onHealingEffect(indirectSource != null ? indirectSource : source, target);
+        }
     }
 
     @Inject(method = "applyEffectTick", at = @At("HEAD"))
     private void astralDice$pushInstantTickHealSource(LivingEntity target, int amplifier,
                                                       CallbackInfoReturnable<Boolean> cir) {
+        WitherChallenge.instant(target, true, null);
         DorothyWarmthHealContext.push(DorothyWarmthHealContext.Kind.INSTANT, amplifier + 1);
     }
 
     @Inject(method = "applyEffectTick", at = @At("RETURN"))
     private void astralDice$popInstantTickHealSource(LivingEntity target, int amplifier,
                                                      CallbackInfoReturnable<Boolean> cir) {
+        WitherChallenge.instant(target, false, null);
         DorothyWarmthHealContext.pop();
     }
 }

@@ -1,10 +1,19 @@
 package com.merlinkitsune.astral_dice.event;
 
+import com.merlinkitsune.astral_dice.advancement.TrialGoals;
+
+import com.merlinkitsune.astral_dice.advancement.SocialGoals;
+
+import com.merlinkitsune.astral_dice.item.chip.BattleChipItem;
+import com.merlinkitsune.astral_dice.item.sign.KangelSignItem;
+import com.merlinkitsune.astral_dice.damage.DamageRuleRegistry;
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.astral_dice.combat.DiceCombatEvents;
 import com.merlinkitsune.astral_dice.item.chip.AirbagChipItem;
 import com.merlinkitsune.astral_dice.item.RenShieldManager;
+import com.merlinkitsune.astral_dice.effect.ModEffects;
 import com.merlinkitsune.astral_dice.item.chip.WhetstoneChipItem;
+import com.merlinkitsune.astral_dice.item.sign.SherrySignItem;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -18,19 +27,19 @@ import net.minecraftforge.fml.common.Mod;
  * 筹码受击侧钩子(最终伤害阶段):
  * <ul>
  *   <li>安全气囊:受到致命伤害时消耗 6 点充能使本次伤害无效(1:00 冷却);</li>
- *   <li>磨刀石:低血量时受到伤害 -2;血量大于 1 点时伤害不超过剩余血量(不可被一次击倒)。</li>
+ *   <li>磨刀石:低血量时受到伤害 -2。</li>
  * </ul>
  *
  * 统一在 {@link LivingDamageEvent} 处理:该阶段护甲/药水减免已结算、生命扣减尚未发生,
  * 可直接改写最终伤害值(设置 0 即完全无效化)。
  *
- * <p><b>安全气囊对「无视无敌」的伤害源同样生效(2026-09-15 用户裁决)</b>:不再按
+ * <p><b>安全气囊对「无视无敌」的伤害源同样生效</b>:不再按
  * {@code DamageTypeTags.BYPASSES_INVULNERABILITY} 排除。原版源码依据:本事件由
  * {@code ForgeHooks.onLivingDamage} 在 {@code LivingEntity#actuallyHurt} 内派发,
  * 且 {@code actuallyHurt} 的 {@code isInvulnerableTo} 前置判定对 bypasses_invulnerability
  * 的伤害源为假 → 事件照常派发;把最终伤害改成 0 后 {@code if (f1 != 0.0F)} 分支跳过扣血,
- * 与普通致命伤完全等价。故 {@code /kill}(generic_kill)与其它模组的真伤都会在气囊前止步。
- * <b>虚空伤害(out_of_world)例外</b>(用户裁决):虚空击杀优先级最高,气囊与磨刀石一律不阻止
+ * 与普通致命伤完全等价。故 {@code /kill}(generic_kill)与其他模组绕过无敌的伤害都会在气囊前止步。
+ * <b>虚空伤害(out_of_world)例外</b>:虚空击杀优先级最高,气囊不阻止
  * (见 {@link #onLivingDamage})。另有 {@link #onLivingDeath} 兜底:绕过伤害管线直接致死时仍由气囊接管。
  *
  * <p><b>保命优先级(安全气囊 &gt; 不死图腾 &gt; 末影骰子)</b>:本处理器使用 {@link EventPriority#LOWEST},
@@ -42,8 +51,21 @@ import net.minecraftforge.fml.common.Mod;
  */
 @Mod.EventBusSubscriber(modid = AstralDiceMod.MODID)
 public final class ChipDamageHandler {
+    private static final float HOLY_SWORD_REDUCTION = 2.0F;
 
     private ChipDamageHandler() {
+    }
+
+    /** 固定点数减伤，适用于允许该减伤且无特定攻击者条件的伤害。 */
+    public static float fixedDamageReduction(Player player) {
+        float whetstone = WhetstoneChipItem.isLowHealth(player) && WhetstoneChipItem.isEquipped(player)
+                ? WhetstoneChipItem.DAMAGE_REDUCTION : 0.0F;
+        float holySword = player.hasEffect(ModEffects.HOLY_SWORD_GUARD.get()) ? HOLY_SWORD_REDUCTION : 0.0F;
+        return whetstone + reasoningReduction(player) + holySword + BattleChipItem.snakeReduction(player);
+    }
+
+    private static float reasoningReduction(Player player) {
+        return SherrySignItem.getLayers(player) + SherrySignItem.guardianReductionFor(player);
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
@@ -53,12 +75,12 @@ public final class ChipDamageHandler {
         if (!(entity instanceof Player player)) {
             // 圣剑守护对经 DiceCombatParticipants 注册的非玩家生物同样生效(如骰战女仆)
             if (com.merlinkitsune.astral_dice.combat.DiceCombatParticipants.isParticipant(entity)
-                    && entity.hasEffect(com.merlinkitsune.astral_dice.effect.ModEffects.HOLY_SWORD_GUARD.get())) {
+                    && entity.hasEffect(ModEffects.HOLY_SWORD_GUARD.get())) {
                 boolean allyUnreducible = event.getSource().is(com.merlinkitsune.astral_dice.damage.ModDamageTypes.CARD_COST)
                         || event.getSource().is(com.merlinkitsune.astral_dice.damage.ModDamageTypes.UNREDUCIBLE_DAMAGE)
-                        || event.getSource().is(com.merlinkitsune.astral_dice.damage.ModDamageTypes.SKILL_DAMAGE);
+                        || com.merlinkitsune.astral_dice.damage.ModDamageTypes.isSkillDamage(event.getSource());
                 if (!allyUnreducible) {
-                    event.setAmount(Math.max(0.0F, event.getAmount() - 2.0F));
+                    event.setAmount(Math.max(0.0F, event.getAmount() - HOLY_SWORD_REDUCTION));
                 }
             }
             return;
@@ -79,19 +101,20 @@ public final class ChipDamageHandler {
         float damage = event.getAmount();
         if (damage <= 0.0F) return;
 
-        // 鼠鼠护盾(ren):LOWEST 阶段若「仍有剩余护盾」,说明这一击已被护盾完整吃掉 => 无需再谈减伤。
-        // N1(2026-10-27)之后本守卫是**冗余但无害**的:骰战在 DiceCombatEvents(同类,@NORMAL)
-        // 里已按 RenShieldManager#remainingShieldAbsorption 钳制终值(等价 1.21.1 的
-        // LivingDamageEvent.Pre 锚点),护盾吃满时写入的金额恒为 0 => 上面 damage <= 0 已先行早退;
-        // 非骰战伤害仍由 RenShieldManager#onRenShieldAbsorb(LivingHurtEvent,护甲前)把平台金额钳到
-        // 剩余护盾,该钳制只改金额不改吸收余额 => 本行语义依然成立。保留它是为了三线同形与将来锚点变更。
+        // 近战终值与非近战减免后的伤害均已按护盾生命截断，保命筹码无需介入。
         if (RenShieldManager.remainingShieldAbsorption(player) > 0.0F) return;
 
-        // 虚空击杀优先级最高(用户裁决):掉入虚空的 out_of_world 伤害不得被保命阻止,
-        // 故整段保命处理(安全气囊 + 磨刀石"不可被一次击倒"的不可击杀保护)直接跳过。
-        // 只按伤害类型排除 out_of_world:bypasses_invulnerability 标签同时含 generic_kill(/kill),
-        // 一律查标签会把 /kill 也变成不可救(用户裁决:/kill 维持现状 = 气囊照旧能救)。
-        if (event.getSource().is(DamageTypes.FELL_OUT_OF_WORLD)) return;
+        boolean builtinProtection = DamageRuleRegistry.allowsBuiltinProtection(event.getSource());
+        boolean unreducible = !DamageRuleRegistry.allowsBuiltinReduction(event.getSource());
+        if (!builtinProtection && unreducible) return;
+        if (!unreducible) {
+            float cut = BattleChipItem.snakeReduction(player);
+            if (cut > 0.0F) {
+                damage = Math.max(0.0F, damage - cut);
+                event.setAmount(damage);
+                if (damage <= 0.0F) return;
+            }
+        }
 
         // 安全气囊:致命伤害(伤害 ≥ 当前血量)时消耗 6 点充能使本次伤害无效。
         // 不排除「无视无敌」(bypasses_invulnerability)的伤害源:气囊必须始终有效(见类注释)。
@@ -99,21 +122,14 @@ public final class ChipDamageHandler {
         // 1.20.1 的 LivingDamageEvent 由 ForgeHooks.onLivingDamage 在
         // forge-1.20.1-47.4.10 LivingEntity#actuallyHurt L1680 派发,晚于 L1669-1670 的吸收结算,
         // 传入的 damage 已是"吸收后仍会扣的生命值"⇒ 直接与生命值比较即为同一口径。
-        // N2(2026-10-27)之后骰战两条写终值路径也归到同一口径:DiceCombatEvents#settleDiceDamage
+        // N2之后骰战两条写终值路径也归到同一口径:DiceCombatEvents#settleDiceDamage
         // 写入的金额 = F' - min(F', A0)(F' = 护盾钳制后的骰战终值,A0 = 护甲前的吸收余额)⇒ 本处读到的就是红心量。
-        if (damage >= player.getHealth() && AirbagChipItem.tryNegateFatal(player, event.getSource())) {
+        if (builtinProtection && damage >= player.getHealth() && AirbagChipItem.tryNegateFatal(player)) {
             event.setAmount(0.0F);
             return;
         }
 
-        // 磨刀石:低血量减伤 + 血量 > 1 时不可被一次伤害击倒
-        // 「不可削减」伤害段（王之力代价 card_cost / 狂暴反噬 unreducible_damage，2026-10-02 用户裁决；技能伤害 skill_damage，2026-11-14 用户裁决「等值伤害」）：
-        // 跳过本模组的**固定点数减伤**（下面磨刀石 -2、怪力侦探立牌 -N）—— 但**保命**机制照常：
-        // 安全气囊在上面已处理（致命即 return），磨刀石「不可被一次击倒」在下面仍然生效。
-        boolean unreducible = event.getSource().is(com.merlinkitsune.astral_dice.damage.ModDamageTypes.CARD_COST)
-                || event.getSource().is(com.merlinkitsune.astral_dice.damage.ModDamageTypes.UNREDUCIBLE_DAMAGE)
-                || event.getSource().is(com.merlinkitsune.astral_dice.damage.ModDamageTypes.SKILL_DAMAGE);
-
+        // 磨刀石与其他固定点数减伤均遵循伤害类型的减免规则。
         float modified = WhetstoneChipItem.modifyIncomingDamage(player, damage, !unreducible);
         if (modified != damage) {
             event.setAmount(modified);
@@ -121,31 +137,30 @@ public final class ChipDamageHandler {
 
         // 怪力侦探立牌(sherry):「推理时间」每层受到伤害 −1;外加「挚友守护」(同队有装备人偶师立牌的
         // 玩家时再 −1)。两者都是**固定点数减法**,与磨刀石同阶段(LOWEST = 最终伤害阶段)结算;
-        // 刻意**不**附带"不可致死保护"—— 那是磨刀石/安全气囊的专属口径,本立牌只做纯减伤。
+
         // ⚠️ 与骰战的先后顺序(2026-09-26 固化):骰战在 LivingDamageEvent(@NORMAL)自算并
         //    setAmount(骰战层下限 1 点),本处理器 @LOWEST 在其**之后**执行 ⇒ 固定值减伤作用在
         //    「骰战最终伤害」之上,且 `Math.max(0, …)` **允许扣到 0**(用户裁决:算完最终伤害再扣除)。
-        int sherryCut = com.merlinkitsune.astral_dice.item.sign.SherrySignItem.getLayers(player);
-        float guardian = com.merlinkitsune.astral_dice.item.sign.SherrySignItem.guardianReductionFor(player);
-        float totalCut = sherryCut + guardian;
+        float totalCut = reasoningReduction(player);
         if (!unreducible && totalCut > 0.0F) {
             float current = event.getAmount();
             float capped = Math.max(0.0F, current - totalCut);
             if (capped != current) {
+                TrialGoals.protection(player);
                 event.setAmount(capped);
             }
         }
 
         // 圣剑守护(石中剑-精良):受到伤害 -2;不可削减伤害(CARD_COST / UNREDUCIBLE_DAMAGE / SKILL_DAMAGE)跳过
-        if (!unreducible && player.hasEffect(com.merlinkitsune.astral_dice.effect.ModEffects.HOLY_SWORD_GUARD.get())) {
+        if (!unreducible && player.hasEffect(ModEffects.HOLY_SWORD_GUARD.get())) {
             float current = event.getAmount();
-            float capped = Math.max(0.0F, current - 2.0F);
+            float capped = Math.max(0.0F, current - HOLY_SWORD_REDUCTION);
             if (capped != current) {
                 event.setAmount(capped);
             }
         }
 
-        // 超天酱立牌(kangel)被动「小天使请安」+ 地雷女立牌(ame)备注「一心同体」(2026-10-16):
+        // 超天酱立牌(kangel)被动「小天使请安」+ 地雷女立牌(ame)备注「一心同体」:
         // 带「粉丝」(kangel_fan)的目标攻击**超天酱立牌佩戴者本人**,或与其一心同体的
         // **地雷女佩戴者**(且其队内确实存在超天酱佩戴者)时,造成的伤害 -1。
         // ⚠️ 判据只认**目标标记** kangel_fan —— 佩戴者自己的计数指示器是另一个 id
@@ -154,11 +169,12 @@ public final class ChipDamageHandler {
         // `Math.max(0, …)` **允许扣到 0**、**不可减免**伤害类型(CARD_COST / UNREDUCIBLE_DAMAGE / SKILL_DAMAGE)
         // 一律跳过(「不可削减」段已在上面算好 unreducible);刻意**不**附带"不可致死保护"。
         // 判据口径(2026-10-16 收窄,实现在 KangelSignItem#wearsFanPassive):其余普通队友**不**享有本被动。
-        if (!unreducible && com.merlinkitsune.astral_dice.item.sign.KangelSignItem
-                .fanMitigationActive(player, event.getSource())) {
+        int fanReduction = unreducible ? 0 : KangelSignItem.fanDamageReduction(player, event.getSource());
+        if (fanReduction > 0) {
             float current = event.getAmount();
-            float capped = Math.max(0.0F, current - 1.0F);
+            float capped = Math.max(0.0F, current - fanReduction);
             if (capped != current) {
+                SocialGoals.reduced(player, event.getSource().getEntity());
                 event.setAmount(capped);
             }
         }
@@ -167,8 +183,7 @@ public final class ChipDamageHandler {
     /**
      * 安全气囊兜底:能走到死亡事件,说明这次致死<b>没有</b>经过 {@link LivingDamageEvent}
      * (例如外部直接把血量清零、或原版 {@code LivingEntity#tick} 因血量 ≤ 0 直接 {@code die()}),
-     * 气囊同样必须有效 —— 取消死亡并把血量抬到至少 1(与不死图腾同款做法,但不清效果:
-     * 气囊的口径是「本次伤害无效」,不是图腾的净化+回复)。
+     * 气囊触发后取消死亡，生命值按同一个上限恢复。
      * <p>若伤害管线已由上面无效化,则不会产生死亡事件,此处不会重复结算。
      */
     @SubscribeEvent(priority = EventPriority.HIGHEST)
@@ -178,10 +193,9 @@ public final class ChipDamageHandler {
         if (!(entity instanceof Player player)) return;
         if (event.isCanceled()) return;
         // 虚空击杀不可被保命阻止(见 onLivingDamage);/kill(generic_kill)维持现状(照旧可救)
-        if (event.getSource().is(DamageTypes.FELL_OUT_OF_WORLD)) return;
-        if (!AirbagChipItem.tryNegateFatal(player, event.getSource())) return;
+        if (!DamageRuleRegistry.allowsBuiltinProtection(event.getSource())) return;
+        if (!AirbagChipItem.tryNegateFatal(player)) return;
 
         event.setCanceled(true);
-        player.setHealth(Math.max(1.0F, player.getHealth()));
     }
 }

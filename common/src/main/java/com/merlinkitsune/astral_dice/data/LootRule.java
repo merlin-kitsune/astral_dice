@@ -15,6 +15,7 @@ import java.util.Locale;
  * <ul>
  *   <li>{@code target_kind} 决定注入通道：{@code chest} 只对 {@code minecraft:chests/*} 生效，
  *       {@code entity} / {@code monster} 只对 {@code minecraft:entities/*} 生效；</li>
+ *   <li>{@code chest_bonus} 在最外层箱表生成时判定，可用 {@code *:*} 匹配全部箱表。{@code third_party_only} 只匹配第三方表。</li>
  *   <li>{@code targets} 支持精确 id（{@code minecraft:chests/end_city_treasure}）与
  *       **后缀通配**（{@code minecraft:chests/*} = 命名空间 + 路径前缀）；</li>
  *   <li>{@code table} 是注入到目标表里的「表引用」目标（原版 NestedLootTable / loot_table 条目）；</li>
@@ -28,6 +29,7 @@ import java.util.Locale;
 public final class LootRule {
 
     public static final String KIND_CHEST = "chest";
+    public static final String KIND_CHEST_BONUS = "chest_bonus";
     public static final String KIND_ENTITY = "entity";
     public static final String KIND_MONSTER = "monster";
 
@@ -38,9 +40,10 @@ public final class LootRule {
     private final String table;
     private final boolean requirePlayerKill;
     private final boolean monsterOnly;
+    private final boolean thirdPartyOnly;
 
     private LootRule(String id, int priority, String targetKind, List<String> targets,
-                     String table, boolean requirePlayerKill, boolean monsterOnly) {
+                     String table, boolean requirePlayerKill, boolean monsterOnly, boolean thirdPartyOnly) {
         this.id = id;
         this.priority = priority;
         this.targetKind = targetKind;
@@ -48,6 +51,7 @@ public final class LootRule {
         this.table = table;
         this.requirePlayerKill = requirePlayerKill;
         this.monsterOnly = monsterOnly;
+        this.thirdPartyOnly = thirdPartyOnly;
     }
 
     /**
@@ -65,8 +69,9 @@ public final class LootRule {
         }
         int priority = json.has("priority") && !json.get("priority").isJsonNull() ? requireInt(json, "priority") : 0;
         String kind = requireString(json, "target_kind").toLowerCase(Locale.ROOT);
-        if (!KIND_CHEST.equals(kind) && !KIND_ENTITY.equals(kind) && !KIND_MONSTER.equals(kind)) {
-            throw new IllegalArgumentException("target_kind 只能是 chest / entity / monster，实际: " + kind);
+        boolean chestBonus = KIND_CHEST_BONUS.equals(kind);
+        if (!chestBonus && !KIND_CHEST.equals(kind) && !KIND_ENTITY.equals(kind) && !KIND_MONSTER.equals(kind)) {
+            throw new IllegalArgumentException("target_kind 只能是 chest / chest_bonus / entity / monster，实际: " + kind);
         }
         List<String> targets = requireStringList(json, "targets");
         String table = ResourceId.require(requireString(json, "table"), "table");
@@ -86,10 +91,14 @@ public final class LootRule {
             }
             monsterOnly = monster.getAsBoolean();
         }
-        if (KIND_CHEST.equals(kind) && requirePlayerKill) {
-            throw new IllegalArgumentException("target_kind=chest 不支持 require_player_kill（箱子没有击杀者）");
+        if ((KIND_CHEST.equals(kind) || chestBonus) && requirePlayerKill) {
+            throw new IllegalArgumentException("箱子战利品规则不支持 require_player_kill");
         }
-        return new LootRule(id, priority, kind, targets, table, requirePlayerKill, monsterOnly);
+        boolean thirdPartyOnly = optionalBoolean(json, "third_party_only");
+        if (thirdPartyOnly && !chestBonus) {
+            throw new IllegalArgumentException("third_party_only 适用于 chest_bonus");
+        }
+        return new LootRule(id, priority, kind, targets, table, requirePlayerKill, monsterOnly, thirdPartyOnly);
     }
 
     public String id() {
@@ -120,6 +129,10 @@ public final class LootRule {
         return this.monsterOnly;
     }
 
+    public boolean thirdPartyOnly() {
+        return this.thirdPartyOnly;
+    }
+
     /** 本规则的 targets 是否覆盖某张具体的表 id（精确匹配或 namespace:path/* 前缀通配）。 */
     public boolean matches(String tableId) {
         if (tableId == null) {
@@ -127,6 +140,9 @@ public final class LootRule {
         }
         String actual = tableId;
         for (String pattern : this.targets) {
+            if (KIND_CHEST_BONUS.equals(this.targetKind) && "*:*".equals(pattern)) {
+                return true;
+            }
             if (pattern.endsWith("/*")) {
                 String prefix = pattern.substring(0, pattern.length() - 1);
                 if (actual.startsWith(prefix)) {
@@ -143,7 +159,7 @@ public final class LootRule {
     public String toString() {
         return "LootRule[" + this.id + ", priority=" + this.priority + ", kind=" + this.targetKind
                 + ", targets=" + this.targets + ", table=" + this.table + ", require_player_kill=" + this.requirePlayerKill
-                + ", monster_only=" + this.monsterOnly + "]";
+                + ", monster_only=" + this.monsterOnly + ", third_party_only=" + this.thirdPartyOnly + "]";
     }
 
     // ---------------------------------------------------------------- 解析辅助
@@ -160,6 +176,15 @@ public final class LootRule {
             }
         }
         return true;
+    }
+
+    private static boolean optionalBoolean(JsonObject json, String key) {
+        JsonElement value = json.get(key);
+        if (value == null || value.isJsonNull()) return false;
+        if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isBoolean()) {
+            throw new IllegalArgumentException(key + " 必须是布尔值");
+        }
+        return value.getAsBoolean();
     }
 
     private static String requireString(JsonObject json, String key) {

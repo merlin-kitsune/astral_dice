@@ -1,0 +1,110 @@
+{
+	"format_version": "1.8.0",
+	"animations": {
+		"animation.motorcycle.drive": {
+			"loop": true,
+			"animation_length": 0.4,
+			"bones": {
+				"chassis": {
+					"position": {
+						"0.0": {
+							"vector": [0, -0.3, 0]
+						},
+						"0.25": {
+							"vector": [0, 0.3, 0],
+							"easing": "easeInOutSine"
+						},
+						"0.4": {
+							"vector": [0, -0.3, 0],
+							"easing": "easeInOutSine"
+						}
+					}
+				},
+				"steering": {
+					"position": {
+						"0.0": {
+							"vector": [0, 0.3, 0]
+						},
+						"0.25": {
+							"vector": [0, -0.3, 0],
+							"easing": "easeInOutSine"
+						},
+						"0.4": {
+							"vector": [0, 0.3, 0],
+							"easing": "easeInOutSine"
+						}
+					}
+				},
+				"handlebars": {
+					"position": {
+						"0.0": {
+							"vector": [0, -0.3, 0]
+						},
+						"0.25": {
+							"vector": [0, 0.3, 0],
+							"easing": "easeInOutSine"
+						},
+						"0.4": {
+							"vector": [0, -0.3, 0],
+							"easing": "easeInOutSine"
+						}
+					}
+				},
+				"swingarm": {
+					"position": {
+						"0.0": {
+							"vector": [0, 0.3, 0]
+						},
+						"0.25": {
+							"vector": [0, -0.3, 0],
+							"easing": "easeInOutSine"
+						},
+						"0.4": {
+							"vector": [0, 0.3, 0],
+							"easing": "easeInOutSine"
+						}
+					}
+				},
+				"front_wheel": {
+					"rotation": {
+						"0.0": {
+							"vector": [0, 0, 0]
+						},
+						"0.1": {
+							"vector": [90, 0, 0]
+						},
+						"0.2": {
+							"vector": [180, 0, 0]
+						},
+						"0.3": {
+							"vector": [270, 0, 0]
+						},
+						"0.4": {
+							"vector": [360, 0, 0]
+						}
+					}
+				},
+				"rear_wheel": {
+					"rotation": {
+						"0.0": {
+							"vector": [0, 0, 0]
+						},
+						"0.1": {
+							"vector": [90, 0, 0]
+						},
+						"0.2": {
+							"vector": [180, 0, 0]
+						},
+						"0.3": {
+							"vector": [270, 0, 0]
+						},
+						"0.4": {
+							"vector": [360, 0, 0]
+						}
+					}
+				}
+			}
+		}
+	},
+	"geckolib_format_version": 2
+}

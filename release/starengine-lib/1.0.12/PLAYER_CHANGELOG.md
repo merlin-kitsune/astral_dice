@@ -17,10 +17,9 @@ follow the vanilla dynamic position, so it no longer overlaps the item name once
   - **NeoForge lines** (`neoforge-1.21.1` / `neoforge-26.1.2`): `yShift = max(leftHeight, rightHeight) + (68 - 59)`
     and `y = guiHeight - max(yShift, 68)`. NeoForge patches both `Gui.leftHeight` and `Gui.rightHeight` to
     `public`, so the library can read them directly.
-  - **`forge-1.20.1` / `fabric-1.20.1`**: **unchanged**. Plain vanilla 1.20.1 has no such mechanism - both the
+  - **`forge-1.20.1`**: **unchanged**. Plain vanilla 1.20.1 has no such mechanism - both the
     item name and the action bar sit at fixed positions there, so there is nothing to align to.
 
 ## Changes
 
-- All four platforms go `1.0.11` -> `1.0.12` (the library version is shared across 1.21.1 / 1.20.1 / 26.1.2 /
-  Fabric; only the Fabric sub-project's *mod* version carries the independent `-alpha.N` suffix).
+- All three subprojects move from `1.0.11` to `1.0.12`.

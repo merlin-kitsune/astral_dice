@@ -9,10 +9,7 @@
   update-info   只改项目元数据：summary / description / categoryId
   （不带子命令） 旧式用法：``--jar`` 上传 / ``--update-file`` 补元数据（兼容保留）
 
-⚠️ **产物口径**（2026-11-08 用户裁决）：**四线全部都要发布到 CurseForge**
-   （neoforge-1.21.1 / forge-1.20.1 / neoforge-26.1.2 / fabric-1.20.1）。
-   早先「默认只发 P0 两线、P1 需 --allow-p1 逐次放行」的闸门**已作废并删除**——
-   各线都是正式发布线，商店侧不允许缺件。
+正式发布覆盖 Forge 1.20.1、NeoForge 1.21.1 和 NeoForge 26.1.2。
 
 ⚠️ **默认 dry-run**（2026-10-20 起）：两个子命令只有显式给 ``--apply``（别名
    ``--yes``）才会发**写**请求；旧式用法同样要求显式 ``--apply`` 才真正上传
@@ -68,11 +65,6 @@
         --jar build/libs/astral_dice-1.3.5+forge_1.20.1.jar \
         --jar build/libs/astral_dice-1.3.7-beta.2+neoforge_26.1.2.jar --apply
 
-    # 第四条线 fabric（2026-10-01 起并入 multi-main）：版本号带 -alpha ⇒ 自动走 alpha 渠道
-    python tools/curseforge_upload.py \
-        --jar build/libs/astral_dice-1.3.7-alpha.2+fabric_1.20.1.jar \
-        --changelog <该线自备的发布说明.md> --apply
-
     # 本机直连会被 Cloudflare 拦（403）；走本地代理即可
     python tools/curseforge_upload.py --jar <...> --proxy http://127.0.0.1:7897 --apply
 
@@ -107,13 +99,11 @@ release 类型由版本号里的 ``-alpha`` / ``-beta`` / ``-rc`` 后缀决定�
 
 站点显示名（**2026-11-02 用户规则**）默认**自动推导**为
 ``Astral Dice <版本> (<加载器> <MC>)``：版本号不带 ``+<加载器>_<MC>`` 后缀，加载器写
-``Fabric`` / ``Forge`` / ``NeoForge``（不是 jar 名里的小写 ``fabric`` / ``forge`` / ``neoforge``）：
+``Forge`` / ``NeoForge``，与 jar 文件名中的小写加载器名对应。
 
-    astral_dice-1.5.0+fabric_1.20.1.jar        ⇒ Astral Dice 1.5.0 (Fabric 1.20.1)
     astral_dice-1.5.0+neoforge_1.21.1.jar      ⇒ Astral Dice 1.5.0 (NeoForge 1.21.1)
     astral_dice-1.5.0+forge_1.20.1.jar         ⇒ Astral Dice 1.5.0 (Forge 1.20.1)
     astral_dice-1.5.0+neoforge_26.1.2.jar      ⇒ Astral Dice 1.5.0 (NeoForge 26.1.2)
-    astral_dice-1.5.0-hotfix+fabric_1.20.1.jar ⇒ Astral Dice 1.5.0-hotfix (Fabric 1.20.1)
 
 ``--display-name`` 仍可显式覆盖（给了就用给的，作用于本次全部 jar）。
 库产物（``starengine-<平台>-<版本>.jar``，推到库项目）不套用这套命名，仍用 jar 文件名。
@@ -131,7 +121,7 @@ release 类型由版本号里的 ``-alpha`` / ``-beta`` / ``-rc`` 后缀决定�
 
 dry-run 会把这两条判定各打一行，便于核对：
 
-    DISPLAY: Astral Dice 1.5.0-hotfix (Fabric 1.20.1)
+    DISPLAY: Astral Dice 1.5.0-hotfix (Forge 1.20.1)
     CHANGELOG: skip (小版本更新不写 CF changelog: ver=1.5.0-hotfix, 用户 2026-11-02 规则)
     # 或
     CHANGELOG: attach release/1.5.0/PLAYER_CHANGELOG.md (主线版本)
@@ -215,11 +205,11 @@ DEFAULT_PROJECT_ID = "1662159"  # 兜底值；正式绑定见 tools/curseforge.j
 BINDING_FILE = "tools/curseforge.json"
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
-JAR_RE = re.compile(r"^astral_dice-(?P<ver>[^+]+)\+(?P<loader>[a-z]+)_(?P<mc>.+)\.jar$")
+JAR_RE = re.compile(r"^astral_dice-(?P<ver>[^+]+)\+(?P<loader>neoforge|forge)_(?P<mc>.+)\.jar$")
 # StarEngine 库产物: starengine-<平台>-<版本>.jar（平台含 MC 版本，如 neoforge-1.21.1）
-LIB_JAR_RE = re.compile(r"^starengine-(?P<loader>neoforge|forge|fabric)-(?P<mc>\d+\.\d+(?:\.\d+)?)-(?P<ver>.+)\.jar$")
+LIB_JAR_RE = re.compile(r"^starengine-(?P<loader>neoforge|forge)-(?P<mc>\d+\.\d+(?:\.\d+)?)-(?P<ver>.+)\.jar$")
 # 站点显示名里的加载器写法（2026-11-02 用户规则）：jar 名是小写，站点显示名要规范大小写。
-LOADER_DISPLAY_LABELS = {"fabric": "Fabric", "forge": "Forge", "neoforge": "NeoForge"}
+LOADER_DISPLAY_LABELS = {"forge": "Forge", "neoforge": "NeoForge"}
 # 主线版本判定（2026-11-02 用户规则）：X.Y.0 且不含 "-" 后缀（补丁 / hotfix / 预发布都算小版本）。
 MAINLINE_VERSION_RE = re.compile(r"^\d+\.\d+\.0$")
 CACHE_DAYS = 7
@@ -242,11 +232,8 @@ VERSIONS_CACHE = CACHE_DIR / "versions.json"
 def load_binding():
     """读 tools/curseforge.json（**项目 id 的正式落点**，2026-10-01 用户指定）。
 
-    该文件**入库**，因此只放非敏感信息（projectId / slug / 站点 / 四线映射），
+    该文件**入库**，因此只放非敏感信息（projectId / slug / 站点 / 三线映射），
     token 一律走 .curseforge/token 或环境变量。
-    ⚠️ 四线（2026-10-01 起）= neoforge-1.21.1 / forge-1.20.1 / neoforge-26.1.2 / **fabric-1.20.1**；
-    fabric 那条带 `-alpha.x` ⇒ `infer_release_type` 自动判为 **alpha 渠道**
-    （与 26.1.2 的 `-beta.x` ⇒ beta 渠道同构）。
     """
     p = REPO_ROOT / BINDING_FILE
     if not p.is_file():
@@ -690,12 +677,7 @@ def pick_changelog(ver, explicit):
 
 
 def loader_display_label(loader):
-    """加载器显示名：fabric→Fabric / forge→Forge / neoforge→NeoForge；未知值回落为「首字母大写」。
-
-    ⚠️ 只对已知三个做规范映射；未知值走 ``key[:1].upper() + key[1:]``（保留其余原样），
-    不用 ``str.capitalize()`` —— 后者会把 ``neoForge`` 之类的中间大小写也抹平，
-    而未知加载器本来就没有权威写法，抹平只会更失真。
-    """
+    """返回 Forge 和 NeoForge 的规范显示名。"""
     key = str(loader or "").strip()
     if key.lower() in LOADER_DISPLAY_LABELS:
         return LOADER_DISPLAY_LABELS[key.lower()]
@@ -706,11 +688,9 @@ def default_display_name(ver, loader, mc):
     """推导 CF 站点显示名：``Astral Dice <版本> (<加载器> <MC>)``（2026-11-02 用户规则）。
 
     口径正本（样例即验收标准）：
-        astral_dice-1.5.0+fabric_1.20.1.jar        ⇒ Astral Dice 1.5.0 (Fabric 1.20.1)
         astral_dice-1.5.0+neoforge_1.21.1.jar      ⇒ Astral Dice 1.5.0 (NeoForge 1.21.1)
         astral_dice-1.5.0+forge_1.20.1.jar         ⇒ Astral Dice 1.5.0 (Forge 1.20.1)
         astral_dice-1.5.0+neoforge_26.1.2.jar      ⇒ Astral Dice 1.5.0 (NeoForge 26.1.2)
-        astral_dice-1.5.0-hotfix+fabric_1.20.1.jar ⇒ Astral Dice 1.5.0-hotfix (Fabric 1.20.1)
 
     ``ver`` 用 parse_jar 解析出的版本（**不含** ``+<加载器>_<MC>`` 后缀）。
     ``--display-name`` 显式给了就以它为准（见 build_jobs / upload_metadata）。
@@ -1282,9 +1262,9 @@ def build_push_parser():
                    help="强制不附带 changelog（覆盖主线版本的默认附带；与 --changelog 互斥）")
     p.add_argument("--display-name",
                    help="站点显示名（默认自动推导为 'Astral Dice <版本> (<加载器> <MC>)'，"
-                        "如 Astral Dice 1.5.0 (Fabric 1.20.1)）")
+                        "如 Astral Dice 1.5.0 (Forge 1.20.1)）")
     p.add_argument("--mc-version", help="覆盖从文件名解析出的 MC 版本")
-    p.add_argument("--loader", help="覆盖从文件名解析出的加载器（如 neoforge / forge）")
+    p.add_argument("--loader", type=str.lower, choices=tuple(LOADER_DISPLAY_LABELS), help="覆盖从文件名解析出的加载器（如 neoforge / forge）")
     p.add_argument("--release-type", choices=["release", "beta", "alpha"],
                    help="覆盖按版本号推断的发布类型")
     p.add_argument("--manual-release", action="store_true",
@@ -1404,9 +1384,9 @@ def build_legacy_parser():
                     help="强制不附带 changelog（覆盖主线版本的默认附带；与 --changelog 互斥）")
     ap.add_argument("--display-name",
                     help="站点显示名（默认自动推导为 'Astral Dice <版本> (<加载器> <MC>)'，"
-                         "如 Astral Dice 1.5.0 (Fabric 1.20.1)）")
+                         "如 Astral Dice 1.5.0 (Forge 1.20.1)）")
     ap.add_argument("--mc-version", help="覆盖从文件名解析出的 MC 版本")
-    ap.add_argument("--loader", help="覆盖从文件名解析出的加载器（如 neoforge / forge）")
+    ap.add_argument("--loader", type=str.lower, choices=tuple(LOADER_DISPLAY_LABELS), help="覆盖从文件名解析出的加载器（如 neoforge / forge）")
     ap.add_argument("--release-type", choices=["release", "beta", "alpha"],
                     help="覆盖按版本号推断的发布类型")
     ap.add_argument("--manual-release", action="store_true",

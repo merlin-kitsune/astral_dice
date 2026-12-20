@@ -1,6 +1,20 @@
 package com.merlinkitsune.astral_dice.event;
 
 import com.merlinkitsune.astral_dice.AstralDiceMod;
+import com.merlinkitsune.astral_dice.compat.LootrCompat;
+import com.merlinkitsune.astral_dice.loot.MysteryFlashLoot;
+import com.merlinkitsune.astral_dice.research.ResearchTrade;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.vehicle.ContainerEntity;
+import net.minecraft.world.RandomizableContainer;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.util.FakePlayer;
+import com.merlinkitsune.astral_dice.data.AstralDiceDataStore;
 import com.merlinkitsune.astral_dice.data.LootInjectionData;
 import com.merlinkitsune.astral_dice.data.LootRule;
 import net.minecraft.core.Registry;
@@ -9,8 +23,12 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.storage.loot.BuiltInLootTables;
+import net.minecraft.world.level.storage.loot.LootContext;
 import net.minecraft.world.level.storage.loot.LootPool;
 import net.minecraft.world.level.storage.loot.LootTable;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
 import net.minecraft.world.level.storage.loot.entries.NestedLootTable;
 import net.minecraft.world.level.storage.loot.predicates.LootItemKilledByPlayerCondition;
 import net.minecraft.world.level.storage.loot.providers.number.ConstantValue;
@@ -18,6 +36,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -52,9 +71,10 @@ public final class LootInjectionHandler {
         for (var entry : lootTables.entrySet()) {
             ResourceLocation id = entry.getKey().location();
             LootTable table = entry.getValue();
-            if (!VANILLA_NAMESPACE.equals(id.getNamespace()) || table == LootTable.EMPTY) {
-                continue;
-            }
+            if (table == LootTable.EMPTY) continue;
+            // Replacement tables may not carry the ID from their original registration.
+            if (table.getLootTableId() == null && isChestTable(table, id)) table.setLootTableId(id);
+            if (!VANILLA_NAMESPACE.equals(id.getNamespace())) continue;
             List<String> kinds = kindsFor(id);
             if (kinds.isEmpty()) {
                 continue;
@@ -76,6 +96,73 @@ public final class LootInjectionHandler {
     }
 
     /** 表的路径 ⇒ 可用的规则通道；非箱子/实体表返回空（不注入）。 */
+    /** Applies the bonus only during the top-level loot roll, before loader modifiers run. */
+    @SuppressWarnings("deprecation")
+    public static void appendChestBonus(LootTable table, ResourceLocation id, LootContext context, Consumer<ItemStack> output) {
+        if (id == null || AstralDiceMod.MODID.equals(id.getNamespace()) || !isChestTable(table, id)) return;
+        String path = id.getPath();
+        if (VANILLA_NAMESPACE.equals(id.getNamespace()) && "chests/trial_chambers/reward_ominous".equals(path)) return;
+
+        boolean thirdPartyChest = !VANILLA_NAMESPACE.equals(id.getNamespace()) || !BuiltInLootTables.all().contains(ResourceKey.create(Registries.LOOT_TABLE, id));
+        LootRule rule = AstralDiceDataStore.loot().bestChestBonus(id.toString(), thirdPartyChest);
+        if (rule == null) return;
+        ResourceLocation target = ResourceLocation.tryParse(rule.table());
+        if (target == null || target.equals(id) || !target.getPath().startsWith("chests/")) {
+            warnOnce(rule.id(), "战利品规则 {} 的箱子奖励表无效: {}", rule.id(), rule.table());
+            return;
+        }
+        context.getResolver().lookupOrThrow(Registries.LOOT_TABLE).get(ResourceKey.create(Registries.LOOT_TABLE, target))
+                .ifPresent(extra -> extra.value().getRandomItemsRaw(context, LootTable.createStackSplitter(context.getLevel(), output)));
+    }
+
+    private static boolean isChestTable(LootTable table, ResourceLocation id) {
+        return id.getPath().startsWith("chests/") || table.getParamSet().equals(LootContextParamSets.CHEST);
+    }
+
+    public static void rollTerminalFlash(Container container, LootTable table, LootContext context, List<ItemStack> loot) {
+        if (table == LootTable.EMPTY) return;
+        var id = table.getLootTableId();
+        if (id == null) {
+            id = context.getLevel().getServer().reloadableRegistries().get().registryOrThrow(Registries.LOOT_TABLE).getKey(table);
+        }
+        // A data pack may use a generic table with a custom path in a real loot chest.
+        boolean chest = LootrCompat.isLootrInventory(container) || container instanceof RandomizableContainer || container instanceof ContainerEntity;
+        if (!chest && (id == null || !isChestTable(table, id))) return;
+        MysteryFlashLoot.append(id == null ? "" : id.toString(), context.getRandom(), loot);
+    }
+
+    public static void afterFillChest(Container container, LootTable table, LootContext context) {
+        if (table == LootTable.EMPTY) return;
+        var id = table.getLootTableId();
+        if (id == null) {
+            id = context.getLevel().getServer().reloadableRegistries().get().registryOrThrow(Registries.LOOT_TABLE).getKey(table);
+        }
+        boolean lootrInventory = LootrCompat.isLootrInventory(container);
+        boolean chest = lootrInventory || container instanceof RandomizableContainer || container instanceof ContainerEntity;
+        if (!chest && (id == null || !isChestTable(table, id))) return;
+        if (id != null && "chests/jungle_temple_dispenser".equals(id.getPath())) return;
+        Entity actor = context.getParamOrNull(LootContextParams.THIS_ENTITY);
+        if (!(actor instanceof ServerPlayer player) || player instanceof FakePlayer) return;
+        if (lootrInventory && !player.isSpectator() && id != null) {
+            FirstLootChestHandler.grantForLootrFill(player, container, ResourceKey.create(Registries.LOOT_TABLE, id), context.getRandom());
+        }
+        if (!ResearchTrade.hasAstralLoot(container)) return;
+        String key = ResearchTrade.containerKey(context.getLevel(), container);
+        if (key == null) {
+            Vec3 origin = context.getParamOrNull(LootContextParams.ORIGIN);
+            if (origin != null) key = ResearchTrade.blockKey(context.getLevel(), BlockPos.containing(origin));
+        }
+        if (key != null) ResearchTrade.lootChestGenerated(player, key, true);
+    }
+
+    public static void recordQuestChestAfterGift(ServerPlayer player, Container container) {
+        if (player.level() instanceof net.minecraft.server.level.ServerLevel level && ResearchTrade.hasAstralLoot(container)) {
+            String key = container instanceof BlockEntity be ? ResearchTrade.blockKey(level, be.getBlockPos())
+                    : container instanceof Entity entity ? ResearchTrade.entityKey(level, entity) : null;
+            if (key != null) ResearchTrade.lootChestGenerated(player, key, true);
+        }
+    }
+
     private static List<String> kindsFor(ResourceLocation tableId) {
         String path = tableId.getPath();
         if (path.startsWith("chests/")) {

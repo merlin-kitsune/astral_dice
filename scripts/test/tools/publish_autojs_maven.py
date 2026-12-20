@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""按 Maven 布局安装 Forge/Fabric 的 AutoJS 测试库。指定 --autojs-root 时同时更新 NeoForge。
+"""按 Maven 布局安装 Forge 的 AutoJS 测试库。指定 --autojs-root 时同时更新 NeoForge。
 
 本脚本是旧编排器发布脚本的等价 Python 实现
 （该资产已随本分支的 bash/python 收敛而废弃删除）。
@@ -10,8 +10,6 @@
 
 发布坐标（Gradle 侧由 -PautojsTestMod=1 条件启用）:
     cc.sighs.autojs:AutoJS-forge-1.20.1:1.0.0
-    cc.sighs.autojs:AutoJS-fabric-1.20.1:1.0.0
-    cc.sighs.autojs:AutoJS-fabric-1.21.1:1.0.0
 
 目标目录:
     <m2>/cc/sighs/autojs/<artifactId>/1.0.0/<artifactId>-1.0.0.{jar,pom}
@@ -60,26 +58,6 @@ ARTIFACTS = [
         "remap": "ModDevGradle legacyforge: modRuntimeOnly 解析期 SRG->named",
     },
     {
-        "id": "AutoJS-fabric-1.20.1",
-        "loader": "fabric",
-        "jar": "AutoJS-fabric-1.20.1-1.0.0.jar",
-        "build": ["temp/AutoJS-src/targets/fabric-1.20.1/build/libs/AutoJS-fabric-1.20.1-1.0.0.jar",
-                  "../AutoJS/targets/fabric-1.20.1/build/libs/AutoJS-fabric-1.20.1-1.0.0.jar"],
-        "mc": "1.20.1",
-        "ns": "intermediary",
-        "remap": "Fabric Loom: modRuntimeOnly 解析期 intermediary->named",
-    },
-    {
-        "id": "AutoJS-fabric-1.21.1",
-        "loader": "fabric",
-        "jar": "AutoJS-fabric-1.21.1-1.0.0.jar",
-        "build": ["../AutoJS/targets/fabric-1.21.1/build/libs/AutoJS-fabric-1.21.1-1.0.0.jar",
-                  "temp/AutoJS-1211-probe/targets/fabric-1.21.1/build/libs/AutoJS-fabric-1.21.1-1.0.0.jar"],
-        "mc": "1.21.1",
-        "ns": "intermediary",
-        "remap": "Fabric Loom: modRuntimeOnly 解析期 intermediary->named（依赖 rhino 2101 多加载器单 jar）",
-    },
-    {
         "id": "AutoJS-neoforge-1.21.1",
         "loader": "neoforge",
         "jar": "AutoJS-neoforge-1.21.1-1.0.0.jar",
@@ -103,7 +81,7 @@ POM_TEMPLATE = """<?xml version="1.0" encoding="UTF-8"?>
 <!--
   AutoJS 实机测试库 —— 本地 mavenLocal 分发件（不是 Curse/Modrinth 发布件）。
   由 scripts/test/tools/publish_autojs_maven.py 生成；仅供 astral_dice 的 dev 运行期使用
-  （forge-1.20.1 / fabric-1.20.1 的 build.gradle 内 -PautojsTestMod=1 条件 modRuntimeOnly 依赖）。
+  （forge-1.20.1 的 build.gradle 内 -PautojsTestMod=1 条件 modRuntimeOnly 依赖）。
   上游项目: https://github.com/MerrySnow404/AutoJS
   许可证: GPL-3.0
 -->
@@ -125,7 +103,7 @@ POM_TEMPLATE = """<?xml version="1.0" encoding="UTF-8"?>
       <name>GNU General Public License v3.0</name>
       <url>https://www.gnu.org/licenses/gpl-3.0.html</url>
       <distribution>repo</distribution>
-      <comments>SPDX: GPL-3.0 —— 与 jar 内 mods.toml / fabric.mod.json 的 license 字段一致。</comments>
+      <comments>SPDX: GPL-3.0 —— 与 jar 内 mods.toml 的 license 字段一致。</comments>
     </license>
   </licenses>
 
@@ -205,7 +183,10 @@ def main():
     ap.add_argument("-M2Repo", "--m2-repo", dest="m2_repo",
                     default=os.path.join(os.path.expanduser("~"), ".m2", "repository"))
     ap.add_argument("-Root", "--root", dest="root", default=None)
-    ap.add_argument("--autojs-root", help="从指定工作树刷新五条线的构建产物")
+    ap.add_argument("--autojs-root", help="从指定工作树刷新构建产物")
+    ap.add_argument("--artifact", choices=[art["id"] for art in ARTIFACTS],
+                    help="只安装指定的仓库内制品，可用 --autojs-root 显式指定刷新来源")
+    ap.add_argument("--no-provenance", action="store_true", help="安装时不改写仓库内的来源记录")
     # 兼容单破折号长选项（-Root / -M2Repo 已覆盖）
     a = ap.parse_args()
 
@@ -224,7 +205,9 @@ def main():
 
     published = skipped = failed = 0
     records = []
-    artifacts = [art for art in ARTIFACTS if a.autojs_root or art["loader"] != "neoforge"]
+    artifacts = [art for art in ARTIFACTS if (
+        art["id"] == a.artifact if a.artifact else a.autojs_root or art["loader"] != "neoforge"
+    )]
     if a.autojs_root:
         for art in artifacts:
             target = art["id"].removeprefix("AutoJS-")
@@ -241,14 +224,13 @@ def main():
             target = art["id"].removeprefix("AutoJS-")
             candidates = [os.path.abspath(os.path.join(a.autojs_root, "targets", target, "build", "libs", art["jar"]))]
         build_path = None
+        if a.artifact and not a.autojs_root:
+            candidates = []
         for rel in candidates:
             cand = rel if os.path.isabs(rel) else os.path.abspath(os.path.join(root, rel))
             if os.path.isfile(cand):
                 build_path = cand
                 break
-        if build_path is None:
-            first = candidates[0]
-            build_path = first if os.path.isabs(first) else os.path.abspath(os.path.join(root, first))
         target_dir = os.path.join(m2, "cc", "sighs", "autojs", art["id"], VERSION)
         target_jar = os.path.join(target_dir, art["id"] + "-" + VERSION + ".jar")
         target_pom = os.path.join(target_dir, art["id"] + "-" + VERSION + ".pom")
@@ -257,7 +239,7 @@ def main():
         try:
             if os.path.isfile(vendor_path):
                 vendor_hash = sha256(vendor_path)
-                if os.path.isfile(build_path):
+                if build_path and os.path.isfile(build_path):
                     build_hash = sha256(build_path)
                     if vendor_hash != build_hash:
                         if a.force:
@@ -274,7 +256,7 @@ def main():
                 else:
                     vendor_state = "KEPT(build output absent)"
             else:
-                if not os.path.isfile(build_path):
+                if not build_path:
                     raise RuntimeError(
                         "缺少源 jar：vendor 副本与构建产物都不存在（"
                         + VENDOR_REL + "/" + art["jar"] + " / " + " | ".join(candidates) + "）")
@@ -317,9 +299,7 @@ def main():
             records.append({
                 "coord": coord,
                 "vendor": VENDOR_REL + "/" + art["jar"],
-                "build": (os.path.relpath(build_path, root).replace(os.sep, "/")
-                          if os.path.abspath(build_path).startswith(os.path.abspath(root))
-                          else build_path),
+                "build": build_path or "仓库内制品",
                 "hash": src_hash,
                 "remap": art["remap"],
             })
@@ -328,7 +308,7 @@ def main():
             out("MT_AUTOJS_MAVEN: FAIL — " + coord + " " + str(e))
 
     # 3) PROVENANCE.md
-    if records:
+    if records and not a.no_provenance:
         fingerprint = hashlib.sha256("".join(r["hash"] for r in records).encode("ascii")).hexdigest()
         marker = f"{MARKER} `{fingerprint[:16]}`"
         rows = [marker, "",

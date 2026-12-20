@@ -21,7 +21,6 @@
     neoforge-1.21.1/src/main/resources/assets/astral_dice/textures/mob_effect/kangel_fan_indicator.png
     forge-1.20.1/src/main/resources/assets/astral_dice/textures/mob_effect/kangel_fan_indicator.png
 
-⚠️ P1 两线（26.1.2 / fabric）尚未注册这两个效果，故不产出。
 
 ## 用法
 

@@ -1,16 +1,12 @@
 package com.merlinkitsune.astral_dice.event;
 
+import com.merlinkitsune.astral_dice.network.ActionBars;
 import com.merlinkitsune.astral_dice.AstralDiceMod;
-import com.merlinkitsune.astral_dice.network.ActionBarPayload;
-import com.merlinkitsune.starengine.component.GameplayConstants;
-import net.minecraft.ChatFormatting;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -109,9 +105,7 @@ public final class EventAnimationLock {
         if (last != null && now - last < NOTICE_INTERVAL_TICKS) return;
         LAST_NOTICE_AT.put(id, now);
         LOGGER.info("AP_EVENT_ANIM: block:{}:{}", player.getGameProfile().name(), action);
-        PacketDistributor.sendToPlayer(player, new ActionBarPayload(
-                Component.translatable(NOTICE_KEY).withStyle(ChatFormatting.RED),
-                GameplayConstants.ACTIONBAR_DURATION_TICKS));
+        ActionBars.deny(player, NOTICE_KEY);
     }
 
     /** 玩家登出 ⇒ 清窗口（与 {@code EventChoiceManager} 的登出强制结算互不影响）。 */

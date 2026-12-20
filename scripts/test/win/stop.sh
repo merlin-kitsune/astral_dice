@@ -3,8 +3,7 @@
 # scripts/test/win/stop.sh — Astral Dice 测试台 · Windows(git bash) 收停路径
 #
 # 语义 = Linux 蓝本 stop.sh 的 Windows 对应物，但**本脚本不终止任何进程**：
-#   * 判线：jps -lvm（JDK 自带）的 java 行 + run/<ver>/win-run.pid（fabric 为
-#     run/<side>/win-run.pid）+ netstat -ano 里 25585/25565/25575 的 LISTENING PID。
+#   * 判线使用 jps -lvm、run/<子项目>/win-run.pid 和测试端口 25585/25565。
 #     标记串沿用 ":<子项目>:"、"run\<version>"、"run/<version>"（不用裸子项目名）。
 #   * 收停：只解析并打印应终止的 PID（MT_STOP: PENDING pid=…），
 #     实际终止由 Agent 调用 windows MCP 的 Process(mode:"kill") 执行。
@@ -53,8 +52,8 @@ usage() {
   bash scripts/test/win/stop.sh [--version <ver>|--all] [--verify] [--purge-saves]
                                 [--stop-daemon] [--grace <秒>] [--dry-run] [--force]
 
-  --version <ver>   1.21.1 | 1.20.1 | 26.1.2 | fabric-1.20.1 | fabric-1.21.1（只收这一条线）
-  --all             五条线全收（缺省 = --all；收停是幂等安全检查）
+  --version <ver>   1.21.1 | 1.20.1 | 26.1.2（只收这一条线）
+  --all             三线全收（缺省 = --all；收停是幂等安全检查）
   --verify          只读核对：三个测试台端口无 LISTENING 且无匹配 jps 行 ⇒ MT_STOP: OK
   --purge-saves     同时清测试世界存档（白名单：run/<v>/saves/*、run/<v>/testworld；
                     不碰 mods / config / logs）
@@ -63,7 +62,7 @@ usage() {
   --grace <秒>      兼容旧契约；脚本不再等待进程退出，此值仅被接受
   --dry-run         只打印待终止 PID 与 would-remove，不删文件
 
-判线三源（缺一不可）：jps -lvm 行、run/<ver>/win-run.pid、25585/25565/25575 的 LISTENING。
+判线三源（缺一不可）：jps -lvm 行、run/<ver>/win-run.pid、25585/25565 的 LISTENING。
 终止动作由 Agent 通过 windows MCP 的 Process(mode:"kill") 执行；脚本本身不做任何 kill。
 USAGE
 }
@@ -144,7 +143,7 @@ if [ "$VERIFY" = 1 ]; then
         bad="$bad jps-unavailable"
     fi
     if [ -z "$bad" ]; then
-        mt_stop "OK — 25585/25565/25575 无 LISTENING，且无匹配 jps 行（$TARGETS）"
+        mt_stop "OK — 25585/25565 无 LISTENING，且无匹配 jps 行（$TARGETS）"
         exit 0
     fi
     mt_stop "FAIL — 仍有残留：$bad"
@@ -169,18 +168,7 @@ add_pid() {
 
 for v in $TARGETS; do
     project="$(mt_subproject "$v")"
-    # fabric 线的 run 目录由全局 MT_FAB_SUBPROJECT 决定，裸调本脚本时必须先按本次版本切过来，
-    # 否则 pidfile / AutoJS 状态文件会落到另一条 fabric 线的目录里(2026-11-05 实测遗漏)。
-    mt_fab_set_version "$v" || true
     run_dir="$MT_REPO_ROOT/run/$project"
-    pid_dirs="$run_dir"
-    if mt_is_fabric "$v"; then
-        pid_dirs="$(mt_fab_side_dir client) $(mt_fab_side_dir server)"
-        run_dir="$(mt_fab_side_dir client)"
-        mt_detail "run_layout   = $(mt_fab_run_label "$v" client) | $(mt_fab_run_label "$v" server)"
-    fi
-
-    before="${#PENDING_PIDS[@]}"
 
     # jps 行（命令行是权威；pidfile 可能是上一轮遗留）
     hit=0
@@ -196,7 +184,7 @@ for v in $TARGETS; do
     fi
 
     # pidfile（win-run.pid，记的是 Windows PID）；活着才进 PENDING，否则记为陈旧
-    for pd in $pid_dirs; do
+    for pd in "$run_dir"; do
         pidfile="$pd/win-run.pid"
         [ -f "$pidfile" ] || continue
         p="$(tr -d '\r\n' < "$pidfile" 2>/dev/null || true)"
@@ -215,30 +203,13 @@ for v in $TARGETS; do
         fi
     done
 
-    # 测试台端口：25585 AutoJS / 25565 游戏 / 25575 fabric RCON
+    # 测试台端口：25585 AutoJS / 25565 游戏
     for port in $MT_GAME_PORTS; do
         for p in $(mt_port_pids "$port" 2>/dev/null); do
             add_pid "$p" "port:$port"
             hit=1
         done
     done
-
-    # fabric：AutoJS 注入状态文件（run/<side>/.mt_autojs_injected）—— launch.sh 写、本脚本删。
-    # 「mods 里有没有 AutoJS jar」在 fabric 线恒为假，通道判定改读这个文件，
-    # 所以它必须与进程同生命周期；仅在该版本已无待终止 PID 时才删。
-    if mt_is_fabric "$v" && [ "${#PENDING_PIDS[@]}" = "$before" ]; then
-        for sd in client server; do
-            sf="$(mt_fab_autojs_state_path "$sd" 2>/dev/null || true)"
-            [ -n "$sf" ] || continue
-            [ -f "$sf" ] || continue
-            if [ "$DRY" = 1 ]; then
-                mt_winstop "would-remove-state — $sf"
-            else
-                rm -f "$sf" 2>/dev/null && mt_info "autojs_state" "已删除 $sf" \
-                    || mt_info "autojs_state" "删除失败（沙箱或占用）：$sf"
-            fi
-        done
-    fi
 
     if [ "$hit" = 0 ]; then
         mt_info "noop" "$v 线未发现本 repo 的测试台进程（jps/pidfile/端口均为空）"
@@ -308,12 +279,7 @@ purge_dir() {
 
 if [ "$PURGE" = 1 ]; then
     for v in $TARGETS; do
-        # fabric 双侧各有一套世界存档（<子项目>/run/<client|server>）；其它线单目录。
-        purge_dirs="$MT_REPO_ROOT/run/$project"
-        if mt_is_fabric "$v"; then
-            purge_dirs="$(mt_fab_side_dir client) $(mt_fab_side_dir server)"
-        fi
-        for run_dir in $purge_dirs; do
+        for run_dir in "$MT_REPO_ROOT/run/$(mt_subproject "$v")"; do
         [ -d "$run_dir" ] || { mt_info "purge-skip" "${run_dir#"$MT_REPO_ROOT"/} 不存在"; continue; }
 
         # (a) 命名世界（对齐旧编排器的 client_world / server_world）

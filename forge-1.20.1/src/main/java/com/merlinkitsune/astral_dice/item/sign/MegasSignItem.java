@@ -1,11 +1,9 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
-import com.merlinkitsune.astral_dice.component.AstralGameplayConstants;
 import com.merlinkitsune.astral_dice.combat.CardRegistry;
 import com.merlinkitsune.astral_dice.combat.OrbitalBombardmentManager;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
-import com.merlinkitsune.astral_dice.item.ChargeManager;
 import com.merlinkitsune.starengine.item.CuriosCompat;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.card.RandomCardHandler;
@@ -35,7 +33,7 @@ import java.util.List;
  * 对指定目标及其周围 {@code OrbitalBombardmentManager#RADIUS} 格范围进行轨道轰炸：
  * 每取用 2 张卡牌 +1 次轰炸（上限 {@code OrbitalBombardmentManager#MAX_STRIKES} 次）；
  * 单次轰炸命中范围内随机 1 个怪物并造成 2 点基础伤害；每取用 1 张战斗牌，该次轰炸额外 +
- * 该牌费用 × {@code OrbitalBombardmentManager#COST_DAMAGE_MULTIPLIER}。轨道轰炸为技能伤害、无视防御（真伤）。
+ * 该牌费用 × {@code OrbitalBombardmentManager#COST_DAMAGE_MULTIPLIER}。轨道轰炸造成无视防御的技能伤害。
  *
  * <p>2026-09-28 用户平衡性调整：取牌由「无脑消耗全部手牌」改为「按顺序取至伤害上限即停」，
  * 避免为了打满伤害而无谓浪费卡牌（详见 {@link #performOrbitalBombardment}）。
@@ -50,8 +48,6 @@ import java.util.List;
 public class MegasSignItem extends BaseSignItem {
     private static final Logger LOGGER = LoggerFactory.getLogger(MegasSignItem.class);
 
-    /** 主动冷却基础秒数（180 秒，与全局立牌主动冷却一致；机械师不在 120 秒名单内）。 */
-    public static final int ACTIVE_COOLDOWN_SECONDS = 180;
 
     /** 被动「物资补充」的发放间隔 tick = 1:00。 */
     public static final int RESUPPLY_INTERVAL_TICKS = 1200;
@@ -80,7 +76,7 @@ public class MegasSignItem extends BaseSignItem {
 
             @Override
             public TargetType targetType() {
-                return TargetType.ENEMY;
+                return TargetType.ENEMY_OR_RIVAL;
             }
 
             @Override
@@ -96,11 +92,7 @@ public class MegasSignItem extends BaseSignItem {
             @Override
             public void apply(ServerPlayer player, LivingEntity target) {
                 if (!performOrbitalBombardment(player, target)) return;
-                // 主动成功触发：开始玩家级冷却并计入「电流核心」充能
-                ModAttachments.setSignActiveCooldownEnd(player,
-                        player.level().getGameTime() + signCooldownTicks(player));
-                // 冷却口径一致(2026-10-22 补):记录本次实际最大冷却,供「瞬时冷却」/减免换算剩余比例
-                ModAttachments.setSignActiveMaxCooldown(player, (long) (signCooldownTicks(player)));
+                recordActiveCooldown(player, "astral_dice:megas_sign");
                 CurrentCoreChipItem.onActiveSkillUsed(player);
                 // 玩家可见反馈(与其他立牌的专属提示同款;行为口径见
                 // TargetSelectionManager#confirm 的注释:actionbar 单槽位 ⇒ 这里发的会覆盖
@@ -156,25 +148,11 @@ public class MegasSignItem extends BaseSignItem {
         return "megas_orbital_bombardment";
     }
 
-    /** 玩家是否佩戴机械师立牌。 */
     public static boolean isEquipped(Player player) {
         return SignEquipCheck.isEquipped(player, ModItems.MEGAS_SIGN.get());
     }
 
-    /**
-     * 立牌主动冷却 tick：佩戴时基础 180 秒（与全局立牌主动冷却一致；仅按充能上限封顶）。
-     */
-    public static int signCooldownTicks(Player player) {
-        int ticks = isEquipped(player)
-                ? ACTIVE_COOLDOWN_SECONDS * 20
-                : AstralGameplayConstants.SIGN_ACTIVE_COOLDOWN_TICKS;
-        ticks = (int) ChargeManager.signCooldownTicks(player, ticks);
-        return ticks;
-    }
-
-    // ══════════════════════════════════════════════════════════════════════════
     //  被动「物资补充」
-    // ══════════════════════════════════════════════════════════════════════════
 
     private static void tickResupply(Player player) {
         long now = player.level().getGameTime();
@@ -192,9 +170,7 @@ public class MegasSignItem extends BaseSignItem {
         ModAttachments.setMegasResupplyNextTick(player, now + RESUPPLY_INTERVAL_TICKS);
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  主动「轨道轰炸」
-    // ══════════════════════════════════════════════════════════════════════════
 
     /**
      * 执行轨道轰炸：**按顺序取用卡牌至伤害上限即停**，算次数与伤害，调度轰炸序列。
@@ -212,7 +188,7 @@ public class MegasSignItem extends BaseSignItem {
      * @return 是否成功触发（取到的卡牌 &lt; {@value #MIN_CARDS_TO_ACTIVATE} 张 ⇒ 拒绝并提示，返回 false，不消耗、不冷却）
      */
     public static boolean performOrbitalBombardment(ServerPlayer player, LivingEntity primaryTarget) {
-        if (player == null || primaryTarget == null || player.level().isClientSide()) return false;
+        if (player == null || primaryTarget == null || player.level().isClientSide() || !isEquipped(player)) return false;
         if (primaryTarget.isRemoved() || !primaryTarget.isAlive()) return false;
 
         List<Integer> order = orderedCardSlots();
@@ -253,7 +229,7 @@ public class MegasSignItem extends BaseSignItem {
         int strikes = Math.min(taken / 2, OrbitalBombardmentManager.MAX_STRIKES);
         float perStrikeDamage = OrbitalBombardmentManager.BASE_DAMAGE
                 + (float) costSum * OrbitalBombardmentManager.COST_DAMAGE_MULTIPLIER;
-        boolean precision = taken >= OrbitalBombardmentManager.PRECISION_THRESHOLD;
+        boolean precision = taken >= SignSkillUpgrade.MEGAS_PRECISION_CARDS.value(player, OrbitalBombardmentManager.PRECISION_THRESHOLD);
 
         // 只消耗取到的那几张（同栈多张时只扣走所需张数，其余留在原位）
         consumeCards(player, order, taken);
@@ -296,7 +272,7 @@ public class MegasSignItem extends BaseSignItem {
     /**
      * 取牌 / 扣牌的**统一槽位顺序**：快捷栏(0-8) → 副手 → 主背包(9-35)。
      *
-     * <p>2026-09-28 用户裁决：「先抽取玩家手上和口袋的卡牌，然后按背包内顺序抽取」——
+     * <p>「先抽取玩家手上和口袋的卡牌，然后按背包内顺序抽取」——
      * 即快捷栏优先、副手（口袋）次之、主背包按索引序收尾。
      *
      * <p>用**槽位索引**而非 {@link ItemStack} 引用表达顺序：卡牌可堆叠（{@code stacksTo(64)}）
@@ -387,7 +363,6 @@ public class MegasSignItem extends BaseSignItem {
         }
     
 }
-    // 2026-11-09（A）：类玩家宿主的主动入口 —— 当前语义依赖玩家侧通道，显式拒绝并留锚点。
     @Override
     protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
         return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.deny("megas", owner, "needs_player_session");

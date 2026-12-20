@@ -4,7 +4,6 @@ import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.astral_dice.data.ShopData;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -25,14 +24,12 @@ import java.util.Optional;
  * 的返回值一致（两者互不调用：品质码由服务端按候选现算、经 DataSlot 同步），**永不出现普通 / 巅峰 / 奇特**（R20）；
  * 2026-10-22 起屏幕恢复绘制品质外框（{@code chipshop_quality_1/2/3} 回到绘制路径；2026-10-21 的「无边框」只针对图标素材本身）。
  *
- * <p><b>流派</b>（{@link School}）的权威来源 = 帕秋莉手册条目的 {@code category} 字段；
+ * 流派由物品标签决定，目录中的声明用于注册时的元数据。
  * <b>类别</b>（{@link Category}）是商店「上次购买类别加成」用的五分类。两者都必须**每枚恰一类**（G10）。
  *
- * <p><b>常数一律 {@code public static final}，不做配置项</b>（用户裁决）：
+ * <p><b>常数一律 {@code public static final}，不做配置项</b>：
  * <ul>
- *   <li>{@link #QUALITY_PROB}：按骰子星阶（0..3★）查的品质概率表，逐字落地 60/37/3 · 60/37/3 · 40/45/15 · 25/50/25；</li>
- *   <li>{@link #SCHOOL_ALPHA}=0.60（同流派已装备 N 枚 ⇒ 权重 ×(1+0.60N)）、{@link #CATEGORY_ALPHA}=2.0、
- *       {@link #SLOT_DECAY}=0.25（slot1/2 用 {@code (factor-1)×0.25+1}）；</li>
+ *   <li>品质概率和加权系数由 AstralDiceApi 提供。</li>
  *   <li>{@link #PRICE_INITIAL}/{@link #PRICE_STEP}/{@link #PRICE_MAX} = 10/5/100；
  *       {@link #REFRESH_INITIAL}/{@link #REFRESH_MAX}/{@link #REFRESH_REGEN_TICKS} = 3/5/36000。</li>
  * </ul>
@@ -46,36 +43,11 @@ public final class ChipShopCatalog {
     /** 货位数（条带 cell1..cell3） */
     public static final int OFFER_COUNT = 3;
 
-    /**
-     * 筹码合成总开关的**权威默认值**(与 {@code config.ModCommonConfig#ENABLE_CHIP_RECIPES} 对应:
-     * 该配置项以此为默认定义 —— 关闭时 70 枚筹码无法通过合成获得)。
-     */
-    public static final boolean CHIP_RECIPES_DEFAULT = false;
 
     /** 品质码：稀有 / 史诗 / 传奇（= 品质外框 quality_1/2/3 的序号） */
     public static final int TIER_RARE = 1;
     public static final int TIER_EPIC = 2;
     public static final int TIER_LEGENDARY = 3;
-
-    /** 村民交易用稀有度权重（与卡牌交易员一致：稀有 6 / 史诗 3 / 传奇 2）。 */
-    public static final int WEIGHT_RARE = 6;
-    public static final int WEIGHT_EPIC = 3;
-    public static final int WEIGHT_LEGENDARY = 2;
-
-    /** 品质概率表，下标 = 骰子星阶 0..3★（0★ 与 1★ 同表）；三档 = 稀有 / 史诗 / 传奇 */
-    public static final double[][] QUALITY_PROB = {
-            {0.60, 0.37, 0.03},
-            {0.60, 0.37, 0.03},
-            {0.40, 0.45, 0.15},
-            {0.25, 0.50, 0.25},
-    };
-
-    /** 同流派已装备 N 枚 ⇒ 该流派候选权重 ×(1 + SCHOOL_ALPHA × N) */
-    public static final double SCHOOL_ALPHA = 0.60;
-    /** 「上次购买类别」同类别候选的权重倍率（仅 slot0 全强度） */
-    public static final double CATEGORY_ALPHA = 2.0;
-    /** slot1/2 的类别加成衰减：用 (factor - 1) × SLOT_DECAY + 1 */
-    public static final double SLOT_DECAY = 0.25;
 
     /** 价格 = min(PRICE_MAX, PRICE_INITIAL + PRICE_STEP × 累计购买次数) */
     public static final int PRICE_INITIAL = 10;
@@ -83,12 +55,12 @@ public final class ChipShopCatalog {
     public static final int PRICE_MAX = 100;
 
     /**
-     * 刷新次数：初值 / 上限 / 历史恢复周期（36000 ticks = 30:00）。
+     * 刷新次数：初值 / 普通发放上限 / 历史恢复周期（36000 ticks = 30:00）。
      *
      * <p>⚠️ {@code REFRESH_REGEN_TICKS} 自 2026-10-24 起是**存档 / 冻结测试兼容常量**：时间驱动的自动恢复
      * （原服务端 tick 恢复器）已按用户裁决删除，产品内**没有任何自动恢复消费者**；
-     * 保留它是因为旧存档的 {@code regen_anchor} 与冻结测试资产仍按此周期读写。刷新次数的两条真实来源 =
-     * 铁砧取走升星成品（+1，封顶 {@link #REFRESH_MAX}）+ 方块投入空白筹码。**不得**据此常量新增自动 +1。
+     * 旧存档的 {@code regen_anchor} 与冻结测试资产仍按此周期读写。
+     * 立牌升级奖励直接累加到余额，可超过 {@link #REFRESH_MAX}。
      */
     public static final int REFRESH_INITIAL = 3;
     public static final int REFRESH_MAX = 5;
@@ -97,7 +69,7 @@ public final class ChipShopCatalog {
     /** 筹码图标的贴图目录（相对 {@code assets/astral_dice/}） */
     public static final String ICON_DIR = "textures/gui/chip_shop/chips/";
 
-    /** 流派（权威 = 帕秋莉手册条目的 category） */
+    /** 流派 */
     public enum School {
         /** 星光 */
         STARLIGHT,
@@ -184,7 +156,7 @@ public final class ChipShopCatalog {
         }
     }
 
-    /** 70 枚池（顺序 = 计划表 §1 的顺序；与 ModItems / 手册三方 70/70 吻合） */
+    /** 按筹码流派排列商店的默认候选。 */
     private static final List<Entry> DEFAULT_POOL = List.of(
             e("atm_chip", TIER_RARE, School.STARLIGHT, Category.ECONOMY),
             e("bank_card_high_chip", TIER_EPIC, School.STARLIGHT, Category.ECONOMY),
@@ -215,7 +187,7 @@ public final class ChipShopCatalog {
             e("marker_sprayer_chip", TIER_RARE, School.MARK, Category.SUPPORT),
             e("ninja_star_chip", TIER_LEGENDARY, School.MARK, Category.ATTACK),
             e("scope_chip", TIER_EPIC, School.MARK, Category.ATTACK),
-            e("sensor_chip", TIER_EPIC, School.MARK, Category.SUPPORT),
+            e("sensor_chip", TIER_RARE, School.MARK, Category.SUPPORT),
             e("target_chip", TIER_RARE, School.MARK, Category.ATTACK),
             e("advanced_peripherals_chip", TIER_EPIC, School.CHARGE, Category.ATTACK),
             e("airbag_chip", TIER_EPIC, School.CHARGE, Category.SUPPORT),
@@ -244,6 +216,7 @@ public final class ChipShopCatalog {
             e("perfect_branch_chip", TIER_LEGENDARY, School.GENERIC, Category.REINFORCE),
             e("piercing_gun_chip", TIER_LEGENDARY, School.GENERIC, Category.ATTACK),
             e("piggy_bank_chip", TIER_RARE, School.GENERIC, Category.ECONOMY),
+            e("recurrence_chip", TIER_RARE, School.GENERIC, Category.ECONOMY),
             e("revenge_halberd_chip", TIER_EPIC, School.GENERIC, Category.ATTACK),
             e("sandwich_high_chip", TIER_LEGENDARY, School.GENERIC, Category.REINFORCE),
             e("sandwich_low_chip", TIER_RARE, School.GENERIC, Category.REINFORCE),
@@ -255,6 +228,16 @@ public final class ChipShopCatalog {
             e("speed_skates_medium_chip", TIER_EPIC, School.GENERIC, Category.REINFORCE),
             e("sword_in_stone_epic_chip", TIER_EPIC, School.GENERIC, Category.ATTACK),
             e("sword_in_stone_legendary_chip", TIER_LEGENDARY, School.GENERIC, Category.ATTACK),
+            e("elegant_feather_chip", TIER_RARE, School.GENERIC, Category.ATTACK),
+            e("tea_cake_chip", TIER_RARE, School.GENERIC, Category.ATTACK),
+            e("little_snake_plush_chip", TIER_EPIC, School.GENERIC, Category.REINFORCE),
+            e("little_carp_plush_chip", TIER_EPIC, School.GENERIC, Category.ATTACK),
+            e("surging_tide_charm_chip", TIER_RARE, School.GENERIC, Category.SUPPORT),
+            e("psychedelic_seafood_soup_chip", TIER_RARE, School.GENERIC, Category.REINFORCE),
+            e("ancient_staff_chip", TIER_EPIC, School.GENERIC, Category.SUPPORT),
+            e("sword_shield_pendant_chip", TIER_EPIC, School.GENERIC, Category.REINFORCE),
+            e("fine_sword_shield_chip", TIER_LEGENDARY, School.GENERIC, Category.ATTACK),
+            e("dessert_flag_chip", TIER_LEGENDARY, School.GENERIC, Category.SUPPORT),
             e("whetstone_chip", TIER_EPIC, School.GENERIC, Category.ATTACK)
     );
 
@@ -320,7 +303,7 @@ public final class ChipShopCatalog {
     }
 
     public static Optional<School> schoolOf(ItemStack stack) {
-        return byStack(stack).map(Entry::school);
+        return byStack(stack).map(entry -> ChipSchoolRules.schoolOf(stack));
     }
 
     public static Optional<Category> categoryOf(ItemStack stack) {
@@ -333,26 +316,7 @@ public final class ChipShopCatalog {
         return Math.min(PRICE_MAX, PRICE_INITIAL + PRICE_STEP * count);
     }
 
-    /** 同流派加成权重：已装备 N 枚同流派筹码 ⇒ ×(1 + SCHOOL_ALPHA × N) */
-    public static double schoolWeight(int equippedSameSchool) {
-        return 1.0 + SCHOOL_ALPHA * Math.max(0, equippedSameSchool);
-    }
-
-    /**
-     * 类别加成权重（R10/R11）：{@code lastPick == null} 或类别不同 ⇒ 恒 1.0；
-     * 否则 slot0 用 {@link #CATEGORY_ALPHA}、slot1/2 衰减为 {@code (factor - 1) × SLOT_DECAY + 1}。
-     */
-    public static double categoryWeight(int slot, Category candidate, Category lastPick) {
-        if (lastPick == null || candidate == null || candidate != lastPick) {
-            return 1.0;
-        }
-        if (slot <= 0) {
-            return CATEGORY_ALPHA;
-        }
-        return (CATEGORY_ALPHA - 1.0) * SLOT_DECAY + 1.0;
-    }
-
-    /** 池只读视图（村民交易表复用同一份池子）。 */
+    /** 筹码商店候选池。 */
     public static List<Entry> entries() {
         return activePool;
     }
@@ -360,34 +324,5 @@ public final class ChipShopCatalog {
     /** 按品质码反查档位（1/2/3；异常返回 -1）。 */
     public static int tierOf(Entry entry) {
         return entry == null ? -1 : entry.tier();
-    }
-
-    /** 品质码 → 村民交易权重。 */
-    public static int weightOf(int tier) {
-        return switch (tier) {
-            case TIER_RARE -> WEIGHT_RARE;
-            case TIER_EPIC -> WEIGHT_EPIC;
-            case TIER_LEGENDARY -> WEIGHT_LEGENDARY;
-            default -> 0;
-        };
-    }
-
-    /** 按品质权重抽一枚（不修改传入列表；池空返回 null）—— 村民交易与商店共用同一权重口径。 */
-    public static Entry pickWeighted(RandomSource random, List<Entry> pool) {
-        if (pool.isEmpty()) {
-            return null;
-        }
-        int total = 0;
-        for (Entry entry : pool) {
-            total += weightOf(entry.tier());
-        }
-        int roll = random.nextInt(total);
-        for (Entry entry : pool) {
-            roll -= weightOf(entry.tier());
-            if (roll < 0) {
-                return entry;
-            }
-        }
-        return pool.get(pool.size() - 1);
     }
 }

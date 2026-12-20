@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.item.card;
 
+import com.merlinkitsune.astral_dice.item.sign.SignLevelSixUpgrade;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.combat.DamageNumberAggregator;
 import com.merlinkitsune.astral_dice.combat.DiceCombatEvents;
@@ -25,7 +26,7 @@ import net.minecraft.world.level.Level;
  * **并含「非同队伍的玩家」**({@code target/SelectorTargets} 把该类型路由到
  * {@code CreatureTargets#isCreatureTarget} 与「非队友玩家」两处;
  * 队友玩家 / 被动生物 / 村民 / 自己**不可选**,{@code allowSelf=false})。确认后对目标造成 <b>1</b> 点伤害。
- * <p>⚠️ 2026-10-03 用户裁决:本牌与活体书页改用**效果牌专用**口径(比立牌选择器的 {@code ENEMY_OR_RIVAL}
+ * <p>⚠️ 本牌与活体书页改用**效果牌专用**口径(比立牌选择器的 {@code ENEMY_OR_RIVAL}
  * 多出「未驯服的狼/猫/鹦鹉」与「无主的马/驴/骡/骆驼/羊驼」);⚠️ **立牌选择器口径本身不变**。
  *
  * <h2>持有代价(厄运)</h2>
@@ -48,11 +49,10 @@ import net.minecraft.world.level.Level;
  */
 public class HuoCardItem extends BaseEffectCardItem {
 
-    /** 目标选择器动作 id（注册表键） */
     public static final String ACTION_ID = "huo_card";
 
     /**
-     * 锁定范围（格）：「符卡-祸」的初始射程（2026-10-08 用户裁决）。
+     * 锁定范围（格）：「符卡-祸」的初始射程。
      *
      * <p>该值同时决定客户端准星的射线长度、半径高亮圆与服务端确认允许的最大距离（距离一律
      * 按三维计算，含垂直高度差）。声明值上限 32 格；玩家侧加成（探天卫星筹码 / 书页射程）经
@@ -62,6 +62,10 @@ public class HuoCardItem extends BaseEffectCardItem {
 
     /** 对敌对目标造成的伤害 */
     public static final float DAMAGE = 1.0F;
+
+    public static float hitDamage(Player player) {
+        return DAMAGE + SignLevelSixUpgrade.effectCardDamageBonus(player);
+    }
 
     /** 「厄运」周期伤害间隔:2:00 */
     public static final int CURSE_PERIOD_TICKS = 2400;
@@ -92,32 +96,26 @@ public class HuoCardItem extends BaseEffectCardItem {
 
     @Override
     protected void applyEffect(Level level, Player user, LivingEntity applyTo, ItemStack stack) {
-        // 对敌对目标造成 1 点伤害:真伤类型(直接伤害实体为空 ⇒ 不会被当成玩家的直接攻击重走命中判定),
-        // 击杀归属仍记在施放者身上(与「战斗爽·溅射」同一形状,见 damage/ModDamageTypes#trueDamage(Level,Entity))。
         if (applyTo != null && applyTo.isAlive()) {
-            // 2026-10-04 用户裁决：本牌伤害类型由「真伤」改为**法术伤害**（astral_dice:card_spell）——
-            // 与「活体书页」同一条链 ⇒ 完整跑法伤修饰器（忍术飞镖 / 贯穿之铳 / 标记喷罐 / 魔法箭袋 等）。
-            // ⚠️ 持有代价「厄运」的每 2:00 周期伤害**保持真伤不变**（见 applyCurseDamage）：
-            //    那是玩家自身的有害代价，不属于本牌对目标的伤害。
-            DamageSource huoSource = ModDamageTypes.cardSpell(level, user);
+            // 对目标造成效果牌魔法伤害，击杀归属沿用施放者。
+            DamageSource huoSource = ModDamageTypes.cardSpell(level, user, stack, applyTo);
+            float damage = hitDamage(user);
             // 跳数字：不自行发包，登记组别后由 DamageNumberAggregator 取终值
             DamageNumberAggregator.tag(applyTo, huoSource, DamageNumberAggregator.Group.SPELL);
             // 法术伤害源 getEntity() 仍指施放者 ⇒ 必须走「内部波及结算窗口」，否则会被当成玩家直接攻击重走骰战
             DiceCombatEvents.beginAoe();
             try {
-                applyTo.hurt(huoSource, DAMAGE);
+                applyTo.hurt(huoSource, damage);
             } finally {
                 DiceCombatEvents.endAoe();
             }
-            // 命中音效（2026-09-27 用户裁决）：与活体书页同一分档口径，在**被击中位置**播放
-            playHitSound(applyTo.level(), applyTo, (int) DAMAGE);
+            // 命中音效：与活体书页同一分档口径，在**被击中位置**播放
+            playHitSound(applyTo.level(), applyTo, (int) damage);
         }
         ExclusiveCardUtil.bindIfAbsent(stack, user);
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  厄运:层数镜像 + 每 2:00 周期伤害(计时器与结算分离)
-    // ══════════════════════════════════════════════════════════════════════════
 
     /**
      * 玩家当前持有的符卡-祸总张数(**主物品栏 + 副手**,唯一的"持有张数"真值来源)。
@@ -251,10 +249,10 @@ public class HuoCardItem extends BaseEffectCardItem {
         MisfortuneEffect.mirror(player, count);
     }
 
-    /** 结算一次「厄运」周期伤害:真伤、无来源实体(不是任何人的直接攻击),数值 = 结算时刻当前张数 */
+    /** 按当前持有的符卡-祸张数结算一次厄运自伤。 */
     private static void applyCurseDamage(Player player, int amount) {
         if (amount <= 0) return;
-        player.hurt(ModDamageTypes.trueDamage(player.level()), (float) amount);
+        player.hurt(ModDamageTypes.selfDamage(player.level(), null), (float) amount);
         // 命中音效：周期伤害同样按 < / >= 阈值分档（在持有者位置播放）
         playHitSound(player.level(), player, amount);
     }

@@ -1,4 +1,7 @@
 package com.merlinkitsune.astral_dice.item.sign;
+
+import com.merlinkitsune.astral_dice.advancement.Attempt;
+import com.merlinkitsune.astral_dice.effect.StandSwiftnessEffect;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.starengine.item.CuriosCompat;
 
@@ -7,7 +10,6 @@ import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.effect.MobEffectInstance;
-import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -27,9 +29,8 @@ import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
  *   <li>触发骰神赐福 → 养精蓄锐 -1 层;若触发时已满 {@value #MAX_RECHARGE} 层,则改为
  *       **消耗 {@value #SPLASH_COST} 层**,并在**本次攻击结算时立即**引爆一次
  *       "战斗爽·溅射"(**单次效果**):对目标及其 {@value #SPLASH_RANGE} 格范围内的敌对目标
- *       (**含主目标**)造成本次攻击伤害 88%(**下限 5 点**)的**真实伤害**
- *       (伤害类型 {@code astral_dice:true_damage},登记于 {@code minecraft:bypasses_armor}
- *       → 无视护甲值与盔甲韧性);</li>
+ *       (**含主目标**)造成本次攻击伤害 88%(**下限 5 点**)的技能伤害
+ *       ({@code astral_dice:skill_damage})，遵守原版受击无敌帧;</li>
  *   <li>使用治疗类效果牌 → 养精蓄锐 +1 层(BaseEffectCardItem 钩子)。</li>
  * </ul>
  * <p>主动"战斗爽"(1:00):攻击力 +3;若拥有养精蓄锐则恢复 6 点血量并获得迅捷 1:00。
@@ -59,15 +60,22 @@ public class FenSignItem extends BaseSignItem implements SignHooks.SplashBlessin
 
     @Override
     public void onEquip(SlotContext slotContext, ItemStack prevStack, ItemStack stack) {
+        super.onEquip(slotContext, prevStack, stack);
         if (!(slotContext.entity() instanceof Player player)) return;
         if (player.level().isClientSide()) return;
+        if (!CurioSlotUtil.hasDiceEquipped(player)) return;
+        startEquipInterval(player);
+    }
+
+    private static boolean startEquipInterval(Player player) {
         // ⚠️ 第 3 参 stack 才是刚装上的那件(恒非空);旧代码把空槽守卫写在第 3 参上 ⇒ 恒 return,
         // 所以"装备时重置计时起点"从未生效过。空槽守卫换成「装备会话闸门」:Curios 登录 / 重生 / 切维度后
         // 会重放 onEquip(重放时 prevStack 恰好是空栈,守卫拦不住),没有闸门就会每次登录白重置一次"1 分钟"
         // 计时、把玩家刚攒的进度抹掉。
-        if (!StarLightManager.claimEquipGrant(player, StarLightManager.GRANT_BIT_FEN_SIGN)) return;
+        if (!StarLightManager.claimEquipGrant(player, StarLightManager.GRANT_BIT_FEN_SIGN)) return false;
         // 装备时重置"1 分钟未触发赐福"计时起点
         ModAttachments.setFenLastBlessingTick(player, player.level().getGameTime());
+        return true;
     }
 
     // 卸下立牌:释放发放闸门 ⇒ 再次装备可重新计时
@@ -81,27 +89,19 @@ public class FenSignItem extends BaseSignItem implements SignHooks.SplashBlessin
         if (level.isClientSide) {
             return InteractionResultHolder.success(stack);
         }
-        // 主动"战斗爽":攻击力 +3,持续 1:00。
-        // ⚠️ 实参语义(事实陈述,勿读错):HUD 效果图标由第 6 参 showIcon 决定,**与第 5 参 visible 无关**
-        // —— visible 只控制"是否产生漂浮粒子"。
-        // ✅ 本处 visible=true 为**有意为之**(用户 2026-09-19 裁决,原话「战斗爽不去除粒子(及时效果,
-        // 不属于计数器类)」):战斗爽是**即时类效果**,粒子属预期表现,**不得**因为"上面写着 visible
-        // 只管粒子"就把它当遗留 bug 改掉(对照:同方法里「养精蓄锐 → 迅捷」那一处按裁决已改
-        // visible=false —— 两处口径不同是**有意**的)。
-        // 正向锁定:两条线用例 ZHAO-SIGN-{1.21.1,1.20.1} 的 FS1 断言把 `frenzy_visible=1` 写成期望值。
+        // 战斗爽保留图标和粒子，附带的迅捷只负责移速。
         PlayerEffectProtection.apply(player, new MobEffectInstance(ModEffects.FEN_FRENZY.get(),
                 FRENZY_DURATION_TICKS, 0, false, true, true));
 
         int stacks = ModAttachments.getFenRecharge(player);
         // 若拥有养精蓄锐:恢复 6 点血量并获得迅捷 1:00
         if (stacks > 0) {
+            if (stacks >= MAX_RECHARGE) Attempt.begin(player, "fen").forTicks(FRENZY_DURATION_TICKS);
             player.heal(ACTIVE_HEAL);
-            // 2026-09-19 用户修正「大当家立牌养精蓄锐效果,不应该存在漂浮粒子」:迅捷实例显式
-            // ambient=false, visible=false, showIcon=true —— **HUD 图标由 showIcon 决定、与 visible
-            // 无关**(旧实参只写到第 5 参 `visible=true`,把图标开关误当成了 visible,于是平白产生
-            // 漂浮粒子,玩家把它归因于养精蓄锐)。战斗爽那一处按用户裁决**有意保留粒子**(见上方注释)。
-            PlayerEffectProtection.apply(player, new MobEffectInstance(MobEffects.MOVEMENT_SPEED,
-                    FRENZY_DURATION_TICKS, 0, false, false, true));
+            if (PlayerEffectProtection.apply(player, new MobEffectInstance(ModEffects.FEN_SWIFTNESS.get(),
+                    FRENZY_DURATION_TICKS, 0, false, false, false))) {
+                StandSwiftnessEffect.refreshSpeed(player);
+            }
         }
         // 被动「心意相连」(风水师立牌 zhao):本立牌**使用主动技能**时,同队中装备风水师立牌的玩家
         // 各获得 1 张符卡-福;**未组队时不生效**(判定全部在 ZhaoSignItem#onAllyActiveSkill 内,
@@ -130,7 +130,6 @@ public class FenSignItem extends BaseSignItem implements SignHooks.SplashBlessin
         return player.hasEffect(ModEffects.FEN_FRENZY.get());
     }
 
-    // 玩家是否佩戴大当家立牌
     public static boolean isEquipped(Player player) {
         return SignEquipCheck.isEquipped(player, ModItems.FEN_SIGN.get());
     }
@@ -240,14 +239,13 @@ public class FenSignItem extends BaseSignItem implements SignHooks.SplashBlessin
             return;
         }
         if (!isEquipped(player)) return;
+        if (startEquipInterval(player)) return;
         if (now - last < FRENZY_DURATION_TICKS) return;
         if (ModAttachments.getFenRecharge(player) >= MAX_RECHARGE) return;
         ModAttachments.setFenRecharge(player, ModAttachments.getFenRecharge(player) + 1);
         // 重新计时
         ModAttachments.setFenLastBlessingTick(player, now);
-    
-}
-    // 2026-11-09（A）：类玩家宿主的主动入口 —— 当前语义依赖玩家侧通道，显式拒绝并留锚点。
+    }
     @Override
     protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
         return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.deny("fen", owner, "needs_player_card_channel");

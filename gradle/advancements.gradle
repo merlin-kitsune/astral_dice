@@ -1,0 +1,52 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+
+// Server-only criteria. Keep item IDs and the three collection lists identical to the shipped tags.
+def legacy = project.name == 'forge-1.20.1'
+def shortTexture = project.name == 'neoforge-26.1.2'
+def catalog = rootProject.file('common/src/main/advancements/catalog.json')
+def tags = file("src/main/resources/data/astral_dice/tags/" + (legacy ? 'items' : 'item'))
+def result = layout.buildDirectory.dir('generated/astralAdvancements')
+def generate = tasks.register('generateAstralAdvancements') {
+    def groups = [n17: 'chips', n18: 'dices', n19: 'signs']
+    inputs.file(catalog)
+    inputs.files(groups.values().collect { new File(tags, it + '.json') })
+    inputs.property('legacy', legacy)
+    inputs.property('shortTexture', shortTexture)
+    outputs.dir(result)
+    doLast {
+        def parser = new JsonSlurper()
+        def nodes = parser.parse(catalog, 'UTF-8')
+        def folder = new File(result.get().asFile, 'data/astral_dice/' + (legacy ? 'advancements' : 'advancement') + '/party')
+        // Remove stale nodes when a catalog entry is retired.
+        folder.listFiles()?.findAll { it.name.endsWith('.json') }?.each { it.delete() }
+        folder.mkdirs()
+        def writeNode = { String id, Map data, List steps ->
+            data.criteria = steps.collectEntries { [(it): [trigger: 'minecraft:impossible']] }
+            new File(folder, id + '.json').setText(JsonOutput.toJson(data), 'UTF-8')
+        }
+        nodes.each { id, row ->
+            def icon = row.icon.contains(':') ? row.icon : "astral_dice:"+row.icon
+            def display = [icon: legacy ? [item:icon] : [id:icon],
+                           title: [translate:"advancement.astral_dice."+id+".title", fallback:row.title],
+                           description: [translate:"advancement.astral_dice."+id+".description", fallback:row.description],
+                           frame: id.startsWith('h') ? 'challenge' : (id.endsWith('_4') || id in ['n15','n21','n27'] ? 'goal' : 'task'),
+                           hidden: row.hidden ?: false, announce_to_chat: id.startsWith('h')]
+            def data = [display:display]
+            if (row.parent) {
+                assert nodes.containsKey(row.parent)
+                data.parent = 'astral_dice:party/' + row.parent
+            } else {
+                display.background = !shortTexture ? 'minecraft:textures/gui/advancements/backgrounds/stone.png' : 'minecraft:gui/advancements/backgrounds/stone'
+            }
+            writeNode(id, data, row.steps ?: ['done'])
+        }
+        groups.each { id, group ->
+            def ids = parser.parse(new File(tags, group+'.json'), 'UTF-8').values
+                    .findAll { !it.startsWith('astral_dice:blank_') }.collect { it.split(':')[1] }.unique()
+            assert ids.size() == nodes[id+'_4'].steps.size()
+            writeNode(id+'_index', [:], ids)
+        }
+    }
+}
+sourceSets.main.resources.srcDir(generate)

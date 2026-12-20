@@ -1,5 +1,11 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
+import com.merlinkitsune.astral_dice.damage.DamageRuleRegistry;
+
+import com.merlinkitsune.astral_dice.advancement.SocialGoals;
+import com.merlinkitsune.astral_dice.advancement.Adv;
+import com.merlinkitsune.astral_dice.advancement.Attempt;
+
 import top.theillusivec4.curios.api.SlotContext;
 
 import net.minecraft.world.InteractionResult;
@@ -10,19 +16,12 @@ import com.merlinkitsune.starengine.combat.PartyRelations;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.effect.KangelFanEffect;
 import com.merlinkitsune.astral_dice.effect.KangelFanIndicatorEffect;
-import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.item.ModItems;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.neoforged.bus.api.EventPriority;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
-import top.theillusivec4.curios.api.CuriosApi;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -34,7 +33,7 @@ import java.util.List;
  * <h3>主动「网络天使」</h3>
  * 立即获得 {@code min(1 + 粉丝数, 10)} 星币;粉丝数 ≥ {@value #FAN_FULL_HEAL} ⇒ 生命值立即恢复全满;
  * 粉丝数 ≥ {@value #FAN_ALLY_GRANT} ⇒ 友方玩家各得 {@value #ALLY_COINS} 星币
- * (**有队伍** ⇒ 全队队友;**无队伍** ⇒ 自身 {@value #ALLY_RADIUS} 格内其他玩家;两者都不含自己 ——
+ * (在线队友，不含自己 ——
  * 自己的那份已由第一段发放)。瞬时技能,不进入锁定态;冷却走全局默认链。
  *
  * <h3>被动「小天使请安」</h3>
@@ -60,7 +59,6 @@ import java.util.List;
  * **自维护**自身的「一心同体」{@value #KANGEL_LINK_DEFENSE} 点基础防御(修饰器 key 固定为
  * {@code ame_link};由 {@code onCurioTick} 节流 20t 幂等重挂、卸下立牌时撤销)。
  */
-@EventBusSubscriber(modid = AstralDiceMod.MODID)
 public class KangelSignItem extends BaseSignItem {
 
     /** 立牌注册 id(锁定态/调试用) */
@@ -70,8 +68,6 @@ public class KangelSignItem extends BaseSignItem {
     public static final int MAX_FANS = 10;
     /** 「每个目标只提供 1 个粉丝」的已登记目标上限(超出按最旧淘汰,照 sherry 推理时间记录口径) */
     public static final int MAX_TRACKED_TARGETS = 256;
-    /** 无队伍时主动「网络天使」的友方发放半径(格;三维距离,照 macushi 的 64 格口径) */
-    public static final double ALLY_RADIUS = 64.0D;
     /** 生命值恢复全满所需的粉丝数门槛 */
     public static final int FAN_FULL_HEAL = 3;
     /** 给友方玩家发放星币所需的粉丝数门槛 */
@@ -80,7 +76,7 @@ public class KangelSignItem extends BaseSignItem {
     public static final int ALLY_COINS = 3;
 
     /** 「一心同体」给超天酱玩家提供的基础防御力(裁决 #3;修饰器由本立牌自维护自撤销) */
-    public static final int KANGEL_LINK_DEFENSE = 6;
+    public static final int KANGEL_LINK_DEFENSE = AmeSignItem.BASE_DEFENSE;
     /** 「一心同体」防御力修饰器的 key(施加在超天酱玩家身上) */
     public static final String KANGEL_LINK_DEFENSE_KEY = "ame_link";
     /** 「一心同体」防御修饰器重挂/撤销的节流间隔(tick;瞬态修饰器不跨死亡/重登 ⇒ 幂等重挂) */
@@ -90,9 +86,7 @@ public class KangelSignItem extends BaseSignItem {
         super(properties);
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  粉丝计数(真值 = 附件;效果只是镜像)
-    // ══════════════════════════════════════════════════════════════════════════
 
     /** 当前粉丝数(0..{@link #MAX_FANS}) */
     public static int getFanCount(Player holder) {
@@ -147,15 +141,13 @@ public class KangelSignItem extends BaseSignItem {
         return SignEquipCheck.isEquipped(player, ModItems.KANGEL_SIGN.get());
     }
 
-    /** 该玩家是否装着超天酱立牌(**纯**槽位判定,不带骰子闸门;照 sherry/hanna 的 wearsSign 口径,供跨玩家判定) */
+    /** 供联动使用的超天酱立牌生效判定。 */
     public static boolean wearsSignFor(Player player) {
-        if (player == null) return false;
-        var curios = CuriosApi.getCuriosInventory(player);
-        if (curios.isEmpty()) return false;
-        return curios.get().findFirstCurio(s -> {
-            var key = BuiltInRegistries.ITEM.getKey(s.getItem());
-            return key != null && SIGN_ID.equals(key.toString());
-        }).isPresent();
+        return !findActiveSign(player).isEmpty();
+    }
+
+    private static ItemStack findActiveSign(Player player) {
+        return SignEquipCheck.findActiveSign(player, ModItems.KANGEL_SIGN.get());
     }
 
     /**
@@ -219,19 +211,25 @@ public class KangelSignItem extends BaseSignItem {
      *                        计数在达到上限后不再增长,但标记照挂)
      */
     public static void applyFanTo(Player applier, LivingEntity victim, boolean markEffect) {
+        applyFanTo(applier, victim, markEffect, null);
+    }
+
+    static void applyFanTo(Player applier, LivingEntity victim, boolean markEffect, DamageRuleRegistry.Hit hit) {
         if (applier == null || victim == null) return;
         if (applier.level().isClientSide()) return;
         // 目标标记走 kangel_fan(= 「是否粉丝」的唯一真值);佩戴者的计数指示器是另一个 id,不在此处施加
         if (markEffect) KangelFanEffect.applyMark(victim);
         for (Player wearer : wearersFor(applier)) {
             if (getFanCount(wearer) >= MAX_FANS) continue;
-            if (markFanTarget(wearer, victim)) addFans(wearer, 1);
+            if (markFanTarget(wearer, victim)) {
+                addFans(wearer, 1);
+                if (hit != null && hit.meleeAttacker() == applier && getFanCount(wearer) == 9)
+                    hit.goals().ninth(wearer);
+            }
         }
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  主动「网络天使」
-    // ══════════════════════════════════════════════════════════════════════════
 
     @Override
     protected InteractionResult handleUse(Level level, Player player, ItemStack stack) {
@@ -245,13 +243,17 @@ public class KangelSignItem extends BaseSignItem {
         // ② 粉丝数 ≥ 3 ⇒ 生命值立即恢复全满
         boolean fullHeal = fans >= FAN_FULL_HEAL;
         if (fullHeal) {
+            boolean qualified = fans >= 10 && player.getHealth() <= player.getMaxHealth() * 0.5F;
             player.setHealth(player.getMaxHealth());
+            if (qualified && player.getHealth() >= player.getMaxHealth()) Adv.award(player, "h24");
         }
-        // ③ 粉丝数 ≥ 9 ⇒ 友方玩家各得 3 星币(有队伍 ⇒ 全队;无队伍 ⇒ 64 格内其他玩家)
+        // ③ 粉丝数 ≥ 9 ⇒ 友方玩家各得 3 星币(在线队友)
         int granted = 0;
         if (fans >= FAN_ALLY_GRANT) {
             for (Player ally : alliesFor(player)) {
                 giveCoins(ally, ALLY_COINS);
+                var ninth = Attempt.find(player, "ninth");
+                if (ninth != null && ally.getUUID().equals(ninth.source)) Adv.pair(player, ally, "h13");
                 granted++;
             }
         }
@@ -267,18 +269,8 @@ public class KangelSignItem extends BaseSignItem {
         return InteractionResult.SUCCESS;
     }
 
-    /** 友方玩家集合(不含自己):有队伍 ⇒ 全队队友;无队伍 ⇒ 自身 {@link #ALLY_RADIUS} 格内其他玩家 */
     private static List<Player> alliesFor(Player player) {
-        List<Player> allies = new ArrayList<>();
-        if (PartyRelations.hasTeam(player)) {
-            for (Player teammate : PartyRelations.collectTeamPlayers(player)) {
-                if (teammate != player) allies.add(teammate);
-            }
-            return allies;
-        }
-        allies.addAll(player.level().getEntitiesOfClass(Player.class,
-                player.getBoundingBox().inflate(ALLY_RADIUS), p -> p != player && p.isAlive()));
-        return allies;
+        return PartyRelations.collectTeamPlayers(player);
     }
 
     /** 走既有发币漏斗(优先入钱包,照 hanna/sherry 同款) */
@@ -288,56 +280,55 @@ public class KangelSignItem extends BaseSignItem {
         com.merlinkitsune.astral_dice.resource.ResourceConversion.giveItem(player, coins);
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  被动「小天使请安」/ 备注「一心同体」
-    // ══════════════════════════════════════════════════════════════════════════
 
-    /**
-     * 佩戴者**近战直接命中**敌对目标 ⇒ 目标被施加「粉丝」,队内每个超天酱佩戴者各 +1 粉丝。
-     *
-     * <p>只认 {@code getDirectEntity()} 是玩家本人的近战 —— 弹射物、法术、AOE 与环境伤害一律不计
-     * (照 sherry「侦探出击」的同一判据);目标须为该玩家的敌对目标({@link PartyRelations#isHostileTo})。
-     */
-    @SubscribeEvent(priority = EventPriority.NORMAL)
-    public static void onAttackHostile(LivingDamageEvent.Pre event) {
-        LivingEntity victim = event.getEntity();
-        if (victim.level().isClientSide()) return;
-        if (!(event.getSource().getDirectEntity() instanceof Player attacker)) return;
-        if (attacker == victim) return;
-        if (!wearsSignFor(attacker)) return;
-        if (!PartyRelations.isHostileTo(attacker, victim)) return;
-        applyFanTo(attacker, victim, true);
-    }
-
-    /**
-     * 佩戴者(含一心同体的地雷女)**受到敌对攻击** ⇒ 攻击者被施加「粉丝」,队内每个超天酱佩戴者各 +1 粉丝。
-     *
-     * <p>由 {@link BaseSignItem#invokeHurtHooks} 分发(该处已统一过 {@code isHostileAttack} 闸门:
-     * 环境伤害与自伤不算)。本立牌自身也监听 —— 用于「一心同体」:地雷女被攻击时,
-     * 队内每个超天酱佩戴者各 +1 粉丝(无需双方都装同一张立牌)。
-     */
-    @Override
-    protected void onHurt(Player player, DamageSource source, float amount) {
-        if (player.level().isClientSide()) return;
-        if (!(source.getEntity() instanceof LivingEntity attacker)) return;
-        if (attacker == player) return;
-        if (wearsSignFor(player)) {
-            applyFanTo(player, attacker, true);
+    public static void onHealthDamage(LivingEntity victim, DamageSource source) {
+        if (!(source.getEntity() instanceof LivingEntity attacker) || attacker == victim) return;
+        if (attacker instanceof Player player && wearsSignFor(player)
+                && (source.is(net.minecraft.world.damagesource.DamageTypes.PLAYER_ATTACK)
+                    || source.getDirectEntity() instanceof net.minecraft.world.entity.projectile.Projectile)) {
+            applyOwnFan(player, victim);
         }
-        // 备注「一心同体」供给方:超天酱玩家受到敌对伤害 ⇒ 队内**所有**地雷女佩戴者各 +1 爱
-        // (各自过自身 30 秒闸门与上限;收口在 ame 侧,不在此处重复判队伍)
-        for (Player ameWearer : AmeSignItem.collectAmeWearers(player)) {
-            AmeSignItem.addLoveWithGate(ameWearer);
+        if (victim instanceof Player player && wearsSignFor(player)) {
+            applyOwnFan(player, attacker);
+            if (com.merlinkitsune.astral_dice.combat.DiceCombatEvents.isHostileAttack(player, source)) {
+                for (Player ameWearer : AmeSignItem.collectAmeWearers(player)) {
+                    int previousLove = AmeSignItem.getLove(ameWearer);
+                    AmeSignItem.addLoveWithGate(ameWearer);
+                    SocialGoals.injured(player, ameWearer, attacker, previousLove);
+                }
+            }
         }
     }
+
+    private static void applyOwnFan(Player wearer, LivingEntity target) {
+        KangelFanEffect.applyMark(target);
+        if (getFanCount(wearer) < MAX_FANS && markFanTarget(wearer, target)) {
+            addFans(wearer, 1);
+        }
+    }
+
 
     /** 伤害减免判据:目标带有「粉丝」,且受伤方是超天酱佩戴者本人 / 「一心同体」的地雷女佩戴者 */
+    public static int fanDamageReduction(Player victim, DamageSource source) {
+        if (victim == null || source == null || victim.level().isClientSide()
+                || !(source.getEntity() instanceof LivingEntity attacker) || !KangelFanEffect.has(attacker)) return 0;
+        ItemStack worn = findActiveSign(victim);
+        if (!worn.isEmpty()) return SignSkillUpgrade.KANGEL_FAN_REDUCTION.value(worn, 1);
+        if (!AmeSignItem.wearsSign(victim) || !PartyRelations.hasTeam(victim)) return 0;
+
+        int reduction = 0;
+        for (Player teammate : PartyRelations.collectTeamPlayers(victim)) {
+            ItemStack teammateSign = findActiveSign(teammate);
+            if (!teammateSign.isEmpty()) {
+                reduction = Math.max(reduction, SignSkillUpgrade.KANGEL_FAN_REDUCTION.value(teammateSign, 1));
+            }
+        }
+        return reduction;
+    }
+
     public static boolean fanMitigationActive(Player victimPlayer, DamageSource source) {
-        if (victimPlayer == null || source == null) return false;
-        if (victimPlayer.level().isClientSide()) return false;
-        if (!(source.getEntity() instanceof LivingEntity attacker)) return false;
-        if (!KangelFanEffect.has(attacker)) return false;
-        return wearsFanPassive(victimPlayer);
+        return fanDamageReduction(victimPlayer, source) > 0;
     }
 
     /**
@@ -356,9 +347,7 @@ public class KangelSignItem extends BaseSignItem {
         return AmeSignItem.wearsSign(victimPlayer) && hasTeamKangelWearer(victimPlayer);
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  每 tick 维护
-    // ══════════════════════════════════════════════════════════════════════════
 
     @Override
     protected void onCurioTick(top.theillusivec4.curios.api.SlotContext slotContext, ItemStack stack) {
@@ -372,15 +361,31 @@ public class KangelSignItem extends BaseSignItem {
         // 「一心同体」防御的自维护(节流 20t):队内存在地雷女佩戴者 ⇒ 自挂 6 点基础防御,否则幂等移除
         // (瞬态属性修饰器不跨死亡/重登 ⇒ 按队伍真值重挂,自带重生/登录/换队伍自愈)
         if (player.level().getGameTime() % LINK_REFRESH_INTERVAL_TICKS != 0) return;
-        boolean link = hasTeamAmeWearer(player);
+        refreshLinkedDefense(player);
+    }
+
+    static void refreshTeamDefense(Player changed) {
+        refreshLinkedDefense(changed);
+        if (!SignEquipCheck.hasSign(changed, ModItems.AME_SIGN.get()) || !PartyRelations.hasTeam(changed)) return;
+        for (Player teammate : PartyRelations.collectTeamPlayers(changed)) {
+            if (teammate != changed && SignEquipCheck.hasSign(teammate, ModItems.KANGEL_SIGN.get())) {
+                refreshLinkedDefense(teammate);
+            }
+        }
+    }
+
+    private static void refreshLinkedDefense(Player player) {
+        boolean link = wearsSignFor(player) && hasTeamAmeWearer(player);
         DiceCombatModifiers.setDefenseArmorBonus(player, KANGEL_LINK_DEFENSE_KEY,
                 link ? KANGEL_LINK_DEFENSE : 0);
     }
+
 
     /** 卸下立牌:粉丝数、已登记目标与显示指示器一起清空 */
     @Override
     protected void clearSignData(Player player, ItemStack stack) {
         super.clearSignData(player, stack);
+        Attempt.take(player, "ninth");
         ModAttachments.setKangelFanCount(player, 0);
         clearFanTargets(player);
         // 只移除**指示器** —— 玩家身上的「粉丝」目标标记是别人给的,不随她自己卸牌消失
@@ -389,7 +394,6 @@ public class KangelSignItem extends BaseSignItem {
         DiceCombatModifiers.setDefenseArmorBonus(player, KANGEL_LINK_DEFENSE_KEY, 0);
     }
 
-    // 2026-11-11 P1 补齐：与 P0 同口径的机器可读拒绝。
     @Override
     protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
         return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.deny("kangel", owner, "needs_player_team");

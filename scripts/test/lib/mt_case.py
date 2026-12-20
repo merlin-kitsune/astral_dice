@@ -12,13 +12,13 @@
 断言口径：
   · state / eval —— 主判据，来自前序 eval_js 的 save_as 或内联 code；expect 支持
     标量 / {min,max,gte,lte,regex,set,contains,len} / 嵌套逐键递归
-  · log / absent —— 旁证（日志通道）；source: latest | kubejs | client | <相对路径>
+  · log / absent —— 旁证（日志通道）；source: latest | debug | <相对路径>
     窗口 scope: case（缺省，自本用例起）/ launch（自启动阶段起，基线取自 cases/.mt_snapshot.json
     的 launch_offsets；缺失则退化为 case 并告警）/ whole（整文件）；mixin 缺省窗口是 launch。
     窗口不可判（起点越过当前文件长度 = 内容确定丢失）⇒ INCONCLUSIVE，不计 FAIL 也不计 PASS。
-  · crash / mixin / kubejs —— 只能读文件层事实（端点随进程一起死），保留为日志通道；
+  · crash / mixin —— 只能读文件层事实（端点随进程一起死），保留为日志通道；
     crash-reports 目录不存在 ⇒ INCONCLUSIVE（无证据，不冒充 PASS）
-  · jar —— 读 op=jar_stats 落下的离线包统计（models/recipes/trinkets/entries/signs 下限、
+  · jar —— 读 op=jar_stats 落下的离线包统计（models/recipes/entries/signs 下限、
     bountiful/embed 上限、embed_lib 布尔），口径与旧编排器的 jar 统计逐字段一致
   · bytecode / bytecode_absent —— 在产物 jar 条目名上跑正则（数量下限/零命中）
   · vision —— 截图 + 语义判定，python 侧无等价物 ⇒ 记 BLOCKED(11)（不是 PASS，也不是 FAIL）
@@ -39,8 +39,8 @@
 用法：
   python3 scripts/test/lib/mt_case.py validate --cases-dir scripts/test/cases
   python3 scripts/test/lib/mt_case.py audit --cases-dir scripts/test/cases [--list]
-  python3 scripts/test/lib/mt_case.py run --case scripts/test/cases/X-1.21.1.json --run-dir run/1.21.1
-  python3 scripts/test/lib/mt_case.py run --version 1.21.1 --cases-dir scripts/test/cases --run-dir run/1.21.1
+  python3 scripts/test/lib/mt_case.py run --case scripts/test/cases/AUTOJS-SMOKE-1.21.1.json --run-dir run/neoforge-1.21.1
+  python3 scripts/test/lib/mt_case.py run --version 1.21.1 --cases-dir scripts/test/cases --run-dir run/neoforge-1.21.1
 """
 from __future__ import annotations
 
@@ -59,33 +59,32 @@ import mt_channel  # noqa: E402
 import mt_paths  # noqa: E402
 from mt_autojs import AutoJs  # noqa: E402
 
-# ── 封闭原语表（与旧版同键集；active = AutoJS 通道允许的原语）────────────
+# ── 封闭原语表────────────
 PRIMITIVES = {
-    "note": {"active": True, "fields": {"text"}},
-    "mcp_status": {"active": True, "fields": {"timeout_ms", "save_as"}},
-    "eval_js": {"active": True, "fields": {"side", "code", "script", "args", "save_as", "timeout_ms", "mode", "expect"}},
-    "await_state": {"active": True, "fields": {"side", "code", "script", "args", "timeout_ms", "interval_ms"}},
-    "assert": {"active": True, "fields": {"type", "pattern", "source", "image", "question", "from", "code", "side", "expect"}},
-    "wait": {"active": True, "fields": {"ms"}, "deprecated": "固定睡眠已退役，仅作迁移期兼容"},
-    # ↓ 已迁移：AutoJS 通道下可用（旧版同口径；仅 kubejs_reload 退役）
-    "inject_command": {"active": True, "fields": {"command", "no_esc", "via", "side"}},
-    "inject_key": {"active": True, "fields": {"key", "hold_ms", "no_esc", "via", "side"}},
-    "inject_mouse": {"active": True, "fields": {"button", "shift", "hold_ms", "no_esc", "via", "side"}},
-    "screenshot": {"active": True, "fields": {"tag", "mode", "crop", "via", "timeout_ms"}},
-    "jar_stats": {"active": True, "fields": {"save_as"}},
-    # ↓ 废除面：channel=autojs 下出现即报错（需求书 §5：改用 eval_js / await_state）
-    "kubejs_reload": {"active": False, "fields": set()},
+    "note": {"fields": {"text"}},
+    "mcp_status": {"fields": {"timeout_ms", "save_as"}},
+    "eval_js": {"fields": {"side", "code", "script", "args", "save_as", "timeout_ms", "mode", "expect"}},
+    "await_state": {"fields": {"side", "code", "script", "args", "timeout_ms", "interval_ms"}},
+    "assert": {"fields": {"type", "pattern", "source", "image", "question", "from", "code", "side", "expect"}},
+    "wait": {"fields": {"ms"}, "deprecated": "固定睡眠已退役，仅作迁移期兼容"},
+    "inject_command": {"fields": {"command", "no_esc", "via", "side"}},
+    "inject_key": {"fields": {"key", "hold_ms", "no_esc", "via", "side"}},
+    "inject_mouse": {"fields": {"button", "shift", "hold_ms", "no_esc", "via", "side"}},
+    "screenshot": {"fields": {"tag", "mode", "crop", "via", "timeout_ms"}},
+    "jar_stats": {"fields": {"save_as"}},
 }
-ASSERT_TYPES = ("log", "absent", "crash", "kubejs", "mixin", "vision", "eval", "state",
+ASSERT_TYPES = ("log", "absent", "crash", "mixin", "vision", "eval", "state",
                 "jar", "bytecode", "bytecode_absent")
 SIDES = ("auto", "server", "client")
 # 结构化判据口径（D4）：只有「从运行中的 JVM 取状态并与 expect 比对」才算判据。
 # vision 不算（无截图语义通道），固定 wait 不算，mcp_status 不算（只是通道探活）。
+P0_VERSIONS = mt_paths.VERSIONS
+
 JUDGMENT_OPS = ("eval_js", "await_state")
-JUDGMENT_ASSERT_TYPES = ("eval", "state", "log", "absent", "crash", "kubejs", "mixin")
+JUDGMENT_ASSERT_TYPES = ("eval", "state", "log", "absent")
 
 # jar 断言字段口径（旧断言器的 min/max 两张表，逐字段同名）
-JAR_MIN_MAP = {"models_min": "models", "recipes_min": "recipes", "trinkets_min": "trinkets",
+JAR_MIN_MAP = {"models_min": "models", "recipes_min": "recipes",
                "entries_min": "entries", "signs_min": "signs"}
 JAR_MAX_MAP = {"bountiful_max": "bountiful", "embed_max": "embed"}
 JAR_CRITERIA = set(JAR_MIN_MAP) | set(JAR_MAX_MAP) | {"embed_lib"}
@@ -256,10 +255,8 @@ def log_path(run_dir: str, source: str) -> str:
     src = (source or "latest").strip()
     if src in ("latest", "latest.log", "logs/latest.log"):
         path = os.path.join(run_dir, "logs", "latest.log")
-    elif src in ("kubejs", "kubejs/server", "server"):
-        path = os.path.join(run_dir, "logs", "kubejs", "server.log")
-    elif src in ("kubejs/client", "client"):
-        path = os.path.join(run_dir, "logs", "kubejs", "client.log")
+    elif src in ("debug", "debug.log", "logs/debug.log"):
+        path = os.path.join(run_dir, "logs", "debug.log")
     else:
         path = src if os.path.isabs(src) else os.path.join(run_dir, src)
     return path
@@ -331,11 +328,13 @@ def validate_case(doc: dict, path: str) -> list[str]:
 
 
 def has_judgment(doc: dict) -> tuple[bool, str]:
-    """返回 (是否有明确判据, 判据种类)。判据必须是结构化状态/日志断言，vision 与 wait 不算。"""
+    """返回 (是否有明确判据, 判据种类)。布尔轮询与结构化断言有效，截图、固定等待和崩溃检查不能单独充当功能判据。"""
     for s in doc.get("steps", []) or []:
         if not isinstance(s, dict):
             continue
-        if s.get("op") in JUDGMENT_OPS and s.get("expect") is not None:
+        if s.get("op") == "await_state" and (s.get("code") or s.get("script")):
+            return True, "await_state"
+        if s.get("op") == "eval_js" and s.get("expect") is not None:
             return True, f"{s.get('op')}+expect"
         if s.get("op") == "assert" and s.get("type") in JUDGMENT_ASSERT_TYPES:
             return True, f"step.assert.{s.get('type')}"
@@ -354,10 +353,11 @@ def validate_case_strict(doc: dict, path: str, require_judgment: bool = False) -
             errs.append(f"{path}: 缺字段 {key}")
     if errs:
         return errs
-    channel = doc.get("channel", "kubejs")
-    if channel not in ("kubejs", "autojs"):
+    if doc["version"] not in mt_paths.VERSIONS:
+        errs.append(f"{path}: 不支持的版本 {doc['version']!r}")
+    channel = doc.get("channel")
+    if channel != "autojs":
         errs.append(f"{path}: 未知 channel={channel}")
-    autojs = channel == "autojs"
     steps = doc.get("steps") or []
     if not isinstance(steps, list):
         return [f"{path}: steps 不是数组"]
@@ -370,8 +370,6 @@ def validate_case_strict(doc: dict, path: str, require_judgment: bool = False) -
             errs.append(f"{path}: steps[{i}] 未知原语 {op!r}")
             continue
         spec = PRIMITIVES[op]
-        if autojs and not spec["active"]:
-            errs.append(f"{path}: steps[{i}] channel=autojs 下出现废除原语 {op}（迁移未完成）")
         unknown = set(step) - spec["fields"] - {"op"}
         if unknown:
             errs.append(f"{path}: steps[{i}] {op} 多余字段 {sorted(unknown)}")
@@ -409,7 +407,7 @@ def validate_case_strict(doc: dict, path: str, require_judgment: bool = False) -
             vision_only = any(isinstance(s, dict) and s.get("op") == "assert" and s.get("type") == "vision"
                               for s in steps)
             errs.append(f"{path}: 无明确判据（channel=autojs 要求至少 1 条带 expect 的 "
-                        f"eval_js/await_state 或结构化 assert"
+                        f"eval_js、布尔条件 await_state 或结构化 assert"
                         + ("；现有判据只有 vision 截图断言，须改为结构化状态" if vision_only else "") + "）")
     return errs
 
@@ -443,7 +441,7 @@ class Runner:
         self.started_crash = latest_crash_stamp(self.run_dir)
         # 每条用例的日志窗口起点（字节）：absent 断言只看本窗口，避免被上一轮/上一条污染
         self.log_offsets: dict[str, int] = {}
-        for src in ("latest", "kubejs", "client"):
+        for src in ("latest", "debug"):
             path = log_path(self.run_dir, src)
             try:
                 self.log_offsets[path] = os.path.getsize(path)
@@ -484,7 +482,7 @@ class Runner:
             self.say("      · 起始界面 " + str(val) + " 已复位")
 
     def run(self) -> tuple[str, int]:
-        self.say(f"MT_CASE_BEGIN: {self.doc['case_id']} (channel={self.doc.get('channel','kubejs')})")
+        self.say(f"MT_CASE_BEGIN: {self.doc['case_id']} (channel={self.doc.get('channel')})")
         try:
             self._prepare_ui()
             for i, step in enumerate(self.doc.get("steps", [])):
@@ -612,7 +610,7 @@ class Runner:
         self.records.append({"op": "await_state", "side": side, "tries": tries, "outcome": "FAIL"})
         self.failures.append(f"await_state 超时 {timeout_ms}ms：{last}")
 
-    # ── 离线 jar 统计（不启动游戏；与旧口径 op=jar_stats / bash fabric.sh 同一契约）──
+    # 离线 jar 统计
     def _do_jar_stats(self, step: dict):
         save_as = step.get("save_as") or "jar"
         try:
@@ -623,10 +621,10 @@ class Runner:
         except KeyError as exc:
             raise Blocked(str(exc))
         self.vars[save_as] = st
-        detail = ("save_as={0} jar={1} entries={2} models={3} recipes={4} trinkets={5} "
-                  "bountiful={6} embed={7} signs={8}").format(
+        detail = ("save_as={0} jar={1} entries={2} models={3} recipes={4} "
+                  "bountiful={5} embed={6} signs={7}").format(
             save_as, st["jar"], st["entries"], st["models"], st["recipes"],
-            st["trinkets"], st["bountiful"], st["embed"], st["signs"])
+            st["bountiful"], st["embed"], st["signs"])
         self.records.append({"op": "jar_stats", "outcome": "NOTE", "detail": detail})
         self.say("      jar_stats: " + detail)
 
@@ -646,7 +644,7 @@ class Runner:
         mode = self._inject_mode(step)
         if mode == "autojs":
             js = AUTOJS_KEY_JS.get(key)
-            if js is None and key.isdigit() and 1 <= int(key) <= 9:
+            if js is None and key.isdecimal() and 1 <= int(key) <= 9:
                 js = ("(function(){" + _MC +
                       " if (mc.screen != null) { return 'screen-open'; }"
                       " var km = Java.loadClass('net.minecraft.client.KeyMapping');"
@@ -668,7 +666,9 @@ class Runner:
                 ok, val, err = self._autojs(js, step.get("side") or "client", "inject_key " + key)
                 self._finish_input("inject_key", key, ok, val, err)
                 return
-            # 翻译不了（第三方键位 k 之类）⇒ 显式回退 native，留痕不静默
+            if self.version in P0_VERSIONS:
+                raise Blocked(f"AutoJS 未映射按键 {key!r}")
+            # 保留冻结线用例的原有键位回退。
             self.warnings.append("inject_key " + key + "：AutoJS 无等价动作，回退 native 键鼠注入")
             self.say("      inject_key: →NATIVE（AutoJS 无等价动作）" + key)
         argv = ["--key", key]
@@ -788,6 +788,8 @@ class Runner:
 
     # ── native 注入通道（ctypes SendInput，实现在 scripts/test/mt_inject.py）──────
     def _native_inject(self, sub: str, argv: list, label: str):
+        if self.version in P0_VERSIONS:
+            raise Blocked(f"{label} 需要独立 AutoJS 输入")
         script = os.path.join(self.repo_root, "scripts", "test", "mt_inject.py")
         if not os.path.exists(script):
             raise Blocked(f"{label} 的 native 注入器缺失：{script}")
@@ -818,6 +820,8 @@ class Runner:
         autojs = AutoJS 命令通道（客户端 sendCommand 优先，玩家身份、不占键鼠）；
         native = 旧键鼠注入器（ctypes user32.SendInput），只给显式回退用。
         """
+        if self.version in P0_VERSIONS:
+            return "autojs"
         raw = str(step.get("via") or os.environ.get("MT_INJECT_MODE") or "autojs").strip().lower()
         if raw in ("autojs", "auto"):
             return "autojs"
@@ -869,7 +873,7 @@ class Runner:
         label = (a.get("name") or a.get("pattern") or a.get("from") or t)
         if t in ("state", "eval"):
             # 旧断言器：这两类断言只对 channel=autojs 有语义（值来自 AutoJS 求值）
-            channel = self.doc.get("channel", "kubejs")
+            channel = self.doc.get("channel")
             if channel != "autojs":
                 self.errors.append(f"{t} 断言要求用例 channel=autojs（当前 {channel}）")
                 self.say(f"      assert {t} {label}: ERROR channel={channel} 不支持 {t} 断言")
@@ -944,13 +948,6 @@ class Runner:
             self.say(f"      assert crash: {'PASS' if ok else 'FAIL (新增 crash-report)'}")
             if not ok:
                 self.failures.append("断言 crash：本轮产生了新的 crash-report")
-        elif t == "kubejs":
-            text = read_log(self.run_dir, "kubejs", self.log_offsets.get(log_path(self.run_dir, "kubejs"), 0))
-            bad = re.search(r"(?m)^\[[^\]]*\] \[(?:ERROR|FATAL)\]|\bjava\.[a-z.]*\w*Exception\b|\bScriptException\b", text)
-            ok = bad is None
-            self.say(f"      assert kubejs: {'PASS' if ok else 'FAIL ' + (bad.group(0) if bad else '')}")
-            if not ok:
-                self.failures.append("断言 kubejs：KubeJS 日志出现 error/exception/failed")
         elif t == "mixin":
             # 旧断言器：mixin 子命令的默认窗口是 launch（Mixin 应用在启动期；跟随 case 窗口会退化恒真）
             scope = self._assert_scope(a, "launch")
@@ -1089,7 +1086,7 @@ class Runner:
             self.say(f"MT_CHANNEL: delegated_count={self.delegated_steps}")
         rec = {
             "case_id": cid, "verdict": verdict, "detail": detail,
-            "channel": self.doc.get("channel", "kubejs"),
+            "channel": self.doc.get("channel"),
             "delegated_steps": self.delegated_steps,
             "inconclusive": self.inconclusive,
             "at": datetime.now().isoformat(timespec="seconds"),
@@ -1106,12 +1103,7 @@ class Runner:
 
 
 def case_version(path: str):
-    """按用例 JSON 内的 version 字段判定线别。
-
-    不能用文件名后缀 "-<version>.json" 过滤：version "1.21.1" 会把
-    AUTOJS-CHANNEL-fabric-1.21.1.json 也选中（fabric-1.21.1 以 -1.21.1.json 结尾），
-    导致 NeoForge 线跑 fabric 用例。
-    """
+    """按用例 JSON 内的 version 字段判定线别。"""
     try:
         with open(path, encoding="utf-8") as fh:
             doc = json.load(fh)
@@ -1119,6 +1111,16 @@ def case_version(path: str):
         return None
     version = doc.get("version")
     return version if isinstance(version, str) and version else None
+
+
+def uses_legacy_input(step: dict) -> bool:
+    if step.get("via") not in (None, "auto", "autojs"):
+        return True
+    if step.get("op") != "inject_key":
+        return False
+    key = str(step.get("key", "")).strip()
+    return (key not in AUTOJS_KEY_JS and key not in ("rclick", "right_click", "cancel", "close")
+            and not (key.isdecimal() and 1 <= int(key) <= 9))
 
 
 def load_cases(args) -> list[str]:
@@ -1137,23 +1139,22 @@ def main() -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     v = sub.add_parser("validate")
     v.add_argument("--cases-dir", default="scripts/test/cases")
-    v.add_argument("--version", default=None)
+    v.add_argument("--version", choices=mt_paths.VERSIONS)
     v.add_argument("--require-judgment", action="store_true",
-                   help="缺少明确判据（带 expect 的 eval_js/await_state 或结构化 assert）即报错")
+                   help="缺少明确判据（带 expect 的 eval_js、布尔条件 await_state 或结构化 assert）即报错")
     au = sub.add_parser("audit")
     au.add_argument("--cases-dir", default="scripts/test/cases")
-    au.add_argument("--version", default=None)
+    au.add_argument("--version", choices=mt_paths.VERSIONS)
     au.add_argument("--list", action="store_true")
     r = sub.add_parser("run")
     r.add_argument("--case", default=None)
     r.add_argument("--cases-dir", default="scripts/test/cases")
-    r.add_argument("--version", default=None)
+    r.add_argument("--version", choices=mt_paths.VERSIONS)
     r.add_argument("--run-dir", required=True)
     r.add_argument("--endpoint", default=None)
     r.add_argument("--case-timeout", type=float, default=600.0)
     r.add_argument("--stop-on-fail", action="store_true")
-    r.add_argument("--channel", default=None, choices=["kubejs", "autojs"],
-                   help="命令行覆盖用例 JSON 的 channel（与 ps1 同义；不给则按用例自身 channel）")
+    r.add_argument("--channel", choices=["autojs"], default="autojs", help="只运行显式声明 autojs 的用例")
     r.add_argument("--allow-auto", action="store_true",
                    help="兼容 ps1 的批量跑闸门标志；python 侧闸门在 mt.sh，本参数仅接受、不改变行为")
     r.add_argument("--repo-root", default=None, help="仓库根（默认由本文件位置推断）")
@@ -1220,17 +1221,26 @@ def main() -> int:
         return 0 if bad == 0 else 2
 
     results = []
+    legacy_skipped = 0
     for f in files:
         doc = json.load(open(f, encoding="utf-8"))
-        # 命令行 --channel 覆盖用例 JSON（ps1 同义：用例写成 kubejs 时也能被强行拉到 autojs 通道）
-        if getattr(a, "channel", None):
-            declared = doc.get("channel", "kubejs") if isinstance(doc, dict) else "kubejs"
-            if declared != a.channel:
-                print(f"MT_CASE_CHANNEL: {doc.get('case_id', f) if isinstance(doc, dict) else f}"
-                      f" 命令行覆盖 channel {declared} → {a.channel}")
-                doc = dict(doc)
-                doc["channel"] = a.channel
-        errs = validate_case(doc, f)
+        if not isinstance(doc, dict) or doc.get("version") not in mt_paths.VERSIONS:
+            print(f"MT_CASE: ERROR — {f} 缺少有效版本")
+            return 2
+        steps = doc.get("steps")
+        legacy_input = isinstance(steps, list) and any(
+            isinstance(step, dict) and uses_legacy_input(step)
+            for step in steps
+        )
+        if doc.get("channel") != a.channel or legacy_input:
+            if a.case:
+                cid = doc.get("case_id", f)
+                print(f"MT_CASE_RESULT: {cid} = BLOCKED")
+                print(f"MT_CASE_DETAIL: {cid} — 此用例需迁移到独立 AutoJS 后才能运行")
+                return 11
+            legacy_skipped += 1
+            continue
+        errs = validate_case_strict(doc, f, require_judgment=True)
         if errs:
             print("MT_CASE_VALIDATE: ERROR " + "; ".join(errs[:3]))
             results.append((doc.get("case_id", f) if isinstance(doc, dict) else f, "ERROR", 2))
@@ -1245,6 +1255,11 @@ def main() -> int:
         results.append((doc["case_id"], verdict, code))
         if code not in (0,) and a.stop_on_fail:
             break
+    if legacy_skipped:
+        print(f"MT_CASE_LEGACY: skipped={legacy_skipped}（待迁移到独立 AutoJS）")
+    if not results:
+        print("MT_CASE: BLOCKED — 没有可执行的用例")
+        return 11
     fails = [x for x in results if x[2] != 0]
     print("MT_CASE_SUMMARY: total=%d pass=%d nonpass=%d" %
           (len(results), len(results) - len(fails), len(fails)))

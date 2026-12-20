@@ -1,23 +1,24 @@
 package com.merlinkitsune.astral_dice.item.card;
 
-import com.merlinkitsune.astral_dice.component.AstralGameplayConstants;
+import com.merlinkitsune.astral_dice.advancement.Attempt;
+
+import com.merlinkitsune.astral_dice.item.sign.BaseSignItem;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingEntityUseItemEvent;
 import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.food.FoodData;
 import com.merlinkitsune.astral_dice.combat.DiceCombatEvents;
+import com.merlinkitsune.astral_dice.damage.DamageRuleRegistry;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
 import net.neoforged.bus.api.SubscribeEvent;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * 命运的指引(专属功能效果牌,击杀带虚弱印记的目标获取)。
@@ -26,16 +27,13 @@ import org.slf4j.LoggerFactory;
  * 2. 主动技能冷却时间减半(实时功能:立刻将当前最大冷却倒计时减少一半的时间)
  * 3. 对拥有"虚弱印记"的目标额外 +20% 伤害
  * 4. 所有食物提供的饱和度翻倍
- * 5. 神秘遗物+联动:装备七咒之戒时,第一诅咒(受到任何来源伤害加倍)影响 -50%
+ * 5. 神秘遗物+联动：佩戴七咒之戒的受击者将第一诅咒的额外承伤减半。
  * 6. Iron 的法术与魔法书联动:魔力消耗减半
  * 功能全部由 attachment(FATE_ACTIVE_UNTIL)驱动;FATE_GUIDANCE 效果仅作状态显示(5:00 倒计时图标)。
  * 专属牌:仅允许获得者使用;赠与他人的专属牌接收者无法使用。
  */
 @EventBusSubscriber(modid = com.merlinkitsune.astral_dice.AstralDiceMod.MODID)
 public class FateGuidanceCardItem extends BaseEffectCardItem {
-
-    // 七咒倍率机制证据通道(AP_CURSE_RATIO):仅在捕获到 >1 倍率时输出。
-    private static final Logger LOGGER = LoggerFactory.getLogger(FateGuidanceCardItem.class);
 
     public FateGuidanceCardItem(Properties properties) {
         super(properties);
@@ -59,6 +57,7 @@ public class FateGuidanceCardItem extends BaseEffectCardItem {
         reduceActiveSkillCooldown(user);
         // 3~6. 功能激活 5:00:写入激活截止时刻(attachment 驱动功能),状态效果仅作显示
         ModAttachments.setFateActiveUntil(user, user.level().getGameTime() + 6000);
+        if (Attempt.take(user, "fortune") != null) Attempt.begin(user, "guided").forTicks(6000);
         user.addEffect(new MobEffectInstance(ModEffects.FATE_GUIDANCE, 6000, 0, false, false, true));
         // 专属牌:无所有者时绑定获得者
         ExclusiveCardUtil.bindIfAbsent(stack, user);
@@ -71,23 +70,19 @@ public class FateGuidanceCardItem extends BaseEffectCardItem {
     // 第二批「三态化」:主动仍在**锁定(生效中)**态时冷却尚未起算(cdEnd == 0),此时把同一减半量
     // **累加进锁定减免池**,由锁定结束起冷却时一次性抵扣——不在这里改任何冷却数值。
     private static void reduceActiveSkillCooldown(Player player) {
+        BaseSignItem.tickSignActiveLock(player);
         long now = player.level().getGameTime();
-        // 优先读「未折电池」基准:额外电池的 ×0.5 只作用于立牌主动冷却本身,不得把本卡的减半量一并砍半。
+        // 优先读「未折电池」基准:额外电池只缩短立牌主动冷却，不影响本卡按原始时长减半的额度。
         long maxCooldown = ModAttachments.getSignActiveMaxCooldownBase(player);
         if (maxCooldown <= 0) {
             // 兼容回退：老存档没有 sign_active_max_cooldown_base 附件 ⇒ 退回电池折算后的记录(旧行为)。
             maxCooldown = ModAttachments.getSignActiveMaxCooldown(player);
         }
         if (maxCooldown <= 0) {
-            // 兜底:记录缺失(老存档/漏写路径)时按**运行期**基础冷却值(未折电池)重算 ——
-            // 不走 WeirdDiceHandler.signCooldownTicks:那条链带「额外电池筹码 ×0.5」,
-            // 会把本卡的减半量一起砍掉(电池只作用于立牌主动冷却,不作用于本卡收益)。
-            // 运行期取值(不能冻结成 static final:AstralGameplayConstants.SIGN_ACTIVE_COOLDOWN_TICKS 可被 config 重算)。
-            maxCooldown = com.merlinkitsune.astral_dice.item.ChargeManager.signCooldownTicksBase(
-                    player, AstralGameplayConstants.SIGN_ACTIVE_COOLDOWN_TICKS);
+            maxCooldown = BaseSignItem.resolveActiveCooldownBase(player);
         }
         long reduction = maxCooldown / 2;
-        if (com.merlinkitsune.astral_dice.item.sign.BaseSignItem.isSignActiveLocked(player)) {
+        if (BaseSignItem.isSignActiveLocked(player)) {
             // 锁定态:只入池(锁定结束起冷却时一次性抵扣)
             ModAttachments.addSignActiveReductionPool(player, reduction);
             return;
@@ -107,50 +102,17 @@ public class FateGuidanceCardItem extends BaseEffectCardItem {
     }
 
 
-    // 七咒第一诅咒处理:神秘遗物+ 模组(默认 NORMAL 优先级)先应用其配置/修正物品后的伤害倍率,
-    // 本处理器在 LOWEST 捕获该【实际倍率】(amount/original,动态适配 painMultiplier 配置、大地誓约、
-    // 救赎之戒转换等模组内修正),而非固化倍率。
-    // - 骰战攻击(攻击者赐福激活+骰子+近战):不修改模组倍率,仅捕获存至目标侧,由骰战最终伤害使用;
-    // - 非骰战攻击:命运的指引激活时按加幅减半(第一诅咒影响 -50%),未激活则保持模组倍率。
-    @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST)
-    public static void onCurseMitigation(
-            net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent event) {
-        if (!(event.getEntity() instanceof Player player)) return;
-        if (player.level().isClientSide()) return;
-        if (!DiceCombatEvents.hasEnigmaticCurse(player)) {
-            // 未佩戴七咒(含已转换为救赎之戒):清理捕获,保持无倍率
-            com.merlinkitsune.astral_dice.component.ModAttachments.setDiceCurseRatio(player, 1.0f);
-            return;
+    /** Adjusts only the ring's first curse increase on the recipient of this hit. */
+    public static float adjustFirstCurse(DamageSource source, LivingEntity target, float original, float cursed) {
+        if (!(target instanceof Player player) || !(original > 0.0F && cursed > original)
+                || !Float.isFinite(cursed)) return cursed;
+        float adjusted = cursed;
+        if (DiceCombatEvents.hasEnigmaticCurse(player) && isFateGuidanceActive(player)) {
+            adjusted = original + (cursed - original) * 0.5F;
         }
-        float original = event.getOriginalAmount();
-        float current = event.getAmount();
-        float ratio = current > original ? current / original : 1.0f;
-
-        // 是否骰战攻击(骰战攻击的最终伤害由骰战接管,此处仅捕获倍率,不修改伤害链)
-        // F3(2026-10-27 近战审计):判据与骰战入口同源 —— 旧写法只认「玩家 + 赐福 + 骰子 + 近战」,
-        //   漏掉入口支持的无骰分支 ⇒ 该分支的半幅写入被骰战整段覆盖、ratio 又被清成 1.0(倍率丢失)。
-        boolean diceCombat = DiceCombatEvents.isDiceBattleSettledDamage(event.getSource(), player);
-        if (diceCombat) {
-            com.merlinkitsune.astral_dice.component.ModAttachments.setDiceCurseRatio(player, ratio);
-            // AP_CURSE_RATIO(机制证据,2026-10-27):仅当神秘遗物实际放大了本次伤害(ratio>1)时输出,
-            // 证明「模组倍率被捕获 / 捕获值多少」;正常游玩(未戴七咒)零噪声。
-            if (ratio > 1.0f) {
-                LOGGER.info("AP_CURSE_RATIO:player={}:original={}:current={}:ratio={}",
-                        player.getName().getString(), original, current, ratio);
-            }
-            return;
-        }
-
-        // 非骰战攻击:命运的指引激活时第一诅咒影响 -50%(加幅减半)
-        if (ratio > 1.0f
-                && event.getSource().getEntity() instanceof Player attacker2
-                && isFateGuidanceActive(attacker2)) {
-            event.setAmount(original + (current - original) * 0.5f);
-        }
-        // 非骰战攻击不产生骰战捕获,清理
-        com.merlinkitsune.astral_dice.component.ModAttachments.setDiceCurseRatio(player, 1.0f);
+        DamageRuleRegistry.captureFirstCurseMultiplier(source, player, original, adjusted);
+        return adjusted;
     }
-
 
     // 命运的指引·福运:激活期间所有食物提供的饱和度翻倍。
     // Finish 事件在原版 eat(更新食物数据)之前触发,此处预先补一份饱和度增量。

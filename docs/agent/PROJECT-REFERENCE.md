@@ -1,115 +1,88 @@
 # 工程参考（PROJECT-REFERENCE）
 
-> 面向所有宿主（Kimi Code / DSH / Codex）的**工程拓扑速查**。规则文件与红线不在这里：公共分派见根 `AGENTS.md`，宿主规则见 `docs/agent/AGENTS-kimi.md` / `docs/agent/AGENTS-dsh.md` / `docs/agent/AGENT-SPLIT.md`。
-> §2 基线与版本口径为 2026-11-16 实读复核；其余数字为 2026-10-24 快照。**一律以实读命令为准**。
+本页供各宿主定位代码和构建入口。工作约定见仓库根目录 [AGENTS.md](../../AGENTS.md) 及其指定的宿主文件。版本、HEAD 和工作树状态均以本地实读为准。
 
 ## 1. 仓库与分支
 
-- 工作树：`D:\MCProject\astral_dice_multiloader`（**单工作树五子项目同树**），分支 `multi-main`（HEAD 以实读为准）。
-- 前置库源码：`D:\MCProject\starengine`（独立仓，分支 `main`，产物发布到 mavenLocal 供本仓消费）。
-- 另一个常驻工作树：`D:\MCProject\astral_dice_multiloader-next`（分支 `multi-dev-next`，26.4 开发线；尖端 `26.4-SNAPSHOT.76`）—— **与本树互不镜像**。
-- KubeJS 附属仓：`D:\MCProject\astral_dice_kubejs`（独立 git 仓，分支 `master`，2026-11-22 实读 = `0.0.2`；只含 `neoforge-1.21.1` + `forge-1.20.1` 两线）。**零编译依赖**：运行时反射主模组 `AstralDiceApi`，元数据声明主模组下界；关联方式是文档契约 + 元数据 + 探针，不是 submodule / composite build。1.6.0-pre.2 起该 API 迁到 StarEngine 包，附属仓需重定向反射目标（见 `docs/agent/AGENTS-full.md` §8 末条）。
-- `D:\MCProject\.agent-locks\`：宿主互斥锁目录（`kimi.lock` / `dsh.lock`，内容为 `PID=` / `TIME=` / `TASK=` 三行）。
+| 工作树 | 用途 | 分支 |
+|---|---|---|
+| `D:/MCProject/astral_dice_multiloader-next` | Astral Dice 开发 | `multi-dev-next` |
+| `D:/MCProject/starengine_next` | StarEngine 开发 | `next` |
+| `D:/MCProject/astral_dice_multiloader` | Astral Dice 发布 | `multi-main` |
+| `D:/MCProject/starengine` | StarEngine 发布 | `main` |
+
+开发和发布工作树独立维护。自测与队伍 API 检查按分支选库，非标准路径可设置 `STARENGINE_LIB_ROOT`，自测也接受 `--lib-repo-path`。开发产物只归集到本工作树。各宿主写入前按根目录约定检查 `D:/MCProject/.agent-locks/`，并核实各自仓库的状态。
 
 ## 2. 各线基线
 
-| 子项目 | MC | 加载器 | Java | 构建插件 | 交付优先级 |
-|---|---|---|---|---|---|
-| `neoforge-1.21.1` | 1.21.1 | NeoForge 21.1.265 | 21 | ModDevGradle `net.neoforged.moddev` | **P0** |
-| `forge-1.20.1` | 1.20.1 | Forge 47.1.47 | 17 | `net.neoforged.moddev.legacyforge` | **P0** |
-| `neoforge-26.1.2` | 26.1.2 | NeoForge 26.1.2.126 | 25 | ModDevGradle | **P0** |
-| `fabric-1.20.1` | 1.20.1 | Fabric Loader 0.19.5 + FAPI 0.92.12 | 17 | Fabric Loom | **P1** |
-| `fabric-1.21.1` | 1.21.1 | Fabric Loader 0.20.1 + FAPI（见子项目） | 21 | Fabric Loom | **P1**（第五条线，`src` 完整、未发布） |
+| Gradle 子项目 | 加载器版本字段 | Java 工具链 | 构建插件 |
+|---|---|---|---|
+| `forge-1.20.1` | `forge_version` | 17 | `net.neoforged.moddev.legacyforge` |
+| `neoforge-1.21.1` | `neo_version` | 21 | `net.neoforged.moddev` |
+| `neoforge-26.1.2` | `neo_version` | 25 | `net.neoforged.moddev` |
 
-- 版本：各线 `mod_version = 1.6.0-pre.1+<加载器后缀>`（`neoforge_1.21.1` / `forge_1.20.1` / `neoforge_26.1.2` / `fabric_1.20.1` / `fabric_1.21.1`，下划线分隔）；各线 `starengine_version = 1.2.0-pre.1`（fabric 两线另有 `starengine_version_range = >=1.2.0-pre.1 <2.0.0`）。
-- jar 内硬前置区间 `[1.2.0-pre.1,2.0.0)`，`META-INF/jarjar/` 计数 0（库**不内嵌**，必须成对投放）。
-- 包根：`com.merlinkitsune.astral_dice`；库包根 `com.merlinkitsune.starengine`。
+三线 `mod_version` 共用基础版本，分别带 `+forge_1.20.1`、`+neoforge_1.21.1` 或 `+neoforge_26.1.2`。StarEngine 单独计数。核对各子项目的 `starengine_version`、依赖区间及 CI 固定的库提交。FFAPI 兼容由两条 NeoForge 线维护。
 
 ## 3. 目录职责
 
-| 路径 | 职责 |
+| 路径 | 内容 |
 |---|---|
-| `<子项目>/src/main/java` | 产品源码（`item/` 物品与立牌/筹码 · `combat/` 骰战结算 · `event/` 事件订阅 · `effect/` 状态效果 · `shop/` 卡牌与筹码商店 · `target/` 目标选择 · `resource/` 星光/治愈/充能 · `entity/` 自定义实体） |
-| `<子项目>/src/main/resources/assets/astral_dice/lang/` | 三语 `zh_cn.json` / `en_us.json` / `ja_jp.json`（P0 各 1,046 键；UTF-8 无 BOM、CRLF、一行一键、2 空格缩进） |
-| `<子项目>/src/generated/resources` | datagen 产物（`recipe*` / `recipes` 注意 neo 用 `recipe/`、forge 用 `recipes/`） |
-| `scripts/test/` | 测试台（`scripts/test/win/mt.sh` 唯一入口 + `cases/*.json` + `resources/kubejs/` 探针 + `TESTING-SPEC.md`） |
-| `scripts/verify/` · `tools/` | 守门脚本（见 §5） |
-| `docs/` | 交接正本 `handover-*.md`、规则库 `docs/agent/`、批次记录 `docs/features/`、兼容映射 `docs/compat-*.md` |
-| `run/<子项目名>/` | dev 运行目录（`mods/` 由构建任务投放；`--purge-saves` 会删 testworld） |
-| `build/libs/` | 产物（唯一交付来源）；`build/devlibs/` forge 的 **named** jar 供 dev 用 |
-| `models/` `images/` `sound/` | 用户素材目录，**随时更新**，不得擅自 add/commit/改 |
+| `settings.gradle`、`build.gradle` | 项目范围、公共任务与构建配置 |
+| `common/src/main/java` | 三线共享源码，使用 Java 17 兼容语法 |
+| `<子项目>/src/main/java/com/merlinkitsune/astral_dice/` | 各平台实现、事件、物品、战斗、商店和渲染 |
+| `<子项目>/src/main/resources/assets/astral_dice/lang/` | 简中、英文和日文语言文件 |
+| `<子项目>/src/generated/resources/` | 生成的资源，配方目录在 Forge 为 `recipes/`，在 NeoForge 为 `recipe/` |
+| `scripts/test/` | 测试预检、各平台启动脚本与用例 |
+| `scripts/verify/`、`tools/` | 内容、规则与构建校验 |
+| `docs/` | 适配、功能规格、历史记录和工作约定 |
+| `run/<子项目>/` | 各线独立测试实例 |
+| `models/`、`images/`、`sound/` | 用户维护的素材，按授权范围处理 |
 
-## 4. 常用命令（Windows 原生）
+### 立牌与筹码展示顺序
+
+三线 `ModCreativeTabs` 共用 [CreativeItemOrder](../../common/src/main/java/com/merlinkitsune/astral_dice/init/CreativeItemOrder.java)。立牌按 [Astral Party Wiki 的 Characters 视觉列表](https://astralparty.miraheze.org/wiki/Characters) 排列，金鲤接在常规角色末尾。联动角色排在常规角色之后，最后依次为大肥鱼、小克、龙娘、哈基米。
+
+筹码按星光、治愈、标记、充能、无流派、高阶分组，各组按稀有、史诗、传奇排列。同品质保留既有相对顺序。高阶单独展示，仍属无流派。空白立牌与空白筹码留在材料区。JEI 的筹码商店页仅对当前可售列表的副本排序，数据包追加的物品保留原相对顺序。展示顺序不参与商店抽选。
+
+新增物品时同步更新共享清单与资料表。运行 `python -B tools/verify_creative_tab_chip_order.py` 核对三线顺序、标签与品质，再用 `python -B scripts/verify/verify_chip_acquisition.py` 核对获取途径。
+
+## 4. 常用命令（Git Bash）
+
+在 Astral Dice 开发仓根目录执行。先核对目标分支和依赖，再选择需要的检查或归集任务。
 
 ```bash
-# 状态（收尾应只剩用户素材）
-git -C D:\MCProject\astral_dice_multiloader status --short -uall
-git -C D:\MCProject\astral_dice_multiloader log --oneline -5
+git branch --show-current
+git rev-parse HEAD
+git status --short -uall
+git -C ../starengine_next status --short --branch
+grep -E '^(mod_version|starengine_version|forge_version|neo_version)=' \
+  forge-1.20.1/gradle.properties neoforge-{1.21.1,26.1.2}/gradle.properties
 
-# 编译 / 产物（JAVA_HOME = C:\Program Files\Zulu\zulu-21）
-$env:JAVA_HOME='C:\Program Files\Zulu\zulu-21'
-.\gradlew.bat :neoforge-1.21.1:classes :forge-1.20.1:classes --console=plain
-.\gradlew.bat :neoforge-1.21.1:jar :forge-1.20.1:jar --console=plain
-.\gradlew.bat :neoforge-1.21.1:runData          # datagen（改配方/物品后必须）
-
-# 测试台（唯一入口，禁 bash/.sh/PS 5.1）
-bash D:\MCProject\astral_dice_multiloader\scripts/test/win/mt.sh --version 1.21.1 --phase env
-bash D:\MCProject\astral_dice_multiloader\scripts/test/win/mt.sh --version 1.20.1 --phase run --case <用例名>
-bash D:\MCProject\astral_dice_multiloader\scripts/test/win/mt.sh --version 1.20.1 --phase stop --force --purge-saves
+./gradlew --no-configuration-cache --console=plain \
+  :forge-1.20.1:check :neoforge-1.21.1:check :neoforge-26.1.2:check
+./gradlew --no-configuration-cache --console=plain \
+  :forge-1.20.1:pushToRootBuild :neoforge-1.21.1:pushToRootBuild :neoforge-26.1.2:pushToRootBuild
 ```
 
-- forge dev 必须用 `build/devlibs` 的 **named** jar（`AutoJS-forge-1.20.1-1.0.0-dev.jar` 同理），与整合包用的 reobf jar **不可同目录**。
-- `--purge-saves` 会删 `testworld`：下轮实机前先 `--phase env`。
-- 禁用 Windows 旧的原生 shell 5.1（不支持三元 / `??` / `-AsHashtable`）。
+依赖缺失时，先核对 StarEngine 开发仓对应版本并运行其 `publishToMavenLocal` 任务。需要本地生产包时，使用上面的归集任务，避免触发投放任务。
 
-## 5. 守门脚本（P0 三线必跑）
+## 5. 校验入口
 
-| 脚本 | 判据 |
-|---|---|
-| `tools/check_lang_sync.py` | 各线 key 集一致 + 颜色码/占位符结构一致（WARN 级） |
-| `tools/audit_patchouli_keys.py` | 手册引用 1,694 处，悬空必须 0 |
-| `docs/agent/verify-split.py` | 规则文件四项自检（快照保序包含 / AGENTS.md 结构 / docs 引用 / 体量） |
-| `scripts/audit/tooltip_color_audit.py` | tooltip 染色规则（R0 回落码 = 行底色 · R1 数值 §e · R2 时间 §9 · R3 效果名+时间整段蓝） |
-| `scripts/verify/verify_chip_shop_ui.py` | 筹码商店帧/逻辑（G1..G18h） |
-| `scripts/verify/verify_probe_class_refs.py` | 探针 javaclass 引用可解析（既有 1 红点 = 26.1.2 产物陈旧） |
-| `tools/verify_misaki_balance.py` · `verify_bonnie_active_order.py` · `verify_member_recommendation_hand_gate.py` | 2026-10-24 批次的三道专项判据 |
+- [.github/workflows/build.yml](../../.github/workflows/build.yml) 列出 CI 实际运行的三线语言同步、双语更新日志、筹码获取、事件与近战检查。
+- `python -B docs/agent/verify-split.py --strict` 检查规则文件结构和引用，`python -B tools/gen_agents_toc.py --check` 检查章节索引。
+- `scripts/test/mt_preflight.py` 只将 `multi-main` 识别为发布分支。开发仓的分支提示应结合测试目标判断。
 
-## 6. 投放目标（成对：mod jar + `starengine-*-1.2.0-pre.1.jar`）
+## 6. 本地产物
 
-- 整合包根 = `/mnt/d/.minecraft`（Windows D: 盘的原生挂载 ntfs3；Windows 宿主同一批文件为 `D:\.minecraft`），由根 `build.gradle` 的 `mcHomePath` 统一解析（环境变量 `MC_HOME` 可覆盖；改后需 `--no-configuration-cache` 才刷新）
-- neo → `/mnt/d/.minecraft/versions/狐の航空学 Voxy Edition/mods`
-- forge → `/mnt/d/.minecraft/versions/1.20.1-Forge 模组测试/mods`
-- fabric → `/mnt/d/.minecraft/versions/1.20.1-Fabric 模组测试/mods`
-- 26.1.2 → `/mnt/d/.minecraft/versions/26.1.2-NeoForge 模组测试/mods`
-- dev → `run/neoforge-1.21.1/mods` / `run/forge-1.20.1/mods`（forge 用 named jar）
+`build/libs/` 按平台归集 Astral Dice 与独立前置 StarEngine。核对文件名、加载器、游戏版本、依赖区间和 SHA-256。Forge 开发环境所需的 named jar 与生产包分开存放。实机、整合包投放和远程发布均遵循根目录的授权约定。
 
-缺库即启动失败 `Missing or unsupported mandatory dependencies`。投放后必须逐份核 sha256。
+## 6.1 Linux 宿主
 
-## 6.1 Linux 宿主（2026-10-31 起，取代 Windows 口径）
-
-仓库内一切路径**相对仓库根**书写；脚本用 `ROOT="$(cd "$(dirname "$0")/.." && pwd)"` 自解析，迁移到真实 Linux 后无需改写。
-
-```bash
-export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64     # 所有 gradlew 的 daemon JVM 必须 ≥21；子项目 toolchain 17/21/25 自动发现
-./gradlew :neoforge-1.21.1:classes --console=plain      # P0
-./gradlew :forge-1.20.1:classes   --console=plain       # P0
-./gradlew :neoforge-26.1.2:classes --console=plain --no-configuration-cache   # P0，该线必须关配置缓存
-./gradlew :forge-1.20.1:pushToDevRun --console=plain    # legacyforge dev 运行加载 run/forge-1.20.1/mods/*.jar，改代码后必须重建
-bash scripts/test/linux/env.sh                          # 只读环境检查（ENV_RESULT: OK|WARN|FAIL）
-bash scripts/test/linux/launch.sh --version 1.21.1      # 就绪 = AutoJS /health 200 + status client available → LAUNCH: READY
-bash scripts/test/linux/stop.sh  --version 1.21.1       # 期望 LINUX_STOP: OK（无 java / net.minecraft 残留）
-python3 -B docs/agent/verify-split.py                   # 规则守门
-```
-
-- 前置：`starengine:1.2.0-pre.1` 必须已发布到本机 mavenLocal（在兄弟仓 `starengine` 跑各线 `:publishToMavenLocal`，daemon 21）。
-- Linux 侧**不调用** `scripts/**` 下的 52 个旧件（Windows 历史工具，已删除）；旧编排件（19,384 行）整台不可移植，替代 = `scripts/test/linux/*.sh` + AutoJS `eval_js` + computer-use MCP。
-- 桌面/游戏注入通道：KDE Wayland 下 DSH MCP `computer-use-linux`（bin `~/.local/bin/computer-use-linux-mcp`，AT-SPI + KWin + Portal RemoteDesktop）截图/点击/键盘，`screen-ocr` 做屏幕 OCR；游戏内用 AutoJS HTTP 端点（`http://127.0.0.1:25585/mcp`，本会话未注册 MCP client，直接 curl 或临时注册）。
-- 迁移与现状：`docs/handover-2026-10-31-native-linux-migration.md`（原生 Linux 实测与路径重映射）；规则正本 `docs/agent/AGENTS-dsh-linux.md`；新会话入口 `docs/handover-new-session-context.md`。VM 时代文档（`docs/handover-2026-10-31-linux-vm-adoption.md（已删除 2026-11-05）`、`docs/handover-2026-10-31-local-disk-workspace.md`）只作历史。
-- 上面 §4/§6 的 `D:\...`、`旧 shell`、`gradlew.bat` 命令属 **Windows 历史口径**，Linux 宿主不执行。
+使用仓库相对路径，按 [Linux 测试台说明](../../scripts/test/linux/README.md) 核对运行目录、Java 工具链和 AutoJS。Windows 入口见 [Windows 测试台说明](../../scripts/test/win/README.md)。
 
 ## 7. 交接文件
 
-- DSH 滚动正本：`docs/handover-1.5.0-main.md`（pre.5 及更早：`docs/handover-1.5.0-pre.5-main.md（已删除 2026-11-05）`）。
-- 新会话寒暄提示词：`docs/handover-new-session-context.md`。
-- Kimi 接手：`docs/handover-<日期>-kimi-<主题>.md`（每批新建）。
-- 逐批历史：`docs/agent/AGENTS-full.md` 末尾「待办交接各批」（只追加不改旧条）。
+- [开发线更新素材](../2.0.0-draft.md) 汇总相对 1.6.4 的实际变化。
+- [项目布局](../multiloader-layout.md) 说明三线的源码与资源边界。
+- [待核查项](../../KNOWN-ISSUES.md) 记录当前未决问题。实机按 [测试规范](../../scripts/test/TESTING-SPEC.md) 取证。
+- [规则章节索引](AGENTS-TOC.md) 可按任务查阅领域规范。

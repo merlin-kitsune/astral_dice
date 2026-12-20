@@ -5,11 +5,10 @@
 # 被 scripts/test/win/mt.sh source。本文件只负责「一个阶段怎么执行」，
 # 参数解析、批量闸门、版本顺序与门控留在 mt.sh（对应迁移前编排器的 Invoke-MtRunPhase）。
 #
-# P1 分工（与 docs/features/bash-first-test-flow-plan.md 的批次表对齐）：
+# 阶段分工（见 scripts/test/win/README.md）：
 #   env       → bash scripts/test/win/env.sh            （bash 原生；只读体检）
-#   build     → cmd //c "gradlew.bat :<子项目>:classes"  （bash 原生；四线映射见本文件）
+#   build     → cmd //c "gradlew.bat :<子项目>:classes"  （bash 原生；三线映射见本文件）
 #   launch    → bash scripts/test/win/launch.sh          （autojs 通道）
-#               --channel native → **已失效**：窗口/输入注入随旧资产删除，阶段记 BLOCKED(11)
 #   stop      → bash scripts/test/win/stop.sh            （bash 原生）
 #   cases     → python scripts/test/lib/mt_case.py       （bash 原生接管；退出码原样透传）
 #   report    → python scripts/test/mt_report.py         （bash 原生接管；退出码原样透传）
@@ -130,7 +129,7 @@ mt_phase_require_repo() {
     return 0
 }
 
-# 版本合法性：文案与迁移前路径库同款，版本列表用 bash 侧的四线。
+# 版本合法性：文案与迁移前路径库同款，版本列表用 bash 侧的三线。
 mt_phase_require_version() {
     local v="${1:-}"
     if mt_is_version "$v"; then return 0; fi
@@ -138,15 +137,13 @@ mt_phase_require_version() {
     return "$MT_EXIT_ERROR"
 }
 
-# ── 五线项目名映射（迁移前编排器的 build 阶段等价物）─────────────────────────
+# ── 三线项目名映射（迁移前编排器的 build 阶段等价物）─────────────────────────
 # 与 lib/common.sh 的 mt_subproject 必须一致；mt_phase_assert_mapping 负责自证。
 mt_phase_subproject() {
     case "${1:-}" in
         1.21.1)        printf '%s' 'neoforge-1.21.1' ;;
         1.20.1)        printf '%s' 'forge-1.20.1' ;;
         26.1.2)        printf '%s' 'neoforge-26.1.2' ;;
-        fabric-1.20.1) printf '%s' 'fabric-1.20.1' ;;
-        fabric-1.21.1) printf '%s' 'fabric-1.21.1' ;;
         *) return 1 ;;
     esac
 }
@@ -171,7 +168,6 @@ mt_phase_assert_mapping() {
 
 # python -u <scripts/test 下的相对路径> <args...>（bash 原生接管；退出码原样透传）
 # 缺脚本 / 缺解释器一律 MT_EXIT_ERROR(2)，不静默成功。
-# python 解析口径沿用本仓既有实现（win/lib/fabric.sh:268-269 的 mt_fab_python：python3 优先）；
 # MT_PYTHON_EXE 可直接钉死解释器（反向判据「缺 python 必须 ERROR」用它自证）。
 mt_phase_py_file() {
     local rel="${1:-}"; shift || true
@@ -274,30 +270,14 @@ mt_phase_world() {
     return "$rc"
 }
 
-# ══ 阶段：launch（bash 原生 launch.sh；native 通道过渡期已失效）════════════
+# ══ 阶段：launch（bash 原生 launch.sh）════════════
 mt_phase_launch() {
     local v="${1:-}" rc
     mt_phase_require_version "$v" || return $?
     mt_phase_require_repo || return $?
     # 世界闸门（2026-11-26）：世界必须由 mt_env.py world 建立且为超平坦；server 侧不校验 client 存档。
-    if [ "${MT_SIDE:-client}" = "client" ]; then
-        if ! mt_world_verify "$v"; then
-            mt_phase_err '世界未通过超平坦校验；先跑 bash scripts/test/win/mt.sh --version '"$v"' --phase world'
-            mt_phase_verdict LAUNCH "$MT_EXIT_BLOCKED"
-            return "$MT_EXIT_BLOCKED"
-        fi
-    fi
-    # fabric 线（fabric-*）：走 fabric.sh 的 bash 实现（双 run 目录 + 按侧就绪 marker），不委托外部脚本
-    if mt_is_fabric "$v"; then
-        mt_fab_phase_launch "$v"
-        return $?
-    fi
-    # native 通道 = 窗口定位 + user32 合成输入（原启动器 / Win32 模块），随旧资产删除而**失效**。
-    # 按纪律：能力缺失一律 BLOCKED(11) 且写明原因，绝不静默回落到 autojs（那会把「没注入」判成 PASS）。
-    local channel="${MT_CHANNEL:-autojs}"
-    if [ "$channel" = "native" ]; then
-        mt_phase_err 'launch --channel native 已不可用：窗口定位 / user32 合成输入随旧资产（启动器 + Win32 模块）删除而移除'
-        mt_phase_err '改用 --channel autojs（launch.sh + AutoJS 端点注入），或在 native 通道的 python 等价物落地后再跑 native'
+    if ! mt_world_verify "$v"; then
+        mt_phase_err '世界未通过超平坦校验；先跑 bash scripts/test/win/mt.sh --version '"$v"' --phase world'
         mt_phase_verdict LAUNCH "$MT_EXIT_BLOCKED"
         return "$MT_EXIT_BLOCKED"
     fi
@@ -347,22 +327,13 @@ mt_phase_stop() {
 # ══ 阶段：cases（已改接 python lib/mt_case.py）════════════════════════════
 mt_phase_cases() {
     local v="${1:-}" casepath="${2:-}" rc percase budget sub
-    # fabric 线（fabric-*）：bash 原生解析 scripts/test/cases/*-<当前 fabric 版本>.json，不委托 mt_case.py
-    if mt_is_fabric "$v"; then
-        mt_fab_phase_cases "$v" "$casepath"
-        return $?
-    fi
     mt_phase_require_version "$v" || return $?
     mt_phase_require_repo || return $?
     sub="$(mt_subproject "$v")" || return $?
     percase="${MT_CASE_TIMEOUT_SEC:-600}"
     case "$percase" in ''|*[!0-9]*) percase=600 ;; esac
 
-    # python lib/mt_case.py 的 CLI 与 ps1 不同（实读 lib/mt_case.py:782-807）：
-    #   · 子命令只有 validate / audit / run（无 run-dir）——「整目录」= run 不带 --case
-    #   · --run-dir 是 required；ps1 侧由 Mt.Paths 从 --version 推出，python 侧要显式给 run/<版本>
-    #   · --channel / --allow-auto 由 python 侧接受（--channel 覆盖用例 JSON 的 channel，
-    #     --allow-auto 仅兼容接受、批量闸门仍在 mt.sh），故与 ps1 一样透传
+    # 只运行显式声明 AutoJS 的用例。批量闸门由 mt.sh 处理。
     local -a args
     if [ -n "$casepath" ]; then
         args=(run --case "$casepath" --version "$v" --case-timeout "$percase" --run-dir "run/$sub")
@@ -390,11 +361,6 @@ mt_phase_cases() {
 # ══ 阶段：report（已改接 python mt_report.py collect）═══════════════════════
 mt_phase_report() {
     local v="${1:-}" verdict="${2:-}" rc
-    # fabric 线（fabric-*）：bash 原生汇总，不委托 mt_report.py
-    if mt_is_fabric "$v"; then
-        mt_fab_phase_report "$v" "$verdict"
-        return $?
-    fi
     mt_phase_require_version "$v" || return $?
     mt_phase_require_repo || return $?
     local -a args=(collect --version "$v")
@@ -412,14 +378,11 @@ mt_phase_report() {
 # report 的 mark / summary / collect 辅助（全流程用；已改接 python mt_report.py，P1 不做超时预算）
 mt_phase_report_mark() {
     local v="${1:-}" phase="${2:-}" result="${3:-}"
-    if mt_is_fabric "$v"; then mt_fab_report_mark "$v" "$phase" "$result"; return $?; fi
     [ "${MT_DRY_RUN:-0}" = 1 ] && { mt_phase_dry "python -u scripts/test/mt_report.py mark --version ${v} --phase ${phase} --result ${result}"; return 0; }
     mt_phase_py_file 'mt_report.py' mark --version "$v" --phase "$phase" --result "$result"
 }
 
 mt_phase_report_summary() {
-    # fabric 线（fabric-*）：bash 原生 SUMMARY.md（旧报告脚本没有 fabric 分支）
-    if mt_is_fabric "${1:-}"; then mt_fab_report_summary "${1:-}"; return $?; fi
     [ "${MT_DRY_RUN:-0}" = 1 ] && { mt_phase_dry 'python -u scripts/test/mt_report.py summary'; return 0; }
     mt_phase_py_file 'mt_report.py' summary
 }
@@ -429,9 +392,6 @@ mt_phase_preflight() {
     local v="${1:-}" rc
     local -a args
     if [ -n "$v" ]; then args=(--version "$v"); else args=(--all); fi
-    # fabric 线（fabric-*）：bash 原生前置检查（子项目 / 双 run 目录 / gradlew / python / RCON），不委托通用前置检查
-    if [ -n "$v" ] && mt_is_fabric "$v"; then mt_fab_phase_preflight "$v"; return $?; fi
-    [ "${MT_CHANNEL:-autojs}" != "autojs" ] && args+=(--channel "$MT_CHANNEL")
     mt_phase_require_repo || return $?
     if [ "${MT_DRY_RUN:-0}" = 1 ]; then
         mt_phase_dry "python -u scripts/test/mt_preflight.py ${args[*]}" \
@@ -450,8 +410,6 @@ mt_run_phase() {
         mt_phase_err "未知阶段 $phase"
         return "$MT_EXIT_ERROR"
     }
-    # fabric 线：把本次版本写进 fabric 库的全局（fabric-1.20.1 / fabric-1.21.1 ⇒ 各自的 run 目录与 AutoJS 制品名）
-    mt_fab_set_version "$v" || true
     mt_phase_begin "$phase"
     case "$phase" in
         env)       mt_phase_env "$v" ;;

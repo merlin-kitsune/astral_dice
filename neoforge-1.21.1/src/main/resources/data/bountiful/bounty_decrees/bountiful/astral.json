@@ -1,8 +1,10 @@
 {
 	"objectives": [
-		"astral_objs"
+		"astral_objs",
+		"_all_objs"
 	],
 	"rewards": [
-		"astral_rews"
+		"astral_rews",
+		"_all_rews"
 	]
 }

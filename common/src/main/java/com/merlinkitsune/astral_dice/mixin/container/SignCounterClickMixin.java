@@ -1,6 +1,7 @@
 package com.merlinkitsune.astral_dice.mixin.container;
 
 import com.merlinkitsune.astral_dice.item.sign.SignCounterTransfer;
+import com.merlinkitsune.astral_dice.item.sign.SignReequipCooldown;
 import com.merlinkitsune.astral_dice.item.sign.SignStackCounters;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -20,15 +21,20 @@ import java.util.Optional;
 public abstract class SignCounterClickMixin {
     @Unique
     private Player astralDice$clickingPlayer;
+    @Unique
+    private SignReequipCooldown.Slot astralDice$stand;
 
     @ModifyVariable(method = "doClick", at = @At("HEAD"), argsOnly = true, ordinal = 0)
     private Player astralDice$capturePlayer(Player player) {
+        if (astralDice$clickingPlayer == null) astralDice$stand = SignReequipCooldown.capture(player);
         astralDice$clickingPlayer = player;
         return player;
     }
 
     @Inject(method = "clicked", at = @At("RETURN"))
     private void astralDice$releasePlayer(CallbackInfo ci) {
+        if (astralDice$stand != null) astralDice$stand.finish(astralDice$clickingPlayer);
+        astralDice$stand = null;
         astralDice$clickingPlayer = null;
     }
 

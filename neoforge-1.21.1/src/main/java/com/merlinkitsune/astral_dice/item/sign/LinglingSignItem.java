@@ -15,7 +15,7 @@ import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
 /**
  * 怪力乱神立牌（{@code astral_dice:lingling_sign}，史诗）。
  *
- * <p>主动「能量突击」（§5）：立即获得 1 张强化拒止 + 施加 {@link LinglingSurgeEffect}（1200t）；
+ * <p>主动「能量突击」（§5）：立即获得 1 张强化拒止 + 施加 {@link LinglingSurgeEffect}（2400t）；
  * buff 期间攻击力 / 移速跟随**有效充能层数**实时变化（数值刷新在
  * {@link LinglingSignManager#refreshActiveModifiers}）。技能链本身完全沿用
  * {@link BaseSignItem}（激活键 → {@code SignActivatePayload} → {@code performSkillForCurio} →
@@ -34,12 +34,22 @@ public class LinglingSignItem extends BaseSignItem {
     }
 
     @Override
+    protected boolean startActiveLockOnUse(Player player, long now) {
+        return lockForEffect(player, now, player.getEffect(ModEffects.LINGLING_SURGE));
+    }
+
+    @Override
+    protected boolean isGateEffectActive(Player player) {
+        return player.hasEffect(ModEffects.LINGLING_SURGE);
+    }
+
+    @Override
     protected InteractionResultHolder<ItemStack> handleUse(Level level, Player player, ItemStack stack) {
         // 仅服务端权威：发牌 / 上效果 / 刷属性都只在服务端做，客户端只收同步包
         if (level.isClientSide) return InteractionResultHolder.success(stack);
         // ① 立即获得 1 张强化拒止（§5，口径同 §4.1）
         LinglingSignManager.giveRepulsion(player, LinglingSignManager.ACTIVE_GRANT);
-        // ② 施加「能量突击」1200t（覆盖时长与数值，不叠层 ⇒ amplifier 恒为 0）
+        // ② 施加「能量突击」2400t（覆盖时长与数值，不叠层 ⇒ amplifier 恒为 0）
         PlayerEffectProtection.apply(player, new MobEffectInstance(ModEffects.LINGLING_SURGE,
                 LinglingSurgeEffect.DURATION_TICKS, 0, false, true, true));
         // ③ 立刻按当前有效充能刷一次数值（不等下一个 10t）
@@ -56,7 +66,7 @@ public class LinglingSignItem extends BaseSignItem {
         super.clearSignData(player, stack);
         // 卸下 / 失效：摘修饰符 + 摘 buff（充能已永久到账，不回收；Curios 会在登录/同步时重放，全部幂等）
         LinglingSignManager.clearAll(player);
-        // 2026-10-27 用户裁决：立牌离身 ⇒ 卡牌变路障 / 身上的强化拒止物品销毁 / 已放置力场销毁
+        // 立牌离身 ⇒ 卡牌变路障 / 身上的强化拒止物品销毁 / 已放置力场销毁
         LinglingSignManager.onSignLost(player);
     }
 
@@ -68,7 +78,6 @@ public class LinglingSignItem extends BaseSignItem {
         }
     
 }
-    // 2026-11-09（A）：类玩家宿主的主动入口 —— 当前语义依赖玩家侧通道，显式拒绝并留锚点。
     @Override
     protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
         return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.deny("lingling", owner, "needs_player_card_channel");

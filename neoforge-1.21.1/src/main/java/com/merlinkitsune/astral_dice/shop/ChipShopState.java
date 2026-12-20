@@ -1,8 +1,11 @@
 package com.merlinkitsune.astral_dice.shop;
 
 import com.merlinkitsune.astral_dice.component.ModAttachments;
+import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
+import com.merlinkitsune.astral_dice.item.sign.SignLevelUpgrade;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
@@ -24,12 +27,10 @@ import java.util.Optional;
  *       <b>缺口只会出现在尾部</b>（抽不满时先缺第 3 格、再缺第 2 格）⇒ 尾部缺失即空槽，
  *       不需要额外的「空槽标记」；</li>
  *   <li>{@code lastPickCategory} = 上次**购买**筹码的类别（R10；空 ⇒ 无类别偏置）；</li>
- *   <li>{@code purchasedCount} = 累计购买次数 ⇒ 价格 {@link ChipShopCatalog#priceOf(int)}（永久持久化）；</li>
- *   <li>{@code refreshesLeft} = 剩余刷新次数（初值 {@value ChipShopCatalog#REFRESH_INITIAL}、
- *       上限 {@value ChipShopCatalog#REFRESH_MAX}）；**不再随时间恢复** —— 只有两条获取路径：
- *       ① 真实铁砧**取走**升星成品（{@code event/AnvilUpgradeHandler#onAnvilRepair} 调用
- *       {@link #withRefreshGranted()} 授予 1 次）；② 方块投入空白筹码（{@link #withBlankInsert}）。
- *       换装备 / 换骰子**不再**触发任何刷新，死亡也不重置（附件随死亡复制）；</li>
+ *   <li>{@code purchasedCount} = 累计星币购买次数 ⇒ 价格 {@link ChipShopCatalog#priceOf(int)}（永久持久化）；</li>
+ *   <li>{@code refreshesLeft} = 剩余刷新次数（初值 {@value ChipShopCatalog#REFRESH_INITIAL}）。
+ *       普通发放最多补到 {@value ChipShopCatalog#REFRESH_MAX}，立牌升级奖励可累加超过该值。
+ *       次数保存在玩家数据中，死亡后保留；刷新需要在筹码商店界面主动使用。</li>
  *   <li>{@code regenAnchor} = 原「刷新恢复锚点」的**存档 / 冻结测试兼容字段**（世界 gameTime；
  *       <b>0 = 从未刷新过</b>）。2026-10-24 起**已无产品内的自动恢复消费者**（原时间驱动 ticker 已删除），
  *       写入点仅保留在 {@link ChipShopMenu#handleRefresh}，不再有任何读取方据此 +1；</li>
@@ -49,11 +50,11 @@ import java.util.Optional;
  */
 public record ChipShopState(List<String> offers, Optional<String> lastPickCategory, int purchasedCount,
                             int refreshesLeft, long regenAnchor, long cooldownUntil, long lastBlankInsertAt,
-                            String rolledDiceKey) {
+                            String rolledDiceKey, boolean clearanceDiscount, int vouchers, RecurrenceProgress recurrence) {
 
     /** 全新状态：无候选、无上次类别、0 次购买、{@value ChipShopCatalog#REFRESH_INITIAL} 次刷新、无锚点 */
     public static final ChipShopState EMPTY = new ChipShopState(
-            List.of(), Optional.empty(), 0, ChipShopCatalog.REFRESH_INITIAL, 0L, 0L, 0L, "");
+            List.of(), Optional.empty(), 0, ChipShopCatalog.REFRESH_INITIAL, 0L, 0L, 0L, "", false, 0, RecurrenceProgress.EMPTY);
 
     public static final Codec<ChipShopState> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             Codec.STRING.listOf().optionalFieldOf("offers", List.of()).forGetter(ChipShopState::offers),
@@ -64,7 +65,11 @@ public record ChipShopState(List<String> offers, Optional<String> lastPickCatego
             Codec.LONG.optionalFieldOf("regen_anchor", 0L).forGetter(ChipShopState::regenAnchor),
             Codec.LONG.optionalFieldOf("cooldown_until", 0L).forGetter(ChipShopState::cooldownUntil),
             Codec.LONG.optionalFieldOf("last_blank_insert", 0L).forGetter(ChipShopState::lastBlankInsertAt),
-            Codec.STRING.optionalFieldOf("rolled_dice", "").forGetter(ChipShopState::rolledDiceKey)
+            Codec.STRING.optionalFieldOf("rolled_dice", "").forGetter(ChipShopState::rolledDiceKey),
+            Codec.BOOL.optionalFieldOf("clearance_discount", false).forGetter(ChipShopState::clearanceDiscount),
+            Codec.intRange(0, Integer.MAX_VALUE).optionalFieldOf("vouchers", 0).forGetter(ChipShopState::vouchers),
+            RecurrenceProgress.CODEC.optionalFieldOf("recurrence", RecurrenceProgress.EMPTY)
+                    .forGetter(ChipShopState::recurrence)
     ).apply(instance, ChipShopState::new));
 
     /** 玩家存档读取（客户端读到的是一份「服务端同步值」——本模组不使用附件 sync，客户端不读它） */
@@ -85,28 +90,40 @@ public record ChipShopState(List<String> offers, Optional<String> lastPickCatego
         return list;
     }
 
+    List<Optional<ChipShopCatalog.Entry>> visibleOffers(LivingEntity holder) {
+        return ChipSchoolRules.visibleOffers(offers, CurioSlotUtil.equippedChipSchools(holder),
+                ChipShopRoller.unavailableChipItems(holder), ChipResearch.permissions(holder));
+    }
+
+    Optional<ChipShopCatalog.Entry> visibleOffer(LivingEntity holder, int index) {
+        if (index < 0 || index >= offers.size()) {
+            return Optional.empty();
+        }
+        return visibleOffers(holder).get(index);
+    }
+
     public Optional<ChipShopCatalog.Category> lastCategory() {
         return lastPickCategory.flatMap(ChipShopCatalog.Category::byKey);
     }
 
-    /** 当前单价（三格同价；无任何折扣路径 —— Q13） */
+    /** 当前单价（三格同价，兑换券和折扣在实际报价时计算） */
     public int price() {
         return ChipShopCatalog.priceOf(purchasedCount);
     }
 
     /** 第 index 格候选（越界 / 空槽 ⇒ 空栈） */
     public ItemStack offerStack(int index) {
-        List<ChipShopCatalog.Entry> list = entries();
-        return index >= 0 && index < list.size() ? list.get(index).stack() : ItemStack.EMPTY;
+        return savedOffer(index).map(ChipShopCatalog.Entry::stack).orElse(ItemStack.EMPTY);
     }
 
-    /** 第 index 格的品质码（1/2/3；空槽 ⇒ 0） */
     public int offerTier(int index) {
-        List<ChipShopCatalog.Entry> list = entries();
-        return index >= 0 && index < list.size() ? list.get(index).tier() : 0;
+        return savedOffer(index).map(ChipShopCatalog.Entry::tier).orElse(0);
     }
 
-    /** 是否已抽过（有候选 ⇒ 已抽过；空列表 ⇒ 首次使用 / 已清空） */
+    private Optional<ChipShopCatalog.Entry> savedOffer(int index) {
+        return index < 0 || index >= offers.size() ? Optional.empty() : ChipShopCatalog.byId(offers.get(index));
+    }
+
     public boolean initialized() {
         return !offers.isEmpty();
     }
@@ -119,7 +136,7 @@ public record ChipShopState(List<String> offers, Optional<String> lastPickCatego
      * <p>⚠️ 只按「候选本身」判断，**不因池不够造成的尾部空槽重抽** —— 否则池少时每次进店都会重掷，
      * 与「未购买退出候选不变」冲突。
      *
-     * <p>⚠️ 2026-10-24 用户裁决：**已删除「骰子签名变化即重抽」的比对** —— 换装备 / 换骰子 / 升星
+     * <p>⚠️ **已删除「骰子签名变化即重抽」的比对** —— 换装备 / 换骰子 / 升星
      * 都不得再免费刷新（旧比对让换一次骰子就等于白送一批候选）。{@code rolledDiceKey} 仅作诊断留痕。
      */
     public boolean needsReroll(net.minecraft.world.entity.LivingEntity player) {
@@ -127,15 +144,14 @@ public record ChipShopState(List<String> offers, Optional<String> lastPickCatego
         if (list.isEmpty()) {
             return true;
         }
-        if (list.size() != offers.size()) {
+        // An empty ID preserves a slot that could not be refilled. Unknown nonempty IDs invalidate the page.
+        if (list.size() != offers.stream().filter(id -> !id.isEmpty()).count()) {
             return true;
         }
-        for (ChipShopCatalog.Entry entry : list) {
-            if (ChipShopRoller.isOwned(player, entry)) {
-                return true;
-            }
-        }
-        return false;
+        var unavailable = ChipShopRoller.unavailableChipItems(player);
+        int permissions = ChipResearch.permissions(player);
+        return list.stream().anyMatch(entry -> unavailable.contains(entry.item())
+                && !ChipResearch.locked(permissions, entry.item()));
     }
 
     /** 用新掷出的候选替换当前候选（长度可变：池不够时尾部留空） */
@@ -144,38 +160,69 @@ public record ChipShopState(List<String> offers, Optional<String> lastPickCatego
         for (ChipShopCatalog.Entry entry : picked) {
             ids.add(entry.id());
         }
-        return new ChipShopState(List.copyOf(ids), lastPickCategory, purchasedCount, refreshesLeft, regenAnchor,
-                cooldownUntil, lastBlankInsertAt, diceKey);
+        return withOfferIds(ids, diceKey);
     }
 
-    /** 购买成功：累计次数 +1、记录本次类别（R18）；候选由调用方紧接着重抽 */
+    ChipShopState withOfferIds(List<String> ids, String diceKey) {
+        return new ChipShopState(List.copyOf(ids), lastPickCategory, purchasedCount, refreshesLeft, regenAnchor,
+                cooldownUntil, lastBlankInsertAt, diceKey, clearanceDiscount, vouchers, recurrence);
+    }
+
+    /** 成交时记录类别。兑换券优先使用，大甩卖折扣留到下一次星币购买。 */
     public ChipShopState withPurchased(ChipShopCatalog.Category category) {
+        boolean useVoucher = vouchers > 0;
         return new ChipShopState(offers,
                 category == null ? lastPickCategory : Optional.of(category.key()),
-                purchasedCount + 1, refreshesLeft, regenAnchor, cooldownUntil, lastBlankInsertAt, rolledDiceKey);
+                useVoucher ? purchasedCount : purchasedCount + 1, refreshesLeft, regenAnchor, cooldownUntil,
+                lastBlankInsertAt, rolledDiceKey, useVoucher && clearanceDiscount,
+                useVoucher ? vouchers - 1 : 0, recurrence);
     }
 
-    /** 刷新次数与锚点（首次成功刷新时由调用方把 0 锚点写成 now + REFRESH_REGEN_TICKS） */
+    public ChipShopState withVouchersGranted(int count) {
+        if (count <= 0) return this;
+        int balance = (int) Math.min(Integer.MAX_VALUE, (long) vouchers + count);
+        return new ChipShopState(offers, lastPickCategory, purchasedCount, refreshesLeft, regenAnchor,
+                cooldownUntil, lastBlankInsertAt, rolledDiceKey, clearanceDiscount, balance, recurrence);
+    }
+
+    public ChipShopState withRecurrence(RecurrenceProgress progress) {
+        return new ChipShopState(offers, lastPickCategory, purchasedCount, refreshesLeft, regenAnchor,
+                cooldownUntil, lastBlankInsertAt, rolledDiceKey, clearanceDiscount, vouchers, progress);
+    }
+
+    /** 保存刷新余额与锚点。立牌奖励可能使余额超过普通发放上限。 */
     public ChipShopState withRefreshes(int left, long anchor) {
         return new ChipShopState(offers, lastPickCategory, purchasedCount,
-                Math.max(0, Math.min(ChipShopCatalog.REFRESH_MAX, left)), anchor, cooldownUntil, lastBlankInsertAt, rolledDiceKey);
+                Math.max(0, left), anchor, cooldownUntil, lastBlankInsertAt, rolledDiceKey, clearanceDiscount, vouchers, recurrence);
     }
 
-    /**
-     * 授予 **1 次**刷新（2026-10-24 用户裁决：真实铁砧取走升星成品才发券）。
-     *
-     * <p>语义 = 存档现值 {@code refreshesLeft} **+1** 并夹在 {@code 0..REFRESH_MAX}，
-     * 其余 record 字段原样保留 —— **不是**重置、也不回填 {@code REFRESH_INITIAL}，
-     * 因此已有存档次数（含旧版本攒下的 >初值 次数）不会被清掉。
-     *
-     * <p>调用点 = {@code event/AnvilUpgradeHandler#onAnvilRepair}（取走分支）与
-     * {@code item/sign/AlSignItem}（少主立牌「双赢」：对目标使用主动技能后双方各 +1，2026-11-08）；
-     * 预览（{@code AnvilUpdateEvent}）/ 装备查询 / 抽取器一律不得调用。
-     */
+    /** 普通奖励发放一次刷新；达到上限时保留现有余额。 */
     public ChipShopState withRefreshGranted() {
-        return new ChipShopState(offers, lastPickCategory, purchasedCount,
-                Math.max(0, Math.min(ChipShopCatalog.REFRESH_MAX, refreshesLeft + 1)), regenAnchor, cooldownUntil,
-                lastBlankInsertAt, rolledDiceKey);
+        return withRefreshes(cappedGrantBalance(), regenAnchor);
+    }
+
+    public ChipShopState withDiceStarUpgradeRefreshes(Player player) {
+        return withRefreshGranted().withUpgradeRefreshesGranted(SignLevelUpgrade.shopRefreshesForDiceUpgrade(player));
+    }
+
+    /** 立牌等级奖励直接加入余额，使用相同的存档字段。 */
+    public ChipShopState withUpgradeRefreshesGranted(int count) {
+        if (count <= 0) return this;
+        return withRefreshes(bonusRefreshBalance(count), regenAnchor);
+    }
+
+    /** 大甩卖额外发放一次刷新，并保留下次成功购买时使用的折扣。 */
+    public ChipShopState withClearanceReward() {
+        return new ChipShopState(offers, lastPickCategory, purchasedCount, bonusRefreshBalance(1), regenAnchor,
+                cooldownUntil, lastBlankInsertAt, rolledDiceKey, true, vouchers, recurrence);
+    }
+
+    private int bonusRefreshBalance(int count) {
+        return (int) Math.min(Integer.MAX_VALUE, (long) Math.max(0, refreshesLeft) + count);
+    }
+
+    private int cappedGrantBalance() {
+        return refreshesLeft >= ChipShopCatalog.REFRESH_MAX ? refreshesLeft : Math.max(0, refreshesLeft + 1);
     }
 
     /**
@@ -186,7 +233,7 @@ public record ChipShopState(List<String> offers, Optional<String> lastPickCatego
      */
     public ChipShopState withCooldown(long until) {
         return new ChipShopState(offers, lastPickCategory, purchasedCount, refreshesLeft, regenAnchor, until,
-                lastBlankInsertAt, rolledDiceKey);
+                lastBlankInsertAt, rolledDiceKey, clearanceDiscount, vouchers, recurrence);
     }
 
     /** 是否处于购买冷却中（{@code now} = 当前世界 gameTime；{@code cooldownUntil == 0} ⇒ 永不冷却） */
@@ -194,17 +241,10 @@ public record ChipShopState(List<String> offers, Optional<String> lastPickCatego
         return cooldownUntil > now;
     }
 
-    /**
-     * 投入一枚空白筹码（需求 5）：记录投入时刻、刷新次数 +1（封顶 {@value ChipShopCatalog#REFRESH_MAX}）、
-     * 并**清零购买冷却**（投入即可立刻再用）。
-     *
-     * <p>⚠️ 本方法**不**重抽候选（重抽入口只有三处，见类头）——它只发一张「重抽券」，
-     * 由玩家在界面里自行用；调用方负责扣减手持物与校验投入冷却。
-     */
-    public ChipShopState withBlankInsert(long now, int newRefreshes, long cooldownUntil) {
+    /** 投入空白筹码时按普通上限发放一次刷新，同时清除购买冷却并记录投入时刻。 */
+    public ChipShopState withBlankInsert(long now) {
         return new ChipShopState(offers, lastPickCategory, purchasedCount,
-                Math.max(0, Math.min(ChipShopCatalog.REFRESH_MAX, newRefreshes)), regenAnchor, cooldownUntil, now,
-                rolledDiceKey);
+                cappedGrantBalance(), regenAnchor, 0L, now, rolledDiceKey, clearanceDiscount, vouchers, recurrence);
     }
 
     /** 机器行 / 取证用：候选的稳定摘要（同一批任意次读到相同值） */

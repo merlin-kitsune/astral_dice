@@ -9,7 +9,7 @@ import net.minecraft.world.entity.player.Player;
 import com.merlinkitsune.starengine.item.CuriosCompat;
 
 /**
- * 感测装置筹码(史诗 / 标记)。
+ * 感测装置筹码(稀有 / 标记)。
  *
  * <ul>
  *   <li><b>效果A</b>:佩戴者攻击的目标每有 {@value #MARK_PER_DICE_MALUS} 层标记,该目标的

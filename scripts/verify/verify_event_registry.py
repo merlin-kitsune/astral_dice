@@ -1,32 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""事件注册表静态守门（由 旧版 verify_event_registry 实现 等价迁移而来）
-
-判据（与 旧实现 完全一致）：
-  ① 注册的 id 都在 AstralEventIds 里有常量；
-  ② id 路径唯一；
-  ③ 三语 lang 均有 event.astral_dice.<path>.name；
-  ④ 图标 assets/astral_dice/textures/gui/event/<path>.png 存在
-     （investigation_stage 另查 4 张阶级图）；
-  ⑤ 事件键字面量不得散落在注册表之外（WARN，不影响退出码）。
-
-输出约定（对齐 旧实现）：
-  - 全部人类可读行写 stdout，平台换行（Windows CRLF / Linux LF）——旧实现 用 Write-Host，
-    同样是平台换行；UTF-8。
-  - 退出码：0 = 全绿；1 = 有 FAIL（含"注册表中未找到任何 AstralEventIds 引用"
-    "缺少源文件"两种提前退出分支）。
-
-反假绿：
-  - 默认仓库根 = 脚本位置上溯两级（不依赖 cwd），可显式覆盖；
-  - 扫到 0 条注册引用时 旧实现 本身就 FAIL 且退出 1（不是假绿），此处保持同一判据与文案。
-
-与 旧实现 的唯一已知差异：旧实现 末尾"常量已定义但未注册"的 WARN 走 $constMap.Keys
-（.NET Hashtable，字符串哈希随机化，跨进程顺序不稳定），本脚本按 ids 文件出现顺序输出；
-真实仓库当前该分支为 0 行，故 stdout 逐字节一致。
-
-用法：
-  python scripts/verify/verify_event_registry.py [-Root <仓库根>] [-Line <子项目>]
-"""
+"""事件注册表静态检查。用 -Line 指定子项目，-Root 指定仓库根目录。
+注册 ID 必须存在且唯一。核对四语名称、事件图标以及隐匿调查的四个阶段图标。
+未找到注册项或缺少必需内容返回 1。未使用的常量和散落的事件键只发出警告。"""
 from __future__ import annotations
 
 import argparse
@@ -34,7 +10,7 @@ import os
 import re
 import sys
 
-LANGS = ("zh_cn", "en_us", "ja_jp")
+LANGS = ("zh_cn", "zh_tw", "en_us", "ja_jp")
 STAGE_ICONS = (
     "investigation_stage_1",
     "investigation_stage_2",
@@ -43,16 +19,14 @@ STAGE_ICONS = (
 )
 DEFAULT_LINE = "neoforge-1.21.1"
 
-CONST_PATTERN = re.compile(r'public static final ResourceLocation (\w+) = id\("([^"]+)"\)')
+CONST_PATTERN = re.compile(r'public static final (?:ResourceLocation|Identifier) (\w+) = id\("([^"]+)"\)')
 REF_PATTERN = re.compile(r"AstralEventIds\.(\w+)")
 STRAY_PATTERN = re.compile(r"event\.astral_dice\.")
 REGISTRY_EXCLUDE = re.compile(r"AstralEventRegistry\.java$", re.IGNORECASE)
 
 
 def norm_seps(p: str) -> str:
-    """复刻 旧 shell Join-Path 在 Windows 上的分隔符归一（'/' -> '\\'）：
-    旧实现 用 Join-Path 拼所有派生路径，Windows 上会把整条路径统一成反斜杠；
-    posix 上 Join-Path 不做转换，故此处只在 os.sep 为 '\\' 时转换（Linux CI 无操作）。"""
+    """只在 Windows 统一使用反斜杠。"""
     if os.sep == "\\":
         return p.replace("/", "\\")
     return p
@@ -95,7 +69,7 @@ def read_text(path: str) -> str:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(
-        description="事件注册表静态守门（旧实现 等价迁移版）",
+        description="事件注册表静态守门",
         add_help=True,
     )
     ap.add_argument("root_pos", nargs="?", default=None, help="仓库根（位置参数，可选）")
@@ -159,7 +133,7 @@ def main(argv=None) -> int:
             lang_file = os.path.join(res, "assets", "astral_dice", "lang", lang + ".json")
             key_pattern = re.compile(r"event\.astral_dice\." + re.escape(path) + r"\.name", re.IGNORECASE)
             if not select_string_quiet(lang_file, key_pattern):
-                print("EVENT_REG: FAIL 缺少三语键 event.astral_dice.%s.name（%s）" % (path, lang))
+                print("EVENT_REG: FAIL 缺少四语键 event.astral_dice.%s.name（%s）" % (path, lang))
                 fail += 1
         png = os.path.join(res, "assets", "astral_dice", "textures", "gui", "event", path + ".png")
         if not os.path.exists(png):
@@ -187,13 +161,13 @@ def main(argv=None) -> int:
     if fail > 0:
         print("EVENT_REG: FAIL failures=%d" % fail)
         return 1
-    print("EVENT_REG: OK line=%s events=%d ids=%d icons=ok langs=3" % (line, len(registered), len(const_map)))
+    print("EVENT_REG: OK line=%s events=%d ids=%d icons=ok langs=%d" % (line, len(registered), len(const_map), len(LANGS)))
     return 0
 
 
 def select_string_quiet(path: str, pattern: re.Pattern) -> bool:
     """复刻 Select-String -Quiet：逐行（忽略大小写）正则命中即 True。
-    文件不存在时 旧实现 在 $ErrorActionPreference=Stop 下会终止；此处按"缺键"处理（仍 FAIL）。"""
+    文件不存在按缺键处理。"""
     try:
         text = read_text(path)
     except OSError:

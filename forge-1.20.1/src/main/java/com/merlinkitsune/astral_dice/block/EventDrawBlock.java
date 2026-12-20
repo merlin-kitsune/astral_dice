@@ -1,15 +1,12 @@
 package com.merlinkitsune.astral_dice.block;
 
+import com.merlinkitsune.astral_dice.network.ActionBars;
 import com.merlinkitsune.astral_dice.audio.ModSounds;
 import com.merlinkitsune.astral_dice.audio.SoundPlayback;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.item.ModItems;
-import com.merlinkitsune.astral_dice.network.ModNetwork;
-import com.merlinkitsune.starengine.component.GameplayConstants;
 import com.merlinkitsune.starengine.economy.StarEngineEconomy;
-import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionHand;
@@ -68,7 +65,7 @@ public class EventDrawBlock extends Block {
         if (stack.is(ModItems.BLANK_CHIP.get())) {
             // 投入空白筹码 ⇒ 重置抽奖盒：消耗 1 枚、清空**购买冷却**。
             // ⚠️ 与筹码商店语义**不同**：抽奖盒无刷新机制 ⇒ = 清购买冷却；筹码商店 = 刷新批次 +1。
-            // 投入间隔(2026-10-21):距上次投入不足 BLANK_INSERT_COOLDOWN_TICKS(2400t = 2:00)⇒
+            // 投入间隔:距上次投入不足 BLANK_INSERT_COOLDOWN_TICKS(2400t = 2:00)⇒
             // 红字拒绝且**不消耗**筹码(提示键复用筹码商店同款的 chip_shop_blank_cooldown)。
             if (level.isClientSide()) {
                 return InteractionResult.sidedSuccess(true);
@@ -76,7 +73,7 @@ public class EventDrawBlock extends Block {
             long now = level.getGameTime();
             long last = ModAttachments.getEventDrawerBlankInsertAt(player);
             if (last != 0L && now - last < BLANK_INSERT_COOLDOWN_TICKS) {
-                actionBar(player, ChatFormatting.RED, "msg.astral_dice.chip_shop_blank_cooldown");
+                ActionBars.deny(player, "msg.astral_dice.chip_shop_blank_cooldown");
                 LOGGER.info("AP_EVENT_DRAWER: player={}:blank_insert=denied:cooldown:remain={}",
                         player.getName().getString(), BLANK_INSERT_COOLDOWN_TICKS - (now - last));
                 return InteractionResult.sidedSuccess(false);
@@ -84,7 +81,7 @@ public class EventDrawBlock extends Block {
             stack.shrink(1);
             ModAttachments.setEventDrawerCooldownUntil(player, 0L);
             ModAttachments.setEventDrawerBlankInsertAt(player, now);
-            actionBar(player, ChatFormatting.GOLD, "msg.astral_dice.event_drawer_blank_insert");
+            ActionBars.notice(player, "msg.astral_dice.event_drawer_blank_insert");
             LOGGER.info("AP_EVENT_DRAWER: player={}:blank_insert=ok:reset=cooldown",
                     player.getName().getString());
             return InteractionResult.sidedSuccess(false);
@@ -94,19 +91,19 @@ public class EventDrawBlock extends Block {
             long now = level.getGameTime();
             long until = ModAttachments.getEventDrawerCooldownUntil(player);
             if (now < until) {
-                actionBar(player, ChatFormatting.RED, "msg.astral_dice.event_drawer_cooldown");
+                ActionBars.deny(player, "msg.astral_dice.event_drawer_cooldown");
                 LOGGER.info("AP_EVENT_DRAWER: player={}:denied=cooldown:remain={}", name, until - now);
                 return InteractionResult.sidedSuccess(false);
             }
             long before = StarEngineEconomy.isAvailable() ? StarEngineEconomy.getBalance(player) : -1L;
             if (!StarEngineEconomy.isAvailable() || !StarEngineEconomy.hasBalance(player, PRICE_STAR_COINS)) {
-                actionBar(player, ChatFormatting.RED, "msg.astral_dice.event_drawer_no_coin", PRICE_STAR_COINS);
+                ActionBars.deny(player, "msg.astral_dice.event_drawer_no_coin", PRICE_STAR_COINS);
                 LOGGER.info("AP_EVENT_DRAWER: player={}:denied=insufficient:bal={}", name, before);
                 return InteractionResult.sidedSuccess(false);
             }
             if (!StarEngineEconomy.withdraw(player, PRICE_STAR_COINS)) {
                 // 防竞态:余额判定与扣款之间被第三方改动 ⇒ 与余额不足同口径拒绝
-                actionBar(player, ChatFormatting.RED, "msg.astral_dice.event_drawer_no_coin", PRICE_STAR_COINS);
+                ActionBars.deny(player, "msg.astral_dice.event_drawer_no_coin", PRICE_STAR_COINS);
                 LOGGER.info("AP_EVENT_DRAWER: player={}:denied=insufficient:bal={}", name, before);
                 return InteractionResult.sidedSuccess(false);
             }
@@ -125,12 +122,4 @@ public class EventDrawBlock extends Block {
         return InteractionResult.sidedSuccess(level.isClientSide);
     }
 
-    /** actionbar 提示(红字拒绝 / 金色成功);非服务端玩家时静默跳过。 */
-    private static void actionBar(Player player, ChatFormatting color, String key, Object... args) {
-        if (player instanceof ServerPlayer serverPlayer) {
-            ModNetwork.sendToPlayer(serverPlayer, new ModNetwork.ActionBarMessage(
-                    Component.translatable(key, args).withStyle(color),
-                    GameplayConstants.ACTIONBAR_DURATION_TICKS));
-        }
-    }
 }

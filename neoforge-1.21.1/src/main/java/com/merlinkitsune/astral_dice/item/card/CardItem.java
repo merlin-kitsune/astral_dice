@@ -17,6 +17,7 @@ public class CardItem extends Item {
     // 未消耗耐久(满耐久)的战斗牌可堆叠 16 个;已消耗耐久后单独存放(单张)
     @Override
     public int getMaxStackSize(ItemStack stack) {
+        if (com.merlinkitsune.astral_dice.combat.CardRegistry.DODGE_COUNTER_TYPE.equals(cardType)) return 16;
         int max = AppliedStone.defaultUses(cardType);
         int uses = stack.getOrDefault(ModDataComponents.CARD_USES.get(), max);
         return uses >= max ? 16 : 1;
@@ -24,6 +25,7 @@ public class CardItem extends Item {
 
     @Override
     public boolean isBarVisible(ItemStack stack) {
+        if (com.merlinkitsune.astral_dice.combat.CardRegistry.DODGE_COUNTER_TYPE.equals(cardType)) return false;
         int max = AppliedStone.defaultUses(cardType);
         int uses = stack.getOrDefault(ModDataComponents.CARD_USES.get(), max);
         return uses > 0 && uses < max;
@@ -50,12 +52,10 @@ public class CardItem extends Item {
         return 0xFF0000;
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  临时牌(绿洲女王 nardis「女王特权」)的光效 / 三道保护
     //  ⚠️ 本类与效果牌根类 {@link BaseEffectCardItem} **各覆写同一对方法**,
     //     覆写体一律只调用 {@link TemporaryCardUtil#glint} / {@link TemporaryCardUtil#fitsInsideContainer},
     //     判据不得写在覆写里(两处会漂移)。
-    // ══════════════════════════════════════════════════════════════════════════
 
     /**
      * 附魔光效:临时牌常亮以作区分(用户需求「临时牌全部添加附魔光效」)。

@@ -4,7 +4,7 @@ import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
 
 /**
- * 爆发:护法立牌(misaki)主动技能效果,持续 60 秒。
+ * 护法立牌的爆发状态。
  */
 public class MisakiBurstEffect extends MobEffect {
     public MisakiBurstEffect() {

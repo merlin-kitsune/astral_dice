@@ -4,7 +4,12 @@ import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.astral_dice.block.ModBlocks;
 import com.merlinkitsune.astral_dice.item.DiceStarUpgrade;
 import com.merlinkitsune.astral_dice.item.ModItems;
+import com.merlinkitsune.astral_dice.item.sign.BaseSignItem;
+import com.merlinkitsune.astral_dice.item.sign.SignLevelUpgrade;
+import com.merlinkitsune.astral_dice.item.sign.SignPotentialUpgrade;
+import com.merlinkitsune.astral_dice.platform.AstralDicePlatforms;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
@@ -20,15 +25,20 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 /**
  * JEI 自定义类别「星愿铁砧」（astral_dice:astral_anvil）。
  *
- * <p>星愿铁砧的升星不是数据包配方，而是 {@link DiceStarUpgrade} 的代码规则；本类别把
- * 13 种骰子 × 0/1/2 星的 39 条规则转成 JEI 展示。界面箭头点击时由
- * {@code AstralAnvilJeiPlugin} 直接跳到与输入骰子完全匹配的那一条。
+ * <p>展示三类星愿铁砧规则：
+ * <ol>
+ *   <li>13 种骰子 × 0/1/2 星的升星规则（{@link DiceStarUpgrade}）；</li>
+ *   <li>全部立牌（{@link BaseSignItem}）的 LV0→LV6 升级规则（{@link SignLevelUpgrade}）；</li>
+ *   <li>开放潜能（{@link SignPotentialUpgrade.Awakenable}）立牌在 LV6 时的潜能激发规则。</li>
+ * </ol>
  */
 public final class AstralAnvilJeiCategory implements IRecipeCategory<AstralAnvilJeiCategory.Recipe> {
 
@@ -37,22 +47,25 @@ public final class AstralAnvilJeiCategory implements IRecipeCategory<AstralAnvil
 
     private static final String KEY_TITLE = "jei.astral_dice.astral_anvil";
     private static final String KEY_STAR_COST = "jei.astral_dice.astral_anvil.star_cost";
+    private static final String KEY_SIGN_LEVEL_COST = "jei.astral_dice.astral_anvil.sign_level_cost";
     private static final String KEY_XP_COST = "jei.astral_dice.astral_anvil.xp_cost";
+    private static final String KEY_XP_LEVELS = "gui.astral_dice.astral_anvil.xp_levels";
+    private static final String KEY_POTENTIAL = "jei.astral_dice.astral_anvil.potential";
+    private static final String KEY_POTENTIAL_COST = "jei.astral_dice.astral_anvil.potential_cost";
 
-    private static final int WIDTH = 128;
-    private static final int HEIGHT = 52;
-    private static final int ANVIL_X = 6;
-    private static final int ANVIL_Y = 6;
-    private static final int DICE_X = 30;
-    private static final int DICE_Y = 6;
-    private static final int COIN_X = 52;
-    private static final int COIN_Y = 6;
-    private static final int ARROW_X = 74;
-    private static final int ARROW_Y = 7;
-    private static final int OUT_X = 106;
-    private static final int OUT_Y = 6;
+    private static final int WIDTH = 176;
+    private static final int HEIGHT = 64;
+    private static final int SLOT_Y = 8;
+    private static final int ANVIL_X = 16;
+    private static final int INPUT_X = 40;
+    private static final int MAT1_X = 62;
+    private static final int MAT2_X = 82;
+    private static final int ARROW_X = 106;
+    private static final int ARROW_Y = 9;
+    private static final int OUT_X = 140;
     private static final int TEXT_X = 6;
-    private static final int TEXT_Y = 30;
+    private static final int TEXT_Y = 32;
+    private static final int TEXT_MAX_WIDTH = WIDTH - 2 * TEXT_X;
     private static final int TEXT_COLOR = 0xFF404040;
 
     private static final List<Item> DICE_ITEMS = List.of(
@@ -105,21 +118,76 @@ public final class AstralAnvilJeiCategory implements IRecipeCategory<AstralAnvil
 
     @Override
     public ResourceLocation getRegistryName(Recipe recipe) {
-        ResourceLocation key = BuiltInRegistries.ITEM.getKey(recipe.dice());
+        ResourceLocation key = BuiltInRegistries.ITEM.getKey(recipe.item());
         String path = key == null ? "unknown" : key.getPath();
-        return ResourceLocation.fromNamespaceAndPath(AstralDiceMod.MODID, "astral_anvil/" + path + "_" + recipe.starLevel());
+        return switch (recipe.kind()) {
+            case DICE_STAR -> ResourceLocation.fromNamespaceAndPath(
+                    AstralDiceMod.MODID, "astral_anvil/" + path + "_" + recipe.level());
+            case SIGN_UPGRADE -> ResourceLocation.fromNamespaceAndPath(
+                    AstralDiceMod.MODID, "astral_anvil/sign/" + path + "_" + recipe.level());
+            case SIGN_POTENTIAL -> ResourceLocation.fromNamespaceAndPath(
+                    AstralDiceMod.MODID, "astral_anvil/potential/" + path);
+        };
     }
 
     @Override
     public void setRecipe(IRecipeLayoutBuilder builder, Recipe recipe, IFocusGroup focuses) {
-        builder.addSlot(RecipeIngredientRole.CATALYST, ANVIL_X, ANVIL_Y)
+        builder.addSlot(RecipeIngredientRole.CATALYST, ANVIL_X, SLOT_Y)
+                .setStandardSlotBackground()
                 .addItemStack(new ItemStack(ModBlocks.ASTRAL_ANVIL.get()));
-        builder.addInputSlot(DICE_X, DICE_Y)
-                .addItemStack(new ItemStack(recipe.dice()));
-        builder.addInputSlot(COIN_X, COIN_Y)
-                .addItemStack(new ItemStack(ModItems.STAR_COIN.get(), recipe.coinCost()));
-        builder.addOutputSlot(OUT_X, OUT_Y)
-                .addItemStack(new ItemStack(recipe.dice()));
+        switch (recipe.kind()) {
+            case DICE_STAR -> {
+                builder.addInputSlot(INPUT_X, SLOT_Y)
+                        .setStandardSlotBackground()
+                        .addItemStack(new ItemStack(recipe.item()));
+                builder.addInputSlot(MAT1_X, SLOT_Y)
+                        .setStandardSlotBackground()
+                        .addItemStack(new ItemStack(ModItems.STAR_COIN.get(), recipe.coinCost()));
+                builder.addOutputSlot(OUT_X, SLOT_Y)
+                        .setOutputSlotBackground()
+                        .addItemStack(new ItemStack(recipe.item()));
+            }
+            case SIGN_UPGRADE -> {
+                SignLevelUpgrade.Cost cost = SignLevelUpgrade.nextCost(recipe.level());
+                ItemStack input = signAtLevel(recipe.item(), recipe.level());
+                ItemStack output = AstralDicePlatforms.get() != null
+                        ? SignLevelUpgrade.resultFor(input, recipe.level())
+                        : new ItemStack(recipe.item());
+                builder.addInputSlot(INPUT_X, SLOT_Y)
+                        .setStandardSlotBackground()
+                        .addItemStack(input);
+                if (cost != null) {
+                    builder.addInputSlot(MAT1_X, SLOT_Y)
+                            .setStandardSlotBackground()
+                            .addItemStack(new ItemStack(ModItems.STAR_COIN.get(), cost.starCoins()));
+                    builder.addInputSlot(MAT2_X, SLOT_Y)
+                            .setStandardSlotBackground()
+                            .addItemStack(new ItemStack(catalystItem(cost.catalystId()), cost.catalystCount()));
+                }
+                builder.addOutputSlot(OUT_X, SLOT_Y)
+                        .setOutputSlotBackground()
+                        .addItemStack(output);
+            }
+            case SIGN_POTENTIAL -> {
+                ItemStack input = signAtLevel(recipe.item(), SignLevelUpgrade.MAX_LEVEL);
+                ItemStack output = input.copy();
+                if (AstralDicePlatforms.get() != null) {
+                    SignPotentialUpgrade.awaken(output);
+                }
+                builder.addInputSlot(INPUT_X, SLOT_Y)
+                        .setStandardSlotBackground()
+                        .addItemStack(input);
+                builder.addInputSlot(MAT1_X, SLOT_Y)
+                        .setStandardSlotBackground()
+                        .addItemStack(new ItemStack(ModItems.STAR_COIN.get(), SignPotentialUpgrade.STAR_COIN_COST));
+                builder.addInputSlot(MAT2_X, SLOT_Y)
+                        .setStandardSlotBackground()
+                        .addItemStack(new ItemStack(ModItems.MAGIC_CORE.get(), SignPotentialUpgrade.CORE_COUNT));
+                builder.addOutputSlot(OUT_X, SLOT_Y)
+                        .setOutputSlotBackground()
+                        .addItemStack(output);
+            }
+        }
     }
 
     @Override
@@ -127,19 +195,94 @@ public final class AstralAnvilJeiCategory implements IRecipeCategory<AstralAnvil
             double mouseX, double mouseY) {
         this.arrow.draw(guiGraphics, ARROW_X, ARROW_Y);
         Font font = Minecraft.getInstance().font;
-        guiGraphics.drawString(font,
-                Component.translatable(KEY_STAR_COST, recipe.starLevel(),
-                        recipe.starLevel() + 1, recipe.coinCost()),
-                TEXT_X, TEXT_Y, TEXT_COLOR, false);
-            guiGraphics.drawString(font, Component.translatable(KEY_XP_COST, recipe.xpCost()), TEXT_X, TEXT_Y + 12, TEXT_COLOR, false);
+        Component line1;
+        Component line2;
+        switch (recipe.kind()) {
+            case DICE_STAR -> {
+                line1 = Component.translatable(KEY_STAR_COST,
+                        recipe.level(), recipe.level() + 1, recipe.coinCost());
+                line2 = Component.translatable(KEY_XP_COST,
+                        Component.translatable(KEY_XP_LEVELS, recipe.xpCost()));
+            }
+            case SIGN_UPGRADE -> {
+                line1 = Component.translatable(KEY_SIGN_LEVEL_COST,
+                        recipe.level(), recipe.level() + 1, recipe.coinCost());
+                line2 = Component.translatable(KEY_XP_COST,
+                        Component.translatable(KEY_XP_LEVELS, recipe.xpCost()));
+            }
+            case SIGN_POTENTIAL -> {
+                line1 = Component.translatable(KEY_POTENTIAL);
+                line2 = Component.translatable(KEY_POTENTIAL_COST,
+                        recipe.coinCost(), Component.translatable(KEY_XP_LEVELS, recipe.xpCost()));
+            }
+            default -> {
+                return;
+            }
+        }
+        int y = drawWrapped(guiGraphics, font, line1, TEXT_X, TEXT_Y);
+        drawWrapped(guiGraphics, font, line2, TEXT_X, y + 2);
     }
 
-    /** 全部展示记录：13 种骰子 × 0/1/2 星。星币成本与经验成本都取自 {@link DiceStarUpgrade}。 */
+    private static int drawWrapped(GuiGraphics guiGraphics, Font font, Component text, int x, int y) {
+        List<FormattedCharSequence> lines = font.split(text, TEXT_MAX_WIDTH);
+        int step = font.lineHeight + 1;
+        for (FormattedCharSequence line : lines) {
+            if (y + font.lineHeight > HEIGHT) {
+                break;
+            }
+            guiGraphics.drawString(font, line, x, y, TEXT_COLOR, false);
+            y += step;
+        }
+        return y;
+    }
+
+    private static ItemStack signAtLevel(Item item, int level) {
+        ItemStack stack = new ItemStack(item);
+        if (level <= 0 || AstralDicePlatforms.get() == null) {
+            return stack;
+        }
+        for (int current = 0; current < level; current++) {
+            SignLevelUpgrade.applyLevel(stack, SignLevelUpgrade.resultFor(stack, current));
+        }
+        return stack;
+    }
+
+    private static Item catalystItem(String id) {
+        return switch (id) {
+            case "astral_dice:star_plate" -> ModItems.STAR_PLATE.get();
+            case "astral_dice:golden_star_plate" -> ModItems.GOLDEN_STAR_PLATE.get();
+            case "minecraft:nether_star" -> Items.NETHER_STAR;
+            case SignPotentialUpgrade.CORE_ID -> ModItems.MAGIC_CORE.get();
+            default -> BuiltInRegistries.ITEM.getOptional(ResourceLocation.parse(id)).orElse(Items.AIR);
+        };
+    }
+
+    /** 全部展示记录：骰子升星 + 全部立牌 LV0→LV6 升级 + 开放潜能立牌 LV6 激发。 */
     public static List<Recipe> recipes() {
         List<Recipe> list = new ArrayList<>();
         for (Item dice : DICE_ITEMS) {
             for (int star = 0; star < 3; star++) {
-                list.add(new Recipe(dice, star));
+                list.add(new Recipe(Kind.DICE_STAR, dice, star));
+            }
+        }
+        List<Item> signs = new ArrayList<>();
+        for (Item item : BuiltInRegistries.ITEM) {
+            if (item instanceof BaseSignItem) {
+                signs.add(item);
+            }
+        }
+        signs.sort(Comparator.comparing(item -> {
+            ResourceLocation key = BuiltInRegistries.ITEM.getKey(item);
+            return key == null ? "" : key.getPath();
+        }));
+        for (Item sign : signs) {
+            for (int level = 0; level < SignLevelUpgrade.MAX_LEVEL; level++) {
+                list.add(new Recipe(Kind.SIGN_UPGRADE, sign, level));
+            }
+        }
+        for (Item sign : signs) {
+            if (sign instanceof SignPotentialUpgrade.Awakenable) {
+                list.add(new Recipe(Kind.SIGN_POTENTIAL, sign, SignLevelUpgrade.MAX_LEVEL));
             }
         }
         return List.copyOf(list);
@@ -155,28 +298,55 @@ public final class AstralAnvilJeiCategory implements IRecipeCategory<AstralAnvil
         return List.copyOf(list);
     }
 
-    /** 按输入骰子找完全匹配的记录；非骰子或不可升星返回 null。 */
+    /** 按输入骰子或立牌找完全匹配的记录；不可升级返回 null。 */
     public static Recipe find(ItemStack input) {
-        if (!DiceStarUpgrade.isDice(input)) {
+        if (DiceStarUpgrade.isDice(input)) {
+            int star = DiceStarUpgrade.starLevel(input);
+            if (star >= 0 && star < 3) {
+                return new Recipe(Kind.DICE_STAR, input.getItem(), star);
+            }
             return null;
         }
-        int star = DiceStarUpgrade.starLevel(input);
-        for (Recipe recipe : recipes()) {
-            if (recipe.dice() == input.getItem() && recipe.starLevel() == star) {
-                return recipe;
+        if (SignPotentialUpgrade.canAwaken(input)) {
+            return new Recipe(Kind.SIGN_POTENTIAL, input.getItem(), SignLevelUpgrade.MAX_LEVEL);
+        }
+        if (SignLevelUpgrade.isSign(input)) {
+            int level = SignLevelUpgrade.level(input);
+            if (level >= 0 && level < SignLevelUpgrade.MAX_LEVEL) {
+                return new Recipe(Kind.SIGN_UPGRADE, input.getItem(), level);
             }
         }
         return null;
     }
 
-    /** 一条展示记录：骰子物品 + 起始星阶（0/1/2）。 */
-    public record Recipe(Item dice, int starLevel) {
+    public enum Kind {
+        DICE_STAR,
+        SIGN_UPGRADE,
+        SIGN_POTENTIAL
+    }
+
+    /** 一条展示记录：类型 + 物品 + 起始星阶/等级（潜能激发固定为 MAX_LEVEL）。 */
+    public record Recipe(Kind kind, Item item, int level) {
         public int coinCost() {
-            return DiceStarUpgrade.starCoinCost(this.starLevel);
+            return switch (this.kind) {
+                case DICE_STAR -> DiceStarUpgrade.starCoinCost(this.level);
+                case SIGN_UPGRADE -> {
+                    SignLevelUpgrade.Cost cost = SignLevelUpgrade.nextCost(this.level);
+                    yield cost == null ? 0 : cost.starCoins();
+                }
+                case SIGN_POTENTIAL -> SignPotentialUpgrade.STAR_COIN_COST;
+            };
         }
 
         public int xpCost() {
-            return DiceStarUpgrade.xpCostFor(new ItemStack(this.dice));
+            return switch (this.kind) {
+                case DICE_STAR -> DiceStarUpgrade.xpCostFor(new ItemStack(this.item));
+                case SIGN_UPGRADE -> {
+                    SignLevelUpgrade.Cost cost = SignLevelUpgrade.nextCost(this.level);
+                    yield cost == null ? 0 : cost.experienceLevels();
+                }
+                case SIGN_POTENTIAL -> SignPotentialUpgrade.XP_COST;
+            };
         }
     }
 }

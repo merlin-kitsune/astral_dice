@@ -1,0 +1,84 @@
+package com.merlinkitsune.astral_dice.item.sign;
+
+import com.merlinkitsune.astral_dice.item.CounterStateManager;
+import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
+import com.merlinkitsune.astral_dice.effect.ModEffects;
+import com.merlinkitsune.astral_dice.item.AbyssMarkManager;
+import com.merlinkitsune.starengine.event.ModEffectRemoval;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
+
+import java.util.Collections;
+import java.util.Set;
+import java.util.WeakHashMap;
+
+/** Reconciles stand effects and attributes when the dice slot stops supplying skills. */
+public final class SignDiceState {
+    private static final Set<Player> WITHOUT_DICE = Collections.newSetFromMap(new WeakHashMap<>());
+
+    private SignDiceState() {}
+
+    public static void reconcile(Player player, boolean hasDice) {
+        if (hasDice) {
+            if (WITHOUT_DICE.remove(player)) {
+                AlanaSignItem.refreshBonus(player);
+                DorothySignItem.refreshAttackBonus(player);
+                KangelSignItem.refreshTeamDefense(player);
+            }
+            return;
+        }
+        if (!WITHOUT_DICE.add(player)) return;
+
+        float oldMaximum = player.getMaxHealth();
+        suspendSelfEffects(player);
+        ModEffectRemoval.remove(player, ModEffects.HIRO_START_OVER.get());
+        var reasoning = player.getEffect(ModEffects.SHERRY_REASONING.get());
+        if (reasoning != null && reasoning.isInfiniteDuration()) {
+            ModEffectRemoval.remove(player, ModEffects.SHERRY_REASONING.get());
+        }
+        PlayerEffectProtection.removeNow(player, ModEffects.FEN_FRENZY.get());
+        PlayerEffectProtection.removeNow(player, ModEffects.FEN_SWIFTNESS.get());
+        ModEffectRemoval.remove(player, ModEffects.PAPARA_BITE.get());
+        ModEffectRemoval.remove(player, ModEffects.HANNA_FLOAT.get());
+        ModEffectRemoval.remove(player, ModEffects.AME_OVERDOSE.get());
+        ModEffectRemoval.remove(player, ModEffects.HIRO_STEALTH.get());
+        ModEffectRemoval.remove(player, ModEffects.NANCY_LU_HACK.get());
+        LinglingSignManager.clearAll(player);
+        AiSignRuntime.unequip(player);
+        LukaRide.cancel(player);
+        SignActiveTargetLocks.endCastsOnDiceRemoval(player);
+        JillSignItem.endOwnSwiftness(player);
+        CounterStateManager.reconcile(player);
+
+        // Cumulative counters remain attached to their original owner or stand.
+        AlanaSignItem.refreshBonus(player);
+        DorothySignItem.refreshWarmthModifier(player);
+        DorothySignItem.refreshAttackBonus(player);
+        SouriSignManager.refreshDefense(player);
+        Z3000SignItem.refreshAttackBonus(player);
+        PandamanSignItem.refreshMaxHealthBonus(player);
+        AmeSignItem.clearModifiers(player);
+        AbyssMarkManager.clearAttackBonus(player);
+        SignAttributeUtil.remove(player, Attributes.ARMOR, "fen_def_armor");
+        SignAttributeUtil.remove(player, Attributes.ARMOR, "jasmine_def_armor");
+        SignAttributeUtil.remove(player, Attributes.ARMOR, "padman_def_armor");
+        SignAttributeUtil.remove(player, Attributes.ARMOR, "papara_def_armor");
+        SignAttributeUtil.remove(player, Attributes.ARMOR, "nancy_lu_def_armor");
+        SignAttributeUtil.remove(player, Attributes.ARMOR, NardisSignItem.DEFENSE_ARMOR_KEY);
+        KangelSignItem.refreshTeamDefense(player);
+        if (player.getMaxHealth() < oldMaximum && player.getHealth() > player.getMaxHealth()) {
+            player.setHealth(player.getMaxHealth());
+        }
+    }
+
+    public static void suspendEntitySkills(LivingEntity holder) {
+        if (!(holder instanceof Player)) suspendSelfEffects(holder);
+    }
+
+    private static void suspendSelfEffects(LivingEntity holder) {
+        ModEffectRemoval.remove(holder, ModEffects.ALANA_IRON_MAIDEN.get());
+        ModEffectRemoval.remove(holder, ModEffects.JASMINE_SWEEP.get());
+        ModEffectRemoval.remove(holder, ModEffects.MISAKI_BURST.get());
+    }
+}

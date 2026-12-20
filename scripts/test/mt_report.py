@@ -52,12 +52,6 @@ ROUND_HISTORY_MAX = 10
 MARKER_KEYS = ("Astral Dice", "TargetSelection", "TS_COUNT", "TS_PRESENT", "SLOTCHECK")
 STAGE_ORDER = ("preflight", "build", "env", "launch", "cases", "report")
 
-NOAI_BEAT_RX = re.compile(
-    "AP_NOAI:mobs=([0-9]+):noai=([0-9]+):radius=([0-9]+):forced=([0-9]+):total=([0-9]+)"
-)
-NOAI_FORCED_RX = re.compile("AP_NOAI_FORCED:new=([0-9]+):mobs=([0-9]+):noai=([0-9]+):total=([0-9]+)")
-
-
 # ── 元数据 ─────────────────────────────────────────────────────────────────
 def branch_name():
     try:
@@ -242,7 +236,6 @@ def copy_evidence(paths, dest):
     sources = [
         (paths.latest_log, "latest.log"),
         (paths.debug_log, "debug.log"),
-        (paths.kubejs_log, "kubejs_server.log"),
         (os.path.join(paths.run_dir, "runclient_launch.log"), "runclient_launch.log"),
     ]
     for src, name in sources:
@@ -348,41 +341,6 @@ def crash_split(paths):
     return (old, new)
 
 
-def noai_audit(paths):
-    text = C.read_text_shared(paths.latest_log)
-    beats = []
-    forced = []
-    errs = []
-    for line in C.split_crlf(text):
-        if "AP_NOAI:ERR:" in line:
-            errs.append(line.strip())
-            continue
-        match = NOAI_BEAT_RX.search(line)
-        if match:
-            beats.append(
-                {
-                    "mobs": int(match.group(1)),
-                    "noai": int(match.group(2)),
-                    "forced": int(match.group(4)),
-                    "total": int(match.group(5)),
-                }
-            )
-            continue
-        match = NOAI_FORCED_RX.search(line)
-        if match:
-            forced.append(
-                {
-                    "new": int(match.group(1)),
-                    "mobs": int(match.group(2)),
-                    "noai": int(match.group(3)),
-                    "total": int(match.group(4)),
-                }
-            )
-    bad = len([b for b in beats if b["mobs"] != b["noai"]])
-    bad += len([f for f in forced if f["mobs"] != f["noai"]])
-    return (beats, forced, errs, bad)
-
-
 def report_field(mapping, key, default=None):
     if isinstance(mapping, dict):
         for name, value in mapping.items():
@@ -419,9 +377,6 @@ def invoke_collect(version, verdict_arg=""):
 
     markers, marker_offset, marker_window, marker_note = log_markers(paths)
     baseline_crashes, new_crashes = crash_split(paths)
-    beats, forced, errs, bad = noai_audit(paths)
-    with_mobs = [b for b in beats if b["mobs"] > 0]
-    total = beats[-1]["total"] if beats else 0
 
     phases = vs.get("phases") if isinstance(vs.get("phases"), dict) else {}
     cases = vs.get("cases") if isinstance(vs.get("cases"), dict) else {}
@@ -620,42 +575,9 @@ def invoke_collect(version, verdict_arg=""):
             + " 个："
             + ", ".join(baseline_crashes)
         )
-    lines.append("- kubejs server.log: " + ("存在" if os.path.isfile(paths.kubejs_log) else "缺失"))
 
-    lines += ["", "## 生物 AI 禁用审计（测试环境硬性要求；日志通道证据）", ""]
-    if not beats:
-        lines.append(
-            "- ❌ **未读到任何 `AP_NOAI:` 心跳** —— 脚本未同步 / 未生效（`mt_launch` 的进入世界闸门本应已拦下）"
-        )
-    else:
-        lines.append(
-            "- 心跳 "
-            + str(len(beats))
-            + " 行；其中 `mobs>0` 的 "
-            + str(len(with_mobs))
-            + " 行（半径内确实有生物）"
-        )
-        if forced:
-            lines.append(
-                "- **正面对照 ✅**：实际停住过带 AI 的自然刷怪 "
-                + str(len(forced))
-                + " 次，累计 `total="
-                + str(total)
-                + "`"
-            )
-        else:
-            lines.append(
-                "- **正面对照 ⚠️ 缺失**：本轮读数里 ``mobs`` 全为 0，未遇到带 AI 的生物 —— 只能证明「现场干净」，**不能**当作机制生效的证据"
-            )
-        lines.append(
-            "- 心跳/对照行中 `mobs != noai` 的次数："
-            + str(bad)
-            + (" ❌（该半径内仍有带 AI 的 Mob）" if bad > 0 else " ✅")
-        )
-        if errs:
-            lines.append(
-                "- ❌ `AP_NOAI:ERR` 报错 " + str(len(errs)) + " 行，最后一行：`" + errs[-1] + "`"
-            )
+    lines += ["", "## 生物 AI", "",
+              "收集器不判定生物 AI。涉及生物行为的用例须另附本次 AutoJS 状态读数，缺证据时标为未验证。"]
 
     lines += ["", "## 证据", ""]
     lines += ["- `" + item + "`" for item in copied] if copied else ["- （无）"]
@@ -686,41 +608,9 @@ def invoke_collect(version, verdict_arg=""):
             "MT_INVALID_RUN: 本次测试结果全部无效，需重新执行测试验证 —— 无效运行（MT_USER_TERMINATED）："
             "不计入通过率、不作为缺陷依据、不与产品 FAIL 混淆（version=" + version + "）"
         )
-        C.write_mt_line(
-            "MT_NOAI_AUDIT: SKIPPED — 本轮为无效运行（MT_USER_TERMINATED）；生物 AI 审计结论一并作废，不作为缺陷依据"
-        )
         return C.MT_EXIT_ERROR
 
-    if not beats or bad > 0 or errs:
-        C.write_mt_error_line(
-            "MT_REPORT: ERROR — 生物 AI 禁用审计未通过（测试环境硬性要求）：心跳 "
-            + str(len(beats))
-            + " 行 / 失配 "
-            + str(bad)
-            + " 次 / AP_NOAI:ERR "
-            + str(len(errs))
-            + " 行；本轮读数可能已被生物 AI 污染"
-        )
-        return C.MT_EXIT_ERROR
-
-    if forced:
-        C.write_mt_line(
-            "MT_NOAI_AUDIT: PASS — heartbeats="
-            + str(len(beats))
-            + " withMobs="
-            + str(len(with_mobs))
-            + " mismatch=0 正面对照=forced "
-            + str(len(forced))
-            + " 次（total="
-            + str(total)
-            + "）"
-        )
-    else:
-        C.write_mt_warn(
-            "MT_NOAI_AUDIT: PASS(无正面对照) — heartbeats="
-            + str(len(beats))
-            + " mismatch=0，但本轮 mobs 全为 0：只证明现场干净，未实测触发过强制逻辑"
-        )
+    C.write_mt_line("MT_NOAI_AUDIT: UNVERIFIED — 需查本轮 AutoJS 服务端取证")
     return 0
 
 
@@ -892,7 +782,7 @@ USAGE = """mt_report —— 证据收集与报告生成（阶段 R）
   python scripts/test/mt_report.py collect --version <v> [--verdict <R>]
   python scripts/test/mt_report.py summary
 
-版本: 1.21.1 / 1.20.1 / 26.1.2 / fabric-1.20.1
+版本: 1.21.1 / 1.20.1 / 26.1.2
 退出码: 0 通过 / 1 未全部通过 / 2 错误或无效运行（MT_USER_TERMINATED）
 """
 

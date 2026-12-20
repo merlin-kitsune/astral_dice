@@ -64,7 +64,6 @@ _astral_heal_stdio()
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# P0 对等三线；P1（fabric-1.20.1 / fabric-1.21.1）不在本任务范围，明确不查。
 LINES = ("neoforge-1.21.1", "forge-1.20.1", "neoforge-26.1.2")
 
 CHIP_REL = os.path.join(
@@ -446,7 +445,7 @@ def main():
             print("  FAIL " + msg)
 
     print("== 会员推荐信手牌门（P0 三线：neoforge-1.21.1 / forge-1.20.1 / "
-          "neoforge-26.1.2；P1 fabric 两线不查）==")
+          "neoforge-26.1.2）==")
     for line in LINES:
         print("[%s]" % line)
         check_line(line, verbose, run)

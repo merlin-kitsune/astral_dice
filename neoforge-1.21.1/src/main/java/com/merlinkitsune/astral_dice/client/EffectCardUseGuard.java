@@ -5,7 +5,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * 效果牌「一次按下只出一张」的输入层守卫(2026-09-14 严重 BUG 修复)。
+ * 效果牌「一次按下只出一张」的输入层守卫。
  *
  * <p><b>为什么必须在输入层拦</b>:客户端 {@code MultiPlayerGameMode#useItem}
  * (1.21.1 反编译源码 {@code MultiPlayerGameMode.java:380-408})在 {@code startPrediction} 里

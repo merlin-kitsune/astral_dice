@@ -1,9 +1,14 @@
 package com.merlinkitsune.astral_dice.item.card;
 
+import com.merlinkitsune.astral_dice.network.ActionBars;
+import com.merlinkitsune.astral_dice.advancement.CardGoals;
+
+import com.merlinkitsune.astral_dice.item.sign.EmaSignItem;
+import java.util.function.BiPredicate;
+import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
 
-import net.minecraft.ChatFormatting;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.InteractionHand;
@@ -25,10 +30,8 @@ import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.sign.FenSignItem;
 import com.merlinkitsune.astral_dice.item.sign.PandamanSignItem;
 import com.merlinkitsune.astral_dice.item.sign.JasmineSignItem;
-import com.merlinkitsune.astral_dice.item.chip.MagicQuiverChipItem;
 import com.merlinkitsune.astral_dice.item.chip.PiggyBankChipItem;
 import com.merlinkitsune.astral_dice.item.sign.KomachiSignItem;
-import com.merlinkitsune.astral_dice.network.ActionBarPayload;
 import com.merlinkitsune.starengine.target.HoldToSelect;
 import com.merlinkitsune.starengine.target.SelfTargetable;
 import com.merlinkitsune.starengine.target.SignSelectionGate;
@@ -50,8 +53,8 @@ import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
  *    被阻止时直接失败——不消耗、不播放动画,杜绝"消耗了却没效果"的错位);
  * 2. 服务端权威判定(专属校验 → 出牌锁,见 {@link EffectCardPeriod#isBlocked});
  * 3. 调用子类的 {@link #applyEffect}(服务端,施加实际效果);
- * 4. 出牌登记(出牌数达到上限时才开始冷却,见 {@link EffectCardPeriod#registerPlay});
- * 5. 复制计数钩子(忍者立牌/魔法秘典:全部效果牌;魔法箭袋:**仅伤害效果牌**,见 {@link #isDamageEffectCard});
+ * 4. 登记出牌次数并重置公共冷却，见 {@link EffectCardPeriod#registerPlay}。
+ * 5. 复制计数钩子(忍者立牌/魔法秘典:全部效果牌);
  * 6. 消耗一张。
  *
  * <p><b>释放方式二选一</b>:
@@ -84,8 +87,6 @@ import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
  *       {@code InteractionResult}）⇒ {@code use}/{@code useViaSelector} 的返回类型与
  *       「客户端成功 = {@code SUCCESS} / 服务端成功 = {@code SUCCESS_SERVER}」写法按本线既有形态书写；</li>
  *   <li>{@code Level#isClientSide} 是**方法**（{@code isClientSide()}），不再是字段；</li>
- *   <li>客户端 actionbar 文案用 {@code Player#sendOverlayMessage(Component)}
- *       （1.21.1 的 {@code displayClientMessage(text, true)} 在 26.1.2 已改名）；</li>
  *   <li>背包遍历用 {@code Inventory#getNonEquipmentItems()}（1.21.1 的 {@code Inventory#items} 字段已删），
  *       见 {@link #findHeldCard};</li>
  *   <li>服务端 → 客户端发包仍走 {@code PacketDistributor.sendToPlayer}（26.1.2 只拆了 clientbound 方向）；</li>
@@ -96,6 +97,7 @@ import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
  * </ol>
  */
 public abstract class BaseEffectCardItem extends Item {
+    private static final String EFFECT_LEVEL_LIMIT_MESSAGE = "msg.astral_dice.effect_card_max_level";
 
     public BaseEffectCardItem(Properties properties) {
         super(properties);
@@ -141,14 +143,17 @@ public abstract class BaseEffectCardItem extends Item {
             case "directional_blast" -> new ItemStack(ModItems.DIRECTIONAL_BLAST_CARD.get());
             case "chocolate_cake" -> new ItemStack(ModItems.CHOCOLATE_CAKE.get());
             case "hamburger" -> new ItemStack(ModItems.HAMBURGER.get());
+            case DonutCardItem.TYPE_ID -> new ItemStack(ModItems.EFFECT_CARD_DONUT.get());
+            case RallyCardItem.TYPE_ID -> new ItemStack(ModItems.EFFECT_CARD_RALLY.get());
+            case AssaultChallengeCardItem.TYPE_ID -> new ItemStack(ModItems.EFFECT_CARD_ASSAULT_CHALLENGE.get());
             case "luxury_feast" -> new ItemStack(ModItems.LUXURY_FEAST.get());
             case "you_have_i_have" -> new ItemStack(ModItems.YOU_HAVE_I_HAVE.get());
             case "express_delivery" -> new ItemStack(ModItems.EXPRESS_DELIVERY.get());
             case "fate_guidance" -> new ItemStack(ModItems.FATE_GUIDANCE_CARD.get());
             case BarricadeCardItem.CARD_TYPE_ID -> new ItemStack(ModItems.EFFECT_CARD_BARRICADE.get());
             case RepulsionCardItem.CARD_TYPE_ID -> new ItemStack(ModItems.EFFECT_CARD_REPULSION.get());
-            case FuCardItem.ACTION_ID -> new ItemStack(ModItems.FU_CARD.get());
-            case HuoCardItem.ACTION_ID -> new ItemStack(ModItems.HUO_CARD.get());
+            case "fu_card" -> new ItemStack(ModItems.FU_CARD.get());
+            case "huo_card" -> new ItemStack(ModItems.HUO_CARD.get());
             default -> new ItemStack(ModItems.EFFECT_CARD_KING_POWER.get());
         };
     }
@@ -207,6 +212,16 @@ public abstract class BaseEffectCardItem extends Item {
         }
     }
 
+    protected boolean isEffectAtLimit(LivingEntity target) {
+        return false;
+    }
+
+    /** Returns false when applying the card should leave its stack and play count untouched. */
+    protected boolean tryApplyEffect(Level level, Player user, LivingEntity applyTo, ItemStack stack) {
+        applyEffect(level, user, applyTo, stack);
+        return true;
+    }
+
     // ── 目标选择器释放(2026-09-25 用户裁决:四张「可对他人使用」的效果牌全部改走选择器,且**手持即选择**)──
     /**
      * 「目标选择器类」效果牌的动作 id(缺省 {@code null} = 自身牌,按下即对自己生效)。
@@ -249,11 +264,11 @@ public abstract class BaseEffectCardItem extends Item {
      * {@link #registerSelectorAction(String, TargetType, boolean, double)})。
      */
     protected static void registerSelectorAction(String actionId, TargetType targetType, boolean allowSelf) {
-        TargetSelectionRegistry.register(new SelectorAction(actionId, targetType, allowSelf, -1.0D));
+        registerSelectorAction(actionId, targetType, allowSelf, -1.0D);
     }
 
     /**
-     * 目标选择器动作注册入口(显式目标类型 + 显式锁定范围;2026-09-19「活体书页 32 格」新增)。
+     * 目标选择器动作注册入口(显式目标类型 + 显式锁定范围)。
      *
      * @param radius 该动作的锁定范围(格),{@code <= 0} = 用配置统一值。**该值同时决定**
      *               客户端准星射线长度 / 半径高亮范围 / 「距目标多远还能确认」,且是**三维距离**
@@ -262,7 +277,18 @@ public abstract class BaseEffectCardItem extends Item {
      */
     protected static void registerSelectorAction(String actionId, TargetType targetType, boolean allowSelf,
                                                  double radius) {
-        TargetSelectionRegistry.register(new SelectorAction(actionId, targetType, allowSelf, radius));
+        registerSelectorAction(actionId, targetType, allowSelf, radius, null);
+    }
+
+    protected static void registerSelectorAction(String actionId, TargetType targetType, boolean allowSelf,
+                                                 double radius, BiPredicate<Player, LivingEntity> targetFilter) {
+        TargetSelectionRegistry.register(new SelectorAction(actionId, targetType, allowSelf, radius, targetFilter));
+    }
+
+    /** A non-null rule opts the action into authoritative target eligibility sync. */
+    public static BiPredicate<Player, LivingEntity> selectorFilter(String actionId) {
+        return actionId != null && TargetSelectionRegistry.get(actionId) instanceof SelectorAction action
+                ? action.targetFilter : null;
     }
 
     /**
@@ -273,7 +299,13 @@ public abstract class BaseEffectCardItem extends Item {
      * @return 是否成功出牌;false 时调用方不得消耗卡牌
      */
     public boolean playFromSelector(ServerPlayer player, LivingEntity target, ItemStack stack) {
-        return tryUseCard(player.level(), player, target, stack);
+        CardPlayResult result = tryUseCard(player.level(), player, target, stack);
+        if (result == CardPlayResult.BLOCKED) {
+            ActionBars.deny(player, "msg.astral_dice.effect_card_selector_blocked");
+        } else if (result == CardPlayResult.EFFECT_REJECTED) {
+            ActionBars.deny(player, effectRejectionMessage());
+        }
+        return result == CardPlayResult.PLAYED;
     }
 
     /**
@@ -300,11 +332,15 @@ public abstract class BaseEffectCardItem extends Item {
         /** 显式声明的锁定范围(格);{@code <= 0} = 用前置库配置统一值 */
         private final double declaredRadius;
 
-        private SelectorAction(String actionId, TargetType targetType, boolean allowSelf, double declaredRadius) {
+        private final BiPredicate<Player, LivingEntity> targetFilter;
+
+        private SelectorAction(String actionId, TargetType targetType, boolean allowSelf, double declaredRadius,
+                               BiPredicate<Player, LivingEntity> targetFilter) {
             this.actionId = actionId;
             this.targetType = targetType == null ? TargetType.PLAYER : targetType;
             this.allowSelf = allowSelf;
             this.declaredRadius = declaredRadius;
+            this.targetFilter = targetFilter;
         }
 
         @Override
@@ -343,14 +379,10 @@ public abstract class BaseEffectCardItem extends Item {
             if (!(pending.stack().getItem() instanceof BaseEffectCardItem card)) return;
             ItemStack live = findHeldCard(player, pending.stack());
             if (live.isEmpty()) {
-                sendActionBar(player, "msg.astral_dice.effect_card_selector_no_card");
+                ActionBars.deny(player, "msg.astral_dice.effect_card_selector_no_card");
                 return;
             }
-            if (!card.playFromSelector(player, target, live)) {
-                // 按下之后出牌锁才被占满/进入冷却 ⇒ 该次出牌作废,卡牌不消耗
-                sendActionBar(player, "msg.astral_dice.effect_card_selector_blocked");
-                return;
-            }
+            if (!card.playFromSelector(player, target, live)) return;
             live.consume(1, player);
         }
     }
@@ -373,15 +405,11 @@ public abstract class BaseEffectCardItem extends Item {
     }
 
     /**
-     * 每 tick(服务端,由 {@code event/PlayerTickEvents#onPlayerTick} 驱动):
-     * **主手手持选择器类效果牌且当前没有选择会话 ⇒ 自动开启会话并登记待执行记录**(2026-09-25 用户裁决)。
-     *
-     * <p>三条门槛与 {@link #useViaSelector} 完全一致(专属校验 → 出牌锁 → 已在选择中),任一不过就
-     * **静默跳过**、留待下一 tick 重试 —— 于是「牌在冷却中时握着不生效,冷却一过自动进入选择态」是
-     * 自然结果,不需要额外的等待提示。松手/换槽由 {@code TargetSelectionManager.tick} 侧的
-     * {@link HoldToSelect#stillHeld} 判定负责关闭会话(此处只负责开)。
+     * 持有选择器类效果牌时，服务端按专属条件、剩余出牌次数和当前选择会话决定是否启动选择器。
+     * 本轮次数用尽后逐 tick 重试，恢复可用次数即可重新选择目标。
      */
     public static void tickHeldSelector(ServerPlayer player) {
+        if (player.isSpectator()) return;
         // 2026-10-29 用户裁决 D4:事件动画窗内不自动开局 —— 静默跳过即可(留待下一 tick 重试),
         // 窗结束那一 tick 自然重开,正好就是「窗结束即可用」;不落手持抑制闩,玩家无需换手。
         if (EventAnimationLock.isAnimating(player)) return;
@@ -409,8 +437,9 @@ public abstract class BaseEffectCardItem extends Item {
         if (card.isExclusive() && !ExclusiveCardUtil.canUse(serverPlayer, stack)) {
             return false;
         }
-        // 临时牌(绿洲女王 nardis):只能由获得者出牌(2026-10-27 用户裁决)
-        if (TemporaryCardUtil.isIllegalHold(stack, serverPlayer)) {
+        // 临时牌(绿洲女王 nardis):只能由获得者出牌
+        if (TemporaryCardUtil.isIllegalHold(stack, serverPlayer)
+                || (TemporaryCardUtil.isTemporary(stack) && !CurioSlotUtil.hasDiceEquipped(serverPlayer))) {
             return false;
         }
         if (EffectCardPeriod.isBlocked(serverPlayer)) {
@@ -419,14 +448,7 @@ public abstract class BaseEffectCardItem extends Item {
         if (TargetSelectionManager.isSelecting(serverPlayer)) {
             return false;
         }
-        return TargetSelectionManager.start(serverPlayer, actionId);
-    }
-
-    /** 目标选择器路径的服务端/客户端反馈(actionbar,沿用本模组的统一发送通道) */
-    private static void sendActionBar(ServerPlayer player, String langKey) {
-        PacketDistributor.sendToPlayer(player, new ActionBarPayload(
-                Component.translatable(langKey).withStyle(ChatFormatting.RED),
-                GameplayConstants.ACTIONBAR_DURATION_TICKS));
+        return TargetSelectionManager.start(serverPlayer, actionId, TemporaryCardUtil.isTemporary(stack));
     }
 
     @Override
@@ -445,7 +467,7 @@ public abstract class BaseEffectCardItem extends Item {
             if (isBlockedOnClient(player, stack)) {
                 return InteractionResult.FAIL;
             }
-        } else if (!tryUseCard(level, player, player, stack)) {
+        } else if (tryUseCard(level, player, player, stack) != CardPlayResult.PLAYED) {
             // 自身牌:实际受益目标恒为自己
             return InteractionResult.FAIL;
         }
@@ -497,11 +519,13 @@ public abstract class BaseEffectCardItem extends Item {
     private boolean isBlockedOnClient(Player player, ItemStack stack) {
         boolean exclusiveBlocked = isExclusive() && !ExclusiveCardUtil.canUse(player, stack);
         if (exclusiveBlocked) return true;
+        if (selectorActionId() == null && isEffectAtLimit(player)) {
+            ActionBars.localDeny(EFFECT_LEVEL_LIMIT_MESSAGE);
+            return true;
+        }
         if (EffectCardPeriod.isBurstFull(player)) {
             int seconds = EffectCardPeriod.getRemainingBlockSeconds(player);
-            player.sendOverlayMessage(
-                    Component.translatable("msg.astral_dice.effect_card_burst_full", seconds)
-                            .withStyle(net.minecraft.ChatFormatting.RED));
+            ActionBars.localDeny("msg.astral_dice.effect_card_burst_full", seconds);
             return true;
         }
         return EffectCardPeriod.isBlocked(player);
@@ -513,36 +537,60 @@ public abstract class BaseEffectCardItem extends Item {
      *
      * @return 是否成功出牌;false 时调用方不得消耗卡片
      */
-    private boolean tryUseCard(Level level, Player player, LivingEntity applyTo, ItemStack stack) {
+    protected String effectRejectionMessage() {
+        return "msg.astral_dice.effect_card_selector_blocked";
+    }
+
+    private enum CardPlayResult {
+        PLAYED, BLOCKED, AT_EFFECT_LIMIT, EFFECT_REJECTED
+    }
+
+    private CardPlayResult tryUseCard(Level level, Player player, LivingEntity applyTo, ItemStack stack) {
         // 专属牌:仅允许获得者使用
         if (isExclusive() && !ExclusiveCardUtil.canUse(player, stack)) {
-            return false;
+            return CardPlayResult.BLOCKED;
         }
-        // 临时牌(绿洲女王 nardis):只能由获得者使用(2026-10-27 用户裁决)
-        if (TemporaryCardUtil.isIllegalHold(stack, player)) {
-            return false;
+        // 临时牌(绿洲女王 nardis):只能由获得者使用
+        if (TemporaryCardUtil.isIllegalHold(stack, player)
+                || (TemporaryCardUtil.isTemporary(stack) && !CurioSlotUtil.hasDiceEquipped(player))) {
+            return CardPlayResult.BLOCKED;
         }
-        // 出牌锁:出牌数上限/冷却/效果待定任一阻止则失败
+        if (isEffectAtLimit(applyTo)) {
+            if (player instanceof ServerPlayer serverPlayer) ActionBars.deny(serverPlayer, EFFECT_LEVEL_LIMIT_MESSAGE);
+            return CardPlayResult.AT_EFFECT_LIMIT;
+        }
+        // 本轮仍有可用次数时，冷却期间也可继续出牌。
         if (EffectCardPeriod.isBlocked(player)) {
-            return false;
+            return CardPlayResult.BLOCKED;
         }
 
         // 施加效果(子类实现)
-        applyEffect(level, player, applyTo, stack);
+        EffectCardPeriod.tick(player);
+        int playNumber = EffectCardPeriod.getPlayCount(player) + 1;
+        int allowance = CardGoals.allowance(player);
+        int growth = EmaSignItem.extraPlaysThisRound(player);
+        boolean temporaryPlay = TemporaryCardUtil.isTemporary(stack);
+        boolean emaExtraPlay = EmaSignItem.qualifiesForExtraPlay(player);
+        boolean regular = !isExclusive() && !TemporaryCardUtil.isTemporary(stack)
+                && !stack.getOrDefault(com.merlinkitsune.astral_dice.component.ModDataComponents.QUIVER_REFUND.get(), false);
+        if (!com.merlinkitsune.astral_dice.item.sign.AiCardActions.play(player, cardTypeId(),
+                EffectCardPeriod.getPlayCount(player), EffectCardPeriod.ordinaryPlays(player), regular,
+                isDamageEffectCard(stack), () -> tryApplyEffect(level, player, applyTo, stack))) {
+            return CardPlayResult.EFFECT_REJECTED;
+        }
 
         // 出牌音效:狂暴/王之力/岿然不动 三张增益牌走专属音效;
         // 其余按**实际受益目标**分流(作用于自身 / 作用于其他人或目标)
+        CardGoals.played(player, cardTypeId(), playNumber, allowance, growth, emaExtraPlay, temporaryPlay);
         playUseSound(level, player, applyTo);
 
         // 出牌登记:立即开始/重置冷却倒计时(冷却与效果分离计算)
+        if (emaExtraPlay) EffectCardPeriod.grantEmaCycleBonus(player);
         EffectCardPeriod.registerPlay(player);
 
         // 可口糖果:每使用一张效果牌触发(治愈+1、回血+1、满血时本轮出牌数+1)
+        com.merlinkitsune.astral_dice.research.ResearchCombat.effectUsed(player);
         CandyChipItem.onEffectCardUsed(player);
-
-        // 电击手套:使用效果牌充能 +1;伤害效果牌且充能 ≥4 时消耗 4 层充能,
-        // 使**该牌本次造成的**远程/魔法伤害同时命中目标 3 格内的其他目标(绑定该次使用;2026-10-05 重写)
-        com.merlinkitsune.astral_dice.item.chip.ElectricGloveChipItem.onEffectCardUsed(player, stack);
 
         // 探天卫星:使用"轨道炮"后本轮出牌数+1(每 1:00 一次)
         if (stack.is(ModItems.ORBITAL_STRIKE_CARD.get())) {
@@ -566,11 +614,9 @@ public abstract class BaseEffectCardItem extends Item {
         // 复制计数钩子(忍者立牌/魔法秘典):全部效果牌均参与,无排除项
         KomachiSignItem.onEffectCardUsed(player, cardTypeId());
         MagicTomeChipItem.onEffectCardUsed(player, cardTypeId());
-        // 魔法箭袋:仅**伤害效果牌**(含活体书页)参与「第一张使用的效果牌」追踪
-        MagicQuiverChipItem.onEffectCardUsed(player, cardTypeId(), stack);
         // 小猪存钱罐筹码:每使用 2 张效果牌获得 3 星币(独立计数)
         PiggyBankChipItem.onEffectCardUsed(player);
-        return true;
+        return CardPlayResult.PLAYED;
     }
 
     /**
@@ -584,11 +630,11 @@ public abstract class BaseEffectCardItem extends Item {
      * 否则会随"这次指定了谁当目标"而漂移。
      */
     private void playUseSound(Level level, Player user, LivingEntity applyTo) {
-        // 2026-10-04 用户裁决：四张「有 FX 的伤害效果牌」（对怪激光 / 对怪板砖 / 轨道炮 / 定向爆破）改用
+        // 四张「有 FX 的伤害效果牌」（对怪激光 / 对怪板砖 / 轨道炮 / 定向爆破）改用
         // **专属释放音效**（源素材 effect_card_use1.wav），由 combat/DamageCardFxScheduler#launch 在
         // FX 起手时播放 ⇒ 此处不再重复播通用出牌音。
         if (isDamageFxCard(cardTypeId())) return;
-        // 2026-09-27 用户裁决：三张增益牌（狂暴 / 王之力 / 岿然不动）之外，**所有效果牌统一**播
+        // 三张增益牌（狂暴 / 王之力 / 岿然不动）之外，**所有效果牌统一**播
         // effect_card_use —— 不再按「对自身 / 对他人」分流（旧 target/self 两条素材已废弃）。
         SoundEvent sound = isBoostCard(cardTypeId())
                 ? ModSounds.BOOST_EFFECT_CARD_USE.get()

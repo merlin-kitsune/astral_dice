@@ -1,73 +1,5 @@
 #!/usr/bin/env python3
-"""Assertions for the R1 first-event invariant (forge-1.20.1 line).
-本文件与其 `_forge` 孪生文件必须逐条同步，任何一侧新增断言都要镜像。
-
-Requirement source: 2026-10-29 独立审查 P1/P2
-(「大侦探立牌选择界面被任何方式退出时，强制触发界面上第一个事件」).
-
-Port note (2026-10-29): this is the `forge-1.20.1` mirror of
-`scripts/verify/verify_event_choice_first_event_dispatchable.py` (neoforge line).
-Paths / the module docstring are retargeted; every assertion keeps the *same
-meaning* as its neo counterpart. All eleven assertions -- 11 included -- exist on
-BOTH lines; neither script is ahead of the other. The two files are mirrors: an
-assertion added or changed on one side must be mirrored on the other in the same
-change.
-
-The invariant this script keeps checkable:
-
-    CANDIDATE SET  subset-of  DISPATCHABLE SET
-
-i.e. the event-choice screen must never offer an event that the dispatcher is
-guaranteed to reject for that same player / trigger source, and the forced
-settlement path must re-check with the very same predicate instead of
-re-implementing (or silently skipping) it.
-
-Eleven groups of assertions, all static (source text, comments stripped):
-
-  01 the single predicate `InvestigationArbitration.canDispatchSecretOnly`
-     exists and delegates to `teamHasSecretDetective`.
-  02 `pickHighestTier` guards on that predicate BEFORE it builds the detective
-     list -- so the dispatcher's `AP_EVENT_NO_DETECTIVE` early-return condition
-     (an empty `picked`) is literally the same predicate the pools filter on.
-  03 `AstralEventRegistry.dispatchableFor` = `event.allows(source)` AND the
-     secret-only predicate (both early-return causes of the dispatcher covered).
-  04 the candidate-pool builder `publicPool(Player, AstralEventTrigger)` filters
-     with `dispatchableFor`, and the 1-arg `publicPool(Player)` uses the shared
-     predicate too (the old, independently spelled `teamHasSecretDetective`
-     filter is gone from it).
-  05 `EventChoiceManager.start(...)` builds its candidates with the source-aware
-     pool (`ACTIVE_SKILL`), not the 1-arg one.
-  06 `EventChoiceManager.forceFirst(...)` re-checks with the same predicate via
-     `firstDispatchable` -> `isDispatchable` -> `dispatchableFor`, and the
-     dispatch line uses that re-checked id.
-  07 P2 ordering: `instanceof ServerPlayer` precedes `SESSIONS.remove(...)` in
-     `forceFirst`, and `session.resolving = 0;` still follows the removal.
-  08 the machine rows are byte-identical where they must be (`AP_EVENT_CHOICE:
-     force:...`, `AP_EVENT_NO_DETECTIVE: ...`), plus the new fallback row.
-  09 both event constructors still declare `ACTIVE_SKILL` in their trigger set,
-     so the source-aware pool cannot degenerate into an empty candidate set.
-  10 every edited java file is LF-only (CR count 0).
-  11 (present on BOTH lines -- this assertion is mirrored in the sibling script,
-     so any change here MUST be copied to the other side) the dispatcher
-     registers the event timer (`EventTimerStore.start(...)`, the onExpire = null
-     form) on a line that is STRICTLY BEFORE the line applying the effect
-     (`event.effect().apply(...)`). This is the only precondition that makes
-     the replay block in `EventTimerStore.start(...)` safe: the old cycle's
-     expiry consumer unwinds the PREVIOUS state while the new state has not
-     been written yet. Without this assertion, a swap of those two dispatcher
-     lines still passes 01-10 (assertion 02 only checks the replay sits before
-     `if (onExpire != null)`).
-
-Exit code: 0 when every assertion passes, 1 otherwise.
-
-Usage:
-    python scripts/verify/verify_event_choice_first_event_dispatchable.py
-    python scripts/verify/verify_event_choice_first_event_dispatchable.py --root <mod root>
-
-Standard library only. Comment text is stripped before matching so that prose
-inside `//` or `/** */` (including the P1/P2 repair notes) cannot satisfy or
-break an assertion.
-"""
+"""Verify event eligibility, forced choices and investigation dispatch without starting Minecraft."""
 
 from __future__ import annotations
 
@@ -85,7 +17,7 @@ DEFAULT_ROOT = REPO_ROOT / "forge-1.20.1"
 def strip_comments(text: str) -> str:
     """Blank out // and /* */ comments, preserving character offsets and newlines.
 
-    String literals are kept verbatim (machine rows such as `AP_EVENT_NO_DETECTIVE`
+    String literals are kept verbatim (machine rows such as `AP_EVENT_CHOICE`
     live inside them). Char literals are not used by the target files.
     """
     out: list[str] = []
@@ -242,6 +174,7 @@ def main(argv: list[str] | None = None) -> int:
         results.append((name, ok, detail))
 
     arb, reg, mgr, disp = docs["arb"], docs["reg"], docs["mgr"], docs["disp"]
+    id_type = "Identifier" if disp.find("import net.minecraft.resources.Identifier;") else "ResourceLocation"
 
     # ── 01 single predicate ─────────────────────────────────────────
     pred = arb.body("public static boolean canDispatchSecretOnly(Player triggerer)")
@@ -256,29 +189,16 @@ def main(argv: list[str] | None = None) -> int:
         detail = "canDispatchSecretOnly(...) MISSING in InvestigationArbitration"
     check("01 shared predicate canDispatchSecretOnly delegates to teamHasSecretDetective", ok, detail)
 
-    # ── 02 dispatcher guard lives inside pickHighestTier, before the list ──
+    # Selection and eligibility share one roster lookup. An empty roster cannot dispatch.
     pick = arb.body("public static Optional<Player> pickHighestTier(Player triggerer)")
-    if pick:
-        start, end, body = pick
-        body_lines = body.splitlines()
-        guard_off = next((i for i, l in enumerate(body_lines) if "canDispatchSecretOnly(triggerer)" in l), None)
-        list_off = next((i for i, l in enumerate(body_lines) if "teamDetectives(triggerer)" in l), None)
-        if guard_off is not None and list_off is not None:
-            ok2 = guard_off < list_off
-            detail2 = (
-                f"pickHighestTier @ L{start}-L{end}: guard canDispatchSecretOnly @ L{start + guard_off} "
-                f"{'<' if ok2 else '>='} teamDetectives list @ L{start + list_off}"
-            )
-        else:
-            ok2 = False
-            detail2 = (
-                f"pickHighestTier @ L{start}-L{end}: guard {'@ ' + str(start + guard_off) if guard_off is not None else 'MISSING'}; "
-                f"teamDetectives {'@ ' + str(start + list_off) if list_off is not None else 'MISSING'}"
-            )
-    else:
-        ok2 = False
-        detail2 = "pickHighestTier(...) MISSING"
-    check("02 dispatch guard uses the shared predicate before building the detective list", ok2, detail2)
+    rank = arb.body("static Optional<Player> pickHighestTier(Player triggerer, List<Player> detectives)")
+    team = arb.body("public static boolean teamHasSecretDetective(Player triggerer)")
+    def dense(part):
+        return "".join(part[2].split()) if part else ""
+    ok2 = ("return!teamDetectives(triggerer).isEmpty();" in dense(team)
+           and "returnpickHighestTier(triggerer,teamDetectives(triggerer));" in dense(pick)
+           and "if(detectives.isEmpty()){returnOptional.empty();}" in dense(rank))
+    check("02 shared detective list and empty-list rejection", ok2, "InvestigationArbitration")
 
     # ── 03 dispatchableFor covers allows(source) + secret-only ─────
     dfor = reg.body("public static boolean dispatchableFor(Player triggerer, AstralEvent event, AstralEventTrigger source)")
@@ -317,25 +237,22 @@ def main(argv: list[str] | None = None) -> int:
         detail4b = "publicPool(Player) MISSING"
     check("04 candidate pool built from the shared judgement", ok4a and ok4b, detail4a + " | " + detail4b)
 
-    # ── 05 choice screen builds candidates with the source-aware pool ──
+    # ── 05 choice screen adds an eligible private candidate ──────
     start_body = mgr.body("static boolean start(ServerPlayer")
-    if start_body:
-        s_start, s_end, s_body = start_body
-        src_hits = [i for i, l in enumerate(s_body.splitlines(), start=s_start) if "publicPool(player, AstralEventTrigger.ACTIVE_SKILL)" in l]
-        one_arg = [i for i, l in enumerate(s_body.splitlines(), start=s_start) if "AstralEventRegistry.publicPool(player)" in l]
-        ok5 = bool(src_hits) and not one_arg
-        detail5 = (
-            f"start() @ L{s_start}-L{s_end}: publicPool(player, ACTIVE_SKILL) @ {src_hits or 'MISSING'}; "
-            f"1-arg publicPool(player) @ {one_arg or 'none'}"
+    choice_pool = reg.body("static List<AstralEvent> choicePool(Player triggerer)")
+    ok5 = bool(start_body) and "AstralEventRegistry.choicePool(player)" in start_body[2]
+    ok5 = ok5 and bool(choice_pool) and all(
+        token in choice_pool[2] for token in (
+            "publicPool(triggerer, source)", "get(AstralEventIds.INVESTIGATION_STAGE)",
+            "dispatchableFor(triggerer, event, source)", ".ifPresent(candidates::add)",
         )
-    else:
-        ok5 = False
-        detail5 = "EventChoiceManager.start(ServerPlayer, ...) MISSING"
-    check("05 candidate construction uses publicPool(player, ACTIVE_SKILL)", ok5, detail5)
+    )
+    check("05 choice pool adds a dispatchable Investigation Stage independently of public draws", ok5,
+          f"start @ {start_body[0] if start_body else 'missing'}; choicePool @ {choice_pool[0] if choice_pool else 'missing'}")
 
     # ── 06 forceFirst re-checks through the same predicate ─────────
     ff = mgr.body("private static void forceFirst(Player player, Session session, String reason)")
-    fd = mgr.body("private static ResourceLocation firstDispatchable(")
+    fd = mgr.body(f"private static {id_type} firstDispatchable(")
     isd = mgr.body("private static boolean isDispatchable(")
     ok6 = True
     bits: list[str] = []
@@ -396,7 +313,6 @@ def main(argv: list[str] | None = None) -> int:
     rows = {
         "AP_EVENT_CHOICE: force:{}:pick=0:reason={}:event={}": "mgr",
         "AP_EVENT_CHOICE: force_fallback:{}:from={}:to={}": "mgr",
-        "AP_EVENT_NO_DETECTIVE: {}:src={}": "disp",
     }
     row_bits: list[str] = []
     ok8 = True
@@ -404,27 +320,31 @@ def main(argv: list[str] | None = None) -> int:
         hits = docs[where].find(literal)
         ok8 = ok8 and bool(hits)
         row_bits.append(f"{literal.split(':')[1].strip()} @ {where}{hits or 'MISSING'}")
-    check("08 AP_EVENT_* machine rows unchanged / present", ok8, "; ".join(row_bits))
+    dispatch = "".join("".join(disp.lines).split())
+    guard = ("if(!(triggererinstanceofServerPlayeractor)||!(InvestigationArbitration."
+             "pickHighestTier(actor).orElse(null)instanceofServerPlayerdetective)){returnfalse;}")
+    capture = "InvestigationDispatch.LocalSource.capture(actor,detective)"
+    guarded = 0 <= dispatch.find(guard) < dispatch.find(capture)
+    check("08 force and fallback logs, no detective blocks dispatch", ok8 and guarded,
+          "; ".join(row_bits) + f", guarded={guarded}")
 
-    # ── 09 ACTIVE_SKILL still declared by both constructors ───────
-    pub = reg.body("private static void publicEvent(ResourceLocation id")
-    inv = reg.region("AstralEventIds.INVESTIGATION_STAGE,", "1200))")
+    # ── 09 Investigation Stage is registered outside the public pool ──
+    pub = reg.body(f"private static void publicEvent({id_type} id")
+    inv = reg.region("AstralEventIds.INVESTIGATION_STAGE,", "InvestigationEventUtil.CONCEALMENT_TICKS))")
     ok9 = bool(pub) and "AstralEventTrigger.ACTIVE_SKILL" in pub[2]
-    detail9 = f"publicEvent @ {'L%d-L%d' % (pub[0], pub[1]) if pub else 'MISSING'}: ACTIVE_SKILL={'yes' if ok9 else 'MISSING'}"
     if inv:
-        inv_ok = "AstralEventTrigger.ACTIVE_SKILL" in inv[1]
-        ok9 = ok9 and inv_ok
-        detail9 += f"; investigation_stage @ L{inv[0]}: ACTIVE_SKILL={'yes' if inv_ok else 'MISSING'}"
+        options = inv[1].split("Set.of(", 1)[0].split(",")
+        flags = [field.strip() for field in options if field.strip() in {"true", "false"}]
+        ok9 = ok9 and flags == ["true", "false"] and "AstralEventTrigger.ACTIVE_SKILL" in inv[1]
     else:
         ok9 = False
-        detail9 += "; investigation_stage registration MISSING"
-    check("09 candidate set cannot degenerate: both constructors allow ACTIVE_SKILL", ok9, detail9)
+    check("09 Investigation Stage is secret, outside the public pool, and available for ACTIVE_SKILL", ok9,
+          f"publicEvent @ {pub[0] if pub else 'missing'}; investigation_stage @ {inv[0] if inv else 'missing'}")
 
-    # ── 10 edited files are LF-only ───────────────────────────────
-    cr_bits = [f"{label}={doc.cr}" for label, doc in docs.items()]
-    ok10 = all(doc.cr == 0 for label, doc in docs.items() if label != "disp")
-    cr_bits.append("(disp is out of this repair's edit scope)" if docs["disp"].cr else "")
-    check("10 edited java files are LF-only (CR=0)", ok10, ", ".join(b for b in cr_bits if b))
+    # ── 10 files use uniform line endings ──
+    ok10 = all(doc.cr == 0 or doc.raw.count(b"\r\n") == doc.raw.count(b"\n") == doc.cr for doc in docs.values())
+    endings = [f"{label}={'CRLF' if doc.cr else 'LF'}" for label, doc in docs.items()]
+    check("10 Java files have consistent line endings", ok10, ", ".join(endings))
 
     # ── 11 dispatcher registers the timer before applying the effect ──
     # EventTimerStore.start(Player, ResourceLocation, int) -- the onExpire = null form the

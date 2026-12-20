@@ -6,15 +6,10 @@
   --feature <功能名> 按既有功能回归生成（从 CHANGELOG_ZH.md 找命中条目）
   --spec "<描述>"   按用户描述生成（可机械判定的部分留 TODO，其余降级为 vision）
 
-机器行：MT_GEN: OK — <json> + <md> / MT_GEN_NEXT: 执行 …
+机器行：MT_GEN: OK — <json> + <md> / MT_GEN_NEXT: 补齐功能断言并通过严格校验后，执行 …
 参数错误：MT_ERROR: … 退出 2；生成的条目过不了 lib/mt_case.py 校验：MT_GEN: ERROR — … 退出 2。
 
-与 ps1 的差异（有意，仅两处，均为「资产已 bash 化」的必然结果）：
-  * MT_GEN_NEXT 里的复跑命令由旧编排器命令改为 bash scripts/test/mt.sh …
-    （旧入口已退役；机器行前缀与语义不变，只是宿主换成本仓现役的 bash 测试台）。
-  * 增加 -h/--help（ps1 没有该开关；本仓约定每个 python 入口 --help 退出 0）。
-
-本文件不调用任何外部脚本资产，也不做模块导入。
+生成结果仅作模板，执行前须按功能补齐可观测断言。
 """
 
 import hashlib
@@ -36,22 +31,22 @@ AGENTS = os.path.join(ROOT, "AGENTS.md")
 CATEGORY_RULES = [
     ("chip", {
         "keywords": ("chip", "筹码"),
-        "asserts": [{"type": "kubejs"}, {"type": "crash"}],
-        "notes": "筹码需核对：配方两档互不越界、tooltip 染色（非时间数值黄/时间蓝）、创造栏顺序、手册条目与 lang 双版本同步",
+        "asserts": [{"type": "crash"}],
+        "notes": "筹码需核对：研究权限、商店候选、装备效果、提示染色及三线语言键",
     }),
     ("sign", {
         "keywords": ("sign", "立牌"),
-        "asserts": [{"type": "log", "pattern": "TS_EQUIP_OK"}, {"type": "crash"}],
-        "notes": "立牌需核对：J 进入选择、施加效果与冷却、旧机制无残留、玩家目标规则",
+        "asserts": [{"type": "crash"}],
+        "notes": "立牌需核对：当前主动技能键进入选择、施加效果与冷却、旧机制无残留、玩家目标规则",
     }),
     ("dice", {
         "keywords": ("dice", "骰子"),
-        "asserts": [{"type": "kubejs"}, {"type": "crash"}],
-        "notes": "骰子需核对：星级决定卡牌格数（0★4/1★6/2★8/3★12，攻防各半）",
+        "asserts": [{"type": "crash"}],
+        "notes": "骰子需核对：各星级攻防槽位、费用与筹码栏容量",
     }),
     ("effect_card", {
         "keywords": ("effect_card", "效果牌"),
-        "asserts": [{"type": "crash"}, {"type": "kubejs"}],
+        "asserts": [{"type": "crash"}],
         "notes": "效果牌需核对：冷却统一由 EffectCardPeriod 管理、命名规范、手册条目",
     }),
     ("recipe", {
@@ -109,15 +104,6 @@ def changelog_hits(feature, limit=5):
     return lines[-limit:]
 
 
-def build_header(body):
-    """Get-MtGenHeader：ps1 里是死代码（定义但从未调用），为 1:1 对齐保留。"""
-    return [
-        "// 由 mt_gen_case.py 生成；可手工调整后复跑。",
-        "// 断言优先选择可机械判定的类型（log/absent/crash/kubejs/mixin）；",
-        "// 视觉类一律降级为 vision（判定交视觉模型），不得用像素硬编码判定。",
-    ] + list(body)
-
-
 def gen_new(version, target):
     category, rule = classify(target)
     return {
@@ -125,14 +111,9 @@ def gen_new(version, target):
         "title": "新增内容 " + target + " 的可用性与规范一致性（" + category + "）",
         "version": version,
         "target": {"type": "new-content", "ref": target, "category": category},
-        "fixtures": {"kubejs": []},
-        "setup": [
-            {"op": "inject_command", "command": "/clear Dev"},
-            {"op": "wait", "ms": 300},
-        ],
+        "channel": "autojs",
         "steps": [
             {"op": "inject_command", "command": "/give Dev astral_dice:" + target},
-            {"op": "wait", "ms": 600},
             {"op": "screenshot", "tag": target + "_given"},
         ],
         "asserts": list(rule["asserts"]) + [
@@ -153,16 +134,11 @@ def gen_feature(version, feature):
         "title": "既有功能回归：" + feature,
         "version": version,
         "target": {"type": "existing-feature", "ref": feature},
-        "fixtures": {"kubejs": []},
-        "setup": [
-            {"op": "inject_command", "command": "/clear Dev"},
-            {"op": "wait", "ms": 300},
-        ],
+        "channel": "autojs",
         "steps": [
-            {"op": "kubejs_reload"},
             {"op": "note", "text": "按 CHANGELOG 条目复现该功能的最小操作路径"},
         ],
-        "asserts": [{"type": "crash"}, {"type": "kubejs"}],
+        "asserts": [{"type": "crash"}],
         "evidence": [],
         "notes": notes,
         "on_fail": "keep_game_running",
@@ -186,8 +162,7 @@ def gen_spec(version, spec_text):
         "title": "用户指定：" + spec_text[:60],
         "version": version,
         "target": {"type": "user-specified", "ref": spec_text},
-        "fixtures": {"kubejs": []},
-        "setup": [{"op": "note", "text": "按用户描述拆分的最小前置"}],
+        "channel": "autojs",
         "steps": [{"op": "note", "text": "在此填入可执行步骤（封闭原语）"}],
         "asserts": [
             {"type": "crash"},
@@ -195,7 +170,7 @@ def gen_spec(version, spec_text):
         ],
         "evidence": [],
         "notes": [
-            "描述驱动生成：可机械判定的部分请改为 log/absent/kubejs 断言；",
+            "描述驱动生成：可机械判定的部分请改为 log/absent/eval/state 断言；",
             "无法机械判定的保留为 vision，并在报告中标注需人工复核。",
         ],
         "on_fail": "keep_game_running",
@@ -265,8 +240,8 @@ def write_case(case, dry_run):
         return EXIT_ERROR
 
     mc.write_mt_line("MT_GEN: OK — " + case_id + ".json + " + case_id + ".md")
-    mc.write_mt_line("MT_GEN_NEXT: 执行 bash scripts/test/mt.sh --version " + str(case.get("version", ""))
-                     + " --case cases/" + case_id + ".json")
+    mc.write_mt_line("MT_GEN_NEXT: 补齐功能断言并通过严格校验后，执行 bash scripts/test/win/mt.sh --version " + str(case.get("version", ""))
+                     + " --phase cases --case scripts/test/cases/" + case_id + ".json")
     return mc.MT_EXIT_PASS
 
 

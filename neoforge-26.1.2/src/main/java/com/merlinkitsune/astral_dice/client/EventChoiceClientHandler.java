@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.client;
 
+import com.merlinkitsune.astral_dice.event.EventChoicePage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
 
@@ -14,7 +15,7 @@ import net.minecraft.resources.Identifier;
  * {@code net.minecraft.client.gui.screens.Screen}），这些**客户端专属类型就会进 payload 类的常量池**，
  * 专用服务端在 {@code RuntimeDistCleaner.processClassWithFlags} 阶段加载该 payload 类时即抛
  * 「Attempted to load class net/minecraft/client/gui/screens/Screen for invalid dist DEDICATED_SERVER」
- * 直接崩服（2026-10-11 实机确证）。
+ * 直接崩服。
  *
  * <p>运行期 dist 判断（{@code FMLEnvironment.getDist() == Dist.CLIENT}）挡得住「执行」、**挡不住「符号解析」**：
  * 与 {@code client/ClientKeyNames} 完全同一口径。把界面开关逻辑收到本类（只在 {@code client/} 包内、
@@ -31,10 +32,18 @@ public final class EventChoiceClientHandler {
 
     /** 打开（或顶替）事件选择界面；重新投递时直接顶替旧界面。 */
     public static void open(int token, Identifier firstEvent, Identifier secondEvent,
-                            int firstDurationTicks, int secondDurationTicks, int timeoutTicks) {
-        Minecraft.getInstance().setScreen(
+                            int firstDurationTicks, int secondDurationTicks, int timeoutTicks, EventChoicePage page) {
+        Minecraft mc = Minecraft.getInstance();
+        if (page == EventChoicePage.REFRESHED) {
+            // 不能重开已被 ESC、切维度或新界面关闭的选择器。
+            if (mc.screen instanceof EventChoiceScreen screen && screen.token() == token) {
+                screen.replaceChoices(firstEvent, secondEvent, firstDurationTicks, secondDurationTicks, timeoutTicks);
+            }
+            return;
+        }
+        mc.setScreen(
                 new EventChoiceScreen(token, firstEvent, secondEvent, firstDurationTicks, secondDurationTicks,
-                        timeoutTicks));
+                        timeoutTicks, page));
     }
 
     /** 服务端权威倒计时同步：仅当当前界面就是同一 token 的选择界面时更新剩余 tick。 */

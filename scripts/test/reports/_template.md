@@ -1,50 +1,19 @@
-# Astral Dice 目标选择器自动化测试报告模板
+# Astral Dice 验证记录模板
 
-- **分支**: 1.21.1-targetselector
-- **日期**: {{DATE}}
-- **环境**: neoforge-1.21.1/run/1.21.1(dev 本体, quickplay=testworld)
-- **兼容模组**: Sodium sodium-neoforge-0.8.13+mc1.21.1.jar / Iris iris-neoforge-1.8.14-beta.1+mc1.21.1.jar
-- **桌面驱动**: DSH `dsh-computer-use` 插件（2026-10-18 起；computer-control-mcp 已退役）
+仅在本轮证据目录填写副本。模板本身不表示任何项目已通过。
 
-## 执行步骤结果
+| 基线 | 实际值 |
+| --- | --- |
+| 分支、提交、加载器与 Java | 待填 |
+| 开发环境或生产包、模组版本和 SHA-256 | 待填 |
+| 世界、前置、可选联动、光影与分辨率 | 待填 |
+| AutoJS 两端状态与测试对象 | 待填 |
+| 生物 AI 控制及对照证据 | 未验证 |
 
-| 步骤 | 内容 | 结果 |
-|---|---|---|
-| 1 | 构建 + pushToDevRun + Sodium/Iris 安装 |  |
-| 2 | prepare_world(超平坦/创造/允许命令) |  |
-| 3 | runClient quickplay=testworld 进入世界 |  |
-| 4 | MCP 自检(status/tools) |  |
-| 5~17 | TC1~TC13(见下) |  |
-| 18 | 日志/截图收集 + 关闭游戏 |  |
+| 场景 | 操作 | 预期 | 实测 | 结论 | 证据相对路径 |
+| --- | --- | --- | --- | --- | --- |
+| 待填 | | | | 未验证 | |
 
-## TC 结果
+## 异常和收尾
 
-| TC | 场景 | 断言 | 结果 |
-|---|---|---|---|
-| TC1 | 触发+HUD | /astral_dice targetselect enemy → 日志 start + 截图 OCR「目标选择中」 |  |
-| TC2 | 敌对高亮 | 召唤 NoAI 掠夺者 → 截图红色描边 |  |
-| TC3 | 友方/中立高亮 | 驯服狼/村民(living) → 绿/黄描边 |  |
-| TC4 | 右键确认 | rclick → confirm SUCCESS + ActionBar 回显 |  |
-| TC5 | Enter 确认 | enter → 同上 |  |
-| TC6 | 无效目标 | enemy 模式指村民 → 无高亮 + 提示 |  |
-| TC7 | Esc 取消 | escape → HUD 消失、无暂停界面 |  |
-| TC8 | J 取消 | j → HUD 消失 |  |
-| TC9 | 输入锁定+移动 | e/t/f3 被拦截图 + W 移动坐标变化 |  |
-| TC10 | 半径 | 10 格可/20 格不可;改 32;写 40 回落 32 |  |
-| TC11 | Sodium+Iris 兼容 | 全流程高亮/HUD 正常、无 crash、无 Iris 异常 |  |
-| TC12 | 回归 | 退出选择后左键攻击正常 |  |
-| TC13 | 桌面驱动健康 | computer-use 插件自检 OK + 截屏/OCR 可用 |  |
-
-## 关键日志标记
-
-```
-(粘贴 latest.log 中 [Astral Dice][TargetSelection*] 关键行)
-```
-
-## 崩溃/异常
-
-- crash-reports: 无
-- latest.log ERROR 堆栈: 无
-- kubejs server.log: 0 errors
-
-## 结论
+列出首个异常、干扰因素、复测结果、尚未覆盖的配置及清理状态。用户中断单列。

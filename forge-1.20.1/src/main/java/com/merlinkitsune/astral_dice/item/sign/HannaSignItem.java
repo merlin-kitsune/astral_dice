@@ -1,5 +1,10 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
+import com.merlinkitsune.astral_dice.advancement.Attempt;
+import com.merlinkitsune.astral_dice.advancement.TrialGoals;
+import com.merlinkitsune.astral_dice.advancement.Adv;
+
+import com.merlinkitsune.astral_dice.combat.RadiusTargets;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.astral_dice.combat.DiceCombatEvents;
@@ -10,6 +15,7 @@ import com.merlinkitsune.astral_dice.effect.HannaFloatEffect;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
 import com.merlinkitsune.starengine.event.EffectTimerGuard;
 import com.merlinkitsune.astral_dice.item.ModItems;
+import com.merlinkitsune.astral_dice.item.chip.TransferRewards;
 import com.merlinkitsune.starengine.event.ModEffectRemoval;
 import com.merlinkitsune.starengine.item.CuriosCompat;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -34,19 +40,17 @@ import com.merlinkitsune.starengine.combat.PartyRelations;
 import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
 
 /**
- * 人偶师立牌(hanna,稀有)1.20.1 Forge 移植版。
+ * 人偶师立牌(hanna,奇特)1.20.1 Forge 移植版。
  *
  * <h3>被动「幻想千金」</h3>
  * <ul>
  *   <li><b>战斗骰点 = 6</b> ⇒ 佩戴者获得 {@value #COIN_ON_SIX} 星币;</li>
- *   <li><b>路过友方玩家</b>(水平距离 ≤ {@value #PASS_RADIUS} 格,用户 2026-09-21 裁决;
- *       <b>脚底高差 ≤ {@value #PASS_VERTICAL_WINDOW} 格</b>,用户 2026-09-22 裁决 —— 「路过」只认同一层,
- *       上下台阶算,跨 2 格以上的高台/坑洞不算)⇒ 该玩家获得
+ *   <li><b>路过友方玩家</b>（三维距离不超过 {@value #PASS_RADIUS} 格）时，对方获得
  *       {@value #COIN_ON_PASS} 星币,佩戴者获得 1 层「人偶制作」;
  *       <b>若佩戴者处于「魔女漂浮」</b> ⇒ 该玩家改为获得 {@value #COIN_ON_PASS_FLOAT} 星币;</li>
- *   <li>「人偶制作」达 {@value #MAX_CRAFT} 层 ⇒ **归零**并转为「人偶完成」(用户裁决);
+ *   <li>「人偶制作」达 {@value #MAX_CRAFT} 层 ⇒ **归零**并转为「人偶完成」;
  *       此后路过友方玩家使该玩家**额外**获得 迅捷 II (1:00) 与 {@value #COIN_ON_COMPLETE} 星币;</li>
- *   <li>本被动**整体**每 {@value #PASSIVE_INTERVAL_TICKS} tick(= 1:00)仅触发 1 次。</li>
+ *   <li>掷 6 和路过友方分别每 {@value #PASSIVE_INTERVAL_TICKS} tick(= 1:00)仅触发 1 次。</li>
  * </ul>
  *
  * <h3>被动「挚友祝福」</h3>
@@ -54,7 +58,7 @@ import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
  * 每 {@value #PASSIVE_INTERVAL_TICKS} tick(= 1:00)仅触发 1 次(**与「幻想千金」各自独立计时**)。
  *
  * <h3>主动「漂浮魔法」</h3>
- * 使自身获得「魔女漂浮」(1:00);四条语义中移速 +20% 在 {@link HannaFloatEffect} 的属性修饰器里,
+ * 使自身获得「魔女漂浮」({@value #FLOAT_DURATION_SECONDS} 秒);四条语义中移速 +20% 在 {@link HannaFloatEffect} 的属性修饰器里,
  * 其余三条(掉落免疫 / 近战闪避 / 禁用末影珍珠)由本类的事件处理。
  *
  * <p><b>平台差异(与 1.21.1 逐字等价)</b>:
@@ -62,7 +66,7 @@ import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
  *   <li>{@code @Mod.EventBusSubscriber}(非 {@code @EventBusSubscriber});</li>
  *   <li>1.21.1 的 {@code LivingIncomingDamageEvent} ↔ 本线 {@code LivingAttackEvent},并按本仓既定口径
  *       补一步 {@code DiceCombatEvents#isImmuneToDamage} 复刻 1.21.1 的事件阶段(照
- *       {@code onMosesBrokenDodge} 的「平台差异补位」);</li>
+ *       {@code isImmuneToDamage} 的「平台差异补位」);</li>
  *   <li>Curios 经 {@link CuriosCompat#getCuriosInventory} 统一为 {@code Optional};</li>
  *   <li>效果注册项是 {@code RegistryObject} ⇒ 一律 {@code .get()}(见 {@link HannaDollCraftEffect} 的同类注释)。</li>
  * </ul>
@@ -72,7 +76,6 @@ import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
 @net.minecraftforge.fml.common.Mod.EventBusSubscriber(modid = AstralDiceMod.MODID)
 public class HannaSignItem extends BaseSignItem implements SignHooks.DiceRollResult {
 
-    /** 立牌注册 id */
     public static final String SIGN_ID = AstralDiceMod.MODID + ":hanna_sign";
     /** 「挚友祝福」的判定目标立牌 = 怪力侦探(sherry),按注册 id 字符串匹配 */
     public static final String SHERRY_SIGN_ID = AstralDiceMod.MODID + ":sherry_sign";
@@ -81,19 +84,14 @@ public class HannaSignItem extends BaseSignItem implements SignHooks.DiceRollRes
     public static final int MAX_CRAFT = 7;
     /** 「路过友方玩家」的判定半径(格) —— 用户 2026-09-21 裁决 */
     public static final double PASS_RADIUS = 3.0D;
-    /** 「路过」判定的**竖直窗口**(格,以双方**脚底**之差计) —— 用户 2026-09-22 裁决。
-     *  候选集用的 `inflate(PASS_RADIUS)` 是三轴同时膨胀的 AABB,竖直容差实为「脚底 −3 … +4.8」
-     *  ——比水平还宽,站上 4 格高台也会「路过」地面玩家(实机取证:+4 格被接受、+6 格被拒绝)。
-     *  技能语义是「**路过**」,只允许同一层(含跳跃与上下台阶),故在粗筛后再做这层精筛。 */
-    public static final double PASS_VERTICAL_WINDOW = 2.0D;
-    /** 两个被动各自的触发间隔 = 1:00 */
+    /** 掷 6、路过友方、挚友祝福各自的触发间隔 = 1:00 */
     public static final int PASSIVE_INTERVAL_TICKS = 1200;
     /** 「人偶完成」附加给友方的迅捷 II 时长 = 1:00 */
     public static final int COMPLETE_BUFF_TICKS = 1200;
     /** 「挚友祝福」给目标的力量 / 抗性提升时长 = 1:00 */
     public static final int BLESSING_BUFF_TICKS = 1200;
     /** 主动「魔女漂浮」时长(秒) —— 只用于 javadoc 引用 */
-    public static final int FLOAT_DURATION_SECONDS = 60;
+    public static final int FLOAT_DURATION_SECONDS = HannaFloatEffect.DURATION_TICKS / 20;
 
     /** 骰点 = 6 时给佩戴者的星币数 */
     public static final int COIN_ON_SIX = 1;
@@ -108,9 +106,7 @@ public class HannaSignItem extends BaseSignItem implements SignHooks.DiceRollRes
         super(properties);
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  「人偶制作」层数 / 「人偶完成」状态(真值 = 附件;效果只是镜像)
-    // ══════════════════════════════════════════════════════════════════════════
 
     /** 当前「人偶制作」层数(0..{@link #MAX_CRAFT} − 1) */
     public static int getCraftLayers(Player holder) {
@@ -167,7 +163,6 @@ public class HannaSignItem extends BaseSignItem implements SignHooks.DiceRollRes
         }
     }
 
-    /** 玩家是否佩戴人偶师立牌 */
     public static boolean isEquipped(Player player) {
         return SignEquipCheck.isEquipped(player, ModItems.HANNA_SIGN.get());
     }
@@ -176,6 +171,10 @@ public class HannaSignItem extends BaseSignItem implements SignHooks.DiceRollRes
     protected void onCurioTick(SlotContext slotContext, ItemStack stack) {
         if (!(slotContext.entity() instanceof Player player)) return;
         if (player.level().isClientSide()) return;
+        if (EmaSignItem.beginTeammateEquip(player)) {
+            addCraftLayers(player, EmaSignItem.HANNA_INITIAL_LAYERS);
+            TrialGoals.equip(player);
+        }
         // 层数镜像每 tick 校正(死亡重生后附件与效果都丢了 ⇒ 这里只保证"佩戴中"的显示正确)
         int layers = getCraftLayers(player);
         if (HannaDollCraftEffect.getStacks(player) != layers) {
@@ -189,6 +188,7 @@ public class HannaSignItem extends BaseSignItem implements SignHooks.DiceRollRes
     /** 卸下立牌:清「人偶制作」层数、「人偶完成」状态与两者的显示效果 */
     @Override
     protected void clearSignData(Player player, ItemStack stack) {
+        EmaSignItem.endTeammateEquip(player);
         super.clearSignData(player, stack);
         ModAttachments.setHannaDollCraftLayers(player, 0);
         ModAttachments.setHannaDollComplete(player, false);
@@ -196,9 +196,17 @@ public class HannaSignItem extends BaseSignItem implements SignHooks.DiceRollRes
         ModEffectRemoval.remove(player, ModEffects.HANNA_DOLL_COMPLETE.get());
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  主动「漂浮魔法」
-    // ══════════════════════════════════════════════════════════════════════════
+
+    @Override
+    protected boolean startActiveLockOnUse(Player player, long now) {
+        return lockForEffect(player, now, player.getEffect(ModEffects.HANNA_FLOAT.get()));
+    }
+
+    @Override
+    protected boolean isGateEffectActive(Player player) {
+        return player.hasEffect(ModEffects.HANNA_FLOAT.get());
+    }
 
     @Override
     protected InteractionResultHolder<ItemStack> handleUse(Level level, Player player, ItemStack stack) {
@@ -207,14 +215,13 @@ public class HannaSignItem extends BaseSignItem implements SignHooks.DiceRollRes
         }
         // 有限时长效果经 EffectTimerGuard 记账 ⇒ HUD 计时器严格 20 t/s
         PlayerEffectProtection.apply(player, new MobEffectInstance(ModEffects.HANNA_FLOAT.get(),
-                HannaFloatEffect.DURATION_TICKS, 0, false, true, true));
+                SignSkillUpgrade.HANNA_FLOAT_TICKS.value(stack, HannaFloatEffect.DURATION_TICKS), 0, false, true, true));
+        Attempt.begin(player, "floating");
         sendSignActionBar(player, "msg.astral_dice.hanna_float");
         return InteractionResultHolder.success(stack);
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  被动「幻想千金」:骰点 = 6
-    // ══════════════════════════════════════════════════════════════════════════
 
     /**
      * 骰点结果处理(由 {@code combat/DiceCombatEvents} 在攻击方骰点定稿后调用,与风水师立牌同挂点):
@@ -226,7 +233,7 @@ public class HannaSignItem extends BaseSignItem implements SignHooks.DiceRollRes
         if (player == null || player.level().isClientSide()) return;
         if (dice != 6) return;
         if (!isEquipped(player)) return;
-        if (!tryUseFantasyCooldown(player)) return;
+        if (!tryUseRollCooldown(player)) return;
         giveCoins(player, COIN_ON_SIX);
         sendSignActionBar(player, "msg.astral_dice.hanna_dice_coin", COIN_ON_SIX);
     }
@@ -238,94 +245,88 @@ public class HannaSignItem extends BaseSignItem implements SignHooks.DiceRollRes
         onDiceRollResult(player, dice);
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  被动「幻想千金」+「挚友祝福」:路过判定
-    // ══════════════════════════════════════════════════════════════════════════
 
     /**
      * 路过判定(由 {@code event/PlayerTickEvents} 的玩家 tick 每 tick 驱动)。
      *
-     * <p>两条被动**各自独立**的 1:00 冷却:冷却未到即整体早退;冷却已到时扫描 {@value #PASS_RADIUS}
+     * <p>路过友方和挚友祝福分别计时，两项都在冷却时跳过扫描。任一可用时扫描 {@value #PASS_RADIUS}
      * 格内的玩家,命中则结算并立刻写入该被动的冷却。
      *
      * <p><b>「每 1:00 仅触发 1 次」的实现口径</b>:一次触发最多结算**一名**玩家(取距离最近者),
      * 随后该被动进入 1:00 冷却。
      */
+    public static boolean blessed(Player player) {
+        return player.hasEffect(MobEffects.DAMAGE_BOOST) && player.hasEffect(MobEffects.DAMAGE_RESISTANCE);
+    }
     public static void tickPassing(Player wearer) {
         if (wearer == null || wearer.level().isClientSide()) return;
         if (!isEquipped(wearer)) return;
         long now = wearer.level().getGameTime();
-        // inflate(PASS_RADIUS) 只当**粗筛**(它三轴同时膨胀、竖直容差达「脚底 −3 … +4.8」,
-        // 不能直接当命中判据);随后由 isWithinPassWindow 做「水平 ≤ 半径 + 脚底高差 ≤ 窗口」的精筛。
-        List<Player> nearby = wearer.level().getEntitiesOfClass(Player.class,
-                wearer.getBoundingBox().inflate(PASS_RADIUS),
-                p -> p != wearer && p.isAlive() && isWithinPassWindow(wearer, p));
+        boolean blessingReady = now >= ModAttachments.getHannaBlessingCooldownEnd(wearer);
+        boolean passReady = now >= ModAttachments.getHannaPassCooldownEnd(wearer);
+        if (!blessingReady && !passReady) return;
+        List<Player> nearby = RadiusTargets.find(wearer.level(), Player.class, wearer.position(), PASS_RADIUS,
+                p -> p != wearer && p.isAlive());
 
         // ① 挚友祝福:路过装备「怪力侦探」立牌的玩家
-        if (now >= ModAttachments.getHannaBlessingCooldownEnd(wearer)) {
+        Player blessed = null;
+        if (blessingReady) {
             Player sherryWearer = nearest(nearby, wearer, p -> wearsSign(p, SHERRY_SIGN_ID));
             if (sherryWearer != null) {
                 PlayerEffectProtection.apply(sherryWearer, new MobEffectInstance(MobEffects.DAMAGE_BOOST,
                         BLESSING_BUFF_TICKS, 1, false, true));
                 PlayerEffectProtection.apply(sherryWearer, new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE,
                         BLESSING_BUFF_TICKS, 0, false, true));
+                int previous = SherrySignItem.getLayers(sherryWearer);
                 SherrySignItem.addLayers(sherryWearer, 1);
+                if (blessed(sherryWearer)) {
+                    blessed = sherryWearer;
+                    TrialGoals.blessed(sherryWearer, wearer, previous, BLESSING_BUFF_TICKS);
+                }
                 ModAttachments.setHannaBlessingCooldownEnd(wearer, now + PASSIVE_INTERVAL_TICKS);
                 sendSignActionBar(wearer, "msg.astral_dice.hanna_blessing");
             }
         }
 
         // ② 幻想千金:路过友方玩家
-        if (now >= ModAttachments.getHannaFantasyCooldownEnd(wearer)) {
+        if (passReady) {
             Player friend = nearest(nearby, wearer, p -> isFriendly(wearer, p));
             if (friend != null) {
                 boolean floating = HannaFloatEffect.has(wearer);
                 giveCoins(friend, floating ? COIN_ON_PASS_FLOAT : COIN_ON_PASS);
+                TrialGoals.pass(wearer, friend, blessed, floating);
                 addCraftLayers(wearer, 1);
                 if (isComplete(wearer)) {
                     PlayerEffectProtection.apply(friend, new MobEffectInstance(MobEffects.MOVEMENT_SPEED,
                             COMPLETE_BUFF_TICKS, 1, false, true));
                     giveCoins(friend, COIN_ON_COMPLETE);
+                    TrialGoals.doll(wearer, friend, floating);
                 }
-                ModAttachments.setHannaFantasyCooldownEnd(wearer, now + PASSIVE_INTERVAL_TICKS);
+                ModAttachments.setHannaPassCooldownEnd(wearer, now + PASSIVE_INTERVAL_TICKS);
+                // 一次路过算一次转账，包括人偶完成额外发放的星币。
+                TransferRewards.onTransfer(wearer, friend);
                 sendSignActionBar(wearer, "msg.astral_dice.hanna_pass");
             }
         }
     }
 
     /** 冷却是否可用(不可用 = 本被动仍在 1:00 间隔内) */
-    private static boolean tryUseFantasyCooldown(Player player) {
+    private static boolean tryUseRollCooldown(Player player) {
         long now = player.level().getGameTime();
         if (now < ModAttachments.getHannaFantasyCooldownEnd(player)) return false;
         ModAttachments.setHannaFantasyCooldownEnd(player, now + PASSIVE_INTERVAL_TICKS);
         return true;
     }
 
-    /**
-     * 「路过窗口」精筛:**水平距离 ≤ {@link #PASS_RADIUS}** 且 **脚底高差 ≤ {@link #PASS_VERTICAL_WINDOW}**。
-     *
-     * <p>水平用两玩家中心点的水平距离(不再是 AABB 的「半径 + 双方半宽」)⇒ 与文案「半径 N 格」一致;
-     * 竖直按**脚底**差:跳跃约 1.25 格、台阶 1 格都在窗口内,2 格以上的高台/坑洞不再算「路过」。
-     */
-    private static boolean isWithinPassWindow(Player self, Player other) {
-        if (horizontalDistanceSqr(self, other) > PASS_RADIUS * PASS_RADIUS) return false;
-        return Math.abs(self.getY() - other.getY()) <= PASS_VERTICAL_WINDOW;
-    }
 
-    /** 两点之间的**水平**平方距离(忽略 Y) —— 与「路过窗口」同口径,「取最近」也用它。 */
-    private static double horizontalDistanceSqr(Player a, Player b) {
-        double dx = a.getX() - b.getX();
-        double dz = a.getZ() - b.getZ();
-        return dx * dx + dz * dz;
-    }
-
-    /** 在候选里按「**水平**距离最近」取第一个满足条件的玩家(平局按 UUID 保证稳定,与门限同口径) */
+    /** 在候选里按「距离最近」取第一个满足条件的玩家(平局按 UUID 保证稳定,与门限同口径) */
     private static Player nearest(List<Player> candidates, Player self, java.util.function.Predicate<Player> filter) {
         Player best = null;
         double bestDist = Double.MAX_VALUE;
         for (Player p : candidates) {
             if (!filter.test(p)) continue;
-            double d = horizontalDistanceSqr(self, p);
+            double d = self.distanceToSqr(p);
             if (d < bestDist || (d == bestDist && best != null
                     && p.getUUID().compareTo(best.getUUID()) < 0)) {
                 best = p;
@@ -335,15 +336,14 @@ public class HannaSignItem extends BaseSignItem implements SignHooks.DiceRollRes
         return best;
     }
 
-    /** 友方判定:对方与自己同队(或任一方无队伍) —— 与肉弹战车、奢华大餐、史莱姆立牌同一口径;
-     * 队伍识别统一走 {@code combat/PartyRelations}(原版计分板 ∪ FTB Teams ∪ OPAC) */
+    /** 服务器只对本人和同队玩家结算友方效果。 */
     private static boolean isFriendly(Player self, Player other) {
-        return !PartyRelations.hasTeam(self) || !PartyRelations.hasTeam(other)
-                || PartyRelations.isSameTeam(self, other);
+        return !other.isSpectator() && PartyRelations.isSameTeam(self, other);
     }
 
     /** 该玩家是否在饰品槽里装着指定注册 id 的立牌(按 id 字符串匹配,与 sherry 同款) */
     private static boolean wearsSign(Player player, String itemId) {
+        if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
         var curios = CuriosCompat.getCuriosInventory(player);
         if (curios.isEmpty()) return false;
         return curios.get().findFirstCurio(s -> {
@@ -360,9 +360,7 @@ public class HannaSignItem extends BaseSignItem implements SignHooks.DiceRollRes
         com.merlinkitsune.astral_dice.resource.ResourceConversion.giveItem(player, coins);
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  主动「魔女漂浮」的三条语义:掉落免疫 + 近战闪避 + 禁用末影珍珠
-    // ══════════════════════════════════════════════════════════════════════════
 
     /**
      * 魔女漂浮期间:① 掉落伤害 -100%(直接取消);② 任何近战攻击被闪避。
@@ -387,9 +385,10 @@ public class HannaSignItem extends BaseSignItem implements SignHooks.DiceRollRes
         if (DiceCombatEvents.isImmuneToDamage(player, source)) return;
         if (DiceCombatEvents.isInCounterChain()) return;
         if (!(source.getDirectEntity() instanceof LivingEntity attacker) || attacker == player) return;
-        // 2026-09-29 用户裁决:本闪避**有意不限定敌对** —— 文案即「任何对你的近战攻击都会被闪避」,
+        // 本闪避**有意不限定敌对** —— 文案即「任何对你的近战攻击都会被闪避」,
         // 队友 / 宠物 / 中立生物的近战同样会被闪避,此为**特性**,勿按「受击类闸门」顺手收紧。
         DiceCombatEvents.applyDodgeCancel(event);
+        Attempt.current(player, "floating").targets.add(attacker.getUUID());
         sendSignActionBar(player, "msg.astral_dice.hanna_dodge");
     }
 
@@ -406,7 +405,6 @@ public class HannaSignItem extends BaseSignItem implements SignHooks.DiceRollRes
         sendSignActionBarColored(player, net.minecraft.ChatFormatting.RED, "msg.astral_dice.hanna_no_pearl");
     
 }
-    // 2026-11-09（A）：类玩家宿主的主动入口 —— 当前语义依赖玩家侧通道，显式拒绝并留锚点。
     @Override
     protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
         return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.deny("hanna", owner, "needs_player_card_channel");

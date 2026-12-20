@@ -1,27 +1,10 @@
 # -*- coding: utf-8 -*-
 """Bountiful 赏金联动一致性校验（只读守门）。
 
-独立重算「按规则应进入赏金池的物品集合」，与两条 Bountiful 线池文件逐项比对：
-  1. 各线 ModItems 注册物品 id 与品质完全一致（以 neoforge-1.21.1 为基线逐条对构造比对）；
-  2. astral_objs = 非「不进池档」骰子 + 货币(star_coin / star_coin_bag / star_plate / golden_star_plate)；
-  3. astral_rews = astral_objs ∪ 卡牌(专属牌除外) ∪ 非「不进池档」筹码 ∪ 非「不进池档」立牌
-     （不进池 = 巅峰 PINNACLE + 奇特 BIZARRE；传奇 LEGENDARY 已按 2026-09-25 裁决放开进池）；
-     卡牌判据 = id 前缀(attack_card_/defense_card_/effect_card_) ∪ 本模组卡牌标签
-     (data/<ns>/tags/{item|items}/{combat_cards,effect_cards}.json)；
-  4. 集合相等（0 缺失 / 0 多余），且数据层 rarity 与物品品质映射一致；
-  5. 各线池文件逐字节一致（md5）；
-  6. 文件格式：纯 CRLF / Tab 缩进 / 末尾换行；
-  7. 价值平衡式：objs 顶值 ≥ rews 顶值(2 条之和) × 0.9。
+逐线验证本模组赏金候选闭集、实际物品品质、稀有材料相对权重、价值平衡及数据一致性。
+退出码 0 表示通过，1 表示发现偏差，2 表示无法判定。
+用法 python scripts/verify/verify_bountiful_pools.py --root <repo-root>
 
-退出码：0 = 全部通过；1 = 存在致命偏差；2 = 无法判定（根目录错/结构变化，不得判 PASS）。只读。
-
-用法:
-  python scripts/verify/verify_bountiful_pools.py [--root <repo-root>]
-
-—— Python 版:1:1 对应 scripts/verify/旧版 verify_bountiful_pools 实现。
-   ⚠️ 与 92fbeaf 之前的旧 .py 的差异（旧版已过时，不得回退）：
-      两线（neoforge-1.21.1 / forge-1.20.1；26.1.2 无 Bountiful，不参与）/ AstralRarities 稀有度口径 / 传奇进池 / 卡牌标签判据 /
-      专属牌剔除 / astral_currency.json 跨线一致 / 无 cwd 依赖（默认根 = 脚本上溯 3 层）。
 """
 import hashlib
 import json
@@ -31,7 +14,7 @@ import re
 import sys
 
 NS = 'astral_dice'
-VERSIONS = ['neoforge-1.21.1', 'forge-1.20.1']
+VERSIONS = ['neoforge-1.21.1', 'forge-1.20.1', 'neoforge-26.1.2']
 BASELINE = VERSIONS[0]
 MODITEMS_REL = 'src/main/java/com/merlinkitsune/astral_dice/item/ModItems.java'
 POOL_REL = 'src/main/resources/data/bountiful/bounty_pools/bountiful/'
@@ -40,17 +23,18 @@ DECREE_REL = 'src/main/resources/data/bountiful/bounty_decrees/bountiful/astral.
 REG = re.compile(r'(?:registerItem|ITEMS\.register)\("([a-z0-9_]+)"')
 RAR = re.compile(r'rarity\((?:[A-Za-z_][A-Za-z0-9_]*\.)*AstralRarities\.([a-z]+)\(\)\)')
 
-DICE = ['dice', 'golden_dice', 'glass_dice', 'netherrack_dice', 'diamond_dice',
-        'emerald_dice', 'obsidian_dice', 'weird_dice', 'amethyst_dice',
-        'netherite_dice', 'crimson_dice', 'ender_dice', 'nether_star_dice']
+ALLOWED_DICE = {'dice', 'golden_dice', 'glass_dice', 'netherrack_dice'}
+DICE = ALLOWED_DICE | {'diamond_dice', 'emerald_dice', 'obsidian_dice', 'weird_dice',
+                       'amethyst_dice', 'netherite_dice', 'crimson_dice', 'ender_dice', 'nether_star_dice'}
 MONEY = ['star_coin', 'star_coin_bag', 'star_plate', 'golden_star_plate']
+MATERIALS = {'blank_sign', 'regeneration_reagent', 'conductive_wire', 'star_coin_dust', 'mark_paint'}
+SPECIAL_REWARDS = {'blank_chip', 'event_ticket'}
 EXCLUDED_TIERS = ('PINNACLE', 'BIZARRE')
 RARITY_MAP = {'COMMON': 'COMMON', 'RARE': 'RARE', 'EPIC': 'EPIC', 'LEGENDARY': 'LEGENDARY'}
 
-TAG_DIR = {'neoforge-1.21.1': 'item', 'forge-1.20.1': 'items'}
+TAG_DIR = {'neoforge-1.21.1': 'item', 'forge-1.20.1': 'items', 'neoforge-26.1.2': 'item'}
 CARD_TAGS = ['combat_cards.json', 'effect_cards.json']
 EXCLUSIVE_TAG = 'is_exclusive.json'
-LEGACY_POOL_EXCEPTIONS = []
 
 errors = []
 warnings = []
@@ -165,22 +149,9 @@ def classified(items, tag_cards):
 
 
 def expected_sets(items, c, exclusive):
-    objs = set()
-    for k in c['dice']:
-        if items[k] not in EXCLUDED_TIERS:
-            objs.add(k)
-    for k in c['money']:
-        objs.add(k)
-    rews = set(objs)
-    for group in ('cards', 'signs', 'chips'):
-        for k in c[group]:
-            if items[k] not in EXCLUDED_TIERS:
-                rews.add(k)
-    if exclusive is not None:
-        for k in exclusive:
-            objs.discard(k)
-            rews.discard(k)
-    return objs, rews
+    objectives = ALLOWED_DICE | set(MONEY) | MATERIALS
+    cards = {card for card in c['cards'] if items[card] not in EXCLUDED_TIERS}
+    return objectives, objectives | (cards - exclusive) | SPECIAL_REWARDS
 
 
 def get_pool(path):
@@ -188,8 +159,9 @@ def get_pool(path):
     d = json.loads(raw)
     content = {}
     for v in d['content'].values():
-        parts = str(v['content']).split(':', 1)
-        key = parts[1] if len(parts) > 1 else ''
+        ns, _, key = v['content'].partition(':')
+        if v['type'] != 'item' or ns != NS or not key or key in content:
+            add_err(path + ' 包含重复物品或非本模组物品: ' + v['content'])
         content[key] = v
     return content, raw
 
@@ -309,14 +281,6 @@ def main(argv):
     counts = {k: len(c[k]) for k in ('dice', 'money', 'cards', 'signs', 'chips', 'materials')}
     out('物品分类: ' + pyrepr(counts) + ' 总 ' + str(len(items)))
     out('规则应含: objs ' + str(len(eo)) + ' / rews ' + str(len(er)))
-    excl = []
-    for group in ('chips', 'signs', 'dice', 'cards'):
-        for k in c[group]:
-            if items[k] in EXCLUDED_TIERS:
-                excl.append(k)
-    excl = sorted(excl)
-    out('按规则排除(巅峰/奇特档 筹码/立牌/骰子/卡牌): ' + str(len(excl)) + ' 项')
-
     # 2/3/4) 逐线逐池比对
     for ver in VERSIONS:
         for pool, exp in (('astral_objs.json', eo), ('astral_rews.json', er)):
@@ -324,16 +288,18 @@ def main(argv):
             content, _raw = get_pool(path)
             actual = set(content.keys())
             miss = sorted(exp - actual)
-            extra_all = sorted(actual - exp)
-            extra_legacy = [k for k in extra_all if k in LEGACY_POOL_EXCEPTIONS]
-            extra = [k for k in extra_all if k not in LEGACY_POOL_EXCEPTIONS]
+            extra = sorted(actual - exp)
             tag = ver + '/' + pool
             if miss:
-                add_err(tag + ' 缺失条目(' + str(len(miss)) + '): ' + pyrepr(miss))
+                add_err(tag + ' 缺失条目: ' + pyrepr(miss))
             if extra:
-                add_err(tag + ' 多余/应排除条目(' + str(len(extra)) + '): ' + pyrepr(extra))
-            if extra_legacy:
-                add_warn(tag + ' 专属效果牌仍在池内(既有状态,待用户裁决)(' + str(len(extra_legacy)) + '): ' + pyrepr(extra_legacy))
+                add_err(tag + ' 多余条目: ' + pyrepr(extra))
+            if content.get('blank_sign', {}).get('weightMult', 0) <= 1:
+                add_err(tag + ' 空白立牌权重必须大于基础权重')
+            if pool == 'astral_rews.json':
+                for item in SPECIAL_REWARDS:
+                    if not 0 < content.get(item, {}).get('weightMult', 0) < 1:
+                        add_err(tag + ' ' + item + ' 权重必须小于基础权重')
             if not miss and not extra:
                 out('OK  ' + tag.ljust(40) + ' 条目 ' + str(len(actual)) + ' 与规则一致')
 
@@ -341,6 +307,7 @@ def main(argv):
             bad_r = []
             for k, v in content.items():
                 if k not in items:
+                    add_err(tag + ' 未注册物品: ' + k)
                     continue
                 raw_rarity = None if 'rarity' not in v else v['rarity']
                 vr = 'COMMON' if raw_rarity is None else raw_rarity
@@ -360,10 +327,13 @@ def main(argv):
             if '\r\n    ' in s or '\r\n  ' in s:
                 add_err(tag + ' 存在空格缩进(应为 Tab)')
 
-    # 5) 各线逐字节一致
+    # 5) 各线逐字节一致。Forge 6 的池格式没有 currency 字段。
+    if os.path.isfile(pre + 'forge-1.20.1/' + POOL_REL + 'astral_currency.json'):
+        add_err('Forge 1.20.1 不能打包 NeoForge 的填充货币池')
     for pool in ('astral_objs.json', 'astral_rews.json', 'astral_currency.json', 'astral.json'):
         paths = []
-        for v in VERSIONS:
+        versions = [ver for ver in VERSIONS if ver != 'forge-1.20.1'] if pool == 'astral_currency.json' else VERSIONS
+        for v in versions:
             if pool == 'astral.json':
                 paths.append(pre + v + '/' + DECREE_REL)
             else:
@@ -423,12 +393,12 @@ def main(argv):
         except FileNotFoundError:
             add_err(ver + " decree 缺失: [Errno 2] No such file or directory: '" + p + "'")
             continue
-        obj_ok = isinstance(d, dict) and isinstance(d.get('objectives'), list) and len(d['objectives']) == 1 and d['objectives'][0] == 'astral_objs'
-        rew_ok = isinstance(d, dict) and isinstance(d.get('rewards'), list) and len(d['rewards']) == 1 and d['rewards'][0] == 'astral_rews'
+        obj_ok = isinstance(d, dict) and isinstance(d.get('objectives'), list) and set(d['objectives']) == {'astral_objs', '_all_objs'}
+        rew_ok = isinstance(d, dict) and isinstance(d.get('rewards'), list) and set(d['rewards']) == {'astral_rews', '_all_rews'}
         if (not obj_ok) or (not rew_ok):
             add_err(ver + ' decree 引用异常: ' + pyrepr(d))
         else:
-            out('OK  ' + ver + ' decree 引用 astral_objs/astral_rews')
+            out('OK  ' + ver + ' decree 引用原版池及 Astral Dice 池')
 
     out('')
     for w in warnings:

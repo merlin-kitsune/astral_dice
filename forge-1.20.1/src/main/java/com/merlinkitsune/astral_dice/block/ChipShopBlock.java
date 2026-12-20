@@ -1,15 +1,11 @@
 package com.merlinkitsune.astral_dice.block;
 
+import com.merlinkitsune.astral_dice.network.ActionBars;
 import com.merlinkitsune.astral_dice.shop.ChipShopOpener;
 import com.merlinkitsune.astral_dice.item.ModItems;
-import com.merlinkitsune.astral_dice.network.ModNetwork;
 import com.merlinkitsune.astral_dice.shop.ChipShopState;
-import com.merlinkitsune.starengine.component.GameplayConstants;
-import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.network.chat.Component;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
@@ -92,7 +88,7 @@ public class ChipShopBlock extends HorizontalDirectionalBlock {
      * <p>⚠️ {@code lastBlankInsertAt == 0} 是「从未投入」哨兵 ⇒ 首次投入不参与冷却判定
      * （否则世界开局 gameTime &lt; 2400 时首次投入会被误拒）。
      *
-     * <p>⚠️ 与抽奖盒语义**不同**（2026-10-22 用户裁决）：本处 = 刷新批次 +1（有刷新机制）；
+     * <p>⚠️ 与抽奖盒语义**不同**：本处 = 刷新批次 +1（有刷新机制）；
      * 抽奖盒投入空白筹码 = 只清购买冷却（无刷新机制）。
      */
     @Override
@@ -109,26 +105,21 @@ public class ChipShopBlock extends HorizontalDirectionalBlock {
         ChipShopState shopState = ChipShopState.get(player);
         long last = shopState.lastBlankInsertAt();
         if (last != 0L && now - last < BLANK_INSERT_COOLDOWN_TICKS) {
-            actionBar(player, ChatFormatting.RED, "msg.astral_dice.chip_shop_blank_cooldown");
+            ActionBars.deny(player, "msg.astral_dice.chip_shop_blank_cooldown");
             LOGGER.info("[astral_dice] CHIP_SHOP_BLANK_DENIED player={} reason=blank_cooldown last={} now={}",
                     player.getName().getString(), last, now);
             return InteractionResult.sidedSuccess(false);
         }
         stack.shrink(1);
-        ChipShopState.store(player, shopState.withBlankInsert(now, shopState.refreshesLeft() + 1, 0L));
-        actionBar(player, ChatFormatting.GOLD, "msg.astral_dice.chip_shop_blank_insert");
+        ChipShopState next = shopState.withBlankInsert(now);
+        ChipShopState.store(player, next);
+        String message = next.refreshesLeft() > shopState.refreshesLeft()
+                ? "msg.astral_dice.chip_shop_blank_insert"
+                : "msg.astral_dice.chip_shop_blank_cooldown_cleared";
+        ActionBars.notice(player, message);
         LOGGER.info("[astral_dice] CHIP_SHOP_BLANK_INSERT player={} refreshes={} now={}",
-                player.getName().getString(), ChipShopState.get(player).refreshesLeft(), now);
+                player.getName().getString(), next.refreshesLeft(), now);
         return InteractionResult.sidedSuccess(false);
-    }
-
-    /** actionbar 提示（红字拒绝 / 金色成功）；非服务端玩家时静默跳过 */
-    private static void actionBar(Player player, ChatFormatting color, String key) {
-        if (player instanceof ServerPlayer serverPlayer) {
-            ModNetwork.sendToPlayer(serverPlayer, new ModNetwork.ActionBarMessage(
-                    Component.translatable(key).withStyle(color),
-                    GameplayConstants.ACTIONBAR_DURATION_TICKS));
-        }
     }
 
     /** 开店本体（服务端权威：{@link ChipShopOpener#open(Player)} 内部先判「是否客户端」再校验/补抽/开店）。 */

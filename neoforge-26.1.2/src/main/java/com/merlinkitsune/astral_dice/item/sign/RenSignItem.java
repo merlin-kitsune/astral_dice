@@ -1,25 +1,19 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
+import com.merlinkitsune.astral_dice.network.ActionBars;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
-import com.merlinkitsune.astral_dice.component.ModAttachments;
-import com.merlinkitsune.astral_dice.event.WeirdDiceHandler;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.RenShieldManager;
 import com.merlinkitsune.astral_dice.item.card.RandomCardHandler;
 import com.merlinkitsune.astral_dice.item.chip.CurrentCoreChipItem;
-import com.merlinkitsune.astral_dice.network.ActionBarPayload;
 import com.merlinkitsune.starengine.target.SelfTargetable;
-import com.merlinkitsune.starengine.component.GameplayConstants;
 import com.merlinkitsune.astral_dice.component.AstralGameplayConstants;
 import com.merlinkitsune.starengine.target.TargetSelectionAction;
 import com.merlinkitsune.starengine.target.TargetSelectionRegistry;
 import com.merlinkitsune.starengine.api.target.TargetType;
-import net.minecraft.ChatFormatting;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.neoforged.neoforge.network.PacketDistributor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import top.theillusivec4.curios.api.CuriosApi;
@@ -35,7 +29,7 @@ import top.theillusivec4.curios.api.CuriosApi;
  * 自身目标由 {@link SelfTargetable#allowSelf()} 打开(右键路径,消费方侧实现,不改共享库的
  * {@code TargetType#matches})。
  *
- * <p><b>鼠鼠护盾</b> = 5 黄心(10 点吸收)+ 抗性提升 + 1 层可激活反击次数;黄心被打空即立即清空
+ * <p><b>鼠鼠护盾</b> = 3 黄心(6 点吸收)+ 抗性提升 + 1 层可激活反击次数;独立的 6 点护盾生命耗尽即清空
  * (见 {@link RenShieldManager})。
  *
  * <p>主动为「目标选择器类」技能:按下主动键只开启选择会话(门控),确认目标后才施效并进入玩家级冷却
@@ -48,7 +42,6 @@ import top.theillusivec4.curios.api.CuriosApi;
 public class RenSignItem extends BaseSignItem {
     private static final Logger LOGGER = LoggerFactory.getLogger(RenSignItem.class);
 
-    /** 主动技能的动作 id（注册表键） */
     public static final String ACTION_ID = "ren_privilege";
 
     /**
@@ -79,20 +72,13 @@ public class RenSignItem extends BaseSignItem {
             // 1 张随机卡牌(战斗牌 + 效果牌;专属牌不在池内)
             RandomCardHandler.giveCardTo(receiver, RandomCardHandler.CardCategory.ALL);
             // 鼠鼠护盾(+1 层反击);护盾提示由下面的分支按对象分别发送,避免同 tick 两条 actionbar 互相覆盖
-            RenShieldManager.grantShield(receiver, false);
+            RenShieldManager.grantShield(receiver, player, false);
             if (receiver != player) {
                 RenShieldManager.notifyShieldGained(receiver);
             }
-            // 主动成功施加:开始玩家级冷却(统一经 signCooldownTicks:含充能封顶与额外电池筹码减成)
-            ModAttachments.setSignActiveCooldownEnd(player,
-                    player.level().getGameTime() + WeirdDiceHandler.signCooldownTicks(player));
-            // 冷却口径一致(2026-10-22 补):记录本次实际最大冷却,供「瞬时冷却」/减免换算剩余比例
-            ModAttachments.setSignActiveMaxCooldown(player, (long) (WeirdDiceHandler.signCooldownTicks(player)));
-            // 电流核心筹码:主动技能实际生效时充能 +1
+            recordActiveCooldown(player, "astral_dice:ren_sign");
             CurrentCoreChipItem.onActiveSkillUsed(player);
-            PacketDistributor.sendToPlayer(player, new ActionBarPayload(
-                    Component.translatable("msg.astral_dice.ren_privilege_applied", target.getDisplayName())
-                            .withStyle(ChatFormatting.YELLOW), GameplayConstants.ACTIONBAR_DURATION_TICKS));
+            ActionBars.notice(player, "msg.astral_dice.ren_privilege_applied", target.getDisplayName());
             LOGGER.debug("[Astral Dice][TargetSelection] {} applied to {}({}) by {} self={}",
                     ACTION_ID, target.getId(), target.getName().getString(), player.getName().getString(),
                     target == player);
@@ -118,7 +104,7 @@ public class RenSignItem extends BaseSignItem {
     /**
      * 被动「鼠鼠救我」触发(佩戴者超过 5:00 没有鼠鼠护盾):获得 1 张随机卡牌 + 鼠鼠护盾。
      *
-     * <p>2026-09-25 用户裁决:被动与主动的施效口径统一为「1 张随机卡牌 + 鼠鼠护盾」;作用对象
+     * <p>被动与主动的施效口径统一为「1 张随机卡牌 + 鼠鼠护盾」;作用对象
      * 仍只有**佩戴者本人**(由 {@link RenShieldManager} 的佩戴判定决定,文案不再写「仅佩戴者本人」)。
      */
     public static void onPassiveTriggered(Player player) {
@@ -128,10 +114,7 @@ public class RenSignItem extends BaseSignItem {
         // 鼠鼠护盾(+1 层反击);提示用被动专属文案,与主动的汇总提示区分
         RenShieldManager.grantShield(player, false);
         if (player instanceof ServerPlayer serverPlayer) {
-            PacketDistributor.sendToPlayer(serverPlayer, new ActionBarPayload(
-                    Component.translatable("msg.astral_dice.ren_passive_granted")
-                            .withStyle(ChatFormatting.YELLOW),
-                    GameplayConstants.ACTIONBAR_DURATION_TICKS));
+            ActionBars.notice(serverPlayer, "msg.astral_dice.ren_passive_granted");
         }
     }
 
@@ -145,7 +128,6 @@ public class RenSignItem extends BaseSignItem {
                 && curios.get().findFirstCurio(s -> s.is(ModItems.REN_SIGN.get())).isPresent();
     }
 
-    // 2026-11-11 P1 补齐：与 P0 同口径的机器可读拒绝。
     @Override
     protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
         return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.deny("ren", owner, "needs_player_session");

@@ -14,8 +14,7 @@ import top.theillusivec4.curios.api.SlotContext;
  * 探天卫星筹码:
  * - 物品栏中"轨道炮"少于 6 张时,每 1:00 补充 1 张轨道炮;
  * - 使用一张"轨道炮"后,本轮出牌数 +1(每 1:00 至多触发一次);
- * - 佩戴即生效:效果牌的目标选择距离 +50%(2026-10-03 用户裁决,取代原「"轨道炮"生效期间,
- *   远程/魔法击杀敌方目标后获得一张随机效果牌」)。
+ * - 佩戴时，效果牌的目标选择距离 +50%。
  */
 public class SatelliteChipItem extends BaseChipItem {
     /** 轨道炮库存目标数量 */
@@ -39,9 +38,7 @@ public class SatelliteChipItem extends BaseChipItem {
         super(properties);
     }
 
-    // 玩家是否佩戴探天卫星
     public static boolean isEquipped(net.minecraft.world.entity.LivingEntity player) {
-        // 总闸门(骰子装备和卸除调整):未佩戴骰子 ⇒ 本件功能一律不生效(数值保留)
         if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
         if (player == null) return false;
         var curios = CuriosCompat.getCuriosInventory(player);

@@ -9,7 +9,7 @@
    只改一边 ⇒ 下次 runData 会回滚，属典型假绿）；
 3. 死亡不再清零「剑气」：死亡处理方法体里不得再出现 MISAKI_SIGN_STACKS，
    而**卸下立牌**的清零路径 `MisakiSignItem#clearSignData` 必须保留；
-4. Bountiful 赏金池 astral_rews 的 misaki rarity 必须与 Java 品质一致（EPIC）。
+4. Bountiful 奖励池允许空白立牌，禁止成品立牌。
 以上任一被改回旧形态或半改，本守门 exit 1。
 
 ## 判据（逐线，Java 一律先剥注释再匹配，不靠注释文本）
@@ -22,12 +22,7 @@
 - D1 `PlayerLifecycleHandler.onPlayerDeathClearEffects` 方法体内不含 `MISAKI_SIGN_STACKS`；
   同时 padman 清零与 Curios 包装仍在（防止"整段删掉"式过度修改）。
 - D2 `MisakiSignItem.clearSignData` 方法体仍把 MISAKI_SIGN_STACKS 置 0（卸下清零保留）。
-- B1 `astral_rews.json` 中 misaki 条目 `rarity` = `EPIC`、`unitWorth` = 10000，
-  文件仍为 UTF-8 / 纯 CRLF / Tab 缩进 / 末尾换行。
-
-## 范围
-只查 P0 三线（neoforge-1.21.1 / forge-1.20.1 / neoforge-26.1.2）；P1（fabric-1.20.1 /
-fabric-1.21.1）**不在本任务范围**。26.1.2 没有 Bountiful 模组，B1 赏金池检查跳过。
+- B1 三线均检查打包的奖励池数据。只允许空白立牌，成品立牌不得进入奖励池。
 
 退出码：0 全部通过 / 1 存在违规 / 2 无法判定（文件或方法无法定位）。
 
@@ -64,7 +59,6 @@ _astral_heal_stdio()
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# P0 对等三线；P1 明确不在本任务范围。
 LINES = ("neoforge-1.21.1", "forge-1.20.1", "neoforge-26.1.2")
 
 JAVA_REL = os.path.join(
@@ -106,13 +100,11 @@ GOLDEN_STAR_PLATE_RX = re.compile(r'GOLDEN_STAR_PLATE')
 DEATH_SIG_RX = re.compile(
     r'onPlayerDeathClearEffects\s*\(\s*LivingDeathEvent\s+\w+\s*\)')
 CLEAR_SIG_RX = re.compile(
-    r'protected\s+void\s+clearSignData\s*\(\s*Player\s+\w+\s*,\s*'
-    r'ItemStack\s+\w+\s*\)')
-CLEAR_ZERO_RX = re.compile(r'MISAKI_SIGN_STACKS[^;]{0,160}?,\s*0\s*\)')
+    r'public\s+void\s+clearSignData\s*\(\s*Player\s+\w+\s*,\s*'
+    r'ItemStack\s+(?P<stack>\w+)\s*\)')
 
 MISAKI_ID = "astral_dice:misaki_sign"
 STAR_PLATE_ID = "astral_dice:star_plate"
-EXPECTED_UNIT_WORTH = 10000
 
 
 def read(path):
@@ -334,7 +326,12 @@ def check_clear_sign_data(line, run, verbose):
     if body is None:
         run(None, "D2 %s: 找不到 clearSignData(Player, ItemStack) 方法体" % line)
         return
-    if CLEAR_ZERO_RX.search(body):
+    stack = re.escape(CLEAR_SIG_RX.search(src).group("stack"))
+    if line == "forge-1.20.1":
+        setter = rf"\bMISAKI_SIGN_STACKS\s*\.\s*set\s*\(\s*{stack}"
+    else:
+        setter = rf"\b{stack}\s*\.\s*set\s*\(\s*(?:ModDataComponents\.)?MISAKI_SIGN_STACKS\.get\(\)"
+    if re.search(setter + r"\s*,\s*0\s*\)\s*;", body):
         run(True, "")
         if verbose:
             print("    ok D2 %s: clearSignData 仍把 MISAKI_SIGN_STACKS 置 0（卸下清零保留）" % line)
@@ -353,50 +350,24 @@ def check_bountiful_pool(line, run, verbose):
     except Exception as exc:  # noqa: BLE001 - 解析失败按无法判定处理
         run(None, "B1 %s: astral_rews.json 解析失败: %r" % (line, exc))
         return
-    entries = []
-    for entry in (data.get("content") or {}).values():
-        if entry.get("content") == MISAKI_ID:
-            entries.append(entry)
-    if len(entries) != 1:
-        run(None, "B1 %s: astral_rews 里 %s 条目数 = %d（应为 1）"
-                  % (line, MISAKI_ID, len(entries)))
+    entries = data.get("content") if isinstance(data, dict) else None
+    if not isinstance(entries, dict) or not entries or not all(
+            isinstance(entry, dict) and isinstance(entry.get("content"), str)
+            for entry in entries.values()):
+        run(False, "B1 %s: 奖励池为空或条目格式错误" % line)
         return
-    entry = entries[0]
-    rarity = entry.get("rarity", "COMMON")  # 缺省字段 = COMMON（Bountiful 默认）
-    if rarity == "EPIC":
-        run(True, "")
-        if verbose:
-            print("    ok B1 %s: astral_rews misaki rarity = EPIC" % line)
+    signs = {entry["content"] for entry in entries.values()
+             if entry["content"].startswith("astral_dice:") and entry["content"].endswith("_sign")}
+    if signs != {"astral_dice:blank_sign"}:
+        run(False, "B1 %s: 奖励池立牌应只有空白立牌，实际为 %s" % (line, sorted(signs)))
     else:
-        run(False, "B1 %s: astral_rews misaki rarity = %r（应与 Java 品质同步为 EPIC）"
-                   % (line, rarity))
-    worth = entry.get("unitWorth")
-    if worth == EXPECTED_UNIT_WORTH:
-        run(True, "")
-        if verbose:
-            print("    ok B1 %s: astral_rews misaki unitWorth = %d（未改价值）"
-                  % (line, EXPECTED_UNIT_WORTH))
-    else:
-        run(False, "B1 %s: astral_rews misaki unitWorth = %r（应为 %d，本任务不改价值）"
-                   % (line, worth, EXPECTED_UNIT_WORTH))
+        run(True, "B1 %s: 奖励池仅含空白立牌" % line)
 
-    # 格式：UTF-8 / 纯 CRLF / Tab 缩进 / 末尾换行
-    crlf = raw.count(b"\r\n")
-    lf = raw.count(b"\n")
-    if crlf == lf and raw.endswith(b"\r\n"):
-        run(True, "")
-        if verbose:
-            print("    ok B1 %s: astral_rews 纯 CRLF 且末尾有换行" % line)
-    else:
-        run(False, "B1 %s: astral_rews 换行格式异常（CRLF=%d, LF=%d, 末尾换行=%s）"
-                   % (line, crlf, lf, raw.endswith(b"\r\n")))
-    text = raw.decode("utf-8", "replace")
-    if b"\r\n    " in raw or b"\r\n  " in raw:
-        run(False, "B1 %s: astral_rews 出现空格缩进（应为 Tab）" % line)
-    else:
-        run(True, "")
-        if verbose:
-            print("    ok B1 %s: astral_rews 仍为 Tab 缩进" % line)
+    # Git may check out the pool with either LF or CRLF.
+    normalized = raw.replace(b"\r\n", b"\n")
+    consistent = b"\r" not in normalized and (b"\r" not in raw or b"\n" not in raw.replace(b"\r\n", b""))
+    run(consistent and raw.endswith(b"\n"), "B1 %s: 奖励池换行须统一，文件末尾须换行" % line)
+    run(not re.search(rb"^\t* ", normalized, re.M), "B1 %s: 奖励池缩进须使用 Tab" % line)
 
 
 def main():
@@ -419,7 +390,7 @@ def main():
             print("  FAIL " + msg)
 
     print("== 护法立牌品质/配方/死亡规则（P0 三线：neoforge-1.21.1 / forge-1.20.1 / "
-          "neoforge-26.1.2；P1 fabric 两线明确不在检查范围）==")
+          "neoforge-26.1.2）==")
     for line in LINES:
         print("[%s]" % line)
         check_items_rarity(line, run, verbose)
@@ -427,8 +398,7 @@ def main():
         check_generated_recipe(line, run, verbose)
         check_death_cleanup(line, run, verbose)
         check_clear_sign_data(line, run, verbose)
-        if line != "neoforge-26.1.2":  # 26.1.2 没有 Bountiful 模组，赏金池不在范围
-            check_bountiful_pool(line, run, verbose)
+        check_bountiful_pool(line, run, verbose)
 
     print()
     if fails:

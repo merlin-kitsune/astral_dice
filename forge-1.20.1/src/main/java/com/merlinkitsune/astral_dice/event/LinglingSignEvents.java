@@ -41,7 +41,7 @@ public final class LinglingSignEvents {
     public static void onItemPickup(EntityItemPickupEvent event) {
         Player player = event.getEntity();
         if (player.level().isClientSide) return;
-        // 2026-10-27 用户裁决：立牌离身时拾取到的强化拒止卡牌要立即变回路障（不等下一个 10t 对账）。
+        // 立牌离身时拾取到的强化拒止卡牌要立即变回路障（不等下一个 10t 对账）。
         // Forge 的 EntityItemPickupEvent 在**入包之前**派发（见本类 §4.2 说明）：直接改掉落物内容，
         // 让它以路障形态入包，规则①的「立即」才算成立。
         LinglingSignManager.reconcileInventory(player);

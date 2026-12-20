@@ -1,15 +1,14 @@
 package com.merlinkitsune.astral_dice.item.card;
 
+import com.merlinkitsune.astral_dice.network.ActionBars;
 import net.minecraft.world.InteractionResult;
 
 import com.merlinkitsune.astral_dice.audio.SoundPlayback;
 import com.merlinkitsune.astral_dice.block.ModBlocks;
 import com.merlinkitsune.astral_dice.entity.BarricadeEntity;
 import com.merlinkitsune.astral_dice.entity.ModEntityTypes;
-import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
@@ -56,7 +55,7 @@ import net.minecraft.world.phys.Vec3;
  *
  * <p>合法后：碰撞方块落到落点，实体生成在方块中心（{@code x+0.5, y, z+0.5}），
  * 朝向按玩家 yaw 四舍五入到 180° 的倍数（两块板沿世界轴对齐）；
- * 播 {@code SoundEvents.WOOD_PLACE} 并给动作栏绿字反馈。
+ * 播 {@code SoundEvents.WOOD_PLACE} 并给动作栏黄色反馈。
  */
 public class BarricadeCardItem extends BaseEffectCardItem {
 
@@ -89,8 +88,7 @@ public class BarricadeCardItem extends BaseEffectCardItem {
         ItemStack stack = player.getItemInHand(hand);
         if (resolvePlacement(level, player) == null) {
             if (!level.isClientSide()) {
-                player.sendOverlayMessage(
-                        Component.translatable(MSG_INVALID).withStyle(ChatFormatting.RED));
+                ActionBars.deny(player, MSG_INVALID);
             }
             return InteractionResult.FAIL;
         }
@@ -133,10 +131,10 @@ public class BarricadeCardItem extends BaseEffectCardItem {
             return;
         }
 
-        // ③ 反馈：方块放置音 + 动作栏绿字
+        // ③ 反馈：方块放置音 + 动作栏黄色
         SoundPlayback.playAt(level, target.getX() + 0.5D, target.getY() + 0.5D, target.getZ() + 0.5D,
                 SoundEvents.WOOD_PLACE);
-        user.sendOverlayMessage(Component.translatable(MSG_PLACED).withStyle(ChatFormatting.GREEN));
+        ActionBars.notice(user, MSG_PLACED);
     }
 
     /**

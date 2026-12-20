@@ -1,7 +1,5 @@
 package com.merlinkitsune.astral_dice.event;
 
-import com.merlinkitsune.astral_dice.component.AstralGameplayConstants;
-import com.merlinkitsune.astral_dice.item.ChargeManager;
 import com.merlinkitsune.astral_dice.item.HealingManager;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import net.minecraft.world.entity.player.Player;
@@ -37,18 +35,6 @@ public final class WeirdDiceHandler {
     }
 
     /**
-     * **立牌主动技能**冷却 tick:转调 {@link ChargeManager#signCooldownTicks}(充能封顶 180→160 秒
-     * → 额外电池筹码 ×0.5),**不提供**诡异骰子的 -50%(用户需求 2026-10-21:该能力已删除)。
-     * 保留本方法仅为不改动既有调用点。
-     *
-     * <p>作用域仅限立牌主动技能冷却 —— 抽奖盒 / 筹码商店 / 任何其它 {@code *CooldownUntil}
-     * 禁止调用本方法(2026-10-21 用户裁决)。
-     */
-    public static int signCooldownTicks(Player player) {
-        return (int) ChargeManager.signCooldownTicks(player, AstralGameplayConstants.SIGN_ACTIVE_COOLDOWN_TICKS);
-    }
-
-    /**
      * 掷一枚战斗骰(d1-6):佩戴诡异骰子时低点数(1-3)权重 ×{@link #LOW_FACE_WEIGHT}(= 3.0),
      * 未佩戴(或无玩家上下文)时为均匀分布。
      *
@@ -64,7 +50,7 @@ public final class WeirdDiceHandler {
     /**
      * 纯权重掷骰（不含佩戴判据）：1-3 面权重 ×{@link #LOW_FACE_WEIGHT}，4-6 面权重 1。
      *
-     * <p>2026-10-28：玩家路径（{@link #rollD6(Player)}）与非玩家骰战能力
+     * <p>玩家路径（{@link #rollD6(Player)}）与非玩家骰战能力
      * （{@code combat.DiceCombatAbilities}）共用本方法，保证同一颗骰子的概率只有一份实现。
      */
     public static int rollWeightedD6() {

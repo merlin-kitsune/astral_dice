@@ -27,7 +27,7 @@ import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
  * 两条 bar 直接复用结算口径，不做任何本地换算（用户裁决「全部直接复用」）：
  * 防御力 = {@link DiceCombatModifiers#defensePowerDisplayOf}；攻击力 = {@link DiceCombatModifiers#attackPowerDisplayOf}
  * （**手持武器不参与显示**，用户需求；与战斗口径 {@code attackPowerOf} 的差异见该方法注释）。
- * 两者下限分别为 2 / 1，**恒 &gt; 0 ⇒ 两条 bar 永远显示**（用户裁决）。
+ * 两者下限分别为 2 / 1，**恒 &gt; 0 ⇒ 两条 bar 永远显示**。
  *
  * <h2>替换原版护甲条（含 OAB）</h2>
  * 取消走 {@link RenderGuiLayerEvent.Pre}：命中 {@link VanillaGuiLayers#ARMOR_LEVEL} 与

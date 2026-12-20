@@ -1,6 +1,7 @@
 package com.merlinkitsune.astral_dice.item;
 
 import com.merlinkitsune.astral_dice.component.AstralGameplayConstants;
+import com.merlinkitsune.astral_dice.party.TokenWallet;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import net.minecraft.world.entity.player.Player;
 import top.theillusivec4.curios.api.CuriosApi;
@@ -25,9 +26,9 @@ public final class StarLightManager {
         return ModAttachments.getStarlight(living);
     }
 
-    /** 星光点数上限(配置控制) */
+    /** 星光点数上限。 */
     public static int getCap() {
-        return AstralGameplayConstants.MAX_STARLIGHT;
+        return AstralGameplayConstants.STARLIGHT_CAP;
     }
 
     /** 「装备时获得 N 层星光」类筹码/立牌的发放闸门位(见 {@link #claimEquipGrant});每位一枚。 */
@@ -83,17 +84,34 @@ public final class StarLightManager {
         ModAttachments.setStarlightEquipGrantAmounts(player, packed);
     }
 
+    /** 上限降低时优先扣减装备账本，避免卸下筹码时再次扣除。 */
+    public static void trimEquipGrantsForCap(Player player, int overflow) {
+        int packed = ModAttachments.getStarlightEquipGrantAmounts(player);
+        int updated = packed;
+        for (int shift = 0; shift < Integer.SIZE && overflow > 0; shift += GRANT_AMOUNT_BITS) {
+            int grant = (packed >>> shift) & 0xF;
+            int truncated = Math.min(grant, overflow);
+            updated = (updated & ~(0xF << shift)) | ((grant - truncated) << shift);
+            overflow -= truncated;
+        }
+        if (updated != packed) ModAttachments.setStarlightEquipGrantAmounts(player, updated);
+    }
+
     /**
      * 「装备时获得 N 层星光」类筹码的**统一发放入口**:申领装备会话闸门 → 增加 → 把**实际**抬升量记账。
      * <p>已申领过(重复 {@code onEquip} / 登录重放)时**既不发放、也不覆盖账本** ⇒ 与卸除时的扣回严格一一对应。
      * @return 本次实际获得的星光量(上限已满时为 0)
      */
     public static int grantStarlightOnEquip(Player player, int bit, int nominal) {
-        if (!claimEquipGrant(player, bit)) return 0;
+        if (!claimEquipGrant(player, bit)) {
+            TokenWallet.equipment(player, bit, 0); // 登录重放及旧存档不补发
+            return 0;
+        }
         int before = get(player);
-        add(player, nominal);
+        adjust(player, nominal);
         int granted = get(player) - before;
         setGrantedStarlight(player, bit, granted);
+        TokenWallet.equipment(player, bit, granted);
         return granted;
     }
 
@@ -104,11 +122,12 @@ public final class StarLightManager {
      * 直接写附件可以保证扣回量与本类其它写入路径不互相干扰。
      */
     public static void revokeStarlightOnUnequip(Player player, int bit) {
+        int current = get(player);
         int granted = grantedStarlight(player, bit);
         setGrantedStarlight(player, bit, 0);
         releaseEquipGrant(player, bit);
         if (granted <= 0) return;
-        ModAttachments.setStarlight(player, Math.max(0, get(player) - granted));
+        ModAttachments.setStarlight(player, Math.max(0, current - granted));
     }
 
     public static void set(net.minecraft.world.entity.LivingEntity living, int value) {
@@ -118,7 +137,13 @@ public final class StarLightManager {
 
     // 增加星光(自动限制在上限内),返回增加后的值
     public static int add(net.minecraft.world.entity.LivingEntity living, int amount) {
-        int next = Math.min(get(living) + amount, getCap());
+        int next = adjust(living, amount);
+        TokenWallet.starlight(living, amount);
+        return next;
+    }
+
+    private static int adjust(net.minecraft.world.entity.LivingEntity living, int amount) {
+        int next = (int) Math.min((long) get(living) + amount, getCap());
         set(living, next);
         return next;
     }
@@ -134,7 +159,7 @@ public final class StarLightManager {
     /**
      * 兑换星币成功后的**补充**:按当前佩戴的星光类饰品把星光一次性加回。
      * <p>补充只在兑换真正扣到星光时调用(见 {@code ResourceConversion#starlightToStarCoins}),
-     * 走普通 {@link #add}:不申领发放闸门、不写装备账本、不触发卸下扣回。
+     * 仅回补星光，不触发 Token 收入：不申领发放闸门、不写装备账本、不触发卸下扣回。
      * @return 补充后的星光值(与 {@link #add} 口径一致)
      */
     public static int replenishOnExchange(Player player) {
@@ -155,6 +180,6 @@ public final class StarLightManager {
                 total += StarCoinHammerChipItem.STARLIGHT_ON_EQUIP;
             }
         }
-        return add(player, total);
+        return adjust(player, total);
     }
 }

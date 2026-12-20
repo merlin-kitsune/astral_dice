@@ -1,6 +1,6 @@
 # Astral Dice 1.5.0 — Player Changelog
 
-Released: **1.5.0 (stable)** — covers **everything** since 1.3.7, finalised after 1.5.0-rc.7. All four platform lines (NeoForge 1.21.1 / Forge 1.20.1 / NeoForge 26.1.2 / Fabric 1.20.1) ship as stable in this one Release. Main changes:
+The stable 1.5.0 release includes changes since 1.3.7. These notes cover Forge 1.20.1 and NeoForge 1.21.1 and 26.1.2.
 
 - **Shops**: the Card Shop and Chip Shop blocks, the Card Trader and Chip Merchant villager professions, and the Loot Box block;
 - **Event system**: 12 events, event-card animation, and the Great Detective's event-choice screen;
@@ -12,31 +12,19 @@ Released: **1.5.0 (stable)** — covers **everything** since 1.3.7, finalised af
 - **License**: source code is now GPL-3.0-only.
 - **Fixes**: magic-damage bonuses no longer settle twice, 1.20.1 shield / yellow-heart order, event-card penalty damage and a batch of combat settlements; chip handbook entries now explain how to obtain chips; the Great Detective’s skill picker no longer freezes during events and ESC now cancels.
 
-> **This release ships four builds**: `astral_dice-1.5.0+neoforge_1.21.1.jar` (Minecraft 1.21.1 / NeoForge), `astral_dice-1.5.0+forge_1.20.1.jar` (Minecraft 1.20.1 / Forge),
-> `astral_dice-1.5.0+neoforge_26.1.2.jar` (Minecraft 26.1.2 / NeoForge) and `astral_dice-1.5.0+fabric_1.20.1.jar` (Minecraft 1.20.1 / Fabric). All four belong to one Release, tagged `1.5.0`.
+> Forge and NeoForge packages for `1.5.0` include `astral_dice-1.5.0+forge_1.20.1.jar`, `astral_dice-1.5.0+neoforge_1.21.1.jar`, `astral_dice-1.5.0+neoforge_26.1.2.jar`.
 
 ## What changed in 1.5.0 since 1.5.0-rc.7
 
-The final stretch was four things: one guaranteed server crash fixed, the Abyss Reagent chip renamed consistently on all four lines, and two lines' local gaps closed. The sections below are the full picture since 1.3.7; this section only lists what landed after rc.7.
+Before release we fixed a server crash and standardized the Abyss Reagent name.
 
-- **A guaranteed server crash is fixed**: when a mob's attribute map has no `attack_damage` and that mob hit a player, the whole server went down (logged as `Ticking entity`). All four lines now check that the attribute exists first and treat a missing one as 0.
+- **A guaranteed server crash is fixed**: when a mob's attribute map has no `attack_damage` and that mob hit a player, the whole server went down (logged as `Ticking entity`). All three lines now check that the attribute exists first and treat a missing one as 0.
 - **The “Abyss Reagent” chip is named consistently**: display name, tooltip and every guide/handbook reference match now (ja_jp: 深淵試薬).
-- **Fabric 1.20.1 gained the 6 missing signs' recipe-book unlocks** (alana / ame / dorothy / jill / kangel / lingling). Those six recipes were reachable only through JEI and the handbook and never showed up in the recipe book; they do now.
-- **Fabric 1.20.1: the Misaki Sign recipe ingredients are corrected** - `golden_star_plate` became `star_plate`, matching the other three lines.
 - **NeoForge 26.1.2 gained 2 Mamushi Sign exclusive combat cards in the creative tab** (Bite `attack_card_bite` and Dragon's Roar `attack_card_dragon_roar`). Those two could only be granted by the Mamushi Sign's skills and had no creative-tab entry.
 
 ## Installation and requirements (read first)
 
-- **StarEngine is no longer bundled - true for all four lines**: none of the four shipped jars contains the library any more
-  (the NeoForge 26.1.2 `jarJar` block and the Fabric 1.20.1 Loom `include` were removed as well, so neither `META-INF/jarjar/`
-  nor `META-INF/jars/` is left). StarEngine (modId `starengine`, **1.1.0**) is now a **separate dependency on every line**:
-  put the jar for your loader into `mods` - NeoForge 1.21.1 uses `starengine-neoforge-1.21.1-1.1.0.jar`, Forge 1.20.1 uses
-  `starengine-forge-1.20.1-1.1.0.jar`, NeoForge 26.1.2 uses `starengine-neoforge-26.1.2-1.1.0.jar`, and Fabric 1.20.1 uses
-  `starengine-fabric-1.20.1-1.1.0.jar` (download source: the StarEngine project on CurseForge, id 1755415).
-  **Players who have been running the embedded library need to do nothing** - older versions ship it and keep working;
-  only from 1.5.0 must the library jar be placed in `mods` separately. Version range: `[1.1.0,2.0.0)` on the two NeoForge
-  lines, `>=1.1.0 <2.0.0` on the Fabric line (equivalent); a missing or out-of-range library refuses to start with
-  "Missing or unsupported mandatory dependencies" - if you see that, check whether the library jar is installed and in range.
+- **Install StarEngine 1.1.0 separately.** Place `starengine-<subproject>-1.1.0.jar` for your loader in `mods`. All three builds require `[1.1.0,2.0.0)`. A missing or incompatible dependency prevents startup. StarEngine is available on CurseForge.
 - Mixin runtime for 1.20.1: **Mixin Booster ≥0.1.3** or **Sinytra Connector** — either one, not both.
 - **Cards can no longer be crafted**: all 22 card recipes were removed. Cards now come from the Card Shop, the Card Trader,
   dice, and signs.
@@ -331,7 +319,6 @@ The final stretch was four things: one guaranteed server crash fixed, the Abyss 
 
 ## Bug fixes
 
-- **Fabric 1.20.1: the seven new signs showed no tooltip**: the Fabric tooltip handler only matched 25 signs while the other three lines match 32, so alana / ame / deepseek / dorothy / jill / kangel / lingling rendered the item name alone - no active skill, no passive, no numbers. All seven now render their full tooltip again, including the KAngel fan counter and the Ame love-layer counter.
 
 - **1.20.1 refused to start (Forge)**: the StarEngine version range was written as a star, which Maven parses as an empty range ⇒
   `containsVersion()` was always false and every 1.20.1 player hit “Missing or unsupported mandatory dependencies”. Now an explicit range.
@@ -376,20 +363,17 @@ The final stretch was four things: one guaranteed server crash fixed, the Abyss 
 
 - **Selectors are blocked while an event animation plays** (2026-10-29): during the 38-tick animation, active skills and effect cards that need a target or a screen are rejected with “An event animation is playing — please wait.” (sign skills that need no target still work). Starting an animation also closes any screen that is already open, so nothing pops up and grabs the mouse when the animation ends.
 
-- **On NeoForge 26.1.2 the “Warp Engine × Waystone” linkage is now enabled** (2026-11-02): a teleport-stone teleport is settled as a “Waystone teleport” there - a same-dimension teleport charges the Warp Engine and grants Speed as usual, and a cross-dimension one runs the Waystone path. NeoForge 1.21.1, Forge 1.20.1 and Fabric 1.20.1 are unchanged, so all four lines now behave the same.
+- **On NeoForge 26.1.2 the “Warp Engine × Waystone” linkage is now enabled** (2026-11-02): a teleport-stone teleport is settled as a “Waystone teleport” there - a same-dimension teleport charges the Warp Engine and grants Speed as usual, and a cross-dimension one runs the Waystone path.
 
 ## Platform differences (stated plainly)
 
-All four lines carry the same core gameplay and the same numbers, but four behaviours differ because the platforms differ underneath. This is not an oversight - know which line you are on before reading.
+Core gameplay and stats are shared. These recipe details depend on the Minecraft version.
 
-- **The chip-recipe master switch only takes effect on three lines**: with `enable_chip_recipes` off, NeoForge 1.21.1, Forge 1.20.1 and NeoForge 26.1.2 drop the whole batch of chip crafting recipes at recipe-load time. **Fabric 1.20.1 has no recipe-load-time condition mechanism**, so with the switch off the chip recipes are still present and still craftable on Fabric (to remove them you have to override or delete the recipe files with a data pack).
-- **“Ingredient with NBT requirements” recipes are expressed differently**: Fabric uses a custom recipe type `astral_dice:nbt_shaped`, while the other three lines use `partial_nbt` / components. Players see the same result; the difference lives in the data files and changes nothing about what can be crafted.
-- **The guide (Patchouli) has one extra existence gate on Fabric**: Fabric generates its guide recipe entries only when Patchouli is present, so without Patchouli those entries are never generated; on the other three lines the entries exist and the book itself simply will not open.
-- **The 1.20.1 lines substitute an anvil for the mace**: `star_coin_hammer_chip` (Star Coin Hammer) is crafted from an **anvil** on 1.20.1 and from the **mace** on 1.21 and later. 1.20.1 has no mace item, so this is required by the version.
+- In this version, turning off `enable_chip_recipes` removes chip crafting when recipes load.
+- **Forge 1.20.1 substitutes an anvil for the mace**: `star_coin_hammer_chip` (Star Coin Hammer) is crafted from an **anvil** on 1.20.1 and from the **mace** on 1.21 and later. 1.20.1 has no mace item, so this is required by the version.
 
 ## Known issues and design notes
 
-- This release covers all four platform lines (NeoForge 1.21.1 / Forge 1.20.1 / NeoForge 26.1.2 / Fabric 1.20.1); the only mechanical differences between them are the four listed under “Platform differences” above.
 - The generic card-choice screen has its logic wired but **no skill uses it yet**, so it is not visible.
 - Crafting for the 6 new chips follows `enable_chip_recipes` (off by default); enable it in the config if you want recipe access. (Updated 2026-10-28: five of those six — Flashlight-Burst, Fortune Slip, Abyss Reagent, Wireless Power Pole and Sensor Device — had no recipe at all and now have one; whether you can craft still depends on that switch.)
 - “Reinforced Repulsion” is an **exclusive card**: not in the random pool, no recipe, not in bounty pools. Its item form is deliberately hidden from the creative tab and JEI. (Updated 2026-10-27: Reinforced Repulsion is also bound to the Lingling Sign — see “New effect cards” above.)

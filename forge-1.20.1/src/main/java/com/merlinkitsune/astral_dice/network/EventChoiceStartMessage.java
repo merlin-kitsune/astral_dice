@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.network;
 
+import com.merlinkitsune.astral_dice.event.EventChoicePage;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.api.distmarker.Dist;
@@ -11,9 +12,9 @@ import java.util.function.Supplier;
 /**
  * 大侦探立牌主动技能：<b>打开事件选择界面</b>（S2C，1.20.1 线）。
  *
- * <p>与 1.21.1 的 {@code EventChoiceStartPayload}（record + STREAM_CODEC）同语义：载荷 = 会话 token +
- * 两个事件选项（含各自展示用的 {@code defaultDurationTicks}）+ 等待期总 tick 数（{@code timeoutTicks}，
- * 与 {@code EventChoiceManager#CHOICE_TIMEOUT_TICKS} 同源）。两个选项**允许相同**（不做去重/平衡）。
+ * <p>与 1.21.1 的 {@code EventChoiceStartPayload}（record + STREAM_CODEC）同语义：载荷 = 会话 token + 候选页状态 +
+ * 两个事件选项（含各自展示用的 {@code defaultDurationTicks}）+ 剩余 tick 数（{@code timeoutTicks}，
+ * 刷新沿用首次下发时的截止时间）。两个选项**允许相同**（不做去重/平衡）。
  *
  * <p>⚠️ 本包只送「选项」，不含任何结算信息 —— 结算走服务端既有的
  * {@code AstralEventDispatcher#trigger} → {@code EventCardService#showThenRun}。
@@ -29,15 +30,17 @@ public final class EventChoiceStartMessage {
     private final int firstDurationTicks;
     private final int secondDurationTicks;
     private final int timeoutTicks;
+    private final EventChoicePage page;
 
     public EventChoiceStartMessage(int token, ResourceLocation firstEvent, ResourceLocation secondEvent,
-                                   int firstDurationTicks, int secondDurationTicks, int timeoutTicks) {
+                                   int firstDurationTicks, int secondDurationTicks, int timeoutTicks, EventChoicePage page) {
         this.token = token;
         this.firstEvent = firstEvent;
         this.secondEvent = secondEvent;
         this.firstDurationTicks = firstDurationTicks;
         this.secondDurationTicks = secondDurationTicks;
         this.timeoutTicks = timeoutTicks;
+        this.page = page;
     }
 
     public static void encode(EventChoiceStartMessage msg, FriendlyByteBuf buf) {
@@ -47,11 +50,12 @@ public final class EventChoiceStartMessage {
         buf.writeVarInt(msg.firstDurationTicks);
         buf.writeVarInt(msg.secondDurationTicks);
         buf.writeVarInt(msg.timeoutTicks);
+        buf.writeEnum(msg.page);
     }
 
     public static EventChoiceStartMessage decode(FriendlyByteBuf buf) {
         return new EventChoiceStartMessage(buf.readVarInt(), buf.readResourceLocation(),
-                buf.readResourceLocation(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt());
+                buf.readResourceLocation(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readEnum(EventChoicePage.class));
     }
 
     public static void handle(EventChoiceStartMessage msg, Supplier<NetworkEvent.Context> ctx) {
@@ -59,7 +63,7 @@ public final class EventChoiceStartMessage {
             if (FMLEnvironment.dist == Dist.CLIENT) {
                 com.merlinkitsune.astral_dice.client.EventChoiceClientHandler.open(
                         msg.token, msg.firstEvent, msg.secondEvent,
-                        msg.firstDurationTicks, msg.secondDurationTicks, msg.timeoutTicks);
+                        msg.firstDurationTicks, msg.secondDurationTicks, msg.timeoutTicks, msg.page);
             }
         });
         ctx.get().setPacketHandled(true);

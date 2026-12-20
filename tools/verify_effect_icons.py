@@ -1,28 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-verify_effect_icons.py —— 状态图标覆盖守门：**每个注册的 MOB_EFFECT 都必须有同名图标贴图**。
-
-## 为什么需要它
-
-MobEffect 的 HUD 图标是**按注册名查贴图**（`assets/<ns>/textures/mob_effect/<id>.png`）。
-注册了效果却忘了放图，游戏不会报错、也不会崩 —— 玩家只会看到一个**紫黑方块**，
-与「物品贴图缺失」同一类静默缺陷。2026-10-01 的「筹码没有状态图标」一轮里，
-新增了 6 个指示器效果 + 6 张图标，正是这一对映射最容易漏掉一半的地方。
-
-从五条线各自的 `effect/ModEffects.java` 提取已注册的效果 ID，核对本线或 common
-资源中的 `textures/mob_effect/<id>.png` 是否存在且为合法 PNG。
-
-如需对单独一条线豁免图标检查，请在 `ALLOW_MISSING` 登记。
-将来若某线刻意复用原版图标（如 1.21 线的 `concealment` 沿用原版隐身图），
-**必须显式登记在这里并写明理由**，不允许默默漏。
-
-退出码：0 = 全覆盖；1 = 有缺口。
-"""
+"""校验三线可见状态的图标。仅隐藏且通过源码检查的效果允许不提供 PNG。"""
 
 from __future__ import annotations
 
-import json
 import os
 import re
 import struct
@@ -50,11 +31,37 @@ def _astral_heal_stdio() -> None:  # pragma: no cover - 环境适配
 _astral_heal_stdio()
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LINES = ["neoforge-1.21.1", "forge-1.20.1", "neoforge-26.1.2", "fabric-1.20.1", "fabric-1.21.1"]
+LINES = ["neoforge-1.21.1", "forge-1.20.1", "neoforge-26.1.2"]
 EFFECT_TEXTURE_DIR = "src/main/resources/assets/astral_dice/textures/mob_effect"
 
-# 线 -> 允许缺失的 effect id 集合（必须附理由；当前为空）
-ALLOW_MISSING: dict[str, dict[str, str]] = {}
+def hidden_effects(line: str) -> set[str]:
+    """Only exempt effects whose application sites explicitly suppress the icon."""
+    from pathlib import Path
+    sources = []
+    for module in (line, "common"):
+        for path in (Path(ROOT) / module / "src/main/java").rglob("*.java"):
+            text = path.read_text(encoding="utf-8-sig")
+            if "ModEffects." in text or "OLD_FISHING" in text:
+                sources.append(re.sub(r"//[^\n]*|/\*.*?\*/", "", text, flags=re.S))
+    java = "\n".join(sources)
+    hidden = set()
+    for eid in ("fen_swiftness", "jill_swiftness", "inkshadow_placing"):
+        # All current hidden effects have a simple duration and zero amplifier.
+        # Reject new/aliased uses for manual review instead of crossing a closing parenthesis.
+        ref = r"\bModEffects\." + eid.upper() + r"\b(?:\.get\(\))?"
+        ctor = (r"new\s+MobEffectInstance\s*\(\s*" + ref
+                + r"\s*,\s*[\w.]+\s*,\s*0\s*,\s*false\s*,\s*false\s*,\s*false\s*\)")
+        other, count = re.subn(ctor, "", java)
+        other = re.sub(r"(?:hasEffect\(|(?:ModEffectRemoval.remove|PlayerEffectProtection.removeNow)\(\w+,\s*)"
+                       + ref + r"\)", "", other)
+        other = other.replace("}, ModEffects.FEN_SWIFTNESS, ModEffects.JILL_SWIFTNESS, ModEffects.INKSHADOW_PLACING);", "")
+        if count and not re.search(ref, other):
+            hidden.add(eid)
+    # Obsolete fishing marker is registered solely for cleanup on existing saves.
+    if "AiEffect.OLD_FISHING.clear(" in java and java.count("ModEffects.DEEPSEEK_FISHING") == 1 and "AiEffect.OLD_FISHING.apply" not in java:
+        hidden.add("deepseek_fishing")
+    return hidden
+
 
 REGISTER_RE = re.compile(r'EFFECTS\.register\("([a-z0-9_]+)"')
 
@@ -81,23 +88,6 @@ def png_size(path: str):
     return w, h
 
 
-def has_cloak_alias(line: str) -> bool:
-    # 完全隐身在两个版本的图集里复用原版隐身药水纹理。
-    modern = line == "neoforge-26.1.2"
-    name = "gui.json" if modern else "mob_effects.json"
-    sprite = "astral_dice:mob_effect/nancy_lu_stealth" if modern else "astral_dice:nancy_lu_stealth"
-    atlas = os.path.join(ROOT, line, "src/main/resources/assets/minecraft/atlases", name)
-    if not os.path.isfile(atlas):
-        return False
-    with open(atlas, encoding="utf-8") as f:
-        return any(
-            source.get("type") == "minecraft:single"
-            and source.get("resource") == "minecraft:mob_effect/invisibility"
-            and source.get("sprite") == sprite
-            for source in json.load(f).get("sources", [])
-        )
-
-
 def main() -> int:
     total_ids = 0
     shared_texdir = os.path.join(ROOT, "common", EFFECT_TEXTURE_DIR)
@@ -106,24 +96,24 @@ def main() -> int:
         ids = read_ids(line)
         total_ids += len(ids)
         texdir = os.path.join(ROOT, line, EFFECT_TEXTURE_DIR)
-        allow = ALLOW_MISSING.get(line, {})
+        allow = hidden_effects(line)
         missing, bad, sizes = [], [], {}
         for eid in ids:
-            if eid in allow or (eid == "nancy_lu_stealth" and has_cloak_alias(line)):
-                continue
             filename = eid + ".png"
             p = os.path.join(texdir, filename)
             if not os.path.isfile(p):
                 p = os.path.join(shared_texdir, filename)
             if not os.path.isfile(p):
-                missing.append(eid)
+                if eid not in allow:
+                    missing.append(eid)
                 continue
             sz = png_size(p)
             if sz is None:
                 bad.append(eid)
             else:
                 sizes[sz] = sizes.get(sz, 0) + 1
-        covered = len(ids) - len(missing) - len(bad)
+        covered = sum(sizes.values())
+        print("   hidden (no icon required):", sorted(allow))
         size_txt = ", ".join("%dx%d×%d" % (w, h, n) for (w, h), n in sorted(sizes.items()))
         print("AP_EFFECT_ICONS: line=%-18s registered=%d covered=%d missing=%d bad=%d sizes=[%s]"
               % (line, len(ids), covered, len(missing), len(bad), size_txt))
@@ -141,7 +131,7 @@ def main() -> int:
         print("RESULT: FAIL —— 状态图标覆盖不完整（%d 处）" % len(problems))
         return 1
     print()
-    print("RESULT: PASS —— 五线共 %d 个 MOD_EFFECT 注册，图标 100%% 覆盖" % total_ids)
+    print("RESULT: PASS —— 三条开发线共 %d 个 MOD_EFFECT 注册，可见状态图标覆盖完整，隐藏效果单列" % total_ids)
     return 0
 
 

@@ -1,10 +1,10 @@
 package com.merlinkitsune.astral_dice.item.chip;
 
+import com.merlinkitsune.astral_dice.combat.RadiusTargets;
 import com.merlinkitsune.starengine.api.combat.HostileTargets;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.phys.AABB;
 import com.merlinkitsune.astral_dice.item.MarkManager;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.starengine.combat.PartyRelations;
@@ -27,9 +27,7 @@ public class FanSmallChipItem extends BaseChipItem {
         var curios = top.theillusivec4.curios.api.CuriosApi.getCuriosInventory(player);
         if (curios.isEmpty()) return;
         if (curios.get().findFirstCurio(s -> s.is(ModItems.HAND_FAN_SMALL_CHIP.get())).isEmpty()) return;
-
-        AABB aabb = player.getBoundingBox().inflate(RANGE);
-        for (LivingEntity entity : player.level().getEntitiesOfClass(LivingEntity.class, aabb,
+        for (LivingEntity entity : RadiusTargets.find(player.level(), LivingEntity.class, player.position(), RANGE,
                 e -> PartyRelations.isHostileTo(player, e) && e.isAlive())) {
             MarkManager.apply(entity);
         }

@@ -1,5 +1,8 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
+import com.merlinkitsune.astral_dice.network.ActionBars;
+import com.merlinkitsune.astral_dice.advancement.Attempt;
+
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -9,26 +12,21 @@ import org.slf4j.LoggerFactory;
 
 import org.slf4j.Logger;
 
-import com.merlinkitsune.starengine.component.GameplayConstants;
 import com.merlinkitsune.astral_dice.component.AstralGameplayConstants;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
 import com.merlinkitsune.astral_dice.item.card.ExclusiveCardUtil;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.chip.VitaminPillChipItem;
-import com.merlinkitsune.astral_dice.network.ActionBarPayload;
 import com.merlinkitsune.astral_dice.resource.ResourceConversion;
 import com.merlinkitsune.starengine.event.EffectTimerGuard;
 import com.merlinkitsune.starengine.target.TargetSelectionAction;
 import com.merlinkitsune.astral_dice.target.TargetSelectionManager;
 import com.merlinkitsune.starengine.target.TargetSelectionRegistry;
 import com.merlinkitsune.starengine.api.target.TargetType;
-import com.merlinkitsune.astral_dice.event.WeirdDiceHandler;
 import com.merlinkitsune.astral_dice.item.chip.CurrentCoreChipItem;
 import net.minecraft.ChatFormatting;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.network.PacketDistributor;
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -42,7 +40,7 @@ import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
 /**
  * 占星师立牌(命名:haiqing)。
  * 被动 1:骰神赐福期间骰点=6 时立即获得 6 星币。
- * 被动 2:带"虚弱印记"的目标被击杀时,占星师获得 3 星币;若击杀者为玩家,该玩家获得一张"命运的指引"。
+ * 被动 2：带「虚弱印记」的目标死亡时，施印者获得 3 星币。完成击杀的玩家获得「命运的指引」。
  * 主动:使用目标选择器选择目标并施加"虚弱印记"5:00(选择器目标规则:敌对生物或非队友玩家,
  * 选择者无队伍时对所有玩家生效;不符合规则的目标不可选中)。
  *
@@ -52,6 +50,7 @@ import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
 @EventBusSubscriber(modid = com.merlinkitsune.astral_dice.AstralDiceMod.MODID)
 public class HaiqingSignItem extends BaseSignItem {
     private static final Logger LOGGER = LoggerFactory.getLogger(HaiqingSignItem.class);
+    public static final int WEAK_MARK_COINS = 3;
 
     static {
         TargetSelectionRegistry.register(new TargetSelectionAction() {
@@ -67,20 +66,13 @@ public class HaiqingSignItem extends BaseSignItem {
 
             @Override
             public void apply(ServerPlayer player, LivingEntity target) {
-                // 施加"虚弱印记"5:00 + 虚弱效果,记录释放者(击杀后仅释放者获得奖励)
+                // 施加"虚弱印记"5:00 + 虚弱效果,记录施印者，供击杀奖励结算
                 ModAttachments.setWeakMarkSource(target, Optional.of(player.getUUID()));
                 PlayerEffectProtection.apply(target, new MobEffectInstance(ModEffects.WEAK_MARK, 6000, 0, false, true));
                 PlayerEffectProtection.apply(target, new MobEffectInstance(MobEffects.WEAKNESS, 6000, 0, false, true));
-                // 主动成功施加:开始玩家级冷却(统一经 signCooldownTicks:含充能封顶与额外电池筹码减成)
-                ModAttachments.setSignActiveCooldownEnd(player,
-                        player.level().getGameTime() + WeirdDiceHandler.signCooldownTicks(player));
-                // 冷却口径一致(2026-10-22 补):记录本次实际最大冷却,供「瞬时冷却」/减免换算剩余比例
-                ModAttachments.setSignActiveMaxCooldown(player, (long) (WeirdDiceHandler.signCooldownTicks(player)));
-                // 电流核心筹码:主动技能实际生效时充能 +1
+                recordActiveCooldown(player, "astral_dice:haiqing_sign");
                 CurrentCoreChipItem.onActiveSkillUsed(player);
-                PacketDistributor.sendToPlayer(player, new ActionBarPayload(
-                        Component.translatable("msg.astral_dice.haiqing_weak_mark_applied", target.getDisplayName())
-                                .withStyle(ChatFormatting.YELLOW), GameplayConstants.ACTIONBAR_DURATION_TICKS));
+                ActionBars.notice(player, "msg.astral_dice.haiqing_weak_mark_applied", target.getDisplayName());
                 LOGGER.debug("[Astral Dice][TargetSelection] haiqing_weak_mark applied to {}({}) by {}",
                         target.getId(), target.getName().getString(), player.getName().getString());
             }
@@ -91,7 +83,7 @@ public class HaiqingSignItem extends BaseSignItem {
         super(properties);
     }
 
-    // 目标选择器前置门控(2026-09-17):本立牌主动为选择器类 —— 按下主动键只开启目标选择会话,
+    // 目标选择器前置门控:本立牌主动为选择器类 —— 按下主动键只开启目标选择会话,
     // 会话时长取自 AstralGameplayConstants.SKILL_WAIT_SECONDS(秒),此处不写死数字;
     // 确认合法目标后才继续原流程(风扇筹码发牌 + 立牌主动响应事件;冷却与电流核心充能由
     // 本类注册的 TargetSelectionAction#apply 在确认时写入)。
@@ -100,25 +92,27 @@ public class HaiqingSignItem extends BaseSignItem {
         return "haiqing_weak_mark";
     }
 
-    // 被动 2:带"虚弱印记"的目标被击杀时,释放该印记的占星师获得 3 星币;
-    // 「命运的指引」归**击杀者**(击杀者可能是占星师自己,也可能不是玩家——非玩家击杀时不发牌)。
     public static void grantWeakMarkKillReward(Player applier, Player killer) {
+        if (!SignEquipCheck.isEquipped(applier, ModItems.HAIQING_SIGN.get())) return;
         if (applier == null || applier.level().isClientSide()) return;
-        ResourceConversion.giveItem(applier, new ItemStack(ModItems.STAR_COIN.get(), 3));
-        if (killer != null) {
-            ItemStack card = new ItemStack(ModItems.FATE_GUIDANCE_CARD.get());
-            ExclusiveCardUtil.setOwner(card, killer);
-            VitaminPillChipItem.giveCard(killer, card);
-            if (killer != applier && killer instanceof ServerPlayer killerSp) {
-                PacketDistributor.sendToPlayer(killerSp,
-                        new ActionBarPayload(Component.translatable("msg.astral_dice.weak_mark_kill_reward")
-                                .withStyle(ChatFormatting.YELLOW), GameplayConstants.ACTIONBAR_DURATION_TICKS));
-            }
+        int coins = SignSkillUpgrade.HAIQING_MARK_COINS.value(applier, WEAK_MARK_COINS);
+        ResourceConversion.giveItem(applier, new ItemStack(ModItems.STAR_COIN.get(), coins));
+
+        if (killer != applier) {
+            sendSignActionBarColored(applier, ChatFormatting.YELLOW, "msg.astral_dice.weak_mark_assist_reward",
+                    coins);
         }
-        if (applier instanceof ServerPlayer sp) {
-            PacketDistributor.sendToPlayer(sp,
-                    new ActionBarPayload(Component.translatable("msg.astral_dice.weak_mark_kill_reward")
-                            .withStyle(ChatFormatting.YELLOW), GameplayConstants.ACTIONBAR_DURATION_TICKS));
+        if (killer == null) return;
+
+        ItemStack card = new ItemStack(ModItems.FATE_GUIDANCE_CARD.get());
+        ExclusiveCardUtil.setOwner(card, killer);
+        VitaminPillChipItem.giveCard(killer, card);
+        if (killer == applier) {
+            if (card.isEmpty()) Attempt.begin(killer, "fortune");
+            sendSignActionBarColored(applier, ChatFormatting.YELLOW, "msg.astral_dice.weak_mark_own_reward",
+                    coins);
+        } else {
+            sendSignActionBarColored(killer, ChatFormatting.YELLOW, "msg.astral_dice.weak_mark_kill_reward");
         }
     }
 
@@ -128,12 +122,9 @@ public class HaiqingSignItem extends BaseSignItem {
         if (target.level().isClientSide()) return;
         if (!target.hasEffect(ModEffects.WEAK_MARK)) return;
         Optional<UUID> source = ModAttachments.getWeakMarkSource(target);
-        // 同一次死亡的第二次派发不再重复结算：法伤加成 / 额外加伤都以**嵌套 hurt** 结算，致死时
-        // 内层 die() 与外层 die() 会各派发一次 LivingDeathEvent（平台把该事件挂在 !dead 守卫之前）。
         if (!com.merlinkitsune.astral_dice.combat.DeathTriggerGuard.claim(event.getEntity(), "weak_mark")) return;
         if (source.isEmpty()) return;
         if (target.level().getPlayerByUUID(source.get()) instanceof Player applier) {
-            // 只判定击杀者:非玩家击杀(如其它生物)时不发放「命运的指引」
             Player killer = event.getSource().getEntity() instanceof Player k ? k : null;
             HaiqingSignItem.grantWeakMarkKillReward(applier, killer);
         }
@@ -151,7 +142,6 @@ public class HaiqingSignItem extends BaseSignItem {
         ModAttachments.setWeakMarkSource(entity, Optional.empty());
     }
 
-    // 2026-11-11 P1 补齐：与 P0 同口径的机器可读拒绝。
     @Override
     protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
         return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.deny("haiqing", owner, "needs_player_session");

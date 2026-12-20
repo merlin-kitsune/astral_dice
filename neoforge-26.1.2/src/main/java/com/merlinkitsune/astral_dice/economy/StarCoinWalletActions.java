@@ -1,11 +1,10 @@
 package com.merlinkitsune.astral_dice.economy;
 
+import com.merlinkitsune.astral_dice.network.ActionBars;
 import com.merlinkitsune.astral_dice.audio.ModSounds;
 import com.merlinkitsune.astral_dice.audio.SoundPlayback;
 import com.merlinkitsune.astral_dice.item.ModItems;
 
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -66,11 +65,9 @@ public final class StarCoinWalletActions {
                 if (deposited > 0L) {
                     // 存钱音效:只在真的存进去时响(空操作保持静默,与"取不出"的处理一致)
                     SoundPlayback.playTo(player, ModSounds.WALLET_DEPOSIT.get());
-                    send(player, Component.translatable(
-                            "msg.astral_dice.star_coin_wallet_deposited", deposited));
+                    ActionBars.notice(player, "msg.astral_dice.star_coin_wallet_deposited", deposited);
                 } else {
-                    send(player, Component.translatable(
-                            "msg.astral_dice.star_coin_wallet_nothing_to_deposit"));
+                    ActionBars.deny(player, "msg.astral_dice.star_coin_wallet_nothing_to_deposit");
                 }
             }
             case WITHDRAW_COIN_ONE -> withdraw(player, ModItems.STAR_COIN.get(), 1);
@@ -87,17 +84,10 @@ public final class StarCoinWalletActions {
             // 取钱音效:星币与星币袋各一条;取不出时不响(与失败提示同条件)
             SoundPlayback.playTo(player, (item == ModItems.STAR_COIN_BAG.get()
                     ? ModSounds.COIN_BAG_WITHDRAW : ModSounds.COIN_WITHDRAW).get());
-            send(player, Component.translatable("msg.astral_dice.star_coin_wallet_withdrawn",
-                    new ItemStack(item).getHoverName(), taken));
+            ActionBars.notice(player, "msg.astral_dice.star_coin_wallet_withdrawn",
+                    new ItemStack(item).getHoverName(), taken);
         } else {
-            send(player, Component.translatable("msg.astral_dice.star_coin_wallet_withdraw_failed"));
+            ActionBars.deny(player, "msg.astral_dice.star_coin_wallet_withdraw_failed");
         }
-    }
-
-    private static void send(ServerPlayer player, MutableComponent message) {
-        net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player,
-                new com.merlinkitsune.astral_dice.network.ActionBarPayload(
-                        message.withStyle(net.minecraft.ChatFormatting.YELLOW),
-                        com.merlinkitsune.starengine.component.GameplayConstants.ACTIONBAR_DURATION_TICKS));
     }
 }

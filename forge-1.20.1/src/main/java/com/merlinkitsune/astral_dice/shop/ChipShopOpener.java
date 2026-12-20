@@ -1,8 +1,7 @@
 package com.merlinkitsune.astral_dice.shop;
 
+import com.merlinkitsune.astral_dice.network.ActionBars;
 import com.merlinkitsune.astral_dice.network.ModNetwork;
-import com.merlinkitsune.starengine.component.GameplayConstants;
-import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleMenuProvider;
@@ -71,6 +70,7 @@ public final class ChipShopOpener {
     static void ensureOffers(net.minecraft.world.entity.LivingEntity holder) {
         ChipShopState state = ChipShopState.get(holder);
         if (!state.needsReroll(holder)) {
+            ChipShopRoller.repairLockedOffers(holder, state);
             return;
         }
         ChipShopState next = state.withOffers(ChipShopRoller.roll(holder, state.lastCategory().orElse(null)), ChipShopRoller.diceKey(holder));
@@ -119,9 +119,7 @@ public final class ChipShopOpener {
     /** 开店拒绝：actionbar 红字 + 机器行（实机取证时一眼可见「为什么没开店」） */
     private static void deny(Player player, String reasonTag, String key) {
         if (player instanceof ServerPlayer serverPlayer) {
-            ModNetwork.sendToPlayer(serverPlayer, new ModNetwork.ActionBarMessage(
-                    Component.translatable(key).withStyle(ChatFormatting.RED),
-                    GameplayConstants.ACTIONBAR_DURATION_TICKS));
+            ActionBars.deny(serverPlayer, key);
         }
         LOGGER.info("[astral_dice] CHIP_SHOP_OPEN_DENIED player={} reason={}",
                 player.getName().getString(), reasonTag);

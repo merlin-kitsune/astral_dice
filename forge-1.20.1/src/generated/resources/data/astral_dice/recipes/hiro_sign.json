@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "D": {
+      "item": "astral_dice:amethyst_dice"
+    },
+    "G": {
+      "item": "astral_dice:golden_star_plate"
+    },
+    "H": {
+      "item": "minecraft:crying_obsidian"
+    },
+    "S": {
+      "item": "astral_dice:blank_sign"
+    },
+    "Y": {
+      "item": "minecraft:poppy"
+    }
+  },
+  "pattern": [
+    "YGY",
+    "HSH",
+    "GDG"
+  ],
+  "result": {
+    "item": "astral_dice:hiro_sign"
+  },
+  "show_notification": true
+}

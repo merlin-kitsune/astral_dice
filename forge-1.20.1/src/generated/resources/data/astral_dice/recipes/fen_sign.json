@@ -3,13 +3,13 @@
   "category": "misc",
   "key": {
     "D": {
-      "item": "astral_dice:diamond_dice"
+      "item": "astral_dice:golden_dice"
     },
     "E": {
       "item": "astral_dice:blank_sign"
     },
     "G": {
-      "item": "astral_dice:golden_star_plate"
+      "item": "astral_dice:star_plate"
     },
     "P": {
       "item": "minecraft:gold_block"

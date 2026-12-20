@@ -32,7 +32,7 @@ public class RinSignItem extends BaseSignItem {
     }
 
     /**
-     * 是否佩戴本立牌(饰品槽)。死亡保留的累计值只在佩戴时作为加成生效(2026-09-15 裁决)——
+     * 是否佩戴本立牌(饰品槽)。死亡保留的累计值只在佩戴时作为加成生效——
      * 判定入口统一在 {@code SpellDamageRegistry},禁止在别处直接读原附件值做加成或显示加成。
      */
     public static boolean isEquipped(Player player) {
@@ -50,7 +50,7 @@ public class RinSignItem extends BaseSignItem {
             // 唯一入口:新建 + 绑定获得者(见 LivingPageItem#createFor 的 javadoc)
             VitaminPillChipItem.giveCard(player, LivingPageItem.createFor(player));
         }
-        // 追加(2026-10-03 用户裁决):主动追加「书页射程」—— 活体书页使用射程 +50%,持续 2:00
+        // 追加:主动追加「书页射程」—— 活体书页使用射程 +50%,持续 2:00
         PlayerEffectProtection.apply(player, new MobEffectInstance(ModEffects.RIN_PAGE_RANGE,
                 RinPageRangeEffect.DURATION_TICKS, 0, false, false, true));
         return InteractionResultHolder.success(stack);
@@ -67,7 +67,6 @@ public class RinSignItem extends BaseSignItem {
         return count;
     
 }
-    // 2026-11-09（A）：类玩家宿主的主动入口 —— 当前语义依赖玩家侧通道，显式拒绝并留锚点。
     @Override
     protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
         return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.deny("rin", owner, "needs_player_inventory");

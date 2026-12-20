@@ -1,7 +1,9 @@
 package com.merlinkitsune.astral_dice.item.dice;
 
+import com.merlinkitsune.astral_dice.item.sign.SignDiceState;
 import com.merlinkitsune.astral_dice.component.ModDataComponents;
 import com.merlinkitsune.astral_dice.component.WeaponEnhancement;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -9,18 +11,22 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.SlotContext;
-import top.theillusivec4.curios.api.type.capability.ICurioItem;
+import com.merlinkitsune.astral_dice.item.AstralCurioItem;
 import top.theillusivec4.curios.api.type.inventory.ICurioStacksHandler;
 import top.theillusivec4.curios.api.type.capability.ICuriosItemHandler;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
+import com.merlinkitsune.astral_dice.item.chip.BaseChipItem;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.component.AstralGameplayConstants;
 import com.merlinkitsune.astral_dice.item.sign.MimiSignItem;
 
-public class DiceCurioItem extends Item implements ICurioItem {
+import java.util.ArrayList;
+import java.util.List;
+
+public class DiceCurioItem extends Item implements AstralCurioItem {
     private static final Logger LOGGER = LoggerFactory.getLogger(DiceCurioItem.class);
     // 未佩戴骰子时的筹码栏位数量(对应 curios/slots/chip.json 的 size:0,需求:必须佩戴骰子才有筹码栏)
     private static final int CHIP_NO_DICE_SLOTS = 0;
@@ -41,9 +47,9 @@ public class DiceCurioItem extends Item implements ICurioItem {
         return DiceTierRegistry.isDice(stack);
     }
 
-    // 卡牌放置栏总槽位数**由骰子品质(品阶)决定,与星级无关**(用户裁决 2026-10-28):
+    // 卡牌放置栏总槽位数**由骰子品质(品阶)决定,与星级无关**:
     // 基础 4(各 2) / T1 8(各 4) / T2 10(各 5) / T3 12(各 6) / T4 12(各 6),
-    // 由 {@link DiceTier#cardSlots()} 逐骰子登记;星级只影响费用上限与赐福强度。
+    // 由 {@link DiceTier#cardSlots()} 逐骰子登记;星级影响筹码栏位、费用上限与赐福强度。
     // 未登记的骰子(理论上不存在)回退 AstralGameplayConstants.CARD_SLOTS_TOTAL。
 
     /** 卡牌配置星级:下界之星骰子恒为 3★(最高档),其余骰子取实际星级 */
@@ -84,13 +90,17 @@ public class DiceCurioItem extends Item implements ICurioItem {
         if (!stack.isEmpty() && !stack.has(ModDataComponents.WEAPON_ENHANCEMENT.get())) {
             stack.set(ModDataComponents.WEAPON_ENHANCEMENT.get(), WeaponEnhancement.EMPTY);
         }
-        if (slotContext.entity() instanceof Player player && !player.level().isClientSide()) {
+        LivingEntity holder = slotContext.entity();
+        if (holder.level().isClientSide()) return;
+        if (holder instanceof Player player) {
             // 装备/换装骰子：此刻 dice 槽里就是**刚装上的**那件（第 3 参 stack），目标尺寸可确定，
             // 故走**强制收缩**（forceRemove=true）—— 佩戴可用筹码栏更少的骰子时，超出新上限的筹码
             // 会被取出并退回物品栏（需求）。注意与登录/数据包同步/tick 那条 forceRemove=false 的
             // 防御式路径区分开：那条路径下 dice 槽可能瞬时为空、目标被算成 0，强制收缩会误伤在用槽位。
             refreshChipSlotCount(player, chipSlotsFor(player, stack), true, false);
         }
+        if (!isDiceItem(prevStack)) setRetainedChipAttributes(holder, true);
+        if (holder instanceof Player player) SignDiceState.reconcile(player, true);
     }
 
     @Override
@@ -99,6 +109,14 @@ public class DiceCurioItem extends Item implements ICurioItem {
             // Curios 官方签名:第 2 参 newStack = 将要占用槽位的栈,第 3 参 stack = **被卸下的那件骰子**。
             // 旧实现误把第 2 参(newStack)传给了 tryRemoveChipBonus——那不是被卸下的骰子。
             tryRemoveChipBonus(slotContext, stack);
+            if (!isDiceItem(newStack) && !CurioSlotUtil.hasDiceEquipped(slotContext.entity())) {
+                setRetainedChipAttributes(slotContext.entity(), false);
+                if (slotContext.entity() instanceof Player player) {
+                    SignDiceState.reconcile(player, false);
+                } else {
+                    SignDiceState.suspendEntitySkills(slotContext.entity());
+                }
+            }
         }
     }
 
@@ -114,7 +132,7 @@ public class DiceCurioItem extends Item implements ICurioItem {
                 .isPlayerLike(slotContext.entity())
                 || com.merlinkitsune.astral_dice.combat.DiceCombatParticipants
                 .isParticipant(slotContext.entity())) {
-            // G6(2026-11-08):注册的类玩家生物与玩家同口径 —— 佩戴骰子即获得筹码栏。
+            // G6:注册的类玩家生物与玩家同口径 —— 佩戴骰子即获得筹码栏。
             // 玩家侧的「装备即生效」走 onEquip/登录/同步包三条路径;生物的 Curios 装备不触发那些钩子,
             // 故统一由这条 20 tick 对账兜底(尺寸按骰子档位,不叠加 Mimi 立牌的 +1 —— 那是玩家装备检查)。
             refreshChipSlotCountForEntity(slotContext.entity());
@@ -160,6 +178,13 @@ public class DiceCurioItem extends Item implements ICurioItem {
      */
     public static void refreshChipSlotCount(Player player) {
         refreshChipSlotCount(player, null, false, false);
+    }
+
+    /** 真正卸下看板娘时收回额外槽。摘骰期间保留的物品等下一次装骰时再核对。 */
+    public static void onMimiUnequipped(Player player) {
+        if (CurioSlotUtil.hasDiceEquipped(player) && !MimiSignItem.isEquipped(player)) {
+            refreshChipSlotCount(player, null, true, false);
+        }
     }
 
     /**
@@ -226,8 +251,11 @@ public class DiceCurioItem extends Item implements ICurioItem {
         if (tier == null) return CHIP_NO_DICE_SLOTS;
         return tier.targetChipSlots(starLevel(stack));
     }
+
     /**
-     * 对外只读入口：门面 {@code AstralDiceApi.diceChipSlots} 与附属的换装刷新共用同一口径。
+     * 由骰子推算筹码栏格数（不含立牌加成；非骰子 / 未登记骰子返回 0）。
+     *
+     * <p>对外只读入口：门面 {@code AstralDiceApi.diceChipSlots} 与附属的换装刷新共用同一口径。
      */
     public static int chipSlots(ItemStack stack) {
         return targetChipSlots(stack);
@@ -235,6 +263,30 @@ public class DiceCurioItem extends Item implements ICurioItem {
 
     private static int starLevel(ItemStack stack) {
         return stack.getOrDefault(ModDataComponents.WEAPON_ENHANCEMENT.get(), WeaponEnhancement.EMPTY).starLevel();
+    }
+
+    // 摘骰时保留槽位和累计值。只恢复 Curios 已经处理过的物品，待装备的由正常回调处理。
+    private static void setRetainedChipAttributes(LivingEntity holder, boolean enabled) {
+        CuriosApi.getCuriosInventory(holder).flatMap(inventory -> inventory.getStacksHandler("chip")).ifPresent(handler -> {
+            var stacks = handler.getStacks();
+            var active = handler.getActiveStates();
+            for (int i = 0; i < stacks.getSlots(); i++) {
+                ItemStack stack = appliedChip(handler, i);
+                if (stack.isEmpty()) continue;
+                if (enabled && (!ItemStack.matches(stack, stacks.getStackInSlot(i))
+                        || i < active.size() && !active.get(i))) continue;
+                BaseChipItem.setChipAttributes(new SlotContext("chip", holder, i, false, handler.isVisible()), stack, enabled);
+            }
+        });
+    }
+
+    private static ItemStack appliedChip(ICurioStacksHandler handler, int index) {
+        try {
+            return handler.getStacks().getPreviousStackInSlot(index);
+        } catch (IndexOutOfBoundsException ignored) {
+            // 登录迁移时，槽位可能比 Curios 的上一刻快照先恢复。
+            return ItemStack.EMPTY;
+        }
     }
 
     private void tryRemoveChipBonus(SlotContext slotContext, ItemStack stack) {
@@ -255,46 +307,49 @@ public class DiceCurioItem extends Item implements ICurioItem {
     }
 
     // 通用槽位调整:
-    // forceRemove=true(玻璃骰死亡等主动回收):收缩前把将被移除槽位中的物品归还玩家物品栏;
+    // forceRemove=true(玻璃骰死亡等主动回收):暂存移出的筹码，调整槽位后清理装备效果并返还物品。
     // forceRemove=false(装备/卸下/登录/数据包同步/每 tick 对账):**不缩掉仍在使用的槽位** ——
     //   目标值在「骰子槽瞬时为空」的读数下会算成 0(登录、数据包同步当拍都会发生),照收会把还在使用的
     //   槽位连同筹码一起交给背包;故把目标抬到「最靠后的非空槽位 + 1」,只允许增长或保持。
     private static void setSlotCount(net.minecraft.world.entity.LivingEntity player, ICurioStacksHandler handler, int target, boolean forceRemove) {
         int current = handler.getSlots();
-        if (current > target) {
-            if (!forceRemove) {
-                int highestOccupied = 0;
-                for (int i = 0; i < current; i++) {
-                    try {
-                        if (!handler.getStacks().getStackInSlot(i).isEmpty()) {
-                            highestOccupied = i + 1;
-                        }
-                    } catch (Exception ignored) {
-                    }
-                }
-                if (highestOccupied > target) {
-                    target = highestOccupied;
-                }
-            } else {
-                // 主动调整:将被移除槽位中的物品归还玩家物品栏
+        var stacks = handler.getStacks();
+        current = Math.min(current, stacks.getSlots());
+        List<ItemStack> removed = List.of();
+        try {
+            if (current > target && forceRemove) {
+                removed = new ArrayList<>(current - target);
                 for (int i = target; i < current; i++) {
-                    try {
-                        ItemStack s = handler.getStacks().getStackInSlot(i);
-                        if (!s.isEmpty()) {
-                            handler.getStacks().setStackInSlot(i, ItemStack.EMPTY);
-                            if (player instanceof Player owner && owner.getInventory().add(s)) {
-                                // 玩家:归还物品栏
-                            } else {
-                                player.spawnAtLocation(s);
-                            }
-                            LOGGER.warn("[Astral Dice][setSlotCount] forceRemove: 槽位物品被移出并归还背包: {} (slot index {}), current={} target={}", s, i, current, target);
-                        }
-                    } catch (Exception ignored) {
+                    ItemStack stack = stacks.getStackInSlot(i);
+                    if (!stack.isEmpty()) {
+                        stacks.setStackInSlot(i, ItemStack.EMPTY);
+                    }
+                    removed.add(stack);
+                }
+            } else if (current > target) {
+                // A temporary slot count change must not eject equipped chips.
+                for (int i = current - 1; i >= target; i--) {
+                    if (!stacks.getStackInSlot(i).isEmpty()) {
+                        target = i + 1;
+                        break;
                     }
                 }
             }
+            // 物品由本模组返还，Curios 缩槽时只看见空栈。用原槽位撤销上次实际应用的属性。
+            for (int i = target; i < current; i++) {
+                ItemStack applied = appliedChip(handler, i);
+                if (applied.isEmpty() && !removed.isEmpty()) applied = removed.get(i - target);
+                if (!applied.isEmpty()) {
+                    BaseChipItem.setChipAttributes(new SlotContext("chip", player, i, false, handler.isVisible()), applied, false);
+                }
+            }
+            applySlotCount(handler, target);
+        } finally {
+            for (int i = 0; i < removed.size(); i++) {
+                CurioSlotUtil.returnUnequippedChip(player, handler, target + i, removed.get(i));
+            }
         }
-        applySlotCount(handler, target);
+        CurioSlotUtil.enforceChipSchoolLimit(player, handler);
     }
 
     // 尺寸改写走 Curios 的「槽位修饰符 → update() → resize()」链路(2026-09-17 修,与 26.1.2 线同口径)。

@@ -1,5 +1,7 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
+import com.merlinkitsune.astral_dice.damage.DamageRuleRegistry;
+
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -79,6 +81,7 @@ public final class LinglingSignManager {
 
     /** 攻击力修饰器键(→ UUIDv5) */
     private static final String MODIFIER_ATTACK = "lingling_surge_attack";
+    public static final UUID SURGE_ATTACK_MODIFIER_ID = SignAttributeUtil.idOf(MODIFIER_ATTACK);
 
     /** 移速修饰器键(→ UUIDv5) */
     private static final String MODIFIER_SPEED = "lingling_surge_speed";
@@ -197,18 +200,30 @@ public final class LinglingSignManager {
 
     /** 目标是否正被任意强化拒止吸附(§4.7 判定入口) */
     public static boolean isTrackedByAny(LivingEntity target) {
+        return isTrackedByAny(target, null, null);
+    }
+
+    public static boolean isTrackedByAny(LivingEntity target, Player attacker, DamageRuleRegistry.Hit hit) {
         if (target == null || target.level().isClientSide) return false;
         AABB area = target.getBoundingBox().inflate(TRACK_QUERY_RADIUS);
-        for (RepulsionEntity field : target.level().getEntitiesOfClass(RepulsionEntity.class, area)) {
-            if (field.isTracking(target.getUUID())) return true;
+        var fields = target.level().getEntitiesOfClass(RepulsionEntity.class, area);
+        boolean tracked = false;
+        for (RepulsionEntity field : fields) {
+            if (!field.isTracking(target.getUUID())) continue;
+            if (hit == null || attacker == null) return true;
+            tracked = true;
+            if (field.chargedThreeFor(attacker.getUUID(), target.getUUID())) {
+                hit.goals().repulsion = true;
+                break;
+            }
         }
-        return false;
+        return tracked;
     }
 
     /** 有效充能层 = {@code min(20, ChargeManager.getStacks)};2026-10-21 起不再有「额外加成层」账本 */
     public static int effectiveCharge(Player player) {
         if (player == null) return 0;
-        return Math.min(AstralGameplayConstants.CHARGE_MAX_STACKS, ChargeManager.getStacks(player));
+        return Math.min(AstralGameplayConstants.CHARGE_MAX_STACKS, ChargeManager.getStacks(player)) / 2;
     }
 
     // ── 每 10t 被动刷新(§4.1 / §4.4 / §4.6 / §5 实时修饰器) ────────────────────
@@ -262,10 +277,8 @@ public final class LinglingSignManager {
         ModEffectRemoval.remove(player, ModEffects.LINGLING_SURGE.get());
     }
 
-    // ══════════════════════════════════════════════════════════════════════
     //  立牌依附闸门:强化拒止只在「怪力乱神」立牌**在位**时合法
     //  (2026-10-27 用户裁决,五条规则的代码侧落地)
-    // ══════════════════════════════════════════════════════════════════════
 
     /**
      * 立牌是否**在位**(只看 Curios {@code stand} 槽,**不含骰子闸门**)。

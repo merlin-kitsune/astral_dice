@@ -20,9 +20,7 @@ public class CandyChipItem extends BaseChipItem {
         super(properties);
     }
 
-    // 玩家是否佩戴可口糖果筹码
     public static boolean isEquipped(net.minecraft.world.entity.LivingEntity player) {
-        // 总闸门(骰子装备和卸除调整):未佩戴骰子 ⇒ 本件功能一律不生效(数值保留)
         if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
         if (player == null) return false;
         var curios = CuriosCompat.getCuriosInventory(player);
@@ -36,8 +34,7 @@ public class CandyChipItem extends BaseChipItem {
 
         // 满血时本轮出牌数 +1,每个出牌轮次最多触发一次
         // (吸血鬼立牌「汲取」期间:以血量条件决定是否生效的效果视为条件通过,即无条件触发)
-        boolean wasFull = player.getHealth() >= player.getMaxHealth()
-                || player.hasEffect(com.merlinkitsune.astral_dice.effect.ModEffects.PAPARA_BITE.get());
+        boolean wasFull = player.getHealth() >= player.getMaxHealth();
         HealingManager.add(player, 1);
         player.heal(1);
 

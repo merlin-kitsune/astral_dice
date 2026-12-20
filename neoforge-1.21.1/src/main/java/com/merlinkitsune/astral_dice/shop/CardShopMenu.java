@@ -1,23 +1,26 @@
 package com.merlinkitsune.astral_dice.shop;
 
+import com.merlinkitsune.astral_dice.network.ActionBars;
+import com.merlinkitsune.astral_dice.item.chip.TransferRewards;
+import com.merlinkitsune.astral_dice.advancement.Adv;
+
+import com.merlinkitsune.astral_dice.item.sign.Outsourcing;
+
 import com.merlinkitsune.astral_dice.audio.ModSounds;
 import com.merlinkitsune.astral_dice.audio.SoundPlayback;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
+import com.merlinkitsune.astral_dice.effect.MoneyBombEffect;
 import com.merlinkitsune.astral_dice.economy.StarCoinBalanceSync;
 import com.merlinkitsune.astral_dice.item.ModItems;
-import com.merlinkitsune.astral_dice.item.StarLightManager;
-import com.merlinkitsune.astral_dice.item.chip.AtmChipItem;
 import com.merlinkitsune.astral_dice.item.chip.MemberRecommendationChipItem;
 import com.merlinkitsune.astral_dice.item.sign.ParunanSignItem;
-import com.merlinkitsune.astral_dice.network.ActionBarPayload;
 import com.merlinkitsune.astral_dice.network.CardShopDenyPayload;
 import com.merlinkitsune.astral_dice.network.CardShopTransferListPayload;
 import com.merlinkitsune.astral_dice.resource.ResourceConversion;
 import com.merlinkitsune.astral_dice.screen.ModMenuTypes;
-import com.merlinkitsune.starengine.component.GameplayConstants;
+import com.merlinkitsune.starengine.combat.PartyRelations;
 import com.merlinkitsune.starengine.economy.StarEngineEconomy;
-import net.minecraft.ChatFormatting;
-import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
@@ -31,54 +34,15 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
 /**
- * 卡牌商店菜单（2026-10-08 v3 计划；主视图 + 二级转账视图共用同一菜单）。
- *
- * <p><b>布局</b>（贴图 card_shop_inventory_bg.png 288x187，坐标为 GUI 内绝对坐标，见 CardShopScreen）：
- * 6 个货架格（贴图位置由屏幕层按 x = 7+46i / y = 28 画，格内物品由原版物品渲染在
- * {@link #SHELF_ITEM_X}/{@link #SHELF_ITEM_Y}）+ 底部右侧 9x4 玩家物品格。
- * 不覆写任何 GUI 常量：屏幕层自持 288x187。
- *
- * <p><b>兑换/转账走「菜单按钮」</b>（原版 {@code clickMenuButton}，客户端
- * {@code gameMode.handleInventoryButtonClick}）；<b>购买走拖拽</b>（2026-10-08 v4：客户端把卡面拖到玩家
- * 物品格后发 {@code CardShopBuyPayload}，服务端只在 {@link #handleBuy} 内一次性校验与结算）——
- * 玩家的物品栏操作仍走原版槽位协议，二者不混用。
- *
- * <p><b>限购</b>：每个货架格 1 次（{@link #sold} 本次上架标记）—— 由 60 秒轮询重新抽架重置，
- * 不落盘（用户裁决：非永久限购；2026-10-09 用户追加裁决：**买牌数量与次数不限**，限购只针对「同一张已售出的格」）。
- *
- * <p><b>反刷取</b>：货架格 {@link ShelfSlot#mayPickup} 恒 false ⇒ 卡牌**永不**进入原版「光标携带」机制，
- * 只在 {@link #handleBuy} 扣款成功后由服务端直接写入目标玩家槽；关界面 / 丢出界面都无法白拿。
- *
- * <p><b>C2S 载荷</b>：转账需要「目标索引 + 金额」、购买需要「货架索引 + 目标格索引」，原版按钮包只有
- * 一个 int，故各自单独走 {@code CardShopTransferPayload} / {@code CardShopBuyPayload}（其余按钮仍用原版按钮包）；
- * 双击「快速移入物品栏」复用 {@code CardShopBuyPayload}，{@code targetSlot ==}{@link #QUICK_MOVE_SLOT}(-1) 表示
- * 由服务端**先并入同类未满栈、再**挑第一个空物品栏格（口径与拖拽落点完全一致）。
- *
- * <p><b>60 秒轮询（2026-10-09 用户裁决）</b>：全店只有**一个**共享计数器（{@link #TRANSFER_COOLDOWN_SECONDS} 秒），
- * 到 0 的那一刻同时 ① 转账恢复可用 ② 重新抽架上新牌；计数器由「就绪态下的购买成功 / 转账成功」开启，
- * **进行中不重开** ⇒ 到点后必定出现「就绪」状态并一直保持，直到下一次购买或转账。关闭 / 重开界面
- * **不影响**计数（{@link #removed} 不再顺延，见其注释）。触发「商店大酬宾」时**只补差额牌
- * （+{@value CardShopCatalog#PROMOTION_BONUS_SLOTS} 促销格）、完全不动计数器**（{@link #triggerPromotion}）
- * —— ⚠️ 任务V（2026-10-10 审计 D1/D2 订正）：本类头原先写的是「触发大酬宾时立即抽架并把计数器归 0」，
- * 那是已被推翻的旧口径（任务U′ 起大酬宾不换批、不归零）。计数器真值是玩家附件 {@code shop_transfer_cooldown_end}，
- * 客户端只读 DataSlot[6] / [8] 的同步值，**不得自行计时**。
- *
- * <p><b>补差额牌（任务U′，2026-10-10 用户裁决）</b>：装备经商立牌、或正处于「商店大酬宾」窗口时，
- * **不重抽、不换批、也不动 60 秒计时器**，只把货架**补足**到当前口径应有的格数（基础
- * {@value CardShopCatalog#BASE_SLOTS} + 促销 {@value CardShopCatalog#PROMOTION_BONUS_SLOTS} + 团队
- * {@value CardShopCatalog#TEAM_BONUS_SLOTS}，见 {@link CardShopShelf#topUp}）—— 已有卡牌、售价、已售标记与
- * 「本批进店奖励已发」标记全部原样保留。立牌取下 / 窗口过期**不缩架**，要等沙漏归 0 那次重抽才按当时
- * 口径重排。
- *
- * <p><b>三条补差入口，同一条判定</b>（任务V §1.2，2026-10-10 用户裁决「全做成立即补差也无妨（代码层面更统一，
- * 避免 2 种不同判定）」）：开店（{@link #initShelf}）、大酬宾事件触发（{@link #triggerPromotion}）、
- * **界面已经开着时的 tick 复检**（{@link #topUpIfNeeded}，由 {@link CardShopCycleTicker} 每
- * {@value CardShopCycleTicker#TOPUP_CHECK_INTERVAL_TICKS} tick 调一次）—— 三者都只走
- * {@link #topUpShelf}，缺口判定唯一（{@link CardShopShelf#targetSize} 与当前格数之差），幂等且无缺口不写盘。
+ * 服务端负责货架、购买、星光兑换与转账。主界面和转账界面共享此菜单。
+ * 货架、已售状态和进店奖励标记保存在玩家数据中，重新打开界面不会重新抽牌。
+ * 买牌、兑换或转账成功会启动同一个货架周期。转账成功会用掉该周期的转账额度。
+ * 经商立牌和大酬宾可追加缺口卡位，已有货架和换架时刻保持原状。
  */
 public class CardShopMenu extends AbstractContainerMenu {
 
@@ -87,11 +51,7 @@ public class CardShopMenu extends AbstractContainerMenu {
     private static final int HIDDEN_X = -10000;
     private static final int HIDDEN_Y = -10000;
 
-    /**
-     * 玩家物品格第一格（主物品栏第 1 行第 1 列）槽位坐标 = 物品图标与槽位高亮的绘制点。
-     * 2026-10-08 v4 修正：原值 (115,100) 与背景贴图实测内格 (117+18j, 102+18r) 差 2px，改为实测值，
-     * 使「渲染出的物品」正好落在 shop_item_inventory.png 的实测内格里（拖拽落点判定同口径）。
-     */
+    /** 物品栏首个槽位的界面坐标，需与卡牌商店底图的格子对齐。 */
     public static final int INVENTORY_X = 117;
     public static final int INVENTORY_Y = 102;
     /** 快捷栏（物品格第 4 行）y：实测第 3 行与快捷栏之间有 5px 间隙（138+16 → 160），故单独给常量 */
@@ -117,23 +77,16 @@ public class CardShopMenu extends AbstractContainerMenu {
     public static final int DENY_INVENTORY_FULL = 1;
 
     private static final Logger LOGGER = LoggerFactory.getLogger(CardShopMenu.class);
-    /** 经商立牌被动第 1 条(2026-10-08):佩戴者每次进入商店获得的星币数。任务Q §14 起方块路径**每批卡至多一次**；
-     *  任务T §3 起经商立牌主动技能路径**必定**发 1 枚（两条路径互斥，不叠加） */
+    /** 经商立牌进店奖励。主动技能开店每次领取，方块开店每批货架只能领取一次。 */
     private static final int PARUNAN_ENTER_COIN = 1;
-    /** 经商立牌被动第 5 条(2026-10-08;用户当日更正 +20% → **+50%**):星光兑换的额外收入比例(下限为 1 枚) */
+    /** 经商立牌的星光兑换奖励比例。奖励至少为 1 枚星币。 */
     private static final float PARUNAN_EXCHANGE_BONUS_RATE = 0.50F;
-    /** ATM 机筹码(2026-10-08 重写):转账发起者装备时,双方各获得的星光 / 星币 */
-    private static final int ATM_TRANSFER_STARLIGHT = 1;
-    private static final int ATM_TRANSFER_COINS = 2;
 
-    /**
-     * DataSlot[0..5] = 货架格显示码；DataSlot[6] = 本轮剩余秒数（0 = 就绪）；
-     * DataSlot[7] = 大酬宾窗口是否激活；DataSlot[8] = 本轮换架周期是否进行中（**不是**转账锁）；
-     * DataSlot[9] = 本轮是否**已转账**（= 转账锁；2026-10-26 用户裁决：买牌 / 兑换不锁转账）。
-     */
+    /** 服务端对应菜单持有者。余额、换架倒计时和本轮转账标记由服务端同步。 */
 
     private final Player player;
-    /** 任务T §3：本次开店是否由经商立牌主动技能打开（true ⇒ 无视本批已领取标记，必发 1 枚并置为已领取） */
+    /** 经商主动技能打开的菜单。进店奖励同时记为该批货架已领取。 */
+    private final boolean[] transferred = new boolean[SHELF_SIZE];
     private final boolean viaActiveSkill;
     private final Inventory playerInventory;
     private final SimpleContainer shelfContainer = new SimpleContainer(SHELF_SIZE);
@@ -145,20 +98,10 @@ public class CardShopMenu extends AbstractContainerMenu {
     private int transferCooldownSeconds = 0;
     /** 客户端读到的「商店大酬宾」窗口状态（决定标题带是否播 8t 流光；服务端 DataSlot[7] 同步） */
     private boolean promotionActive = false;
-    private List<UUID> candidateIds = List.of();
-    /**
-     * 客户端读到的「本轮换架周期是否进行中」（服务端真值 = 附件终点 &gt; 当前 gameTime，
-     * 由 {@link #computeCycleRunning()} 现算并经 DataSlot[8] 同步）——**只**驱动沙漏与星光兑换闸门；
-     * 2026-10-26 用户裁决起**不再**锁转账（买牌 / 兑换只开周期，转账锁见 transferUsedThisCycle）。
-     */
+    /** 货架周期是否运行。转账额度使用独立的标记。 */
     private boolean cycleRunning = false;
 
-    /**
-     * 客户端读到的「本轮是否已经转账过」（= 转账锁；服务端真值 = 周期进行中 &amp;&amp; 附件
-     * {@code shop_transfer_used}，由 {@link #computeTransferUsed()} 现算并经 DataSlot[9] 同步）。
-     * 2026-10-26 用户裁决：周期由买牌 / 兑换 / 转账任一路径开启，但只有**本轮真的转过账**才锁转账 ⇒
-     * 买牌之后仍可转账（先前没转过就还能用）；转账成功后本轮剩余时间内锁定，到点换架自动解锁。
-     */
+    /** 本轮转账额度是否用完。换架时清零。 */
     private boolean transferUsedThisCycle = false;
 
     /** 2 参构造 = {@link ModMenuTypes#CARD_SHOP} 的工厂入口（客户端实例的 viaActiveSkill 无意义：initShelf 只在服务端执行） */
@@ -217,8 +160,7 @@ public class CardShopMenu extends AbstractContainerMenu {
                 transferCooldownSeconds = value;
             }
         });
-        // 第 8 个 DataSlot：大酬宾窗口是否激活（2026-10-08 v4 新增——原实现把该布尔留在服务端，
-        // 客户端无从判断 ⇒ 标题带流光会一直在非活动期播放）
+        // 同步大酬宾是否激活，供客户端绘制商店标题效果。
         addDataSlot(new DataSlot() {
             @Override
             public int get() {
@@ -230,8 +172,7 @@ public class CardShopMenu extends AbstractContainerMenu {
                 promotionActive = value != 0;
             }
         });
-        // 第 9 个 DataSlot：本轮换架周期是否进行中（0 = 就绪、1 = 进行中）——只驱动沙漏与星光兑换闸门；
-        // 2026-10-26 起**不再**代表转账锁。
+        // 同步换架周期。沙漏和星光兑换使用此状态。
         addDataSlot(new DataSlot() {
             @Override
             public int get() {
@@ -266,47 +207,22 @@ public class CardShopMenu extends AbstractContainerMenu {
 
     // ────────────────────────────── 开店抽池 / 轮询上新 ──────────────────────────────
 
-    /**
-     * 开店初始化（任务O §1.3）：载入玩家货架存档、按需**补差额牌**，再结算「经商立牌进店 +1 星币」。
-     * **常规绝不重抽货架** —— 换牌的唯一常规时机是服务端 tick 在「沙漏归 0」那一刻的重抽
-     * （{@link CardShopCycleTicker}）。存档缺失（首次使用 / 旧存档升级）时补抽一次并落盘，此后每次开店
-     * 都读到同一批卡。
-     *
-     * <p>⚠️ 2026-10-09 用户裁决（原话「重新进商店仍然会刷新卡牌……换牌时机永远只能是沙漏刚好归 0 那一刻」）：
-     * 本方法不得调用 {@link #rerollShelf()}。
-     *
-     * <p>⚠️ 任务U′（2026-10-10 用户裁决）：装备经商立牌 / 处于大酬宾窗口时，开店只**补差额牌**
-     * （{@link #topUpShelf}）—— 已有牌与 60 秒计时器一律不动，与「换牌时机」的裁决不冲突。
-     */
+    /** 加载货架并补齐缺位，随后结算进店奖励。仅首次开店时整批抽取。 */
     private void initShelf() {
         CardShopShelf shelf = CardShopShelf.get(player);
         if (!shelf.initialized()) {
             shelf = CardShopShelf.roll(player);
             CardShopShelf.store(player, shelf);
         } else {
-            // 任务U′（用户裁决）：装备经商立牌 / 大酬宾窗口 ⇒ **只补上牌缺口**（已有牌与计时器一律不动）
             shelf = topUpShelf(shelf, "open");
         }
         applyShelf(shelf);
-        // 经商立牌被动「传奇商人」第 1 条(2026-10-08 用户裁决,**仅佩戴者本人**):进入商店时获得 1 星币
-        // ⚠️ 任务T §3（用户裁决）追加例外：**主动技能**进店（viaActiveSkill=true）必定发 1 枚，不看本批是否已领过。
-        // ⚠️ 任务Q §14 封堵（用户报「经商立牌反复进店刷钱」）：**同一批卡只能发一次**。
-        //   真值存放在货架存档的 enterRewardPaid 位上（随玩家存档持久化），**不是**「本次开店」这种
-        //   随界面销毁的一次性状态：
-        //     · 同一批卡期间反复开关界面 ⇒ 第二次起这里直接不发 —— 原先每次开店都无条件 +1 星币，
-        //       正是「反复进出店刷钱」的漏洞；
-        //     · 沙漏归 0 后由 CardShopCycleTicker 重抽 ⇒ CardShopShelf.roll 造出**新记录**
-        //       （该位 = false）⇒ 只有换了新一批卡，进店才允许再得 1 枚；
-        //     · 大酬宾补差额牌（topUpShelf）**不换批** ⇒ 本批标记原样保留，促销不会多发一枚。
-        //   两条固定格式的机器行（granted=1 / granted=0）供实机断言读取，batch 即本批卡的标识。
+        // 进店奖励按货架批次持久化。主动技能发放的奖励也会置位，避免随后重复领取。
         if (ParunanSignItem.isEquipped(player)) {
             String name = player.getName().getString();
             if (viaActiveSkill) {
-                // 任务T §3（用户裁决，原话「使用主动技能进商店必定获得 1 星币（不与商店本身叠加），同时将商店
-                // 当前状态改为已经领取」）：主动技能这条路径**不看** enterRewardPaid —— 之前用方块进店领过也照发；
-                // 发完置位，避免随后再开界面重复领取。与下方 else-if 分支互斥 ⇒ 一次开店只发 1 枚，绝不叠加。
                 ResourceConversion.giveItem(player, new ItemStack(ModItems.STAR_COIN.get(), PARUNAN_ENTER_COIN));
-                actionBar(player, ChatFormatting.GOLD, "msg.astral_dice.card_shop_parunan_enter", PARUNAN_ENTER_COIN);
+                ActionBars.notice(player, "msg.astral_dice.card_shop_parunan_enter", PARUNAN_ENTER_COIN);
                 CardShopShelf.store(player, shelf.withEnterRewardPaid(true));
                 LOGGER.info("[astral_dice] CARD_SHOP_ENTER_REWARD player={} granted={} reason=active_skill"
                         + " batch={} balance={}", name, PARUNAN_ENTER_COIN, shelf.batchId(),
@@ -316,7 +232,7 @@ public class CardShopMenu extends AbstractContainerMenu {
                         + " batch={} balance={}", name, shelf.batchId(), StarEngineEconomy.getBalance(player));
             } else {
                 ResourceConversion.giveItem(player, new ItemStack(ModItems.STAR_COIN.get(), PARUNAN_ENTER_COIN));
-                actionBar(player, ChatFormatting.GOLD, "msg.astral_dice.card_shop_parunan_enter", PARUNAN_ENTER_COIN);
+                ActionBars.notice(player, "msg.astral_dice.card_shop_parunan_enter", PARUNAN_ENTER_COIN);
                 CardShopShelf.store(player, shelf.withEnterRewardPaid(true));
                 LOGGER.info("[astral_dice] CARD_SHOP_ENTER_REWARD player={} granted={} reason=first_of_batch"
                         + " batch={} balance={}", name, PARUNAN_ENTER_COIN, shelf.batchId(),
@@ -339,13 +255,7 @@ public class CardShopMenu extends AbstractContainerMenu {
         }
     }
 
-    /**
-     * 立即重抽 + **落盘**（清 {@link #sold} ⇒ 上一轮买走的格子重新上架）+ 应用到本菜单视图。
-     *
-     * <p>⚠️ 任务U′（2026-10-10 用户裁决）起**已无调用点**：大酬宾不再换批（改走 {@link #topUpShelf}），
-     * 开店也只补差额（同左），常规换牌由服务端 tick 在「沙漏归 0」那一刻驱动（{@link CardShopCycleTicker}）。
-     * 保留本方法作为「换一批新牌」的唯一显式入口（调试 / 未来事件卡真要重抽时用）。
-     */
+    /** 重新抽取整批货架，保存后同步显示。 */
     public void rerollShelf() {
         CardShopShelf shelf = CardShopShelf.roll(player);
         CardShopShelf.store(player, shelf);
@@ -363,7 +273,7 @@ public class CardShopMenu extends AbstractContainerMenu {
         }
     }
 
-    // ────────────────────────── 补差额牌（任务U′，2026-10-10 用户裁决） ──────────────────────────
+    // ────────────────────────── 补差额牌 ──────────────────────────
 
     /**
      * 把货架补足到当前口径应有的格数（装备经商立牌 +1 / 大酬宾窗口 +2）并落盘。
@@ -431,16 +341,7 @@ public class CardShopMenu extends AbstractContainerMenu {
             }
             return true;
         }
-        if (id == BUTTON_TRANSFER) {
-            // 打开二级转账视图：现算并下发候选名单（UUID + 名 + 余额）。
-            // ⚠️ 旧实现漏了这一支（clickMenuButton 只认 17/18）⇒ 客户端进转账视图后名单恒为空，
-            // 必须靠点搜索框触发 BUTTON_REFRESH_TRANSFER 才有人，本次补齐。
-            if (player instanceof ServerPlayer serverPlayer) {
-                sendTransferCandidates(serverPlayer);
-            }
-            return true;
-        }
-        if (id == BUTTON_REFRESH_TRANSFER) {
+        if (id == BUTTON_TRANSFER || id == BUTTON_REFRESH_TRANSFER) {
             if (player instanceof ServerPlayer serverPlayer) {
                 sendTransferCandidates(serverPlayer);
             }
@@ -450,25 +351,8 @@ public class CardShopMenu extends AbstractContainerMenu {
     }
 
     /**
-     * 拖拽购买落定（服务端权威）：玩家把货架第 {@code shelfIndex} 格的卡拖到**玩家物品栏第
-     * {@code targetSlot} 格**并松手时调用（客户端 {@code CardShopBuyPayload} → 本方法）。
-     *
-     * <p><b>校验顺序</b>（任一失败即中止，**不消耗任何资源**）：
-     * <ol>
-     *   <li>菜单归属（{@code buyer == this.player}）且非客户端；</li>
-     *   <li>货架索引范围 + 该槽本次开店真的有货（{@code shelfIndex < shelfSize}）且未售出；</li>
-     *   <li>目标格索引范围（0..35），或 {@link #QUICK_MOVE_SLOT}(-1) = 双击快速移入（服务端先挑可并入的同类栈，
-     *       再挑第一个空物品栏格）；</li>
-     *   <li>槽内确实还有卡；</li>
-     *   <li>**装得下**（2026-10-21 卡牌自动堆叠）：按 {@link #planPlacement} 的顺序（目标格同类栈 → 其余同类未满栈
-     *       → 空格）能容纳整张卡的张数；目标格是**不同物品**且无处可并 ⇒ 仍按既有的「目标格被占用」拒绝；</li>
-     *   <li>余额 ≥ 本槽当前价（价格只取服务端 {@link #prices}，**忽略客户端任何数值**）。</li>
-     * </ol>
-     *
-     * <p><b>结算</b>：扣款 → 按落位计划写入玩家物品栏（同类栈 {@code grow} 补满 / 空格 {@link Slot#set} 开新栈，
-     * 不经原版「光标携带」机制，见 {@link ShelfSlot#mayPickup}）→ 清空货架槽并置 {@link #sold}（该格本轮已售）
-     * → 就绪态下开启本轮 60 秒轮询 → 双端刷新余额 → actionbar 提示。
-     * 重复包 / 并发包由第 2 步的 {@code sold[]} 幂等挡住（同槽只会成功一次）。
+     * 服务端确认货架格与玩家身份后，先规划卡牌落位，再扣款和发货。
+     * 快速购买先合并同类未满栈，再查找空格。成功后保存已售状态并开启换架周期。
      */
     public void handleBuy(ServerPlayer buyer, int shelfIndex, int targetSlot) {
         if (buyer != this.player || buyer.level().isClientSide()) {
@@ -485,69 +369,61 @@ public class CardShopMenu extends AbstractContainerMenu {
         if (card.isEmpty()) {
             return;
         }
-        // 落位时**真正入包**的物品(§4.3 怪力乱神佩戴时的「路障 ⇒ 强化拒止」)统一由
-        // LinglingSignManager#resolvePlacedItem 解析:客户端 CardShopScreen#canAcceptDrop 调的是同一个方法
-        // ⇒ 「拖到已有强化拒止栈上」不再被客户端按货架原物误拦,转换判定只有一份。
-        // (2026-10-21 卡牌自动堆叠:转换在落位判定之前 ⇒ 同类比较用的是真正入包的那张牌。)
+        // 转换必须早于容量检查，使客户端和服务端用相同物品判断能否合并。
         ItemStack bought = com.merlinkitsune.astral_dice.item.sign.LinglingSignManager
                 .resolvePlacedItem(card, buyer).copy();
         if (quickMove) {
-            // 双击「快速移入物品栏」（2026-10-09 §3）：由**服务端**挑落点 —— 先并同类未满栈，再取第一个空格；
-            // 满包 ⇒ 返回 DENY_INVENTORY_FULL 并触发「背包已满」提示（2026-10-21 D2 起不再静默拒绝），
-            // 同时让客户端闪余额数字（§4 同一条拒绝通道）。
             targetSlot = findQuickMoveSlot(bought);
             if (targetSlot < 0) {
                 notifyDeny(buyer, DENY_INVENTORY_FULL);
                 return;
             }
         }
-        // 2026-10-21 卡牌自动堆叠：**扣款前**先算完整落位计划（判定与写入共用同一套顺序），
-        // 装不下 ⇒ 直接拒绝（绝不先扣钱再丢卡）。
         List<int[]> plan = planPlacement(bought, targetSlot, bought.getCount());
         if (plan == null) {
-            // 2026-10-21 D2:区分两种拒绝 —— 目标格被**不同物品**占着 ⇒ 既有「目标格被占用」文本;
-            // 其余装不下的情形(目标格是**已满同类栈**且别处无空间 / 空格用尽)都是**背包已满**,
-            // 复用既有 DENY_INVENTORY_FULL 拒绝通道(不新增 lang key)。
+            // 目标格被不同物品占用时，显示占用提示。其余容量不足用物品栏已满提示。
             if (quickMove || !isTargetSlotOccupied(bought, targetSlot)) {
                 notifyDeny(buyer, DENY_INVENTORY_FULL);
             } else {
-                actionBar(buyer, ChatFormatting.RED, "msg.astral_dice.card_shop_slot_occupied");
+                ActionBars.deny(buyer, "msg.astral_dice.card_shop_slot_occupied");
             }
             return;
         }
-        int price = prices[shelfIndex];
+        int price = Outsourcing.price(buyer, prices[shelfIndex]);
         if (price < 0) {
             return;
         }
-        // 价格可为 0(会员推荐信 −1 与降价叠加;用户 2026-10-08 明确「价格降低至 0」)⇒ 不走经济接口,直接发货
+        // 零价交易不需要钱包扣款。
         if (price > 0) {
             if (!StarEngineEconomy.isAvailable() || !StarEngineEconomy.hasBalance(buyer, price)) {
-                actionBar(buyer, ChatFormatting.RED, "msg.astral_dice.card_shop_no_coin", price);
+                ActionBars.deny(buyer, "msg.astral_dice.card_shop_no_coin", price);
                 notifyDeny(buyer, DENY_NO_COIN);
                 return;
             }
             if (!StarEngineEconomy.withdraw(buyer, price)) {
-                actionBar(buyer, ChatFormatting.RED, "msg.astral_dice.card_shop_no_coin", price);
+                ActionBars.deny(buyer, "msg.astral_dice.card_shop_no_coin", price);
                 notifyDeny(buyer, DENY_NO_COIN);
                 return;
             }
         }
-        // 2026-10-21 卡牌自动堆叠：按计划「先并入同类栈（补满到各自上限）、再逐格开新栈」；不再直接写死目标格。
+        if (price < prices[shelfIndex] && !Outsourcing.redeem(buyer)) {
+            // A third-party wallet callback can alter the party during withdrawal.
+            StarEngineEconomy.deposit(buyer, price);
+            StarCoinBalanceSync.notifyChanged(buyer);
+            return;
+        }
         ItemStack boughtForNotify = bought.copy();
         applyPlacement(plan, bought);
-        // 2026-10-09 用户裁决「从商店购买视为获得」：卡牌已写入玩家槽 ⇒ 触发维生素药丸/教主立牌等「获得」语义
+        Adv.award(buyer, "n03");
+        if (viaActiveSkill && transferred[shelfIndex] && price == 1) Adv.award(buyer, "h31");
+        // 购买成功后触发获得卡牌的联动。
         com.merlinkitsune.astral_dice.item.chip.VitaminPillChipItem.notifyCardObtained(buyer, boughtForNotify);
         shelfContainer.setItem(shelfIndex, ItemStack.EMPTY);
         sold[shelfIndex] = true;
-        // 任务O §1.3：售出状态**落盘**——货架不再随菜单生命周期存在，重开界面必须仍是「这格已售」
         CardShopShelf.store(buyer, CardShopShelf.get(buyer).withSold(shelfIndex));
-        // 2026-10-09 用户裁决 §2：购买成功即开启本轮 60 秒轮询（就绪态下开新一轮，进行中不重开——
-        // 否则连续购买会把沙漏永远推回起点，「就绪」状态永不出现）。
         startCycleIfReady();
         StarCoinBalanceSync.notifyChanged(buyer);
-        actionBar(buyer, ChatFormatting.GOLD, "msg.astral_dice.card_shop_bought", bought.getHoverName(), price);
-        // 2026-10-22 用户裁决：卡牌购买**成功**也播钱包音效（wallet_deposit）——与转账成功 / 抽奖盒购买成功同口径；
-        // 只在这一处（发货 + 扣款都已完成之后）播，任何拒绝分支都不响。
+        ActionBars.notice(buyer, "msg.astral_dice.card_shop_bought", bought.getHoverName(), price);
         SoundPlayback.playTo(buyer, ModSounds.WALLET_DEPOSIT.get());
     }
 
@@ -560,14 +436,7 @@ public class CardShopMenu extends AbstractContainerMenu {
         return inventoryIndex < 9 ? 27 + inventoryIndex : inventoryIndex - 9;
     }
 
-    /**
-     * 星光兑换星币（原经商立牌主动技能整体迁入）。
-     *
-     * <p>任务O §1.4（2026-10-09 用户裁决「星光兑换也需要加冷却，补上」）：与转账**共用同一个 60 秒周期**
-     * （{@link ModAttachments#getShopTransferCooldownEnd}），不引入第二个计时器 —— 周期内兑换一次后即进入冷却。
-     * 冷却中**静默拒绝**（客户端已画灰且点击不发包，这里只是服务端兜底，不新增任何提示文本）。
-     * 兑换成功同样 {@link #startCycleIfReady()}：就绪态下开启新一轮 60 秒，与买牌/转账口径一致。
-     */
+    /** 星光兑换成功后开启换架周期。周期运行期间无法再次兑换。 */
     private void tryExchange(ServerPlayer exchanger) {
         long now = exchanger.level().getGameTime();
         if (now < ModAttachments.getShopTransferCooldownEnd(exchanger)) {
@@ -575,109 +444,83 @@ public class CardShopMenu extends AbstractContainerMenu {
         }
         int gained = ResourceConversion.starlightToStarCoins(exchanger, -1);
         if (gained <= 0) {
-            actionBar(exchanger, ChatFormatting.RED, "msg.astral_dice.card_shop_no_starlight");
+            ActionBars.deny(exchanger, "msg.astral_dice.card_shop_no_starlight");
             return;
         }
-        // 经商立牌被动「传奇商人」第 5 条(2026-10-08 用户裁决,**仅佩戴者本人**;当日更正为 +50%):星光兑换额外 +50% 收入。
-        // 取整沿用旧 ATM 的「下限为 1」策略:截断后不足 1 枚时至少 +1(避免小额兑换加成为 0)。
+        // 经商加成只结算给佩戴者。
+        Adv.award(exchanger, "n11");
         int bonus = 0;
         if (ParunanSignItem.isEquipped(exchanger)) {
             bonus = Math.max(1, (int) (gained * PARUNAN_EXCHANGE_BONUS_RATE));
             ResourceConversion.giveItem(exchanger, new ItemStack(ModItems.STAR_COIN.get(), bonus));
         }
         StarCoinBalanceSync.notifyChanged(exchanger);
-        // 任务O §1.4：兑换成功即进入/开启同一 60 秒周期（就绪态下开新一轮；进行中不重开）
+        // 兑换成功即进入/开启同一 60 秒周期（就绪态下开新一轮；进行中不重开）
         startCycleIfReady();
-        actionBar(exchanger, ChatFormatting.GOLD, "msg.astral_dice.card_shop_exchange_done", gained + bonus);
+        ActionBars.notice(exchanger, "msg.astral_dice.card_shop_exchange_done", gained + bonus);
     }
 
     // ────────────────────────────── 二级转账 ──────────────────────────────
 
-    /** 重发候选玩家名单（打开转账视图 / 点放大镜刷新 / 目标玩家已下线时；**转账成功后不重发**） */
+    /** 打开转账界面、手动刷新或所选玩家已下线时，发送全服在线候选名单。 */
     public void sendTransferCandidates(ServerPlayer owner) {
-        if (owner.getServer() == null) {
+        MinecraftServer server = owner.getServer();
+        if (server == null) {
             return;
         }
         List<CardShopTransferListPayload.Entry> entries = new ArrayList<>();
-        List<UUID> ids = new ArrayList<>();
-        for (ServerPlayer other : owner.getServer().getPlayerList().getPlayers()) {
+        for (ServerPlayer other : server.getPlayerList().getPlayers()) {
             if (other == owner) {
                 continue;
             }
             entries.add(new CardShopTransferListPayload.Entry(other.getUUID(), other.getName().getString(),
-                    StarEngineEconomy.getBalance(other)));
-            ids.add(other.getUUID());
+                    StarEngineEconomy.getBalance(other), PartyRelations.isSameTeam(owner, other)));
         }
-        candidateIds = List.copyOf(ids);
+        entries.sort(Comparator.comparing(CardShopTransferListPayload.Entry::teammate).reversed());
         PacketDistributor.sendToPlayer(owner, new CardShopTransferListPayload(List.copyOf(entries)));
     }
 
-    /**
-     * 确认转账（服务端二次校验：菜单归属 / 本轮轮询状态 / 目标有效性 / 余额）。
-     * 2026-10-26 用户裁决：转账锁**只**看「本轮是否已经转账过」——买牌 / 星光兑换只开换架周期，
-     * 不消耗本次转账额度（先前没转过就还能转）；真正转过一次后本轮剩余时间锁定，到点换架自动解锁。
-     * （2026-10-09 原口径「本轮进行中就挡」已作废。）
-     *
-     * <p>成功后按 D6 给**转账者自己**的当前货架强制一张降价牌（顺延到第一张未降价的未售出格），
-     * 并双端刷新星币余额显示。
-     */
-    public void handleTransfer(ServerPlayer owner, int targetIndex, int amount) {
-        if (owner != this.player || owner.level().isClientSide()) {
+    /** 服务端按 UUID 检查收款人与星币额度。每轮货架周期只接受一次成功转账。 */
+    public void handleTransfer(ServerPlayer owner, UUID targetId, int amount) {
+        if (owner != this.player || owner.level().isClientSide() || owner.isSpectator()) {
             return;
         }
         if (amount < MIN_TRANSFER || amount > MAX_TRANSFER) {
             return;
         }
-        // 2026-10-26 用户裁决：转账锁只看「本轮是否已经转账过」——买牌 / 星光兑换只开换架周期，
-        // 不消耗本次转账额度（先前没转就还能转）；周期不在进行中时附件标记视同已清。
         if (computeTransferUsed()) {
-            actionBar(owner, ChatFormatting.RED, "msg.astral_dice.card_shop_transfer_used");
+            ActionBars.deny(owner, "msg.astral_dice.card_shop_transfer_used");
             return;
         }
-        if (targetIndex < 0 || targetIndex >= candidateIds.size()) {
-            return;
-        }
-        ServerPlayer target = owner.getServer() == null
-                ? null
-                : owner.getServer().getPlayerList().getPlayer(candidateIds.get(targetIndex));
+        MinecraftServer server = owner.getServer();
+        ServerPlayer target = server == null ? null : server.getPlayerList().getPlayer(targetId);
         if (target == null || target == owner) {
-            actionBar(owner, ChatFormatting.RED, "msg.astral_dice.card_shop_transfer_target_lost");
+            ActionBars.deny(owner, "msg.astral_dice.card_shop_transfer_target_lost");
             sendTransferCandidates(owner);
             return;
         }
         if (!StarEngineEconomy.transfer(owner, target, amount)) {
-            actionBar(owner, ChatFormatting.RED, "msg.astral_dice.card_shop_no_coin", amount);
+            ActionBars.deny(owner, "msg.astral_dice.card_shop_no_coin", amount);
             notifyDeny(owner, DENY_NO_COIN);
             return;
         }
-        // 2026-10-21 用户裁决:转账**成功**即播放钱包音效(wallet_deposit = 「钱包存入」语义)。
-        // 失败 / 余额不足在上方 early-return,不会响 ⇒ 天然只走成功路径。
         SoundPlayback.playTo(owner, ModSounds.WALLET_DEPOSIT.get());
         // 成功 ⇒ 开启本轮 60 秒轮询（此刻必为就绪态：上面只挡「本轮已转账」）；本轮内不可再转账。
         startCycleIfReady();
         // 本轮额度用掉：周期进行中 ⇒ 本轮剩余时间内转账锁定，到点换架（CardShopCycleTicker）自动清零。
         ModAttachments.setShopTransferUsed(owner, true);
+        TransferRewards.onTransfer(owner, target);
         forceDiscountOnOwnShelf();
-        // ATM 机筹码(2026-10-08 重写):**转账发起者**装备时,转账双方各额外获得 1 星光与 2 星币
-        if (AtmChipItem.isEquipped(owner)) {
-            StarLightManager.add(owner, ATM_TRANSFER_STARLIGHT);
-            StarLightManager.add(target, ATM_TRANSFER_STARLIGHT);
-            ResourceConversion.giveItem(owner, new ItemStack(ModItems.STAR_COIN.get(), ATM_TRANSFER_COINS));
-            ResourceConversion.giveItem(target, new ItemStack(ModItems.STAR_COIN.get(), ATM_TRANSFER_COINS));
-        }
         StarCoinBalanceSync.notifyChanged(owner);
         StarCoinBalanceSync.notifyChanged(target);
-        actionBar(owner, ChatFormatting.GOLD, "msg.astral_dice.card_shop_transfer_done",
+        ActionBars.notice(owner, "msg.astral_dice.card_shop_transfer_done",
                 target.getName().getString(), amount);
-        actionBar(target, ChatFormatting.GOLD, "msg.astral_dice.card_shop_transfer_received",
+        ActionBars.notice(target, "msg.astral_dice.card_shop_transfer_received",
                 owner.getName().getString(), amount);
+        MoneyBombEffect.transfer(owner, target);
     }
 
-    /**
-     * 经商立牌被动「传奇商人」第 4 条(2026-10-08 用户裁决,**仅佩戴者本人**):佩戴者转账后,
-     * 自己货架上「顺序第一张」未售出且未降价的牌强制降价至 {@link CardShopCatalog#DISCOUNT_PRICE}
-     * (再叠加会员推荐信筹码的恒减 ⇒ 可为 0 星币)。
-     */
+    /** 经商立牌转账后，将本人货架上的降价写回持久状态。 */
     private void forceDiscountOnOwnShelf() {
         if (!ParunanSignItem.isEquipped(player)) {
             return;
@@ -685,9 +528,9 @@ public class CardShopMenu extends AbstractContainerMenu {
         int memberReduction = MemberRecommendationChipItem.shopPriceReduction(player);
         for (int i = 0; i < shelfSize; i++) {
             if (!sold[i] && !discounted[i]) {
+                transferred[i] = prices[i] > 1;
                 discounted[i] = true;
                 prices[i] = CardShopShelf.priceOf(true, memberReduction);
-                // 任务O §1.3：降价结果同样落盘（重开界面必须仍是这个价，不得回退成未降价）
                 CardShopShelf.store(player, CardShopShelf.get(player).withDiscounted(i, prices[i]));
                 return;
             }
@@ -710,7 +553,7 @@ public class CardShopMenu extends AbstractContainerMenu {
         int playerStart = SHELF_SIZE;
         int playerEnd = SHELF_SIZE + 36;
         // 玩家区布局 = 主物品栏 27 格(playerStart..playerStart+27) + 快捷栏 9 格(playerStart+27..playerEnd)
-        // ⚠️ 2026-10-08 修正:原判据 index < playerStart + 9 实际指的是**主物品栏第一行**,
+        // ⚠️ 原判据 index < playerStart + 9 实际指的是**主物品栏第一行**,
         //    会把「主物品栏→快捷栏」的 shift-click 路由反着做(快捷栏物品反而被送进主物品栏第一行)。
         boolean fromHotbar = index >= playerStart + 27;
         boolean moved = fromHotbar
@@ -747,7 +590,9 @@ public class CardShopMenu extends AbstractContainerMenu {
         if (discounted[index]) {
             code |= 2;
         }
-        return code | ((prices[index] & 0xFF) << 8);
+        int offer = player instanceof ServerPlayer buyer ? Outsourcing.price(buyer, prices[index]) : prices[index];
+        if (offer < prices[index]) code |= 2;
+        return code | ((offer & 0xFF) << 8);
     }
 
     /** 大酬宾窗口是否激活（服务端现算，客户端读 DataSlot 同步值） */
@@ -797,11 +642,7 @@ public class CardShopMenu extends AbstractContainerMenu {
         return computeCycleRunning();
     }
 
-    /**
-     * 兼容别名：KubeJS 探针（{@code astral_shop_probe.js} / {@code astral_shop_client.js}）与屏幕层
-     * 仍按旧名调用；语义 = 「本轮是否已经转账过」（= 转账锁，见 {@link #computeTransferUsed()}）。
-     * 2026-10-26 起**不再**等价于「本轮周期进行中」——买牌之后该值仍为 false。
-     */
+    /** 本次货架周期内是否已转账。 */
     public boolean isTransferUsedThisSession() {
         return computeTransferUsed();
     }
@@ -811,11 +652,7 @@ public class CardShopMenu extends AbstractContainerMenu {
         return promotionActive;
     }
 
-    /**
-     * 菜单关闭（出店）：**不再做任何事**。2026-10-09 用户裁决 §2.3：轮询是「固定 1 分钟一轮，与开关界面无关」，
-     * 原「出店时刻 + 60 秒」顺延已删除 ⇒ 出店既不重置也不延长本轮，再进店时沙漏继续按同一终点走
-     * （{@code CardShopCatalog} 的抽架与附件真值都由服务端持有，关界面不产生任何副作用）。
-     */
+    /** 换架由服务端计时，关闭菜单后继续运行。 */
     @Override
     public void removed(Player player) {
         super.removed(player);
@@ -864,11 +701,7 @@ public class CardShopMenu extends AbstractContainerMenu {
         ModAttachments.setShopTransferUsed(player, false);
     }
 
-
-    /**
-     * 双击快速移入的落点（0..8 快捷栏 / 9..35 主物品栏）：2026-10-21「卡牌自动堆叠」后**先找可并入的同类未满栈**，
-     * 再取第一个空格；两者都没有 ⇒ -1（调用方返回 DENY_INVENTORY_FULL 并触发「背包已满」提示）。
-     */
+    /** 快速购买优先选择同类未满栈，其次选择空格。 */
     private int findQuickMoveSlot(ItemStack incoming) {
         for (int inv = 0; inv < 36; inv++) {
             Slot slot = invSlot(inv);
@@ -895,16 +728,8 @@ public class CardShopMenu extends AbstractContainerMenu {
     }
 
     /**
-     * 落位计划（2026-10-21 卡牌自动堆叠）：返回「{@code [物品栏索引, 张数]}」序列（**空表 = 全部并入已有栈**）；
-     * 装不下 {@code amount} 张 ⇒ {@code null}（调用方据此在**扣款前**拒绝）。
-     *
-     * <p>顺序与 {@link #applyPlacement} 的写入顺序**完全一致**（判定与写入不得分叉）：
-     * <ol>
-     *   <li>目标格自身是同类未满栈 ⇒ 最先补它（玩家把卡拖到已有的同类栈上应当直接并进去）；</li>
-     *   <li>其余同类未满栈按物品栏顺序补满；</li>
-     *   <li>剩余的逐格开新栈：目标格为空则先用目标格，再按物品栏顺序取空格；</li>
-     *   <li>目标格被**不同物品**占着且无处可并 ⇒ 不另找空格（保持「拖到别的东西上不放」的既有语义）。</li>
-     * </ol>
+     * 先向目标格及同类栈合并，再使用空格。返回每格应写入的数量。
+     * 容量不足时返回 {@code null}。库存由调用者按计划写入。
      */
     private List<int[]> planPlacement(ItemStack incoming, int targetSlot, int amount) {
         List<int[]> plan = new ArrayList<>();
@@ -988,20 +813,14 @@ public class CardShopMenu extends AbstractContainerMenu {
         return stack.getItem().getMaxStackSize(stack);
     }
 
-    /** 拒绝信号（S2C，2026-10-09 §4）：余额不足 / 背包已满 ⇒ 客户端把钱包数字红白闪 3 次（服务端权威触发） */
+    /** 通知客户端按拒绝原因闪烁对应显示。 */
     private void notifyDeny(ServerPlayer target, int reason) {
         PacketDistributor.sendToPlayer(target, new CardShopDenyPayload(reason));
     }
 
     /**
-     * 「商店大酬宾」触发入口（2026-10-09 用户裁决 §2.2；任务U′ 2026-10-10 改写）：开启大酬宾窗口，并把该玩家
-     * 货架**补足**促销格（+{@value CardShopCatalog#PROMOTION_BONUS_SLOTS} 格）。
-     *
-     * <p>⚠️ 任务U′（用户裁决，原话「装备或触发大酬宾事件，原本牌和计时器不动，改为立即补差额牌
-     * （即补上牌缺口）。其他逻辑照旧」）：**不再重抽货架、不再把 60 秒计时器归 0** —— 已经在卖的那批牌
-     * 继续保留（含已售格），只把缺的促销格补上；界面开着时立刻可见（{@link #reloadShelf()}），关着界面时
-     * 下次开店可见。事件卡系统尚未实装（本批只留钩子，见 {@link CardShopCatalog}），未来实装时只需调用
-     * 本方法；测试探针 {@code /astralshop promo} 也走这里。
+     * 商店大酬宾立即补齐促销格，保留本轮货架、已售记录和刷新计时。
+     * 已打开的商店同步显示新增卡牌。
      *
      * @param windowTicks 大酬宾窗口长度（tick）；≤0 ⇒ 只补差额、不开启窗口
      */
@@ -1009,8 +828,6 @@ public class CardShopMenu extends AbstractContainerMenu {
         long now = player.level().getGameTime();
         long window = Math.max(0L, windowTicks);
         ModAttachments.setShopPromotionUntil(player, now + window);
-        // 任务U′：只补差额 —— 不重抽（不换批）、不清 sold、不继承/不重置「本批进店奖励已发」标记，
-        // 也**不碰** 60 秒计时器（用户裁决：计时器不动）。
         CardShopShelf before = CardShopShelf.get(player);
         CardShopShelf topped = CardShopShelf.topUp(player, before);
         boolean changed = topped != before;
@@ -1025,15 +842,6 @@ public class CardShopMenu extends AbstractContainerMenu {
                         + " slots_after={} topped={} prices={}",
                 player.getName().getString(), now, window, open != null ? 1 : 0, before.size(), topped.size(),
                 changed ? 1 : 0, topped.prices());
-    }
-
-    private void actionBar(Player target, ChatFormatting color, String key, Object... args) {
-        if (!(target instanceof ServerPlayer serverPlayer)) {
-            return;
-        }
-        PacketDistributor.sendToPlayer(serverPlayer, new ActionBarPayload(
-                Component.translatable(key, args).withStyle(color),
-                GameplayConstants.ACTIONBAR_DURATION_TICKS));
     }
 
     /** 货架格：只读展示（不可拿取、不可放置、单格 1 张） */

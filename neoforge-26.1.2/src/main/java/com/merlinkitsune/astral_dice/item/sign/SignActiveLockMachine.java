@@ -1,5 +1,7 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
+import com.merlinkitsune.astral_dice.advancement.Adv;
+
 import net.minecraft.world.item.Items;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -7,16 +9,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 
-/**
- * 立牌主动技能「三态化」状态机(可用 / 锁定-生效中 / 冷却)—— 自 {@link BaseSignItem} 原样抽出。
- *
- * <p><b>本类只承载状态机本体,不含任何判定口径变化</b>:锁定/宽限/离线补偿/减免池抵扣/
- * 忍者宽限保险的判定顺序、阈值、附件键与写入时机与抽出前逐字一致。
- *
- * <p>立牌侧仍需保留在 {@link BaseSignItem} 的**可覆写**钩子({@code isGateEffectActive} /
- * {@code startActiveLockOnUse} / {@code forcedActiveCooldownTicks} / {@code forcedCooldownUntil})
- * 由本类经实例回调读取 —— 它们是虚方法,搬走会破坏 35 个立牌的覆写。
- */
+/** 立牌主动技能的可用、生效与冷却状态。 */
 public final class SignActiveLockMachine {
     private SignActiveLockMachine() {
     }
@@ -33,14 +26,15 @@ public final class SignActiveLockMachine {
     /**
      * 锁定(生效中)态判定(第 1/4 条):"本技能施加的计时器"是否仍在跑。
      *
-     * <p>判据 = {@code sign_active_lock_end}(触发时刻算定的全部计时器到期刻取 max,**硬上界**)尚未到期,
+     * <p>指定目标的锁定读取本次施放在目标身上的效果。
+     * 完全隐身直接跟随效果计时。其他有自身时间上界的技能会同时检查上界和效果实例。
+     *
+     * <p>对于有上界的技能，判据 = {@code sign_active_lock_end}(触发时刻算定的全部计时器到期刻取 max,**硬上界**)尚未到期,
      * <b>且</b>本立牌的门控效果实例仍在 —— 后者只让锁定**提前**结束(如骇客被攻击破隐、
      * 效果被其它路径移除),外部把同一效果刷新得更长**不会**延长锁定(硬上界不随刷新重算)。
      *
      * <p>效果严格按 20t/s 流动由 {@link com.merlinkitsune.starengine.event.EffectTimerGuard} 保证,
-     * 故效果实例的 {@code getDuration()} 即权威剩余时长;本判定**不硬编码任何时长表**,
-     * 也**不复用** {@link com.merlinkitsune.astral_dice.item.card.EffectCardPeriod} 的
-     * {@code EFFECT_PENDING_SOURCES}(那是"效果牌出牌锁"的语义域,与立牌主动无关)。
+     * 立牌主动技能读取对应效果的 {@code getDuration()}，与效果牌的公共冷却独立计时。
      *
      * <p>忍者(无自身计时器,{@code lock_end == 0})只由"锁定标记是否仍在"判定,
      * 其结束有两条出口:宽限到期未出过任何效果牌(见 {@link #tickSignActiveLock})、
@@ -52,6 +46,9 @@ public final class SignActiveLockMachine {
         if (signId.isEmpty()) return false;
         long lockEnd = ModAttachments.getSignActiveLockEnd(player);
         if (lockEnd > 0 && player.level().getGameTime() >= lockEnd) return false;
+        if (SignActiveTargetLocks.tracks(signId)) {
+            return SignActiveTargetLocks.isActive(player, signId);
+        }
         BaseSignItem sign = lockSignItem(signId);
         if (sign == null) {
             // 立牌实例解析失败(锁定标记写的是物品注册 id,理论上不会发生):
@@ -62,7 +59,7 @@ public final class SignActiveLockMachine {
     }
 
     // 按立牌注册 id 取回立牌实例(锁定态判定需要回调具体立牌覆写的"门控效果仍在")
-    private static BaseSignItem lockSignItem(String signId) {
+    static BaseSignItem lockSignItem(String signId) {
         Identifier id = Identifier.tryParse(signId);
         if (id == null) return null;
         Item item = BuiltInRegistries.ITEM.get(id).map(net.minecraft.core.Holder::value).orElse(Items.AIR);
@@ -71,7 +68,6 @@ public final class SignActiveLockMachine {
 
     /** 进入锁定态:写锁定标记与硬上界(宽限/减免池归零,避免跨技能残留) */
     public static void beginActiveLock(Player player, String signId, long lockEndTick) {
-        ModAttachments.setSignActiveLockInterrupted(player, false);
         ModAttachments.setSignActiveLockSign(player, signId);
         ModAttachments.setSignActiveLockEnd(player, lockEndTick);
         ModAttachments.setSignActiveLockGraceEnd(player, 0L);
@@ -87,49 +83,70 @@ public final class SignActiveLockMachine {
      * {@code effective = max(0, 基准 − 池)};写 {@code sign_active_cooldown_end = now + effective}
      * 并把 {@code sign_active_max_cooldown} 改写为 {@code effective}(电流核心档位分母取抵扣后的实际冷却),
      * 随后清空全部锁定键。锁定态下{@code cooldown_end} 为 0,故本方法一执行即"无空档"地进入冷却。
-     *
-     * <p><b>锁定后免冷却(2026-10-19 FX1 回归修复)</b>:所属立牌覆写
-     * {@link BaseSignItem#skipCooldownAfterLock()} 返回 true 时(当前:蛟龙 mamushi)本次迁移
-     * **不写冷却** —— {@code effective = 0} ⇒ {@code cooldown_end = now},冷却判定
-     * {@code now < cdEnd} 恒为假 ⇒ 锁定态跑完即可再次释放,等价旧「强制冷却 1:00、不可减免」:
-     * 锁定期间第 0 步 {@link #isSignActiveLocked} 已先拦下按键,电流核心/诡异骰子/充能减免全都走不到。
-     * 立牌实例解析失败(理论上不发生)时按缺省口径起冷却,不会把"免冷却"误用到别的立牌。
      */
     private static void endLockAndStartCooldown(Player player, boolean healOnCompletion) {
         long now = player.level().getGameTime();
-        BaseSignItem lockSign = lockSignItem(getSignActiveLockSignId(player));
-        boolean skipCooldown = lockSign != null && lockSign.skipCooldownAfterLock();
+        String signId = getSignActiveLockSignId(player);
+        if (signId.isEmpty()) return;
+        long cooldownStart = SignActiveTargetLocks.tracks(signId)
+                ? SignActiveTargetLocks.consumeEndTime(player, signId, now) : now;
+        BaseSignItem lockSign = lockSignItem(signId);
         long base = ModAttachments.getSignActiveMaxCooldown(player);
         long pool = ModAttachments.getSignActiveReductionPool(player);
-        long effective = skipCooldown ? 0L : Math.max(0L, base - pool);
-        // 同处把「未折电池」基准改写成同一算式的结果(基础值换成**该立牌**的 no-battery 版本,
-        // 减去同一个 pool、Math.max(0,...) 兜底):命运指引卡只读 sign_active_max_cooldown_base,
-        // 必须与 sign_active_max_cooldown 同源同步,否则锁定期入池的减免与基准脱节。
-        // 立牌实例解析失败(理论上不发生)时退回锁定起点记录的基准值。
-        long baseNoBattery = lockSign != null
-                ? lockSign.activeCooldownBaseTicksNoBattery(player)
-                : ModAttachments.getSignActiveMaxCooldownBase(player);
-        long effectiveBase = skipCooldown ? 0L : Math.max(0L, baseNoBattery - pool);
-        ModAttachments.setSignActiveCooldownEnd(player, now + effective);
+        long baseNoBattery = ModAttachments.getSignActiveMaxCooldownBase(player);
+        if (baseNoBattery <= 0 && base > 0) {
+            // 旧存档可能只有折算后的基准；尽量按原施放立牌补齐。
+            baseNoBattery = lockSign == null ? base : lockSign.activeCooldownBaseTicksNoBattery(player);
+        }
+        // Keep the cast-time bases stable while Fate Guidance and other reductions accrue.
+        if (LukaSkill.SIGN_ID.equals(signId)) {
+            int hits = LukaRide.takeHostileCount(player);
+            base = LukaSkill.cooldownTicks(base, hits);
+            baseNoBattery = LukaSkill.cooldownTicks(baseNoBattery, hits);
+            if (hits >= 10 && baseNoBattery == 0) Adv.award(player, "h03");
+        }
+        long effective = Math.max(0L, base - pool);
+        long effectiveBase = Math.max(0L, baseNoBattery - pool);
+        ModAttachments.setSignActiveCooldownEnd(player, cooldownStart + effective);
         ModAttachments.setSignActiveMaxCooldown(player, effective);
         ModAttachments.setSignActiveMaxCooldownBase(player, effectiveBase);
-        ModAttachments.setSignActiveReductionPool(player, 0L);
-        ModAttachments.setSignActiveLockSign(player, "");
-        ModAttachments.setSignActiveLockEnd(player, 0L);
+        clearActiveLock(player);
+        if (LukaSkill.SIGN_ID.equals(signId)) LukaRide.dismiss(player);
         if (lockSign instanceof NancyLuSignItem) {
             NancyLuSignItem.clearActiveInvisibility(player);
         }
+        // 只有主动效果正常结束才触发诡异骰子的回血。
+        if (healOnCompletion && player.isAlive()) {
+            com.merlinkitsune.astral_dice.event.WeirdDiceHandler.onSignActiveEnded(player);
+        }
+    }
+
+    static void finishTimedSign(Player player, String id) {
+        if (id.equals(getSignActiveLockSignId(player))) endLockAndStartCooldown(player, true);
+    }
+
+    private static void clearActiveLock(Player player) {
+        ModAttachments.setSignActiveLockSign(player, "");
+        ModAttachments.setSignActiveLockEnd(player, 0L);
         ModAttachments.setSignActiveLockGraceEnd(player, 0L);
         ModAttachments.setSignActiveLockPlayed(player, false);
-        // 解锁即清零离线补偿基准:下一次锁定由 beginActiveLock 重新落笔,避免"本次锁定结束刻"被
-        // 之后某次 tick 当成离线起点算出巨大 gap(冷却是墙钟语义,不参与补偿,故此处一并归零)。
+        ModAttachments.setSignActiveReductionPool(player, 0L);
         ModAttachments.setSignActiveLockLastSeen(player, 0L);
-        // 诡异骰子(2026-10-20):主动技能**结束**(锁定态寿终 = 技能效果真正到期)⇒ 获得 5 点治愈。
-        // 此时冷却刚入账,但结算口径是「生效期结束」而不是「冷却开始」——本方法是锁定态唯一出口。
-        boolean interrupted = ModAttachments.isSignActiveLockInterrupted(player);
-        if (interrupted) ModAttachments.setSignActiveLockInterrupted(player, false);
-        if (healOnCompletion && !interrupted) {
-            com.merlinkitsune.astral_dice.event.WeirdDiceHandler.onSignActiveEnded(player);
+        SignReequipCooldown.finish(player);
+    }
+
+    /** 登录时清除蛟龙遗留的技能锁定。旧截止刻包含离线补偿，无法恢复原施放时刻。 */
+    public static void clearLegacyMamushiLock(Player player) {
+        if (MamushiSignItem.SIGN_ID.equals(getSignActiveLockSignId(player))) {
+            clearActiveLock(player);
+        }
+    }
+
+    /** 大肥鱼的攻防增益在登出时消失，存档前即开始冷却。 */
+    public static void onPlayerLogout(Player player) {
+        String signId = getSignActiveLockSignId(player);
+        if (DeepseekSignItem.SIGN_ID.equals(signId) || GeminiSignItem.SIGN_ID.equals(signId) || LukaSkill.SIGN_ID.equals(signId)) {
+            endLockAndStartCooldown(player, false);
         }
     }
 
@@ -137,17 +154,8 @@ public final class SignActiveLockMachine {
     public static void onPlayerDeath(Player player) {
         String signId = getSignActiveLockSignId(player);
         if (signId.isEmpty()) return;
-        BaseSignItem sign = lockSignItem(signId);
-        if (sign != null && sign.skipCooldownAfterLock()) {
-            ModAttachments.setSignActiveLockInterrupted(player, true);
-            ModAttachments.setSignActiveLockLastSeen(player, 0L);
-            return;
-        }
-        endLockAndStartCooldown(player, false);
-    }
-
-    /** 26.1.2 的玩家 tick 仍从 BaseSignItem 进入，死亡硬锁到期走同一结算。 */
-    static void finishInterruptedLock(Player player) {
+        // 施法者死亡时，其他存活目标身上的效果仍可继续。
+        if (SignActiveTargetLocks.tracks(signId) && SignActiveTargetLocks.isActive(player, signId)) return;
         endLockAndStartCooldown(player, false);
     }
 
@@ -155,8 +163,8 @@ public final class SignActiveLockMachine {
      * 玩家级 tick(幂等):0. 离线补偿;1. 忍者宽限保险;2. 其余立牌锁定结束时必起冷却。
      *
      * <p>为什么挂在**玩家级 tick**(见 {@code event/PlayerTickEvents}):
-     * 判定必须与立牌是否仍在饰品槽无关;并且玩家离线时不 tick ⇒ 锁定结束那一刻离线的话,
-     * 由上线后的第一次判定迁移到冷却(等效"离线期间冷却不走")。
+     * 判定与当前装备无关。自身效果在离线期间暂停，目标效果若在施法者离线期间结束，
+     * 重登后按已记录的结束时刻结算。
      *
      * <p><b>步骤 0 = 让上面这条本意对"硬上界"也成立</b>:门控效果的剩余时长只在
      * {@code LivingEntity#tickEffects} 里递减(玩家离线期间冻结),而 {@code sign_active_lock_end} /
@@ -200,7 +208,7 @@ public final class SignActiveLockMachine {
         // 陈值自愈:锁定结束后的第一拍就把陈值写成 0,此后不再写。
         long lockEndNow = ModAttachments.getSignActiveLockEnd(player);
         long graceEndNow = ModAttachments.getSignActiveLockGraceEnd(player);
-        long desiredSeen = (lockEndNow > 0 || graceEndNow > 0) ? now : 0L;
+        long desiredSeen = lockEndNow > 0 || graceEndNow > 0 ? now : 0L;
         if (desiredSeen != seen) {
             ModAttachments.setSignActiveLockLastSeen(player, desiredSeen);
         }
@@ -220,7 +228,9 @@ public final class SignActiveLockMachine {
             }
             // 宽限期内自始至终未出任何效果牌 ⇒ 强制重置出牌状态,并让主动技能进入冷却
             com.merlinkitsune.astral_dice.item.card.EffectCardPeriod.forceResetRound(player);
-            endLockAndStartCooldown(player, true);
+            if (KOMACHI_LOCK_ID.equals(getSignActiveLockSignId(player))) {
+                endLockAndStartCooldown(player, true);
+            }
             return;
         }
         if (isSignActiveLocked(player)) return;   // 门控计时器仍在跑:保持锁定

@@ -1,11 +1,8 @@
 package com.merlinkitsune.astral_dice.mixin.jade;
 
 import com.merlinkitsune.astral_dice.combat.DiceCombatModifiers;
-import com.merlinkitsune.starengine.combat.CombatFormula;
-import com.merlinkitsune.starengine.combat.TargetCategory;
 
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -30,8 +27,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  * 不会出现「按原版护甲判定为 0 直接不显示」的错配。
  *
  * <h2>玩家与生物：同一个单位（2026-10-23 用户裁决 A）</h2>
- * 玩家 = {@code DiceCombatModifiers#defensePowerOf(Player)}；生物 =
- * {@code CombatFormula#mobDefenseInt(TargetCategory.classify(e), e.getArmorValue(), 韧性)}
+ * 玩家与生物都读取 Astral Dice 掷骰前的防御力。
  * —— 后者正是骰战结算（{@code DiceCombatEvents} 防御结算块）与贯穿之铳
  * （{@code PiercingGunChipItem#getTargetDefense}）用的那一支。
  * <p>⇒ Jade 的护甲图标（{@code ArmorElement} 每图标 2 点）在**两条分支上都是防御力**，
@@ -67,11 +63,6 @@ public abstract class ArmorValueProviderMixin {
         if (entity instanceof Player player) {
             return DiceCombatModifiers.defensePowerOf(player);
         }
-        // 生物：与骰战结算同一口径（CombatFormula.mobDefenseInt，含向下取整），
-        // 不再显示原版护甲值 —— 否则 Jade 的「护甲」与真实防御力是两个单位。
-        return CombatFormula.mobDefenseInt(
-                TargetCategory.classify(entity),
-                entity.getArmorValue(),
-                entity.getAttributeValue(Attributes.ARMOR_TOUGHNESS));
+        return DiceCombatModifiers.defensePowerBeforeRolls(entity);
     }
 }

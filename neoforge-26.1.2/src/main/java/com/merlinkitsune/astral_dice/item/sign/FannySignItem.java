@@ -1,5 +1,7 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
+import java.util.List;
+import net.minecraft.network.chat.Component;
 import com.merlinkitsune.astral_dice.event.EventChoiceManager;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
@@ -9,7 +11,12 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 
 /** 「事件选择」由服务端建立会话，确认后通过统一事件派发器结算。 */
-public class FannySignItem extends BaseSignItem {
+public class FannySignItem extends BaseSignItem implements SignPotentialUpgrade.Awakenable {
+    @Override
+    public List<Component> potentialDescription(ItemStack stack) {
+        return List.of(Component.translatable("tooltip.astral_dice.sign.fanny_potential"));
+    }
+
     public FannySignItem(Properties properties) {
         super(properties);
     }

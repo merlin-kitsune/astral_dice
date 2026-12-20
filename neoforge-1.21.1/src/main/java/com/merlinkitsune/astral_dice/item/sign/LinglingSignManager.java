@@ -1,5 +1,7 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
+import com.merlinkitsune.astral_dice.damage.DamageRuleRegistry;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -71,14 +73,13 @@ public final class LinglingSignManager {
 
     /** 攻击力修饰符 id 后缀（固定 key ⇒ 只更新同一个修饰符，永不叠加）。 */
     private static final String MODIFIER_ATTACK = "lingling_surge_attack";
+    public static final ResourceLocation SURGE_ATTACK_MODIFIER_ID = SignAttributeUtil.modifierId(MODIFIER_ATTACK);
     /** 移速修饰符 id 后缀。 */
     private static final String MODIFIER_SPEED = "lingling_surge_speed";
 
     private LinglingSignManager() {}
 
-    // ══════════════════════════════════════════════════════════════════════
     //  佩戴判定 / 发放
-    // ══════════════════════════════════════════════════════════════════════
 
     /**
      * 是否**功能生效**地佩戴了怪力乱神立牌：Curios {@code stand} 槽装着本牌，且骰子槽仍有骰子
@@ -112,9 +113,7 @@ public final class LinglingSignManager {
         return true;
     }
 
-    // ══════════════════════════════════════════════════════════════════════
     //  路障 ⇄ 强化拒止 转换工具（§4.2 / §4.3 / §4.4 / §4.5 共用）
-    // ══════════════════════════════════════════════════════════════════════
 
     /** 等张数地把一张路障换成强化拒止（强化拒止是独占牌 ⇒ 顺带绑给 {@code player}）。 */
     public static ItemStack toRepulsion(ItemStack barricade, Player player) {
@@ -214,22 +213,31 @@ public final class LinglingSignManager {
         return converted;
     }
 
-    // ══════════════════════════════════════════════════════════════════════
     //  §4.7 目标是否被吸附
-    // ══════════════════════════════════════════════════════════════════════
 
     /**
      * §4.7 目标是否正被**任意**强化拒止吸附（不分归属）。判定口径：以目标包围盒 inflate
      * {@value #TRACK_QUERY_RADIUS} 格取全部力场，任一力场的 {@code trackedTargets} 含该 UUID 即算。
      */
     public static boolean isTrackedByAny(LivingEntity target) {
+        return isTrackedByAny(target, null, null);
+    }
+
+    public static boolean isTrackedByAny(LivingEntity target, Player attacker, DamageRuleRegistry.Hit hit) {
         if (target == null || target.level().isClientSide()) return false;
         List<RepulsionEntity> fields = target.level().getEntitiesOfClass(RepulsionEntity.class,
                 target.getBoundingBox().inflate(TRACK_QUERY_RADIUS));
+        boolean tracked = false;
         for (RepulsionEntity field : fields) {
-            if (field.isTracking(target.getUUID())) return true;
+            if (!field.isTracking(target.getUUID())) continue;
+            if (hit == null || attacker == null) return true;
+            tracked = true;
+            if (field.chargedThreeFor(attacker.getUUID(), target.getUUID())) {
+                hit.goals().repulsion = true;
+                break;
+            }
         }
-        return false;
+        return tracked;
     }
 
     /**
@@ -240,7 +248,7 @@ public final class LinglingSignManager {
      */
     public static int effectiveCharge(Player player) {
         if (player == null) return 0;
-        return Math.min(AstralGameplayConstants.CHARGE_MAX_STACKS, ChargeManager.getStacks(player));
+        return Math.min(AstralGameplayConstants.CHARGE_MAX_STACKS, ChargeManager.getStacks(player)) / 2;
     }
 
     /**
@@ -257,9 +265,7 @@ public final class LinglingSignManager {
         refreshActiveModifiers(player);
     }
 
-    // ══════════════════════════════════════════════════════════════════════
     //  §5 能量突击的实时属性
-    // ══════════════════════════════════════════════════════════════════════
 
     /** buff 是否在身上。 */
     public static boolean hasSurge(Player player) {
@@ -294,7 +300,7 @@ public final class LinglingSignManager {
     /**
      * 卸下 / 失去佩戴时的完整清理：摘修饰符 + 摘 buff。
      *
-     * <p>⚠️ **不再回收充能**：强化拒止给的是真实充能且「永久到账」（2026-10-21 用户裁决），
+     * <p>⚠️ **不再回收充能**：强化拒止给的是真实充能且「永久到账」，
      * 卸下立牌只影响 buff 数值，不得回扣玩家已到账的层数。
      */
     public static void clearAll(Player player) {
@@ -303,10 +309,8 @@ public final class LinglingSignManager {
         ModEffectRemoval.remove(player, ModEffects.LINGLING_SURGE);
     }
 
-    // ══════════════════════════════════════════════════════════════════════
     //  立牌依附闸门：强化拒止只在「怪力乱神」立牌**在位**时合法
     //  （2026-10-27 用户裁决，五条规则的代码侧落地）
-    // ══════════════════════════════════════════════════════════════════════
 
     /**
      * 立牌是否**在位**（只看 Curios {@code stand} 槽，**不含骰子闸门**）。

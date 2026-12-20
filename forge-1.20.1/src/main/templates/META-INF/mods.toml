@@ -134,29 +134,20 @@ config="${mod_id}.jade.mixins.json"
     ordering="AFTER"
     side="BOTH"
 
-# StarEngine Lib(**独立前置**,必须由玩家/整合包单独安装):效果/事件/目标选择/通用组件的共享实现所在库。
-# 本模组绝大多数共享逻辑已下沉至该库,缺失将导致 NoClassDefFoundError,故为 mandatory。
-# ⚠️ 2026-10-21 起声明**版本下限** `[<starengine_version>,)`:库**不内置**(内嵌件已于 2026-10-20 移除),
-#   玩家必须自行把 `starengine-forge-1.20.1-<版本>.jar` 放进 mods(须为生产 SRG 件)。下限由
-#   gradle.properties 的 starengine_version **一个量**表达(本文件经模板展开,升版只改那一处)。
-# ⚠️⚠️ **本线不能省略 versionRange**(2026-09-26 实机取证 + 反编译确证):
-#   本线省略时 FML 取 IModInfo.UNBOUNDED,而该常量的静态初始化就是 `ldc ""`(空 spec)⇒
-#   MavenVersionAdapter.createFromVersionSpec("") ⇒ **restriction 数为 0**;
-#   Maven 的 VersionRange.containsVersion() 对「无任何 restriction」的区间**恒返回 false**
-#   ⇒ mandatory 依赖永不可满足,启动即以
-#     "Missing or unsupported mandatory dependencies: ... Expected range: ''" 硬失败。
-#   neo 两线省略时走的是另一套默认(同批 jar 实测可正常启动)⇒ 「省略即 UNBOUNDED 且判满足」
-#   这一口径**只对 NeoForge 成立**,对 Forge 1.20.1 是错的(曾据此三线同批删除,只坏了本线)。
-#   ⇒ 本线必须显式写区间。旧的 `*`(只判存在、不校验版本)已按 2026-10-21 裁决换成显式下限;
-#   ✅ 2026-10-25 起库转入正式版(`1.1.0`),本行实际展开为 `[1.1.0,2.0.0)`。预发布期曾禁止这样写
-#      —— 未知限定符 `pre` 被判在正式版**之后**(1.1.0-pre.2 > 1.1.0),区间会放过预发布件却在下限判
-#      正式版不满足;正式版口径下该风险消失,注释保留以存档。
-#   **上界固定写 `2.0.0`**(2026-10-21 裁决):库发 2.x(可能二进制不兼容)时判不满足并拦在加载前;
-#   升到 2.x 需与本区间同一批改写(只改这一处的字面量)。
+# Patchouli（帕秋莉手册）：可选联动，未安装时代码侧以 ModList.isLoaded("patchouli") 守卫跳过手册发放与创造栏条目
+[[dependencies.${mod_id}]]
+    modId="patchouli"
+    mandatory=false
+    versionRange="*"
+    ordering="AFTER"
+    side="BOTH"
+
+# StarEngine 为必需的独立前置，显式下限与 Gradle 编译依赖一致。
+# Maven 按 rc、正式版、带平台后缀的正式版、pre 的顺序比较。prea 是 pre 之后的排他边界。
 [[dependencies.${mod_id}]]
     modId="starengine"
     mandatory=true
-    versionRange="[${starengine_version},2.0.0)"
+    versionRange="[2.0.0-rc,2.0.0-snapshot),[2.0.0],[2.0.0+forge_1.20.1],[${starengine_version},2.0.0-prea)"
     ordering="AFTER"
     side="BOTH"
 

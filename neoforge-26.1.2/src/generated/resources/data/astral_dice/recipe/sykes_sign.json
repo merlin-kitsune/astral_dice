@@ -6,11 +6,12 @@
     "D": "astral_dice:diamond_dice",
     "G": "astral_dice:golden_star_plate",
     "M": "minecraft:ender_eye",
+    "O": "minecraft:obsidian",
     "Y": "minecraft:sculk_catalyst"
   },
   "pattern": [
     "MYM",
-    "YCY",
+    "OCO",
     "GDG"
   ],
   "result": {

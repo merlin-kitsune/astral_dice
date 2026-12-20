@@ -44,7 +44,7 @@ public final class DeathPreservedBonuses {
      */
     private static final int MAMUSHI_AWAKENING = 2;
 
-    /** 第 4 槽位:诅咒之剑筹码({@code cursed_sword_bonus})累计攻击力加成(2026-10-01) */
+    /** 第 4 槽位:诅咒之剑筹码({@code cursed_sword_bonus})累计攻击力加成 */
     private static final int CURSED_SWORD_BONUS = 3;
 
     /**

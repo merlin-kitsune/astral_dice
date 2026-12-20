@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": {
+      "item": "minecraft:amethyst_shard"
+    },
+    "D": {
+      "item": "astral_dice:amethyst_dice"
+    },
+    "I": {
+      "item": "minecraft:iron_sword"
+    },
+    "P": {
+      "item": "astral_dice:golden_star_plate"
+    },
+    "S": {
+      "item": "astral_dice:blank_sign"
+    }
+  },
+  "pattern": [
+    "APA",
+    "ISI",
+    "PDP"
+  ],
+  "result": {
+    "item": "astral_dice:gemini_sign"
+  },
+  "show_notification": true
+}

@@ -9,8 +9,7 @@ import net.minecraft.world.entity.player.Player;
 
 /**
  * 充能(流派资源/效果):层数 = amplifier + 1。
- * 不论层数多少,只要拥有至少 1 层,就提供固定流派效果:
- * 立牌主动/效果牌冷却时间 -20%(无防御力/护甲加成)。
+ * 持有充能时，仅效果牌的公共冷却受充能影响。
  *
  * <p><b>禁用粒子</b>:实例一律以 {@code visible=false} 构造(MobEffectInstance 第 5 参),
  * 故不产生原版药水粒子;图标与层数/倒计时显示由 {@code showIcon=true} 保留。已核实两版本
@@ -98,7 +97,7 @@ public class ChargeEffect extends MobEffect {
     /**
      * 设置充能实例的「HUD 图标可见性」。
      *
-     * <p>用途(2026-10-03 用户裁决):玩家**未装备任何充能类筹码**但身上仍有充能状态时,隐藏
+     * <p>用途:玩家**未装备任何充能类筹码**但身上仍有充能状态时,隐藏
      * HUD 上的充能图标;装备回充能筹码后恢复显示。判定由调用方给出
      * (见 {@code event/PlayerTickEvents}),本类**不感知筹码**。
      *

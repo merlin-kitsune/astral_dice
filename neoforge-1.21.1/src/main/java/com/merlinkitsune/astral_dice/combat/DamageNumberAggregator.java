@@ -8,10 +8,12 @@ import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.astral_dice.damage.ModDamageTypes;
 import com.merlinkitsune.astral_dice.network.DamageNumberPayload;
 
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -19,48 +21,10 @@ import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 /**
- * 伤害数字聚合器(服务端,2026-09-26 用户裁决)。
- *
- * <h2>它解决什么问题</h2>
- * 改造前,跳数字由 8 处调用点各自 {@code DamageNumberPayload.send(...)} 发送,而客户端一侧
- * (库 {@code starengine} 的 {@code ClientDamageNumbers})是按 <b>entityId 单键</b>存储、
- * <b>后到覆盖先到</b>:
- * <ul>
- *   <li>一次骰战命中会先发「主伤害」、再发「额外加伤」⇒ 前者被后者覆盖,玩家只看到一段;</li>
- *   <li>活体书页命中先发基础值、再由 {@code DamageEffectCardHandler} 发「基础+法伤加成」
- *       ⇒ 只能靠「谁先谁后」的脆弱约定保证显示正确(见 {@code LivingPageImpact} 的注释);</li>
- *   <li>（历史）法伤加成自 2026-10-27 起已折叠进同一伤害实例，不再有「两段发包」；</li>
- *   <li>各调用点发的是**结算前**的数值(主伤害发 {@code finalDmg}、活体书页发 {@code base}),
- *       与实际扣血量在「吸收(黄心)」这一环上对不上。</li>
- * </ul>
- *
- * <h2>现在的口径</h2>
- * <ol>
- *   <li><b>取值</b> = 伤害管线终值。本类挂 {@link LivingDamageEvent.Post} —— 该事件在
- *       {@code LivingEntity#actuallyHurt} 里于 {@code setHealth(getHealth() - f1)}
- *       <b>之后</b>触发(1.21.1 源码 {@code LivingEntity.java:1805},
- *       {@code f1 = damageContainers.peek().getNewDamage()}),故 {@code getNewDamage()}
- *       就是「这一次实际扣掉的生命值」(官方 javadoc:「the amount of health this entity lost
- *       during this sequence」)。</li>
- *   <li><b>聚合</b> = 同一 tick 内同一目标的同一组别累加,{@link ServerTickEvent.Post} 时
- *       每组只发**一条**包 ⇒ 一个数字显示该伤害类型的**总值**。</li>
- *   <li><b>组别</b>:攻击力 / 伤害加成类 = {@link Group#ATTACK}(红);
- *       法伤 / 技能伤害类 = {@link Group#SPELL}(绿)。S/AOE/反击一并归入。</li>
- * </ol>
- *
- * <h2>怎么判定组别</h2>
- * 优先读 {@link #tag} 显式登记的标记,其次按伤害类型回落;两者都不命中 ⇒ 不发数字(与改造前
- * 一致:飞星 / 火卡 / 电磁炮雷击 / 绯红骰子自伤等本来就不显示)。
- *
- * <p>⚠️ **为什么必须有显式标记**:骰战主伤害用的是**原版** {@code player_attack} 伤害源
- * (本模组只在 {@code LivingDamageEvent.Pre} 里 {@code setNewDamage} 覆盖数值,不改类型),
- * 且 {@code astral_dice:true_damage} 被多路复用(大当家溅射=物理红 / 效果牌范围波及与法伤加成=法伤绿)
- * ⇒ **只看伤害类型无法区分**。
- *
- * <p>⚠️ 标记按 {@code (entityId, DamageSource 实例身份)} 索引,故**嵌套伤害不会串味**:
- * 大当家溅射(真伤)嵌在骰战主伤害(原版近战)的事件内部,两者的 {@code DamageSource} 不是同一实例,
- * 后者不会把前者登记的标记消费掉。标记与累计值都在每 tick 的 {@link #flush()} 里整体清空,
- * 即使某次 {@code hurt} 被无敌帧/免疫丢弃而没有对应的 {@code Post}(标记漏消费),最多存活一个 tick。
+ * 按同一 tick 的目标、收件人和显示组聚合正数的伤害。
+ * 各种伤害来源优先使用调用方登记的组别，骰战与额外武器伤害默认使用攻击组，
+ * 效果牌、筹码魔法和技能伤害默认使用法伤显示组。
+ * 显式标记通过目标和 DamageSource 的实例身份关联本次伤害。
  */
 @EventBusSubscriber(modid = AstralDiceMod.MODID)
 public class DamageNumberAggregator {
@@ -88,10 +52,10 @@ public class DamageNumberAggregator {
 
     /** (entityId, DamageSource 实例身份) → 该次伤害应归入的组别。 */
     private static final Map<Long, Group> TAGS = new HashMap<>();
-    /** (entityId, 组别, 收件人) → 本 tick 的累计值；同一目标同一组别按收件人分槽累计。 */
+    /** (entityId, 组别, 收件人, 维度) → 本 tick 的累计值；同一目标同一组别按收件人分槽累计。 */
     private static final Map<PendingKey, Accumulator> PENDING = new HashMap<>();
 
-    private record PendingKey(int entityId, int groupOrdinal, int recipientId) {
+    private record PendingKey(int entityId, int groupOrdinal, int recipientId, Level level) {
     }
 
     private DamageNumberAggregator() {
@@ -128,14 +92,15 @@ public class DamageNumberAggregator {
         Group group = classify(target, source);
         if (group == null) return;
 
-        ServerPlayer recipient = resolveRecipient(target, source);
+        if (!(target.level() instanceof ServerLevel hitLevel)) return;
+        ServerPlayer recipient = resolveRecipient(target, source, hitLevel);
         if (recipient == null) return;
-        PendingKey pkey = new PendingKey(target.getId(), group.ordinal(), recipient.getId());
+        PendingKey pkey = new PendingKey(target.getId(), group.ordinal(), recipient.getId(), hitLevel);
         Accumulator acc = PENDING.get(pkey);
         if (acc == null) {
             // 世界坐标在**首次累计时**冻结:客户端据此锚定,数字不再跟随目标跳动。
             Vec3 anchor = target.getEyePosition().add(0.0, -0.5, 0.0);
-            acc = new Accumulator(target, recipient, group, anchor.x, anchor.y, anchor.z);
+            acc = new Accumulator(target, recipient, group, hitLevel, anchor.x, anchor.y, anchor.z);
             PENDING.put(pkey, acc);
         }
         acc.total += finalDamage;
@@ -149,13 +114,12 @@ public class DamageNumberAggregator {
         // 回落只认「本模组自定义、且由玩家造成」的伤害类型;原版类型一律不显示。
         boolean byPlayer = source.getEntity() instanceof Player && source.getEntity() != target;
         if (!byPlayer) return null;
-        if (source.is(ModDamageTypes.DICE_DAMAGE) || source.is(ModDamageTypes.EXTRA_DAMAGE)) {
+        if (source.is(ModDamageTypes.COUNTER_DAMAGE) || source.is(ModDamageTypes.DICE_DAMAGE) || source.is(ModDamageTypes.EXTRA_DAMAGE)) {
             return Group.ATTACK;
         }
-        if (source.is(ModDamageTypes.CARD_SPELL) || source.is(ModDamageTypes.SKILL_DAMAGE)) {
+        if (ModDamageTypes.isMagicDamage(source) || ModDamageTypes.isSkillDamage(source)) {
             return Group.SPELL;
         }
-        // astral_dice:true_damage 多路复用(溅射红 / 范围波及与法伤加成绿)⇒ 无标记者不显示。
         return null;
     }
 
@@ -163,9 +127,16 @@ public class DamageNumberAggregator {
      * 收件人 = 造成伤害的玩家本人（2026-10-08 裁决：跳数字不再广播）。
      * <p>顺序：causing - direct - 受击者本人（生物打玩家时至少当事人可见）。
      */
-    private static ServerPlayer resolveRecipient(LivingEntity target, DamageSource source) {
+    private static ServerPlayer resolveRecipient(LivingEntity target, DamageSource source, ServerLevel hitLevel) {
         Player p = playerOf(source);
-        if (p instanceof ServerPlayer sp) return sp;
+        if (p instanceof ServerPlayer sp && sp.level() == hitLevel) {
+            // Event penalties can hit players outside the source player's tracked area.
+            if (!(target instanceof ServerPlayer victim) || sp == victim
+                    || !source.is(ModDamageTypes.UNREDUCIBLE_DAMAGE)
+                    || hitLevel.getChunkSource().chunkMap.getPlayers(victim.chunkPosition(), false).contains(sp)) {
+                return sp;
+            }
+        }
         if (target instanceof ServerPlayer victim) return victim;
         return null;
     }
@@ -185,7 +156,8 @@ public class DamageNumberAggregator {
         PENDING.clear();
         for (Accumulator acc : snapshot) {
             int total = Math.round(acc.total);
-            if (total <= 0) continue;
+            // Coordinates refer to the dimension at the time of the hit.
+            if (total <= 0 || acc.recipient.level() != acc.hitLevel) continue;
             DamageNumberPayload.send(acc.recipient, acc.target, total, acc.group.color(), acc.x, acc.y, acc.z);
         }
     }
@@ -198,15 +170,18 @@ public class DamageNumberAggregator {
         final LivingEntity target;
         final ServerPlayer recipient;
         final Group group;
+        final Level hitLevel;
         final double x;
         final double y;
         final double z;
         float total;
 
-        Accumulator(LivingEntity target, ServerPlayer recipient, Group group, double x, double y, double z) {
+        Accumulator(LivingEntity target, ServerPlayer recipient, Group group, Level hitLevel,
+                    double x, double y, double z) {
             this.target = target;
             this.recipient = recipient;
             this.group = group;
+            this.hitLevel = hitLevel;
             this.x = x;
             this.y = y;
             this.z = z;

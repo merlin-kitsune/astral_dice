@@ -20,6 +20,16 @@ public final class SignAttributeUtil {
 
     public static void apply(Player player, Holder<Attribute> attribute, String key,
                              double amount, AttributeModifier.Operation operation) {
+        apply(player, attribute, key, amount, operation, false);
+    }
+
+    public static void applyPersistent(Player player, Holder<Attribute> attribute, String key,
+                                       double amount, AttributeModifier.Operation operation) {
+        apply(player, attribute, key, amount, operation, true);
+    }
+
+    private static void apply(Player player, Holder<Attribute> attribute, String key,
+                              double amount, AttributeModifier.Operation operation, boolean persistent) {
         if (player == null || player.level().isClientSide()) return;
         AttributeInstance instance = player.getAttribute(attribute);
         if (instance == null) return;
@@ -30,8 +40,13 @@ public final class SignAttributeUtil {
             return;
         }
         if (existing == null || existing.amount() != amount || existing.operation() != operation) {
-            instance.removeModifier(id);
-            instance.addTransientModifier(new AttributeModifier(id, amount, operation));
+            AttributeModifier modifier = new AttributeModifier(id, amount, operation);
+            if (persistent) {
+                instance.addOrReplacePermanentModifier(modifier);
+            } else {
+                instance.removeModifier(id);
+                instance.addTransientModifier(modifier);
+            }
         }
     }
 
@@ -43,7 +58,7 @@ public final class SignAttributeUtil {
         if (instance.getModifier(id) != null) instance.removeModifier(id);
     }
 
-    private static Identifier modifierId(String key) {
+    static Identifier modifierId(String key) {
         return Identifier.fromNamespaceAndPath(AstralDiceMod.MODID, key);
     }
 }

@@ -1,6 +1,6 @@
 package com.merlinkitsune.astral_dice.item.card;
 
-import com.merlinkitsune.starengine.event.EventTargetCollector;
+import com.merlinkitsune.astral_dice.combat.RadiusTargets;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -48,7 +48,7 @@ public final class RandomCardHandler {
         public double range;
         /** 是否包含发放者自己 */
         public boolean includeSelf;
-        /** 是否应用团队判定(MC 队伍/FTB Teams/OPAC,范围外队友也计入) */
+        /** 是否把范围外的内置队友也计入发牌对象 */
         public boolean applyTeam;
         /** 最多发放人数;-1 = 不限 */
         public int maxTargets;
@@ -121,7 +121,7 @@ public final class RandomCardHandler {
         registerExclusiveCard(ModItems.HUO_CARD);      // 符卡-祸(风水师立牌专属:绑定获得者)
         registerExclusiveCard(ModItems.ATTACK_CARD_BITE);        // 撕咬
         registerExclusiveCard(ModItems.ATTACK_CARD_DRAGON_ROAR); // 龙之咆哮
-        // 怪力乱神立牌专属效果牌(2026-10-18):只能由该立牌(后续添加)发放,不进任何随机池
+        // 怪力乱神立牌专属效果牌:只能由该立牌发放,不进任何随机池
         registerExclusiveCard(ModItems.EFFECT_CARD_REPULSION); // 强化拒止
     }
 
@@ -143,6 +143,7 @@ public final class RandomCardHandler {
         return List.of(
                 ModItems.DEFENSE_CARD_MEDIUM.get(),
                 ModItems.DEFENSE_CARD_LARGE.get(),
+                ModItems.DEFENSE_CARD_DODGE_COUNTER.get(),
                 ModItems.DEFENSE_CARD_EPIC.get());
     }
 
@@ -155,15 +156,17 @@ public final class RandomCardHandler {
                 ModItems.ATTACK_CARD_SHADOW_STRIKE.get(),
                 ModItems.DEFENSE_CARD_MEDIUM.get(),
                 ModItems.DEFENSE_CARD_LARGE.get(),
+                ModItems.DEFENSE_CARD_DODGE_COUNTER.get(),
                 ModItems.DEFENSE_CARD_EPIC.get(),
                 ModItems.ATTACK_CARD_MEITO.get(),
                 ModItems.ATTACK_CARD_CHARGE.get());
     }
 
-    // 治疗类效果牌(潘达曼主动的随机治疗池迁入公共类,保持原 3 选 1 行为)
+    // 治疗类效果牌，供随机治疗牌发放使用。
     private static List<Item> healingCards() {
         return List.of(
                 ModItems.HAMBURGER.get(),
+                ModItems.EFFECT_CARD_DONUT.get(),
                 ModItems.CHOCOLATE_CAKE.get(),
                 ModItems.LUXURY_FEAST.get());
     }
@@ -180,6 +183,9 @@ public final class RandomCardHandler {
                 ModItems.ORBITAL_STRIKE_CARD.get(),
                 ModItems.DIRECTIONAL_BLAST_CARD.get(),
                 ModItems.CHOCOLATE_CAKE.get(),
+                ModItems.EFFECT_CARD_DONUT.get(),
+                ModItems.EFFECT_CARD_RALLY.get(),
+                ModItems.EFFECT_CARD_ASSAULT_CHALLENGE.get(),
                 ModItems.HAMBURGER.get(),
                 ModItems.LUXURY_FEAST.get(),
                 ModItems.YOU_HAVE_I_HAVE.get(),
@@ -211,7 +217,7 @@ public final class RandomCardHandler {
             return false;
         });
 
-        // 全力攻击是「蓄力」的衍生牌,绝不进任何随机池(用户 2026-11-12 口径)。
+        // 全力攻击是「蓄力」的衍生牌,绝不进任何随机池。
         items.removeIf(item -> item == ModItems.ATTACK_CARD_FULL_POWER.get());
         return items.stream().map(ItemStack::new).toList();
     }
@@ -251,7 +257,7 @@ public final class RandomCardHandler {
     /**
      * 收集发放目标:范围玩家 + (可选)团队队友;排除自己(按作用域)。
      *
-     * <p><b>人数上限语义(2026-09-27 变更)</b>:{@code maxTargets >= 0} 时按**距离升序取最近 N 人**
+     * <p><b>人数上限语义</b>:{@code maxTargets >= 0} 时按**距离升序取最近 N 人**
      * (旧实现是 {@code Collections.shuffle} 随机抽样,全仓零调用;蛟龙立牌「连锁反应」需要
      * 「最近的 N 人」这一确定性次序)。距离用 {@code distanceToSqr}(同维度/同 level,不会返回 NaN),
      * 平局按 UUID 稳定排序,团队队友一并参与同一排序。
@@ -264,8 +270,7 @@ public final class RandomCardHandler {
                 targets.addAll(serverLevel.players());
             }
         } else {
-            targets.addAll(giver.level().getEntitiesOfClass(Player.class,
-                    giver.getBoundingBox().inflate(scope.range)));
+            targets.addAll(RadiusTargets.find(giver.level(), Player.class, giver.position(), scope.range, e -> true));
         }
         if (scope.applyTeam) {
             targets.addAll(PartyRelations.collectTeamPlayers(giver));

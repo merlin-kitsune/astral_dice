@@ -48,7 +48,7 @@ public final class MarkManager {
         target.addEffect(new MobEffectInstance(ModEffects.MARKED, durationTicks, level, false, true));
         PlayerEffectProtection.apply(target,
                 new MobEffectInstance(net.minecraft.world.effect.MobEffects.GLOWING, durationTicks, 0, false, false));
-        return level + 1;
+        return getLevel(target);
     }
 
     // 读取目标当前标记层数(无标记返回 0)

@@ -142,7 +142,7 @@ public final class StarCoinWalletButtons {
 
     // === 配置偏移（配置未就绪时退回 0，不让渲染路径因配置异常而崩） ===
 
-    private static int walletOffsetX() {
+    public static int walletOffsetX() {
         try {
             return ModCommonConfig.STAR_COIN_WALLET_OFFSET_X.get();
         } catch (Throwable ignored) {
@@ -150,7 +150,7 @@ public final class StarCoinWalletButtons {
         }
     }
 
-    private static int walletOffsetY() {
+    public static int walletOffsetY() {
         try {
             return ModCommonConfig.STAR_COIN_WALLET_OFFSET_Y.get();
         } catch (Throwable ignored) {

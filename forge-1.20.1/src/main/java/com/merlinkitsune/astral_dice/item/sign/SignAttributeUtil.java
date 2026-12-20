@@ -17,12 +17,22 @@ public final class SignAttributeUtil {
     private SignAttributeUtil() {
     }
 
-    private static UUID idOf(String key) {
+    static UUID idOf(String key) {
         return UUID.nameUUIDFromBytes(("astral_dice:" + key).getBytes(StandardCharsets.UTF_8));
     }
 
     public static void apply(LivingEntity player, Attribute attribute, String key,
                              double amount, AttributeModifier.Operation operation) {
+        apply(player, attribute, key, amount, operation, false);
+    }
+
+    public static void applyPersistent(LivingEntity player, Attribute attribute, String key,
+                                       double amount, AttributeModifier.Operation operation) {
+        apply(player, attribute, key, amount, operation, true);
+    }
+
+    private static void apply(LivingEntity player, Attribute attribute, String key,
+                              double amount, AttributeModifier.Operation operation, boolean persistent) {
         if (player == null || player.level().isClientSide()) return;
         AttributeInstance instance = player.getAttribute(attribute);
         if (instance == null) return;
@@ -34,7 +44,9 @@ public final class SignAttributeUtil {
         }
         if (existing == null || existing.getAmount() != amount || existing.getOperation() != operation) {
             if (existing != null) instance.removeModifier(id);
-            instance.addTransientModifier(new AttributeModifier(id, key, amount, operation));
+            AttributeModifier modifier = new AttributeModifier(id, "astral_dice:" + key, amount, operation);
+            if (persistent) instance.addPermanentModifier(modifier);
+            else instance.addTransientModifier(modifier);
         }
     }
 

@@ -1,7 +1,10 @@
 package com.merlinkitsune.astral_dice.component;
 
+import com.merlinkitsune.astral_dice.item.sign.SignReequipState;
+import com.merlinkitsune.astral_dice.item.sign.HiroRevival;
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.astral_dice.combat.CombatPowerSnapshot;
+import com.merlinkitsune.astral_dice.item.StarLightManager;
 import com.merlinkitsune.astral_dice.shop.CardShopShelf;
 import com.merlinkitsune.astral_dice.shop.ChipShopState;
 import com.mojang.serialization.Codec;
@@ -48,6 +51,17 @@ public class ModAttachments {
         COMBAT_POWER_SNAPSHOT.set(player, snapshot);
     }
 
+    static final AttachedDataKey<Integer> CHIP_RESEARCH =
+            register(AttachedDataKey.builder("chip_research", Codec.INT, () -> 0).sync().build());
+
+    public static int chipResearch(Player player) {
+        return CHIP_RESEARCH.get(player);
+    }
+
+    public static void setChipResearch(ServerPlayer player, int mask) {
+        CHIP_RESEARCH.set(player, mask);
+    }
+
     public static final AttachedDataKey<Integer> PLAYER_STARLIGHT =
             register(AttachedDataKey.builder("player_starlight", Codec.INT, () -> 0).sync().build());
 
@@ -92,13 +106,13 @@ public class ModAttachments {
         LIVING_PAGE_CYCLE_BONUS.set(player, Math.max(0, value));
     }
 
-    // 效果牌公共冷却结束时刻(-1 表示待定冷却=伤害效果牌效果等待中;0 表示无)
+    // 效果牌公共冷却的到期游戏刻。每次成功出牌时更新，重置轮次时清零。
     public static final AttachedDataKey<Long> EFFECT_CARD_COOLDOWN_END =
             register(AttachedDataKey.builder("effect_card_cooldown_end", Codec.LONG, () -> 0L).sync().build());
 
-    // 史莱姆立牌:上次受击获得治愈的游戏时刻(限制受击 +1 的频率,防止围攻时点数暴涨)
+    // 史莱姆立牌:上次受击触发被动的游戏刻，-1 表示从未触发。
     public static final AttachedDataKey<Long> LULU_LAST_HURT_TICK =
-            register(AttachedDataKey.builder("lulu_last_hurt_tick", Codec.LONG, () -> 0L).build());
+            register(AttachedDataKey.builder("lulu_last_hurt_tick", Codec.LONG, () -> -1L).build());
 
     public static long getLuluLastHurtTick(net.minecraft.world.entity.player.Player player) {
         return LULU_LAST_HURT_TICK.get(player);
@@ -137,30 +151,28 @@ public class ModAttachments {
         EVENT_DRAWER_BLANK_INSERT_AT.set(player, value);
     }
 
-    // 治愈点数(玩家级共享资源的单一数值池):由医疗箱(赐福触发时加点)/史莱姆立牌被动/主动/
-    // 缓冲盾牌等获取,由 HealingManager 统一管理。治愈体系已无独立计时器:
-    // 触发骰神赐福时按当前治愈点×2 回血,赐福结束时治愈点减半(向下取整)。
+    // 玩家和女仆各自保存治愈层数，装备补给只结算给玩家。
     public static final AttachedDataKey<Integer> HEALING_POINTS =
             register(AttachedDataKey.builder("healing_points", Codec.INT, () -> 0).sync().build());
 
-    public static int getHealingPoints(net.minecraft.world.entity.player.Player player) {
-        return HEALING_POINTS.get(player);
+    public static int getHealingPoints(net.minecraft.world.entity.LivingEntity holder) {
+        return Math.max(0, Math.min(AstralGameplayConstants.MAX_HEALING, HEALING_POINTS.get(holder)));
     }
 
-    public static void setHealingPoints(net.minecraft.world.entity.player.Player player, int value) {
-        HEALING_POINTS.set(player, Math.max(0, value));
+    public static void setHealingPoints(net.minecraft.world.entity.LivingEntity holder, int value) {
+        HEALING_POINTS.set(holder, Math.max(0, Math.min(AstralGameplayConstants.MAX_HEALING, value)));
     }
 
-    // 治愈:独立 30 秒计时器结束 tick(服务端使用;0 表示无计时器)
+    // 治愈周期的服务端截止刻，0 表示未开始。
     public static final AttachedDataKey<Long> HEALING_TIMER_END =
             register(AttachedDataKey.builder("healing_timer_end", Codec.LONG, () -> 0L).build());
 
-    public static long getHealingTimerEnd(net.minecraft.world.entity.player.Player player) {
-        return HEALING_TIMER_END.get(player);
+    public static long getHealingTimerEnd(net.minecraft.world.entity.LivingEntity holder) {
+        return HEALING_TIMER_END.get(holder);
     }
 
-    public static void setHealingTimerEnd(net.minecraft.world.entity.player.Player player, long value) {
-        HEALING_TIMER_END.set(player, Math.max(0, value));
+    public static void setHealingTimerEnd(net.minecraft.world.entity.LivingEntity holder, long value) {
+        HEALING_TIMER_END.set(holder, Math.max(0, value));
     }
 
 
@@ -260,68 +272,60 @@ public class ModAttachments {
         FATE_ACTIVE_UNTIL.set(player, value);
     }
 
-    // 骰战七咒倍率捕获:神秘遗物 模组在 LivingIncomingDamageEvent 应用第一诅咒倍率(含其配置 painMultiplier
-    // 与修正物品,如大地誓约)后,由本模组 LOWEST 处理器捕获实际倍率供骰战最终伤害使用;
-    // 仅内存态(不序列化),骰战结算使用后清零;非骰战攻击不使用。
-    public static final AttachedDataKey<Float> DICE_CURSE_RATIO =
-            register(AttachedDataKey.builder("dice_curse_ratio", Codec.FLOAT, () -> 1.0f).inMemory().build());
-
-    public static float getDiceCurseRatio(net.minecraft.world.entity.player.Player player) {
-        return DICE_CURSE_RATIO.get(player);
-    }
-
-    public static void setDiceCurseRatio(net.minecraft.world.entity.player.Player player, float value) {
-        DICE_CURSE_RATIO.set(player, value);
-    }
-
-    // 七咒倍率捕获辅助(1.20.1):LivingAttackEvent(HIGHEST)记录的原始伤害,供
-    // LivingHurtEvent(LOWEST)计算实际倍率;仅内存态,每次受击覆盖。
-    public static final AttachedDataKey<Float> CURSE_ORIGINAL_AMOUNT =
-            register(AttachedDataKey.builder("curse_original_amount", Codec.FLOAT, () -> 0.0f).inMemory().build());
-
-    public static float getCurseOriginalAmount(net.minecraft.world.entity.player.Player player) {
-        return CURSE_ORIGINAL_AMOUNT.get(player);
-    }
-
-    public static void setCurseOriginalAmount(net.minecraft.world.entity.player.Player player, float value) {
-        CURSE_ORIGINAL_AMOUNT.set(player, value);
-    }
-
     // 调查员立牌(rin):已使用的活体书页数量(活体书页伤害永久+1 的来源,移除立牌后重置;死亡重生保留)
     // 「死亡重生保留」由 AstralData.onPlayerClone 的死亡分支复制本键实现(对应 1.21.1 的 .copyOnDeath())
     public static final AttachedDataKey<Integer> RIN_PAGES =
             register(AttachedDataKey.builder("rin_pages", Codec.INT, () -> 0).sync().build());
 
-    // 调查员立牌(rin):最近一次获得活体书页的事件签名(触发者 UUID + "|" + 事件 ID)。
-    // 用于同一事件在极短窗口(2 tick)内被重复分发时去重(如多立牌槽重复调用 onKill),
-    // 保证"同一玩家发出的同一 ID 事件"只给一次牌。
-    public static final AttachedDataKey<String> RIN_GIFT_SIGNATURE =
-            register(AttachedDataKey.builder("rin_gift_signature", Codec.STRING, () -> "").build());
-
-    public static String getRinGiftSignature(net.minecraft.world.entity.player.Player player) {
-        return RIN_GIFT_SIGNATURE.get(player);
-    }
-
-    public static void setRinGiftSignature(net.minecraft.world.entity.player.Player player, String value) {
-        RIN_GIFT_SIGNATURE.set(player, value);
-    }
-
-    // 调查员立牌(rin):记录 RIN_GIFT_SIGNATURE 对应的游戏时刻(去重窗口判定用)
-    public static final AttachedDataKey<Long> RIN_GIFT_TICK =
-            register(AttachedDataKey.builder("rin_gift_tick", Codec.LONG, () -> 0L).build());
-
-    public static long getRinGiftTick(net.minecraft.world.entity.player.Player player) {
-        return RIN_GIFT_TICK.get(player);
-    }
-
-    public static void setRinGiftTick(net.minecraft.world.entity.player.Player player, long value) {
-        RIN_GIFT_TICK.set(player, value);
-    }
-
     // 虚弱印记来源:施加该印记的玩家 UUID(仅该玩家获得击杀后奖励,印记结束/目标死亡后清除)
     public static final AttachedDataKey<Optional<UUID>> WEAK_MARK_SOURCE =
             register(AttachedDataKey.builder("weak_mark_source",
                     UUIDUtil.CODEC.optionalFieldOf("id").codec(), Optional::empty).build());
+
+    /** Owner of the ongoing shield. Older shields have no recorded caster. */
+    public static final AttachedDataKey<Optional<UUID>> REN_SHIELD_CASTER =
+            register(AttachedDataKey.builder("ren_shield_caster",
+                    UUIDUtil.CODEC.optionalFieldOf("id").codec(), Optional::empty).build());
+
+    public static final AttachedDataKey<Optional<UUID>> JILL_SWIFTNESS_CASTER =
+            register(AttachedDataKey.builder("jill_swiftness_caster",
+                    UUIDUtil.CODEC.optionalFieldOf("id").codec(), Optional::empty).build());
+
+    public static Optional<UUID> getJillSwiftnessCaster(net.minecraft.world.entity.player.Player player) {
+        return JILL_SWIFTNESS_CASTER.get(player);
+    }
+
+    public static void setJillSwiftnessCaster(net.minecraft.world.entity.player.Player player, Optional<UUID> value) {
+        JILL_SWIFTNESS_CASTER.set(player, value);
+    }
+
+    public static final AttachedDataKey<Optional<UUID>> JILL_SWIFTNESS_TARGET =
+            register(AttachedDataKey.builder("jill_swiftness_target",
+                    UUIDUtil.CODEC.optionalFieldOf("id").codec(), Optional::empty).build());
+
+    public static Optional<UUID> getJillSwiftnessTarget(net.minecraft.world.entity.player.Player player) {
+        return JILL_SWIFTNESS_TARGET.get(player);
+    }
+
+    public static void setJillSwiftnessTarget(net.minecraft.world.entity.player.Player player, Optional<UUID> value) {
+        JILL_SWIFTNESS_TARGET.set(player, value);
+    }
+
+    // 保留旧存档的反击来源和护盾分项注册，避免加载时丢失已注册的附件类型。
+    public static final AttachedDataKey<Optional<UUID>> REN_COUNTER_CASTER =
+            register(AttachedDataKey.builder("ren_counter_caster",
+                    UUIDUtil.CODEC.optionalFieldOf("id").codec(), Optional::empty).build());
+    public static final AttachedDataKey<Integer> REN_SHIELD_COUNTER_CHARGES =
+            register(AttachedDataKey.builder("ren_shield_counter_charges", Codec.INT, () -> 0).build());
+
+    public static Optional<UUID> getRenShieldCaster(net.minecraft.world.entity.player.Player player) {
+        return REN_SHIELD_CASTER.get(player);
+    }
+
+    public static void setRenShieldCaster(net.minecraft.world.entity.player.Player player, Optional<UUID> caster) {
+        REN_SHIELD_CASTER.set(player, caster);
+    }
+
 
     public static Optional<UUID> getWeakMarkSource(net.minecraft.world.entity.LivingEntity entity) {
         return WEAK_MARK_SOURCE.get(entity);
@@ -331,37 +335,26 @@ public class ModAttachments {
         WEAK_MARK_SOURCE.set(entity, value);
     }
 
-    // 隐匿调查来源:施加"隐匿调查"的玩家 UUID(击杀该目标触发调查阶段事件时,奖励归属施加者)
+    // 调查目标的施加者 UUID，用于归属击杀事件进度。
     public static final AttachedDataKey<Optional<UUID>> UNDERCOVER_SOURCE =
             register(AttachedDataKey.builder("undercover_source",
                     UUIDUtil.CODEC.optionalFieldOf("id").codec(), Optional::empty).build());
 
-    // 调查阶段进度:1=调查阶段I 2=II 3=III 4=真相揭露(进度归属施加"隐匿调查"的玩家)
+    // 隐匿调查个人进度为 1..4，摘牌或离队时回到 1。
     public static final AttachedDataKey<Integer> INVESTIGATION_STAGE =
             register(AttachedDataKey.builder("investigation_stage", Codec.INT, () -> 1).build());
 
-    // 破绽(枪匠立牌 Moses)期间,目标是否已被攻击方获得过弱点识破(每段破绽一次)
-    public static final AttachedDataKey<Boolean> MOSES_BROKEN_ATTACK_REWARDED =
-            register(AttachedDataKey.builder("moses_broken_attack_rewarded", Codec.BOOL, () -> false).build());
+    // 枪匠破绽的施加者，随目标存档。
+    public static final AttachedDataKey<Optional<UUID>> MOSES_BROKEN_SOURCE =
+            register(AttachedDataKey.builder("moses_broken_source",
+                    UUIDUtil.CODEC.optionalFieldOf("id").codec(), Optional::empty).build());
 
-    // 枪匠立牌 Moses:目标是否已因闪避/反击获得过弱点识破(每个目标一次,不依赖破绽)
-    public static final AttachedDataKey<Boolean> MOSES_DODGE_COUNTER_REWARDED =
-            register(AttachedDataKey.builder("moses_dodge_counter_rewarded", Codec.BOOL, () -> false).build());
-
-    public static boolean isMosesBrokenAttackRewarded(net.minecraft.world.entity.LivingEntity entity) {
-        return MOSES_BROKEN_ATTACK_REWARDED.get(entity);
+    public static Optional<UUID> getMosesBrokenSource(net.minecraft.world.entity.LivingEntity entity) {
+        return MOSES_BROKEN_SOURCE.get(entity);
     }
 
-    public static void setMosesBrokenAttackRewarded(net.minecraft.world.entity.LivingEntity entity, boolean value) {
-        MOSES_BROKEN_ATTACK_REWARDED.set(entity, value);
-    }
-
-    public static boolean isMosesDodgeCounterRewarded(net.minecraft.world.entity.LivingEntity entity) {
-        return MOSES_DODGE_COUNTER_REWARDED.get(entity);
-    }
-
-    public static void setMosesDodgeCounterRewarded(net.minecraft.world.entity.LivingEntity entity, boolean value) {
-        MOSES_DODGE_COUNTER_REWARDED.set(entity, value);
+    public static void setMosesBrokenSource(net.minecraft.world.entity.LivingEntity entity, Optional<UUID> value) {
+        MOSES_BROKEN_SOURCE.set(entity, value);
     }
 
     // 手电筒-爆闪筹码:**该玩家**已发放过星光的**目标 UUID 集**(逗号分隔;**玩家级**附件)。
@@ -429,19 +422,33 @@ public class ModAttachments {
     }
 
     public static int getInvestigationStage(net.minecraft.world.entity.player.Player player) {
-        return INVESTIGATION_STAGE.get(player);
+        return Math.max(1, Math.min(4, INVESTIGATION_STAGE.get(player)));
     }
 
     public static void setInvestigationStage(net.minecraft.world.entity.player.Player player, int value) {
-        INVESTIGATION_STAGE.set(player, Math.max(1, value));
+        INVESTIGATION_STAGE.set(player, Math.max(1, Math.min(4, value)));
     }
 
-    public static int getStarlight(net.minecraft.world.entity.LivingEntity holder) {
-        return PLAYER_STARLIGHT.get(holder);
+    public static int getStarlight(net.minecraft.world.entity.LivingEntity living) {
+        int raw = PLAYER_STARLIGHT.get(living);
+        int value = Math.max(0, Math.min(AstralGameplayConstants.STARLIGHT_CAP, raw));
+        if (raw > value && !living.level().isClientSide()) {
+            migrateStarlightGrants(living, raw);
+            PLAYER_STARLIGHT.set(living, value);
+        }
+        return value;
     }
 
-    public static void setStarlight(net.minecraft.world.entity.LivingEntity holder, int value) {
-        PLAYER_STARLIGHT.set(holder, value);
+    public static void setStarlight(net.minecraft.world.entity.LivingEntity living, int value) {
+        if (living instanceof ServerPlayer) migrateStarlightGrants(living, PLAYER_STARLIGHT.get(living));
+        value = Math.max(0, Math.min(AstralGameplayConstants.STARLIGHT_CAP, value));
+        PLAYER_STARLIGHT.set(living, value);
+    }
+
+    private static void migrateStarlightGrants(net.minecraft.world.entity.LivingEntity living, int previousValue) {
+        if (previousValue > AstralGameplayConstants.STARLIGHT_CAP && living instanceof ServerPlayer player) {
+            StarLightManager.trimEquipGrantsForCap(player, previousValue - AstralGameplayConstants.STARLIGHT_CAP);
+        }
     }
 
     public static int getEightSidedAccum(net.minecraft.world.entity.player.Player player) {
@@ -460,14 +467,18 @@ public class ModAttachments {
         DAMAGE_EFFECT_BONUS.set(player, value);
     }
 
-    // ===== 立牌玩家级状态复合键 sign_state(2026-10-19 B2)=====
-    // 原先 10 个独立键(sign_active_* / sign_ready_*)折叠为一条记录,字段同名同类型、默认值逐一相同
-    // ⇒ 数值语义 / 判定顺序 / 键名大小写均无变化。旧 10 键**仍注册**(见下方,禁止删除):
-    // 只用于登录时的一次性折叠迁移(migrateSignStateFromLegacy),迁移之后所有读写点(即下面这些
-    // get*/set* 包装器)一律走本键 ⇒ 调用点零改动。
-    // 同步:客户端读的是 cooldown_end(tooltip 倒计时) —— 但**并非只有它同步**:遗留键 sign_ready_type /
-    // sign_ready_expire 也各自 .sync() 并进 SYNCED_KEYS(见下方遗留注册,已 @Deprecated 但仍同步)。
-    // 复合键整体同步后这 3 个字段语义不变,其余字段客户端本来就不读。
+    public static final AttachedDataKey<SignReequipState> SIGN_REEQUIP =
+            register(AttachedDataKey.builder("sign_reequip", SignReequipState.CODEC, () -> SignReequipState.EMPTY).build());
+
+    public static SignReequipState getSignReequip(Player player) {
+        return SIGN_REEQUIP.get(player);
+    }
+
+    public static void setSignReequip(Player player, SignReequipState state) {
+        SIGN_REEQUIP.set(player, state);
+    }
+
+    // 冷却和生效期统一保存到 sign_state，登录时迁移仍有意义的旧字段。
     public static final AttachedDataKey<SignState> SIGN_STATE =
             register(AttachedDataKey.builder("sign_state", SignState.CODEC, () -> SignState.EMPTY).sync().build());
 
@@ -487,9 +498,9 @@ public class ModAttachments {
     }
 
     /**
-     * 登录迁移(幂等):旧 10 键 → {@code sign_state}。
+     * 登录迁移(幂等):旧 8 键 → {@code sign_state}。
      *
-     * <p>判据 = 「{@code sign_state} 仍是默认值」且「旧 10 键中至少一个非默认」。
+     * <p>判据 = 「{@code sign_state} 仍是默认值」且「旧 8 键中至少一个非默认」。
      * 迁移后旧键**不删除、不清写**(旧存档仍可读;且值保持原样作为历史留痕),
      * 幂等由「{@code sign_state} 非默认即早退」保证 —— 重复登录不会用旧值覆盖新值。
      *
@@ -508,9 +519,7 @@ public class ModAttachments {
                 SIGN_ACTIVE_REDUCTION_POOL.get(player),
                 SIGN_ACTIVE_LOCK_GRACE_END.get(player),
                 SIGN_ACTIVE_LOCK_PLAYED.get(player),
-                SIGN_ACTIVE_LOCK_LAST_SEEN.get(player),
-                SIGN_READY_TYPE.get(player),
-                SIGN_READY_EXPIRE.get(player));
+                SIGN_ACTIVE_LOCK_LAST_SEEN.get(player));
         if (SignState.EMPTY.equals(legacy)) return;
         SIGN_STATE.set(player, legacy);
         LOGGER.info("AP_SIGN_STATE_MIGRATED:player={}:from=legacy", player.getGameProfile().getName());
@@ -518,8 +527,8 @@ public class ModAttachments {
 
     // 立牌主动技能冷却结束时刻(玩家级,不受立牌装卸影响;0 表示无冷却)。
     // 注册保留(旧存档可读 + 迁移来源);读写一律走 sign_state。
-    public static final AttachedDataKey<Long> SIGN_ACTIVE_COOLDOWN_END =
-            register(AttachedDataKey.builder("sign_active_cooldown_end", Codec.LONG, () -> 0L).sync().build());
+    private static final AttachedDataKey<Long> SIGN_ACTIVE_COOLDOWN_END =
+            register(AttachedDataKey.builder("sign_active_cooldown_end", Codec.LONG, () -> 0L).build());
 
     public static long getSignActiveCooldownEnd(net.minecraft.world.entity.player.Player player) {
         return signState(player).sign_active_cooldown_end();
@@ -543,7 +552,7 @@ public class ModAttachments {
         LINGLING_GRANTED.set(player, value);
     }
 
-    // 卡牌商店「商店大酬宾」窗口的结束时刻(玩家级;0 = 未生效)。本批只留钩子,事件卡系统尚未实装。
+    // 卡牌商店「商店大酬宾」窗口的结束时刻(玩家级;0 = 未生效)。
     // 仅服务端使用(开店抽池时读一次),故**不 .sync()、不加入 SYNCED_KEYS**(与 1.21.1 同口径)。
     public static final AttachedDataKey<Long> SHOP_PROMOTION_UNTIL =
             register(AttachedDataKey.builder("shop_promotion_until", Codec.LONG, () -> 0L).build());
@@ -635,10 +644,10 @@ public class ModAttachments {
 
     // 立牌主动技能"本次冷却实际使用的最大冷却 tick"(路线 A:所有减免方一律读它作基准,不再各自重算;
     // 0 表示缺失/无冷却,减免方回退旧行为;仅服务端使用,故不 .sync()、不加入 SYNCED_KEYS)。
-    // 写入时机(第二批「立牌主动技能三态化」):① 直接起冷却时与 SIGN_ACTIVE_COOLDOWN_END 成对写入;
+    // ① 直接开始冷却时，与 SignState 中的冷却结束时间一起写入。
     // ② 进入"锁定(生效中)"态时先写入基准(锁定期间减免方照旧读它并累加进 SIGN_ACTIVE_REDUCTION_POOL),
     //    冷却起点火时再改写为扣池后的实际冷却 effective = max(0, 基准 − 池)。
-    public static final AttachedDataKey<Long> SIGN_ACTIVE_MAX_COOLDOWN =
+    private static final AttachedDataKey<Long> SIGN_ACTIVE_MAX_COOLDOWN =
             register(AttachedDataKey.builder("sign_active_max_cooldown", Codec.LONG, () -> 0L).build());
 
     public static long getSignActiveMaxCooldown(net.minecraft.world.entity.player.Player player) {
@@ -650,7 +659,7 @@ public class ModAttachments {
     }
 
     // 立牌主动技能「本次冷却基准的**未折电池**版本」:与 SIGN_ACTIVE_MAX_COOLDOWN 在同一处写入,
-    // 值取自 {@code ChargeManager#signCooldownTicksBase}(充能封顶后的基础值,跳过「额外电池筹码 ×0.5」)。
+    // 记录施放时立牌的基础冷却，跳过额外电池的减免。
     // 用途 = 命运指引卡把「最大冷却」减半时的基准 —— 电池只作用于立牌主动冷却本身,
     // 不得连带砍掉本卡的减半收益。仅服务端使用,故不 .sync()、也不进 SYNCED_KEYS
     // (0 = 缺失,读取方按老存档回退)。
@@ -671,24 +680,24 @@ public class ModAttachments {
     // 各减免方 / 玩家级 tick),故一律不 .sync()、不加入 SYNCED_KEYS(客户端 tooltip 不显示"生效中")。
 
     // 锁定态标记:正在生效中的主动所属立牌的**物品注册 id**("" = 未锁定)。判定见 BaseSignItem#isSignActiveLocked
-    public static final AttachedDataKey<String> SIGN_ACTIVE_LOCK_SIGN =
+    private static final AttachedDataKey<String> SIGN_ACTIVE_LOCK_SIGN =
             register(AttachedDataKey.builder("sign_active_lock_sign", Codec.STRING, () -> "").build());
 
     // 锁定态的硬上界:触发时刻算定的"本技能施加的全部计时器到期刻取 max"
     // (0 = 无自身计时器,仅忍者使用——其锁定跟随出牌周期,由周期完全重置结束)
-    public static final AttachedDataKey<Long> SIGN_ACTIVE_LOCK_END =
+    private static final AttachedDataKey<Long> SIGN_ACTIVE_LOCK_END =
             register(AttachedDataKey.builder("sign_active_lock_end", Codec.LONG, () -> 0L).build());
 
     // 锁定期间累计的冷却减免池(tick):锁定结束起冷却时一次性抵扣并归零
-    public static final AttachedDataKey<Long> SIGN_ACTIVE_REDUCTION_POOL =
+    private static final AttachedDataKey<Long> SIGN_ACTIVE_REDUCTION_POOL =
             register(AttachedDataKey.builder("sign_active_reduction_pool", Codec.LONG, () -> 0L).build());
 
     // 忍者立牌专用:宽限到期刻(触发主动时刻 + 1:00;0 = 宽限已失效/不适用)
-    public static final AttachedDataKey<Long> SIGN_ACTIVE_LOCK_GRACE_END =
+    private static final AttachedDataKey<Long> SIGN_ACTIVE_LOCK_GRACE_END =
             register(AttachedDataKey.builder("sign_active_lock_grace_end", Codec.LONG, () -> 0L).build());
 
     // 忍者立牌专用:本次锁定/宽限期内是否已出过任何效果牌(true = 宽限保险失效,遵循出牌周期)
-    public static final AttachedDataKey<Boolean> SIGN_ACTIVE_LOCK_PLAYED =
+    private static final AttachedDataKey<Boolean> SIGN_ACTIVE_LOCK_PLAYED =
             register(AttachedDataKey.builder("sign_active_lock_played", Codec.BOOL, () -> false).build());
 
     public static String getSignActiveLockSign(net.minecraft.world.entity.player.Player player) {
@@ -745,7 +754,7 @@ public class ModAttachments {
     // **整体后移** gap,使两个时钟对称(等效"离线期间锁定不走"),**不读任何效果实例**。
     // 仅服务端使用(与上面 5 个锁定键同性质),故一律不 .sync()、不加入 SYNCED_KEYS;
     // 未 .inMemory() ⇒ 落 AstralData 的 persistent compound,随玩家 NBT(players/<uuid>.dat)保存。
-    public static final AttachedDataKey<Long> SIGN_ACTIVE_LOCK_LAST_SEEN =
+    private static final AttachedDataKey<Long> SIGN_ACTIVE_LOCK_LAST_SEEN =
             register(AttachedDataKey.builder("sign_active_lock_last_seen", Codec.LONG, () -> 0L).build());
 
     public static long getSignActiveLockLastSeen(net.minecraft.world.entity.player.Player player) {
@@ -756,16 +765,9 @@ public class ModAttachments {
         updateSignState(player, state -> state.withSignActiveLockLastSeen(value));
     }
 
-    /** 保留硬锁截止刻时，记录技能已因死亡结束。 */
-    public static final AttachedDataKey<Boolean> SIGN_ACTIVE_LOCK_INTERRUPTED =
-            register(AttachedDataKey.builder("sign_active_lock_interrupted", Codec.BOOL, () -> false).build());
-
-    public static boolean isSignActiveLockInterrupted(net.minecraft.world.entity.player.Player player) {
-        return SIGN_ACTIVE_LOCK_INTERRUPTED.get(player);
-    }
-
-    public static void setSignActiveLockInterrupted(net.minecraft.world.entity.player.Player player, boolean interrupted) {
-        SIGN_ACTIVE_LOCK_INTERRUPTED.set(player, interrupted);
+    public static void clearLegacySignLockInterruption(Player player) {
+        player.getCapability(ModCapabilities.ASTRAL_DATA)
+                .ifPresent(data -> data.persistentStore().remove("sign_active_lock_interrupted"));
     }
 
     // 末影骰子:不死图腾效果冷却结束时刻(玩家级,0 表示未进入冷却)
@@ -882,41 +884,6 @@ public class ModAttachments {
 
     public static void setInkShadowPairExpiries(net.minecraft.world.entity.player.Player player, String value) {
         INKSHADOW_PAIR_EXPIRIES.set(player, value == null ? "" : value);
-    }
-
-    // @Deprecated 已废弃:立牌主动技能"等待目标释放"机制已被目标选择器(TargetSelectionManager 会话)替代,
-    // 占星师/秘密侦探不再读写本附件。定义保留(已持久化)以避免旧存档附件数据异常,禁止新代码使用。
-    // 立牌主动技能"等待目标释放"状态类型:1=占星师(虚弱印记) 2=秘密侦探(隐匿调查);0=无等待
-    public static final AttachedDataKey<Integer> SIGN_READY_TYPE =
-            register(AttachedDataKey.builder("sign_ready_type", Codec.INT, () -> 0).sync().build());
-
-    // @Deprecated 已废弃:见 SIGN_READY_TYPE
-    // 立牌主动技能等待到期时刻(0 表示无等待)
-    public static final AttachedDataKey<Long> SIGN_READY_EXPIRE =
-            register(AttachedDataKey.builder("sign_ready_expire", Codec.LONG, () -> 0L).sync().build());
-
-    /** @deprecated 已废弃,由目标选择器会话替代;禁止新代码使用 */
-    @Deprecated
-    public static int getSignReadyType(net.minecraft.world.entity.player.Player player) {
-        return signState(player).sign_ready_type();
-    }
-
-    /** @deprecated 已废弃,由目标选择器会话替代;禁止新代码使用 */
-    @Deprecated
-    public static void setSignReadyType(net.minecraft.world.entity.player.Player player, int value) {
-        updateSignState(player, state -> state.withSignReadyType(value));
-    }
-
-    /** @deprecated 已废弃,由目标选择器会话替代;禁止新代码使用 */
-    @Deprecated
-    public static long getSignReadyExpire(net.minecraft.world.entity.player.Player player) {
-        return signState(player).sign_ready_expire();
-    }
-
-    /** @deprecated 已废弃,由目标选择器会话替代;禁止新代码使用 */
-    @Deprecated
-    public static void setSignReadyExpire(net.minecraft.world.entity.player.Player player, long value) {
-        updateSignState(player, state -> state.withSignReadyExpire(value));
     }
 
     // 效果牌出牌周期计时相关
@@ -1049,22 +1016,6 @@ public class ModAttachments {
     public static final AttachedDataKey<Long> NANCY_LU_ENDER_PEARL_IMMUNE_UNTIL =
             register(AttachedDataKey.builder("nancy_lu_ender_pearl_immune_until", Codec.LONG, () -> 0L).build());
 
-    public static boolean getMagicQuiverTracking(net.minecraft.world.entity.player.Player player) {
-        return MAGIC_QUIVER_TRACKING.get(player);
-    }
-
-    public static void setMagicQuiverTracking(net.minecraft.world.entity.player.Player player, boolean value) {
-        MAGIC_QUIVER_TRACKING.set(player, value);
-    }
-
-    public static String getMagicQuiverLastCard(net.minecraft.world.entity.player.Player player) {
-        return MAGIC_QUIVER_LAST_CARD.get(player);
-    }
-
-    public static void setMagicQuiverLastCard(net.minecraft.world.entity.player.Player player, String value) {
-        MAGIC_QUIVER_LAST_CARD.set(player, value);
-    }
-
     public static long getMagicQuiverCooldownEnd(net.minecraft.world.entity.player.Player player) {
         return MAGIC_QUIVER_COOLDOWN_END.get(player);
     }
@@ -1122,11 +1073,11 @@ public class ModAttachments {
     }
 
     public static int getCursedSwordBonus(net.minecraft.world.entity.player.Player player) {
-        return CURSED_SWORD_BONUS.get(player);
+        return Math.max(0, Math.min(AstralGameplayConstants.CURSED_SWORD_CAP, CURSED_SWORD_BONUS.get(player)));
     }
 
     public static void setCursedSwordBonus(net.minecraft.world.entity.player.Player player, int value) {
-        CURSED_SWORD_BONUS.set(player, Math.max(0, value));
+        CURSED_SWORD_BONUS.set(player, Math.max(0, Math.min(AstralGameplayConstants.CURSED_SWORD_CAP, value)));
     }
 
     public static boolean getCursedSwordBlessingTriggered(net.minecraft.world.entity.player.Player player) {
@@ -1304,6 +1255,10 @@ public class ModAttachments {
     public static final AttachedDataKey<Boolean> GUIDE_BOOK_GIVEN =
             register(AttachedDataKey.builder("guide_book_given", Codec.BOOL, () -> false).build());
 
+    public static final AttachedDataKey<List<String>> UNLOCKED_SIGN_POTENTIALS =
+            register(AttachedDataKey.builder("unlocked_sign_potentials",
+                    Codec.STRING.listOf(), () -> List.<String>of()).build());
+
     public static boolean isGuideBookGiven(net.minecraft.world.entity.player.Player player) {
         return GUIDE_BOOK_GIVEN.get(player);
     }
@@ -1346,21 +1301,12 @@ public class ModAttachments {
     public static final AttachedDataKey<Long> AIRBAG_HIT_CHARGE_COOLDOWN_END =
             register(AttachedDataKey.builder("airbag_hit_charge_cooldown_end", Codec.LONG, () -> 0L).build());
 
-    /**
-     * 磨刀石「保留 1 血」（不可被一次伤害击倒）的**触发冷却结束时刻**（1:00；0 表示无冷却）。
-     *
-     * <p>2026-09-24 用户裁决：该保命能力此前**无冷却**，而它的生效条件与安全气囊的「致命伤害」完全
-     * 重叠 ⇒ 戴着磨刀石几乎不会被单次伤害打死，气囊的资源优势被抹平。现改为**一次保命耗一次冷却**
-     * （1:00，与安全气囊同档）；保命优先级明确为 **安全气囊 &gt; 磨刀石**（见 {@code event/ChipDamageHandler}）。
-     *
-     * <p>只在 cap **实际削减了伤害**时写入（不致命的攻击不耗冷却）；低血量减伤（-2）不受本冷却影响。
-     * **仅服务端使用** ⇒ 不 {@code .sync()}。
-     */
-    public static final AttachedDataKey<Long> WHETSTONE_GUARD_COOLDOWN_END =
-            register(AttachedDataKey.builder("whetstone_guard_cooldown_end", Codec.LONG, () -> 0L).build());
-    /** 电磁炮:雷击触发冷却结束时刻(1:00;0 表示无冷却;仅第二能力雷击,不影响充能攻击力加成) */
+    /** 电磁炮雷击的冷却结束时刻。 */
     public static final AttachedDataKey<Long> RAILGUN_COOLDOWN_END =
             register(AttachedDataKey.builder("railgun_cooldown_end", Codec.LONG, () -> 0L).sync().build());
+
+    public static final AttachedDataKey<Long> ELECTRIC_GLOVE_COOLDOWN_END =
+            register(AttachedDataKey.builder("electric_glove_cooldown_end", Codec.LONG, () -> 0L).sync().build());
 
     /**
      * 游戏大师立牌(ren):最后一次「持有鼠鼠护盾」的世界时刻 —— 被动「鼠鼠救我」的 5 分钟计时基准。
@@ -1370,11 +1316,14 @@ public class ModAttachments {
             register(AttachedDataKey.builder("ren_shield_last_seen_tick", Codec.LONG, () -> 0L).build());
 
     /**
-     * 游戏大师立牌(ren):授予护盾时玩家已有的吸收值(基线)。护盾只在此基础上 +20(10 黄心),
-     * 清空时也只回收这 20 ⇒ 不吞掉金苹果/不死图腾等外部来源的吸收。
+     * 旧版鼠鼠护盾的普通吸收基线，仅在首次读取旧存档时使用。
      */
     public static final AttachedDataKey<Float> REN_SHIELD_BASELINE_ABSORPTION =
             register(AttachedDataKey.builder("ren_shield_baseline_absorption", Codec.FLOAT, () -> 0.0f).build());
+
+    /** 独立保存护盾剩余生命。负数只用于标记尚未迁移的旧数据。 */
+    public static final AttachedDataKey<Float> REN_SHIELD_HEALTH =
+            register(AttachedDataKey.builder("ren_shield_health", Codec.FLOAT, () -> -1.0f).build());
 
     /**
      * 游戏大师立牌(ren):当前那份「抗性提升」是否由本护盾施加(放大器 0 且带此标记才在清空时移除,
@@ -1383,13 +1332,18 @@ public class ModAttachments {
     public static final AttachedDataKey<Boolean> REN_SHIELD_OWN_RESISTANCE =
             register(AttachedDataKey.builder("ren_shield_own_resistance", Codec.BOOL, () -> false).build());
 
-    /**
-     * 游戏大师立牌(ren)/金鲤立牌(souri):可激活次数(游戏大师 1,佩戴金鲤时上限 4)。
-     * 获得护盾或放置饮品时 +1;首次近战命中消耗 1 次并进入 200 tick 反击状态,状态期间反击免费。
-     * 护盾清空时归零(佩戴金鲤时保留);反击状态本体见 {@code item/CounterStateManager}。
-     */
+    /** 玩家共享的反击层数。保留旧存档键，死亡不继承。 */
     public static final AttachedDataKey<Integer> REN_COUNTER_CHARGES =
             register(AttachedDataKey.builder("ren_counter_charges", Codec.INT, () -> 0).build());
+
+    public static final AttachedDataKey<Integer> FEATHER_ATTACK =
+            register(AttachedDataKey.builder("feather_attack", Codec.INT, () -> 0).build());
+
+    public static final AttachedDataKey<Integer> SNAKE_STACKS =
+            register(AttachedDataKey.builder("snake_stacks", Codec.INT, () -> 0).build());
+
+    public static final AttachedDataKey<Integer> SPENT_COUNTER_EXTRAS =
+            register(AttachedDataKey.builder("spent_counter_extras", Codec.INT, () -> 0).build());
 
     public static long getEmpowerDecayAt(net.minecraft.world.entity.player.Player player) {
         return EMPOWER_DECAY_AT.get(player);
@@ -1415,14 +1369,6 @@ public class ModAttachments {
         AIRBAG_HIT_CHARGE_COOLDOWN_END.set(player, Math.max(0, value));
     }
 
-    public static long getWhetstoneGuardCooldownEnd(net.minecraft.world.entity.player.Player player) {
-        return WHETSTONE_GUARD_COOLDOWN_END.get(player);
-    }
-
-    public static void setWhetstoneGuardCooldownEnd(net.minecraft.world.entity.player.Player player, long value) {
-        WHETSTONE_GUARD_COOLDOWN_END.set(player, Math.max(0, value));
-    }
-
     public static long getRailgunCooldownEnd(net.minecraft.world.entity.player.Player player) {
         return RAILGUN_COOLDOWN_END.get(player);
     }
@@ -1431,8 +1377,15 @@ public class ModAttachments {
         RAILGUN_COOLDOWN_END.set(player, Math.max(0, value));
     }
 
-    // ═══════════════════════════════════════════════════════════════════════════
-    // 蛟龙立牌(mamushi):觉醒层数 / 撕咬加成锁存 / 强制冷却硬闸门(2026-09-27)
+    public static long getElectricGloveCooldownEnd(net.minecraft.world.entity.player.Player player) {
+        return ELECTRIC_GLOVE_COOLDOWN_END.get(player);
+    }
+
+    public static void setElectricGloveCooldownEnd(net.minecraft.world.entity.player.Player player, long value) {
+        ELECTRIC_GLOVE_COOLDOWN_END.set(player, Math.max(0, value));
+    }
+
+    // 蛟龙立牌(mamushi):觉醒层数 / 撕咬加成锁存
     //
     // 与 1.21.1 侧**同名同型、同语义**(先例见上方「白泽赐福」「教主立牌」两段):
     // 只有 mamushi_awakening 是 Tooltip 需要读取的显示值 ⇒ 唯一登记进 SYNCED_KEYS 的键;
@@ -1440,7 +1393,6 @@ public class ModAttachments {
     // ⚠️ mamushi_awakening 需**跨死亡保留**,1.20.1 没有 copyOnDeath():必须加入
     // component/AstralData#onPlayerClone 死亡分支白名单(对应 1.21.1 的 .copyOnDeath()),
     // 并且作为第 3 槽位进入 component/DeathPreservedBonuses(立牌掉落导致的卸载会先清零)。
-    // ═══════════════════════════════════════════════════════════════════════════
 
     /**
      * 蛟龙立牌(mamushi)「觉醒」层数(0..{@code MamushiSignItem.AWAKEN_MAX} 之后继续累加,不回落)。
@@ -1563,9 +1515,7 @@ public class ModAttachments {
         SHERRY_REASONING_TARGETS.set(player, value == null ? "" : value);
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  人偶师立牌(hanna,2026-09-21)
-    // ══════════════════════════════════════════════════════════════════════════
 
     /**
      * 人偶师立牌(hanna)「人偶制作」**层数真值**(0..{@code HannaSignItem.MAX_CRAFT − 1} = 0..6;
@@ -1575,7 +1525,7 @@ public class ModAttachments {
      * <b>不 {@code .sync()}</b> —— 客户端 tooltip 的层数计数器读的是**已同步的效果实例**,不读本键。
      *
      * <p><b>不跨死亡保留</b>:技能原文未声明死亡保留 ⇒ 按"未声明即不保留"的既定口径处理
-     * (同「弱点识破」等未声明死亡保留的附件),故**不**进 {@code AstralData#onPlayerClone} 白名单、
+     * (同「精密技巧」等未声明死亡保留的附件),故**不**进 {@code AstralData#onPlayerClone} 白名单、
      * 也**不**占 {@code DeathPreservedBonuses} 槽位。
      */
     public static final AttachedDataKey<Integer> HANNA_DOLL_CRAFT_LAYERS =
@@ -1585,9 +1535,13 @@ public class ModAttachments {
     public static final AttachedDataKey<Boolean> HANNA_DOLL_COMPLETE =
             register(AttachedDataKey.builder("hanna_doll_complete", Codec.BOOL, () -> false).build());
 
-    /** 人偶师立牌(hanna)被动「幻想千金」的 1:00 触发冷却截止刻(绝对 gameTime;骰点 6 与路过共享)。仅服务端。 */
+    /** 人偶师立牌(hanna)被动「幻想千金」的 1:00 触发冷却截止刻(绝对 gameTime;只用于掷出 6 点)。仅服务端。 */
     public static final AttachedDataKey<Long> HANNA_FANTASY_COOLDOWN_END =
             register(AttachedDataKey.builder("hanna_fantasy_cooldown_end", Codec.LONG, () -> 0L).build());
+
+    /** 路过友方发币与制作人偶共用此间隔，掷 6 单独计时。 */
+    public static final AttachedDataKey<Long> HANNA_PASS_COOLDOWN_END =
+            register(AttachedDataKey.builder("hanna_pass_cooldown_end", Codec.LONG, () -> 0L).build());
 
     /** 人偶师立牌(hanna)被动「挚友祝福」的 1:00 触发冷却截止刻(与「幻想千金」各自独立)。仅服务端。 */
     public static final AttachedDataKey<Long> HANNA_BLESSING_COOLDOWN_END =
@@ -1617,6 +1571,14 @@ public class ModAttachments {
         HANNA_FANTASY_COOLDOWN_END.set(player, Math.max(0L, value));
     }
 
+    public static long getHannaPassCooldownEnd(net.minecraft.world.entity.player.Player player) {
+        return HANNA_PASS_COOLDOWN_END.get(player);
+    }
+
+    public static void setHannaPassCooldownEnd(net.minecraft.world.entity.player.Player player, long value) {
+        HANNA_PASS_COOLDOWN_END.set(player, Math.max(0L, value));
+    }
+
     public static long getHannaBlessingCooldownEnd(net.minecraft.world.entity.player.Player player) {
         return HANNA_BLESSING_COOLDOWN_END.get(player);
     }
@@ -1627,7 +1589,7 @@ public class ModAttachments {
 
     /**
      * 「飞星」筹码(紫色飞星 / 金色飞星)的 **共享**触发冷却截止刻(绝对 gameTime)。
-     * <p>用户裁决:两枚筹码同时装备时共用同一计时器 ⇒ 只此一键。该计时器**不创建任何效果**,
+     * <p>两枚筹码同时装备时共用同一计时器 ⇒ 只此一键。该计时器**不创建任何效果**,
      * 仅在 tooltip 中显示剩余秒数。仅服务端。
      */
     public static final AttachedDataKey<Long> SHOOTING_STAR_COOLDOWN_END =
@@ -1673,16 +1635,14 @@ public class ModAttachments {
             SYNCED_KEYS.add(EFFECT_CARD_BONUS_PLAYS);
             SYNCED_KEYS.add(LIVING_PAGE_CYCLE_BONUS);
             SYNCED_KEYS.add(FU_CARD_CYCLE_BONUS);
+            SYNCED_KEYS.add(EMA_CYCLE_BONUS);
             SYNCED_KEYS.add(EFFECT_CARD_COOLDOWN_END);
             SYNCED_KEYS.add(HEALING_POINTS);
             SYNCED_KEYS.add(KOMACHI_DAMAGE_BONUS);
             SYNCED_KEYS.add(KOMACHI_USE_COUNT);
             SYNCED_KEYS.add(MAGIC_TOME_USE_COUNT);
-            SYNCED_KEYS.add(SIGN_ACTIVE_COOLDOWN_END);
             // 立牌玩家级状态复合键(B2):客户端要读的 cooldown_end 已折叠进它 ⇒ 必须进登录快照。
             SYNCED_KEYS.add(SIGN_STATE);
-            SYNCED_KEYS.add(SIGN_READY_TYPE);
-            SYNCED_KEYS.add(SIGN_READY_EXPIRE);
             SYNCED_KEYS.add(ENDER_DIE_TOTEM_COOLDOWN_END);
             SYNCED_KEYS.add(CURSED_SWORD_BONUS);
             SYNCED_KEYS.add(CANDY_CHIP_PLAY_BONUS);
@@ -1694,6 +1654,7 @@ public class ModAttachments {
             SYNCED_KEYS.add(EMPOWER_DECAY_AT);
             SYNCED_KEYS.add(AIRBAG_COOLDOWN_END);
             SYNCED_KEYS.add(RAILGUN_COOLDOWN_END);
+            SYNCED_KEYS.add(ELECTRIC_GLOVE_COOLDOWN_END);
             SYNCED_KEYS.add(RIN_PAGES);
             SYNCED_KEYS.add(PANDAMAN_MAX_HEALTH_BONUS);
             SYNCED_KEYS.add(NANCY_LU_PASSIVE_TYPE);
@@ -1708,6 +1669,7 @@ public class ModAttachments {
             // 只能读同步值,故这三个键必须进登录快照(否则重登后冷却中也不显示该行)。
             SYNCED_KEYS.add(SHOP_TRANSFER_COOLDOWN_END);
             SYNCED_KEYS.add(CHIP_SHOP_STATE);
+            SYNCED_KEYS.add(CHIP_RESEARCH);
             SYNCED_KEYS.add(EVENT_DRAWER_COOLDOWN_UNTIL);
             // 金鲤立牌(souri,2026-11-09):两个计数器行的真值都要客户端可见(tooltip + HUD 镜像)
             SYNCED_KEYS.add(SOURI_AWAKENING);
@@ -1732,12 +1694,32 @@ public class ModAttachments {
         REN_SHIELD_BASELINE_ABSORPTION.set(player, Math.max(0.0F, value));
     }
 
+    public static float getRenShieldHealth(net.minecraft.world.entity.player.Player player) {
+        return REN_SHIELD_HEALTH.get(player);
+    }
+
+    public static void setRenShieldHealth(net.minecraft.world.entity.player.Player player, float value) {
+        REN_SHIELD_HEALTH.set(player, Math.max(0.0F, value));
+    }
+
     public static boolean isRenShieldOwnResistance(net.minecraft.world.entity.player.Player player) {
         return REN_SHIELD_OWN_RESISTANCE.get(player);
     }
 
     public static void setRenShieldOwnResistance(net.minecraft.world.entity.player.Player player, boolean value) {
         REN_SHIELD_OWN_RESISTANCE.set(player, value);
+    }
+
+    // 登录时合并旧版闪避反击牌的余额。新授予的层数统一写入 REN_COUNTER_CHARGES。
+    public static final AttachedDataKey<Integer> DODGE_COUNTER_CHARGES =
+            register(AttachedDataKey.builder("dodge_counter_charges", Codec.INT, () -> 0).build());
+
+    public static int getDodgeCounterCharges(Player player) {
+        return DODGE_COUNTER_CHARGES.get(player);
+    }
+
+    public static void setDodgeCounterCharges(Player player, int value) {
+        DODGE_COUNTER_CHARGES.set(player, value);
     }
 
     public static int getRenCounterCharges(net.minecraft.world.entity.player.Player player) {
@@ -1748,9 +1730,31 @@ public class ModAttachments {
         REN_COUNTER_CHARGES.set(player, Math.max(0, value));
     }
 
-    // ═══════════════════════════════════════════════════════════════════════════
+    public static int getFeatherAttack(net.minecraft.world.entity.player.Player player) {
+        return FEATHER_ATTACK.get(player);
+    }
+
+    public static void setFeatherAttack(net.minecraft.world.entity.player.Player player, int value) {
+        FEATHER_ATTACK.set(player, Math.max(0, value));
+    }
+
+    public static int getSnakeStacks(net.minecraft.world.entity.player.Player player) {
+        return SNAKE_STACKS.get(player);
+    }
+
+    public static void setSnakeStacks(net.minecraft.world.entity.player.Player player, int value) {
+        SNAKE_STACKS.set(player, Math.max(0, value));
+    }
+
+    public static int getSpentCounterExtras(net.minecraft.world.entity.player.Player player) {
+        return SPENT_COUNTER_EXTRAS.get(player);
+    }
+
+    public static void setSpentCounterExtras(net.minecraft.world.entity.player.Player player, int value) {
+        SPENT_COUNTER_EXTRAS.set(player, Math.max(0, value));
+    }
+
     // 风水师立牌(zhao)+ 两张符卡(fu_card / huo_card)
-    // ═══════════════════════════════════════════════════════════════════════════
 
     /**
      * 「白泽赐福」状态机**真值**:是否处于生效期(附件与效果实例两处一致,由玩家级 tick 维持)。
@@ -1761,16 +1765,16 @@ public class ModAttachments {
     public static final AttachedDataKey<Boolean> ZHAO_BLESSING_ACTIVE =
             register(AttachedDataKey.builder("zhao_blessing_active", Codec.BOOL, () -> false).build());
 
-    public static boolean isZhaoBlessingActive(net.minecraft.world.entity.player.Player player) {
+    public static boolean isZhaoBlessingActive(net.minecraft.world.entity.LivingEntity player) {
         return ZHAO_BLESSING_ACTIVE.get(player);
     }
 
-    public static void setZhaoBlessingActive(net.minecraft.world.entity.player.Player player, boolean value) {
+    public static void setZhaoBlessingActive(net.minecraft.world.entity.LivingEntity player, boolean value) {
         ZHAO_BLESSING_ACTIVE.set(player, value);
     }
 
     /**
-     * 「白泽赐福」的 **2 分钟倒计时是否已启动**(2026-09-27 用户裁决新增)。
+     * 「白泽赐福」的 **2 分钟倒计时是否已启动**。
      *
      * <p><b>需求</b>:白泽赐福/降神不再绑定骰神赐福;改为固定时长 <b>2:00</b>,但**计时必须等
      * 「被施加者实施一次合格的近战攻击」之后才启动** —— 施加瞬间效果**立即生效**(溢出治疗转攻击力等
@@ -1788,11 +1792,11 @@ public class ModAttachments {
     public static final AttachedDataKey<Boolean> ZHAO_BLESSING_TIMER_STARTED =
             register(AttachedDataKey.builder("zhao_blessing_timer_started", Codec.BOOL, () -> false).build());
 
-    public static boolean isZhaoBlessingTimerStarted(net.minecraft.world.entity.player.Player player) {
+    public static boolean isZhaoBlessingTimerStarted(net.minecraft.world.entity.LivingEntity player) {
         return ZHAO_BLESSING_TIMER_STARTED.get(player);
     }
 
-    public static void setZhaoBlessingTimerStarted(net.minecraft.world.entity.player.Player player, boolean value) {
+    public static void setZhaoBlessingTimerStarted(net.minecraft.world.entity.LivingEntity player, boolean value) {
         ZHAO_BLESSING_TIMER_STARTED.set(player, value);
     }
 
@@ -1848,19 +1852,19 @@ public class ModAttachments {
     public static final AttachedDataKey<Float> ZHAO_OVERFLOW_REMAINDER =
             register(AttachedDataKey.builder("zhao_overflow_remainder", Codec.FLOAT, () -> 0.0F).build());
 
-    public static int getZhaoOverflowBonus(net.minecraft.world.entity.player.Player player) {
+    public static int getZhaoOverflowBonus(net.minecraft.world.entity.LivingEntity player) {
         return ZHAO_OVERFLOW_BONUS.get(player);
     }
 
-    public static void setZhaoOverflowBonus(net.minecraft.world.entity.player.Player player, int value) {
+    public static void setZhaoOverflowBonus(net.minecraft.world.entity.LivingEntity player, int value) {
         ZHAO_OVERFLOW_BONUS.set(player, Math.max(0, value));
     }
 
-    public static float getZhaoOverflowRemainder(net.minecraft.world.entity.player.Player player) {
+    public static float getZhaoOverflowRemainder(net.minecraft.world.entity.LivingEntity player) {
         return ZHAO_OVERFLOW_REMAINDER.get(player);
     }
 
-    public static void setZhaoOverflowRemainder(net.minecraft.world.entity.player.Player player, float value) {
+    public static void setZhaoOverflowRemainder(net.minecraft.world.entity.LivingEntity player, float value) {
         ZHAO_OVERFLOW_REMAINDER.set(player, Math.max(0.0F, value));
     }
 
@@ -1869,7 +1873,7 @@ public class ModAttachments {
      * 小数部分留在 {@link #ZHAO_OVERFLOW_REMAINDER}(下一次溢出可能与余数凑成新的整数点)
      * —— 规格 §5.2「禁止无声丢数」的选项一(余数也存进附件),与 1.21.1 逐字同形。
      */
-    public static void addZhaoOverflowBonus(net.minecraft.world.entity.player.Player player, float overflow) {
+    public static void addZhaoOverflowBonus(net.minecraft.world.entity.LivingEntity player, float overflow) {
         if (overflow <= 0.0F) return;
         float total = getZhaoOverflowRemainder(player) + overflow;
         int whole = (int) Math.floor(total);
@@ -1880,7 +1884,7 @@ public class ModAttachments {
     }
 
     /** 溢出加成的**唯一回收动作**(整数 + 余数一并归零;幂等) */
-    public static void clearZhaoOverflowBonus(net.minecraft.world.entity.player.Player player) {
+    public static void clearZhaoOverflowBonus(net.minecraft.world.entity.LivingEntity player) {
         setZhaoOverflowBonus(player, 0);
         setZhaoOverflowRemainder(player, 0.0F);
     }
@@ -1917,6 +1921,52 @@ public class ModAttachments {
     public static final AttachedDataKey<Integer> FU_CARD_CYCLE_BONUS =
             register(AttachedDataKey.builder("fu_card_cycle_bonus", Codec.INT, () -> 0).sync().build());
 
+    public static final AttachedDataKey<Integer> REPULSION_CYCLE_BONUS =
+            register(AttachedDataKey.builder("repulsion_cycle_bonus", Codec.INT, () -> 0).sync().build());
+
+    public static int getRepulsionCycleBonus(net.minecraft.world.entity.player.Player player) {
+        return REPULSION_CYCLE_BONUS.get(player);
+    }
+
+    public static void setRepulsionCycleBonus(net.minecraft.world.entity.player.Player player, int count) {
+        REPULSION_CYCLE_BONUS.set(player, count);
+    }
+
+    public static final AttachedDataKey<Integer> HIRO_START_OVER =
+            register(AttachedDataKey.builder("hiro_start_over", Codec.INT, () -> 0).build());
+
+    public static final AttachedDataKey<Integer> HIRO_GROWTH =
+            register(AttachedDataKey.builder("hiro_growth", Codec.INT, () -> 0).build());
+
+    public static final AttachedDataKey<Optional<HiroRevival>> HIRO_REVIVAL =
+            register(AttachedDataKey.builder("hiro_revival", HiroRevival.OPTIONAL_CODEC, Optional::empty).build());
+
+    public static final AttachedDataKey<Optional<UUID>> HIRO_MARK_OWNER =
+            register(AttachedDataKey.builder("hiro_mark_owner", UUIDUtil.CODEC.optionalFieldOf("id").codec(), Optional::empty).build());
+
+    public static final AttachedDataKey<Integer> EMA_CYCLE_BONUS =
+            register(AttachedDataKey.builder("ema_cycle_bonus", Codec.INT, () -> 0).sync().build());
+
+    public static int getEmaCycleBonus(net.minecraft.world.entity.player.Player player) {
+        return EMA_CYCLE_BONUS.get(player);
+    }
+
+    public static void setEmaCycleBonus(net.minecraft.world.entity.player.Player player, int count) {
+        EMA_CYCLE_BONUS.set(player, count);
+    }
+
+    public static final AttachedDataKey<Integer> EMA_TEAMMATE_EQUIP =
+            register(AttachedDataKey.builder("ema_teammate_equip", Codec.INT, () -> 0).build());
+
+    public static int getEmaTeammateEquip(net.minecraft.world.entity.player.Player player) {
+        return EMA_TEAMMATE_EQUIP.get(player);
+    }
+
+    public static void setEmaTeammateEquip(net.minecraft.world.entity.player.Player player, int count) {
+        EMA_TEAMMATE_EQUIP.set(player, count);
+    }
+
+
     public static int getFuCardCycleBonus(net.minecraft.world.entity.player.Player player) {
         return FU_CARD_CYCLE_BONUS.get(player);
     }
@@ -1926,8 +1976,7 @@ public class ModAttachments {
         FU_CARD_CYCLE_BONUS.set(player, Math.max(0, value));
     }
 
-    // ═══════════════════════════════════════════════════════════════════════════
-    // 教主立牌(teru):主动「降神」+ 被动「狐光」(2026-09-27)
+    // 教主立牌(teru):主动「降神」+ 被动「狐光」
     //
     // 与 1.21.1 侧**同名同型、同语义**(先例见上方「白泽赐福」段):真值全部在**被指定目标**身上,
     // 施法者侧只有「狐光层数」「当前目标指针」「攻击加成镜像缓存」三个派生/持有值。
@@ -1936,7 +1985,6 @@ public class ModAttachments {
     // ⚠️ {@code teru_huguang_layers} 与 {@code teru_equip_watermark} 需**跨死亡保留**,1.20.1 侧
     // 没有 {@code copyOnDeath()}:必须加入 {@code component/AstralData#onPlayerClone} 死亡分支的白名单
     // (对应 1.21.1 的 {@code .copyOnDeath()})。
-    // ═══════════════════════════════════════════════════════════════════════════
 
     /**
      * 降神**施加者**的 UUID(挂在被指定目标身上)= 降神是否生效的**唯一真值**(非空即生效中)。
@@ -1946,50 +1994,50 @@ public class ModAttachments {
             register(AttachedDataKey.builder("teru_descent_caster",
                     UUIDUtil.CODEC.optionalFieldOf("id").codec(), Optional::empty).build());
 
-    public static Optional<UUID> getTeruDescentCaster(net.minecraft.world.entity.player.Player player) {
+    public static Optional<UUID> getTeruDescentCaster(net.minecraft.world.entity.LivingEntity player) {
         return TERU_DESCENT_CASTER.get(player);
     }
 
-    public static void setTeruDescentCaster(net.minecraft.world.entity.player.Player player, Optional<UUID> value) {
+    public static void setTeruDescentCaster(net.minecraft.world.entity.LivingEntity player, Optional<UUID> value) {
         TERU_DESCENT_CASTER.set(player, value);
     }
 
-    /** 降神给施法者的攻击力加成快照 = ⌊目标攻击力 × 50%⌋(施法瞬间锁定) */
+    /** 降神给施法者的攻击力加成快照 = ⌈目标攻击力 × 50%⌉(施法瞬间锁定) */
     public static final AttachedDataKey<Integer> TERU_DESCENT_ATK_BONUS =
             register(AttachedDataKey.builder("teru_descent_atk_bonus", Codec.INT, () -> 0).build());
 
-    public static int getTeruDescentAtkBonus(net.minecraft.world.entity.player.Player player) {
+    public static int getTeruDescentAtkBonus(net.minecraft.world.entity.LivingEntity player) {
         return TERU_DESCENT_ATK_BONUS.get(player);
     }
 
-    public static void setTeruDescentAtkBonus(net.minecraft.world.entity.player.Player player, int value) {
+    public static void setTeruDescentAtkBonus(net.minecraft.world.entity.LivingEntity player, int value) {
         TERU_DESCENT_ATK_BONUS.set(player, Math.max(0, value));
     }
 
-    /** 降神给施法者的防御力加成快照 = ⌊目标防御力 × 50%⌋(消费点 = setDefenseArmorBonus,1 防御 = 1÷护甲系数 护甲) */
+    /** 降神给施法者的防御力加成快照 = ⌈目标防御力 × 50%⌉(消费点 = setDefenseArmorBonus,1 防御 = 1÷护甲系数 护甲) */
     public static final AttachedDataKey<Integer> TERU_DESCENT_DEF_BONUS =
             register(AttachedDataKey.builder("teru_descent_def_bonus", Codec.INT, () -> 0).build());
 
-    public static int getTeruDescentDefBonus(net.minecraft.world.entity.player.Player player) {
+    public static int getTeruDescentDefBonus(net.minecraft.world.entity.LivingEntity player) {
         return TERU_DESCENT_DEF_BONUS.get(player);
     }
 
-    public static void setTeruDescentDefBonus(net.minecraft.world.entity.player.Player player, int value) {
+    public static void setTeruDescentDefBonus(net.minecraft.world.entity.LivingEntity player, int value) {
         TERU_DESCENT_DEF_BONUS.set(player, Math.max(0, value));
     }
 
     /**
-     * **狐光攻击基数** {@code B = 施加时的施法者攻击力(基础) + ⌊目标攻击力 × 50%⌋}（= 施法者「获得目标 50% 加成后」的快照攻击力;施法瞬间快照）。
+     * **狐光攻击基数** {@code B = 施加时的施法者攻击力(基础) + ⌈目标攻击力 × 50%⌉}（= 施法者「获得目标 50% 加成后」的快照攻击力;施法瞬间快照）。
      * 目标攻击新目标时的额外攻击 = {@code B + 消耗 1 层后剩余狐光层数}(计入骰战攻击力)。
      */
     public static final AttachedDataKey<Integer> TERU_DESCENT_ATTACK_BASE =
             register(AttachedDataKey.builder("teru_descent_attack_base", Codec.INT, () -> 0).build());
 
-    public static int getTeruDescentAttackBase(net.minecraft.world.entity.player.Player player) {
+    public static int getTeruDescentAttackBase(net.minecraft.world.entity.LivingEntity player) {
         return TERU_DESCENT_ATTACK_BASE.get(player);
     }
 
-    public static void setTeruDescentAttackBase(net.minecraft.world.entity.player.Player player, int value) {
+    public static void setTeruDescentAttackBase(net.minecraft.world.entity.LivingEntity player, int value) {
         TERU_DESCENT_ATTACK_BASE.set(player, Math.max(0, value));
     }
 
@@ -2027,11 +2075,11 @@ public class ModAttachments {
     public static final AttachedDataKey<Boolean> TERU_DESCENT_TIMER_STARTED =
             register(AttachedDataKey.builder("teru_descent_timer_started", Codec.BOOL, () -> false).build());
 
-    public static boolean isTeruDescentTimerStarted(net.minecraft.world.entity.player.Player player) {
+    public static boolean isTeruDescentTimerStarted(net.minecraft.world.entity.LivingEntity player) {
         return TERU_DESCENT_TIMER_STARTED.get(player);
     }
 
-    public static void setTeruDescentTimerStarted(net.minecraft.world.entity.player.Player player, boolean value) {
+    public static void setTeruDescentTimerStarted(net.minecraft.world.entity.LivingEntity player, boolean value) {
         TERU_DESCENT_TIMER_STARTED.set(player, value);
     }
 
@@ -2039,11 +2087,11 @@ public class ModAttachments {
     public static final AttachedDataKey<String> TERU_DESCENT_NEW_TARGETS =
             register(AttachedDataKey.builder("teru_descent_new_targets", Codec.STRING, () -> "").build());
 
-    public static String getTeruDescentNewTargets(net.minecraft.world.entity.player.Player player) {
+    public static String getTeruDescentNewTargets(net.minecraft.world.entity.LivingEntity player) {
         return TERU_DESCENT_NEW_TARGETS.get(player);
     }
 
-    public static void setTeruDescentNewTargets(net.minecraft.world.entity.player.Player player, String value) {
+    public static void setTeruDescentNewTargets(net.minecraft.world.entity.LivingEntity player, String value) {
         TERU_DESCENT_NEW_TARGETS.set(player, value == null ? "" : value);
     }
 
@@ -2062,7 +2110,7 @@ public class ModAttachments {
         TERU_HUGUANG_LAYERS.set(player, Math.max(0, value));
     }
 
-    /** 施法者侧当前降神目标指针(拒绝重复施放的判据;失效可由玩家级 tick 扫描在线玩家自愈重建) */
+    /** 施法者当前降神目标，跨死亡保留。旧存档缺少指针时仍可从在线玩家恢复。 */
     public static final AttachedDataKey<Optional<UUID>> TERU_DESCENT_TARGET =
             register(AttachedDataKey.builder("teru_descent_target",
                     UUIDUtil.CODEC.optionalFieldOf("id").codec(), Optional::empty).build());
@@ -2106,7 +2154,6 @@ public class ModAttachments {
         TERU_EQUIP_WATERMARK.set(player, value == null ? "" : value);
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  超天酱立牌(kangel)+ 地雷女立牌(ame)(2026-10-16 冻结规格)
     //
     //  与 1.21.1 侧**同名同型、同语义**(先例见上方「怪力侦探立牌 sherry」段):
@@ -2119,7 +2166,6 @@ public class ModAttachments {
     //     字符串并行表。
     //  ❗ kangel_fan_count / ame_love_layers / ame_love_cap 需**同步**(客户端 tooltip 的计数器行读它们)
     //     ⇒ 三个键进 SYNCED_KEYS;另两键(目标集 / 30 秒闸门)纯服务端判定,不 .sync()。
-    // ══════════════════════════════════════════════════════════════════════════
 
     /**
      * 超天酱立牌(kangel)被动「小天使请安」的**粉丝数真值**(0..10,上限见
@@ -2181,9 +2227,21 @@ public class ModAttachments {
         AME_LOVE_LAYERS.set(player, Math.max(0, value));
     }
 
+    /** 感情过量摄入的施放快照。支持重登，不随死亡保留。 */
+    public static final AttachedDataKey<Integer> AME_LOVE_AT_CAST =
+            register(AttachedDataKey.builder("ame_love_at_cast", Codec.INT, () -> 0).build());
+
+    public static int getAmeLoveAtCast(net.minecraft.world.entity.player.Player player) {
+        return AME_LOVE_AT_CAST.get(player);
+    }
+
+    public static void setAmeLoveAtCast(net.minecraft.world.entity.player.Player player, int value) {
+        AME_LOVE_AT_CAST.set(player, Math.max(0, value));
+    }
+
     /**
      * 地雷女立牌(ame)「爱」的**层数上限**(默认 {@code AmeSignItem#AME_LOVE_CAP_DEFAULT} = 4;
-     * 主动「感情过量摄入」自然到期后 +1,最高 {@code AmeSignItem#AME_LOVE_CAP_MAX} = 32)。
+     * 主动「感情过量摄入」自然到期后按施放时的层数增长,最高 {@code AmeSignItem#AME_LOVE_CAP_MAX} = 32)。
      * **跨死亡保留**;**卸下清零**回默认值。需同步(同 {@link #AME_LOVE_LAYERS} 的计数器行)。
      */
     public static final AttachedDataKey<Integer> AME_LOVE_CAP =
@@ -2217,7 +2275,6 @@ public class ModAttachments {
     private ModAttachments() {
     }
 
-    // ── 本批 4 个新立牌的玩家级状态（键原由 NewSignAttachments 内联至此，id/默认值/同步标记逐字不变）──
     /** 调酒师：目标选择确认后暂存的目标 UUID（空串 = 无）。选卡取消即清空。 */
     public static final AttachedDataKey<String> JILL_PENDING_TARGET =
             register(AttachedDataKey.builder("jill_pending_target", Codec.STRING, () -> "").build());
@@ -2253,6 +2310,10 @@ public class ModAttachments {
     /** 修女：被动累计攻击加成。 */
     public static final AttachedDataKey<Integer> ALANA_PASSIVE_BONUS =
             register(AttachedDataKey.builder("alana_passive_bonus", Codec.INT, () -> 0).sync().build());
+
+    /** 修女当前被动期间累计扣除的生命值。 */
+    public static final AttachedDataKey<Float> ALANA_PASSIVE_DAMAGE_TAKEN =
+            register(AttachedDataKey.builder("alana_passive_damage_taken", Codec.FLOAT, () -> 0.0F).build());
 
     /** 大肥鱼：上一 tick 的精确位置快照（x,y,z；空 = 尚无快照）。仅内存态：登录/重登后重建快照。 */
     public static final AttachedDataKey<List<Double>> DEEPSEEK_LAST_POS =
@@ -2342,7 +2403,7 @@ public class ModAttachments {
     /**
      * 返回 true 表示该友方玩家本窗口首次结算（每人每窗口一次）。
      *
-     * <p>2026-10-25 用户裁决：删掉 10 秒节流 —— 「每人每窗口一次」本身已足够防刷（多萝西自己叠层，
+     * <p>删掉 10 秒节流 —— 「每人每窗口一次」本身已足够防刷（多萝西自己叠层，
      * 不会出现反复刷的情况）；队友拿到的攻击力改由【交际花】效果承载（固定 1:00，与窗口解耦）。
      */
     public static boolean tryTriggerDorothyPartner(net.minecraft.world.entity.player.Player player, UUID other) {
@@ -2372,6 +2433,14 @@ public class ModAttachments {
 
     public static void setAlanaPassiveBonus(net.minecraft.world.entity.player.Player player, int value) {
         ALANA_PASSIVE_BONUS.set(player, Math.max(0, value));
+    }
+
+    public static float getAlanaPassiveDamageTaken(net.minecraft.world.entity.player.Player player) {
+        return ALANA_PASSIVE_DAMAGE_TAKEN.get(player);
+    }
+
+    public static void setAlanaPassiveDamageTaken(net.minecraft.world.entity.player.Player player, float value) {
+        ALANA_PASSIVE_DAMAGE_TAKEN.set(player, value);
     }
 
     public static List<Double> getDeepseekLastPos(net.minecraft.world.entity.player.Player player) {
@@ -2414,10 +2483,8 @@ public class ModAttachments {
         DEEPSEEK_IDLE_SINCE.set(player, value);
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
     //  垃圾桶立牌(z3000,2026-11-13)
     //  仅服务端判定；攻击层数同步给客户端 tooltip。
-    // ══════════════════════════════════════════════════════════════════════════
 
     public static final AttachedDataKey<Integer> Z3000_ATTACK_STACKS =
             register(AttachedDataKey.builder("z3000_attack_stacks", Codec.INT, () -> 0).sync().build());

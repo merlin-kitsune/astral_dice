@@ -1,7 +1,12 @@
 // SHERRY_AIM_PATCH 2026-09-22（怪力侦探：结算 / 准星落点 / 隔墙过滤 / 落地冻结）
-// 2026-09-24：落地结算的伤害类型由 card_spell 改为 skill_damage（技能类伤害与法伤分离）
+// 落地结算的伤害类型由 card_spell 改为 skill_damage（技能类伤害与法伤分离）
 package com.merlinkitsune.astral_dice.combat;
 
+import com.merlinkitsune.astral_dice.advancement.TrialGoals;
+
+import com.merlinkitsune.astral_dice.item.sign.SherrySignItem;
+import com.merlinkitsune.astral_dice.effect.ClaudeBanEffect;
+import com.merlinkitsune.astral_dice.damage.ModDamageTypes;
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
@@ -21,7 +26,7 @@ import java.util.UUID;
 /**
  * 怪力侦探立牌(sherry)主动「怪力投掷」的**投掷飞行**执行器(1.20.1 Forge 移植版)。
  *
- * <p><b>口径(2026-09-21 用户裁决)</b>:目标怪物以**抛物线**方式从原始位置被投掷到落点;
+ * <p><b>口径</b>:目标怪物以**抛物线**方式从原始位置被投掷到落点;
  * 落点必须在**玩家面前 2 格内**(天然避免穿墙);**落地之后**才结算受伤与标记。
  *
  * <p><b>实现方式 = 逐 tick 插值(用户裁决,非真物理抛射)</b>:服务端每 tick 直接改写实体位置
@@ -65,14 +70,14 @@ public final class SherryThrowManager {
      * @param from        起点(施放瞬间位置)
      * @param to          落点(玩家面前 2 格)
      * @param playerId    施法者 UUID
-     * @param bonusDamage 落地额外伤害(推理时间满 5 层 ⇒ 5,否则 0)
+     * @param damage 落地伤害(含推理时间加成)
      * @param hadNoAi     起点时该实体是否已是 noAi(落地据此恢复)
      * @param elapsed     已飞行 tick
      */
     private record Job(UUID entityId, ResourceKey<Level> dimension, Vec3 from, Vec3 to,
-                       UUID playerId, int bonusDamage, boolean hadNoAi, int elapsed) {
+                       UUID playerId, int damage, boolean hadNoAi, int elapsed, TrialGoals.Throw trial) {
         Job advance() {
-            return new Job(entityId, dimension, from, to, playerId, bonusDamage, hadNoAi, elapsed + 1);
+            return new Job(entityId, dimension, from, to, playerId, damage, hadNoAi, elapsed + 1, trial);
         }
     }
 
@@ -93,19 +98,23 @@ public final class SherryThrowManager {
      * @param entity      被投掷的敌对目标
      * @param destination 落点坐标(已由调用方夹取到「玩家面前 2 格内」)
      * @param caster      施法者
-     * @param bonusDamage 落地时的额外伤害
+     * @param damage 落地伤害（含推理时间加成）
      */
-    public static void schedule(LivingEntity entity, Vec3 destination, Player caster, int bonusDamage) {
+    public static void schedule(LivingEntity entity, Vec3 destination, Player caster, int damage) {
+        schedule(entity, destination, caster, damage, null);
+    }
+
+    public static void schedule(LivingEntity entity, Vec3 destination, Player caster, int damage, TrialGoals.Throw trial) {
         if (entity == null || caster == null) return;
         if (entity.level().isClientSide()) return;
-        if (entity.isRemoved() || !entity.isAlive()) return;
+        if (entity.isRemoved() || !entity.isAlive() || ClaudeBanEffect.banned(entity)) return;
         boolean hadNoAi = entity instanceof Mob mob && mob.isNoAi();
         if (entity instanceof Mob mob) {
             mob.setNoAi(true);
         }
         entity.setDeltaMovement(Vec3.ZERO);
         JOBS.add(new Job(entity.getUUID(), entity.level().dimension(), entity.position(),
-                destination, caster.getUUID(), bonusDamage, hadNoAi, 0));
+                destination, caster.getUUID(), damage, hadNoAi, 0, trial));
     }
 
     /** 推进全部作业;到达 {@link #FLIGHT_TICKS} 的那一 tick 落地并结算。 */
@@ -123,6 +132,12 @@ public final class SherryThrowManager {
                     || living.isRemoved() || !living.isAlive()) {
                 continue;   // 目标已消失 ⇒ 本次投掷作废(不结算)
             }
+            Player caster = level.getPlayerByUUID(job.playerId());
+            if (ClaudeBanEffect.banned(living) || caster == null || !SherrySignItem.isEquipped(caster)) {
+                if (living instanceof Mob mob && !job.hadNoAi()) mob.setNoAi(false);
+                living.fallDistance = 0.0F;
+                continue;
+            }
             if (job.elapsed() >= FLIGHT_TICKS) {
                 // ---- 落地 ----
                 living.teleportTo(job.to().x, job.to().y, job.to().z);
@@ -133,7 +148,7 @@ public final class SherryThrowManager {
                     RELEASES.add(new Release(living.getUUID(), job.dimension(),
                             level.getGameTime() + LANDING_FREEZE_TICKS));
                 }
-                settle(living, level, level.getPlayerByUUID(job.playerId()), job.bonusDamage());
+                settle(living, level, caster, job.damage(), job.trial());
                 continue;
             }
             // ---- 飞行中:水平线性插值 + 竖直抛物线抬升 ----
@@ -167,21 +182,22 @@ public final class SherryThrowManager {
      * ⇒ **只结算自身点数**。伤害数字沿用「活体书页」同款配色(2026-09-26 起与全部法伤/技能伤害
      * 共用同一个**绿色数值**,见 {@link DamageNumberAggregator})。
      */
-    private static void settle(LivingEntity target, ServerLevel level, Player caster, int bonusDamage) {
-        float damage = 2.0F + bonusDamage;
+    private static void settle(LivingEntity target, ServerLevel level, Player caster, int damage, TrialGoals.Throw trial) {
         if (caster != null && !caster.level().isClientSide()) {
             DiceCombatEvents.beginAoe();
             try {
-                var skillSource = com.merlinkitsune.astral_dice.damage.ModDamageTypes.skillDamage(level, caster);
+                var skillSource = ModDamageTypes.skillDamage(level, caster);
                 // 跳数字:不再直发(见下方注释)。组别走**类型回落**即可
                 // (astral_dice:skill_damage ⇒ 法伤/技能伤害类绿),显式登记只为可读性。
                 DamageNumberAggregator.tag(target, skillSource, DamageNumberAggregator.Group.SPELL);
+                float hp = target.getHealth() + target.getAbsorptionAmount();
                 target.hurt(skillSource, damage);
+                if (target.getHealth() + target.getAbsorptionAmount() < hp) TrialGoals.land(caster, target, trial);
             } finally {
                 DiceCombatEvents.endAoe();
             }
         } else {
-            target.hurt(target.damageSources().generic(), damage);
+            target.hurt(ModDamageTypes.skillDamage(level, null), damage);
         }
         if (target.isAlive()) {
             com.merlinkitsune.astral_dice.item.MarkManager.apply(target);

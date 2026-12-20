@@ -1,5 +1,8 @@
 {
   "values": [
+    "astral_dice:effect_card_donut",
+    "astral_dice:effect_card_rally",
+    "astral_dice:effect_card_assault_challenge",
     "astral_dice:effect_card_king_power",
     "astral_dice:effect_card_berserk",
     "astral_dice:effect_card_unwavering",

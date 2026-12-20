@@ -1,6 +1,6 @@
 {
   "case_id": "SHOP-CHIP-26.1.2",
-  "title": "筹码店开店链路（neoforge-26.1.2）：直调 ChipShopOpener.open(player) 后，服务端出现 CHIP_SHOP_OPEN 机器行、客户端 screen 落到 Shop 类界面、且没有 CHIP_SHOP_OPEN_DENIED。26.1.2 既没有 /astralshop 命令也没有 astral_shop_probe.js，只能走 Java 直调 + 日志行取证。",
+  "title": "确认 26.1.2 筹码商店开店日志与客户端屏幕",
   "version": "26.1.2",
   "side": "server",
   "channel": "autojs",
@@ -11,7 +11,7 @@
   "steps": [
     {
       "op": "note",
-      "text": "取证面来源：neoforge-26.1.2/src/main/java/com/merlinkitsune/astral_dice/shop/ChipShopOpener.java:41 `public static void open(Player player)`、:64 打印 `[astral_dice] CHIP_SHOP_OPEN player={} offers={} purchased={} refreshes={}`、:130 `CHIP_SHOP_OPEN_DENIED holder={} reason={}`；菜单标题键 gui.astral_dice.chip_shop。\n\n为什么不判商品内容：offers 的具体数量取决于卡池/进度，属于 CARD-SHOP-26.1.2 的职责；本用例只判「点得开、没被拒」。\n\n清理：调用结束后客户端会停在商店界面，由用例外层 teardown 按 E/ESC 关闭（inject_key），不在本用例断言。"
+      "text": "通过 ChipShopOpener.open 打开商店，同时核对客户端屏幕和服务端开店日志。"
     },
     {
       "op": "eval_js",
