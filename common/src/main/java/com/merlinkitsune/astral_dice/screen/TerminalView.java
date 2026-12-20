@@ -83,7 +83,7 @@ final class TerminalView {
             mode = Mode.EMPTY;
         } else if (next == ADVANCED && state.pending()) {
             ending();
-        } else if (state.unlocked(next)) {
+        } else if (readOnly(next)) {
             mode = Mode.ARCHIVE;
         } else if (!state.accepted(next)) {
             if (state.seen(next)) mode = Mode.OFFER;
@@ -94,6 +94,10 @@ final class TerminalView {
                 if (!passed(i)) { job = i; break; }
             }
         }
+    }
+
+    private boolean readOnly(ResearchTopic entry) {
+        return state.archived(entry) || state.unlocked(entry) || state.paused(entry);
     }
 
     private void sync() {
@@ -107,13 +111,19 @@ final class TerminalView {
         }
         if (installed != state.installed()) {
             installed = state.installed();
-            if (installed == null && closing != null && (state.unlocked(closing) || closing == ADVANCED && state.pending())) {
+            if (installed == null && closing != null && (state.archived(closing) || closing == ADVANCED && state.pending())) {
                 topic = closing;
                 ending();
             } else {
                 enter(installed);
             }
             closing = null;
+        }
+        if (installed != null && !replay && topic == installed && (installed != ADVANCED || !state.pending())) {
+            boolean readOnly = readOnly(installed);
+            if (readOnly != (mode == Mode.ARCHIVE) || !readOnly && mode == Mode.TASKS && !state.accepted(topic)) {
+                enter(installed);
+            }
         }
         if (mode == Mode.OFFER && state.accepted(topic)) enter(topic);
         if (mode == Mode.DELIVER && passed(0)) select(0);
@@ -191,7 +201,7 @@ final class TerminalView {
         int y = 48 + index * 26;
         boolean unlocked = state.unlocked(entry);
         boolean resume = entry == ADVANCED && state.pending();
-        boolean enabled = unlocked || resume;
+        boolean enabled = state.archived(entry) || resume;
         boolean hover = enabled && inside(mx, my, 4, y, 301, 25);
         int ink = enabled ? INKS[index] : 0xff676d78;
         if (index > 0) g.fill(4, y - 1, 301, 1, 0xffdadde2);
@@ -210,7 +220,7 @@ final class TerminalView {
             for (int i = 0; i < 6; i++) g.fill(171 + i, y + 14 - i, 2, 2, green);
             g.text(tr("permit_granted"), 182, y + 9, 53, green, false);
         } else {
-            g.text(tr(state.accepted(entry) || resume ? "in_progress" : "permit_locked"),
+            g.text(tr(resume || state.accepted(entry) && !state.archived(entry) && !state.paused(entry) ? "in_progress" : "permit_locked"),
                     182, y + 9, 53, resume ? ink : 0xff676d78, false);
         }
         if (!enabled) return;
@@ -225,6 +235,13 @@ final class TerminalView {
     }
 
     private void archive() {
+        if (!state.archived(topic)) {
+            String status = tr(state.unlocked(topic) ? "permit_granted" : "permit_locked");
+            body(tr("license"), status, false, null);
+            footer(flash(), tr("license"), info("school"), status, null);
+            button(242, 96, 60, 20, tr("eject"), false, this::eject);
+            return;
+        }
         body(tr("archive"), tr("archived"), true, null);
         footer(flash(), tr("archive"), info("school"), tr("replay"), this::replay);
         button(242, 70, 60, 20, tr("replay"), true, this::replay);
@@ -284,7 +301,7 @@ final class TerminalView {
             lines.add(new Line(Stage.REPLY, (order & 15) - 1));
             order >>= 4;
         }
-        if (state.unlocked(topic)) {
+        if (state.archived(topic)) {
             for (int i = 0; i < 4; i++) lines.add(new Line(Stage.END, i));
         }
     }

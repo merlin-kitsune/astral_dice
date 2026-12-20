@@ -1,4 +1,6 @@
 package com.merlinkitsune.astral_dice.item.sign;
+import com.merlinkitsune.astral_dice.apiimpl.PackService;
+import com.merlinkitsune.starengine.api.astral.PackAccess.Kind;
 import com.merlinkitsune.astral_dice.combat.DiceCombatModifiers;
 
 import net.minecraft.world.effect.MobEffectInstance;
@@ -423,6 +425,9 @@ public abstract class BaseSignItem extends Item implements AstralCurioItem {
         ModAttachments.setSignActiveCooldownEnd(player, locked ? 0L : now + cooldown);
         ModAttachments.setSignActiveMaxCooldown(player, cooldown);
         ModAttachments.setSignActiveMaxCooldownBase(player, activeCooldownBaseTicksNoBattery(player));
+        if (player instanceof net.minecraft.server.level.ServerPlayer server) {
+            PackService.emit(Kind.SIGN_ACTIVATED, server, null, BuiltInRegistries.ITEM.getKey(this).getPath(), cooldown);
+        }
     }
 
     /** 使用刚施加的效果实例确定自用技能的生效时长。 */

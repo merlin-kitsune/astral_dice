@@ -45,8 +45,13 @@ public class WeaknessRevealEffect extends MobEffect {
         applyStacks(player, current, total, DURATION_TICKS);
     }
 
+    public static int attackPerStack(Player player) {
+        return com.merlinkitsune.astral_dice.apiimpl.PackParameters.value(player, "sign", "moses_sign",
+                "attackPerStack", ATTACK_PER_STACK);
+    }
+
     public static int attackBonus(Player player) {
-        return ATTACK_PER_STACK * getStacks(player);
+        return attackPerStack(player) * getStacks(player);
     }
 
     public static int minimumRoll(int stacks) {

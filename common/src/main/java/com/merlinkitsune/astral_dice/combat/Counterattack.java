@@ -61,7 +61,7 @@ public final class Counterattack {
                 DiceCombatEvents.dodgeLockedCounter(defender, player, source);
             } else {
                 DiceCombatContext ctx = DiceCombatEvents.counterContext(player, attacker, false);
-                CombatStatContext stats = new CombatStatContext(player, attacker, source, true);
+                CombatStatContext stats = new CombatStatContext(player, attacker, source, false);
                 double attack = attackPower(player, ctx, stats);
                 double defense = DiceCombatEvents.counterDefensePower(player, attacker, ctx, stats);
                 double damage = MeleeCombatRules.diceBattleDamage(attack, defense) + bonus(player);

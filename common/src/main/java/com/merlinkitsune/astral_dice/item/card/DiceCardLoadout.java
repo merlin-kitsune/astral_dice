@@ -189,9 +189,7 @@ public final class DiceCardLoadout {
 
     /** 费用:有玩家时走折扣判定，无主宿主按基础费用。 */
     private static int costOf(String type, Player owner) {
-        if (owner != null) return CardRegistry.cost(type, owner);
-        var cardType = CardRegistry.get(type);
-        return cardType == null ? 1 : cardType.cost();
+        return CardRegistry.cost(type, owner);
     }
 
     /** 从新装入的物品读取耐久和归属，并应用当前骰神赐福的装配规则。 */

@@ -15,7 +15,8 @@ public final class TerminalState extends SimpleContainerData {
     private static final int FEEDBACK = INSTALLED + 1;
     public static final int MISSING_ITEMS = 3, FULL = 4;
 
-    public TerminalState() { super(FEEDBACK + 1); }
+    private static final int ARCHIVED = FEEDBACK + 1, PAUSED = ARCHIVED + 1;
+    public TerminalState() { super(PAUSED + 1); }
 
     public int feedback() { return get(FEEDBACK); }
 
@@ -27,7 +28,9 @@ public final class TerminalState extends SimpleContainerData {
     public boolean accepted(ResearchTopic t) { return (get(ACCEPTED) & t.bit()) != 0; }
     public boolean unlocked(ResearchTopic t) { return (get(AUTHORIZED) & t.bit()) != 0; }
     public boolean seen(ResearchTopic t) { return (get(SEEN) & t.bit()) != 0; }
-    public boolean hasArchive() { return get(AUTHORIZED) != 0 || pending(); }
+    public boolean archived(ResearchTopic t) { return (get(ARCHIVED) & t.bit()) != 0; }
+    public boolean paused(ResearchTopic t) { return (get(PAUSED) & t.bit()) != 0; }
+    public boolean hasArchive() { return get(AUTHORIZED) != 0 || get(ARCHIVED) != 0 || pending(); }
     public boolean pending() { return get(RECORDING) > 0; }
     public int line() { return get(RECORDING) - 1; }
     public int order(ResearchTopic t) { return get(ORDER + t.ordinal()); }
@@ -54,9 +57,11 @@ public final class TerminalState extends SimpleContainerData {
 
     public void refresh(ServerPlayer player, ResearchTopic installed) {
         ResearchJournal journal = ResearchJournal.of(player);
-        int accepted = 0, unlocked = 0, seen = 0;
+        int accepted = 0, unlocked = 0, seen = 0, archived = 0, paused = 0;
         for (ResearchTopic topic : ResearchTopic.ALL) {
-            if (journal.archived(topic) || topic.permission.unlocked(player)) unlocked |= topic.bit();
+            if (journal.archived(topic)) archived |= topic.bit();
+            if (!PackResearch.terminalAllowed(topic)) paused |= topic.bit();
+            if (topic.permission.unlocked(player)) unlocked |= topic.bit();
             Project p = journal.project(topic);
             if (p != null) accepted |= topic.bit();
             if (journal.seen(topic)) seen |= topic.bit();
@@ -65,8 +70,10 @@ public final class TerminalState extends SimpleContainerData {
         }
         set(ACCEPTED, accepted);
         set(AUTHORIZED, unlocked);
+        set(ARCHIVED, archived);
+        set(PAUSED, paused);
         set(SEEN, seen);
-        set(RECORDING, journal.pending() ? journal.recording() + 1 : 0);
+        set(RECORDING, PackResearch.terminalAllowed(ResearchTopic.ADVANCED) && journal.pending() ? journal.recording() + 1 : 0);
         for (int i = PROGRESS; i < INSTALLED; i++) set(i, 0);
         Project current = installed == null ? null : journal.project(installed);
         if (current != null) {

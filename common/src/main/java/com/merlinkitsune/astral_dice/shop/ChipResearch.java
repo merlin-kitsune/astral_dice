@@ -1,6 +1,7 @@
 package com.merlinkitsune.astral_dice.shop;
 
 import com.merlinkitsune.astral_dice.advancement.Adv;
+import com.merlinkitsune.astral_dice.research.PackResearch;
 
 import net.minecraft.core.Holder;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
@@ -68,13 +69,13 @@ public enum ChipResearch {
     }
 
     public static int permissions(LivingEntity holder) {
-        if (holder instanceof Player player) return ModAttachments.chipResearch(player);
+        if (holder instanceof Player player) return PackResearch.effective(player);
         UUID owner = PartyRelations.principalId(holder);
         if (owner == null) return 0;
         Player player = holder.level() instanceof ServerLevel level
                 ? level.getServer().getPlayerList().getPlayer(owner)
                 : holder.level().getPlayerByUUID(owner);
-        return player == null ? 0 : ModAttachments.chipResearch(player);
+        return player == null ? 0 : PackResearch.effective(player);
     }
 
     public boolean unlocked(LivingEntity holder) {
@@ -113,17 +114,27 @@ public enum ChipResearch {
     }
 
     private static boolean update(ServerPlayer player, ChipResearch selected, boolean grant) {
-        int before = permissions(player);
+        int old = permissions(player);
+        int before = ModAttachments.chipResearch(player);
         int after = before;
         for (ChipResearch topic : TOPICS) {
             if (selected == null || topic == selected) after = topic.change(after, grant);
         }
-        if (after == before) return false;
+        boolean cleared = com.merlinkitsune.astral_dice.research.ResearchJournal.of(player)
+                .clearDeferred(selected == null ? 31 : selected.bit);
+        if (after == before) return cleared;
         ModAttachments.setChipResearch(player, after);
-        if (grant) Adv.inventory(player);
-        com.merlinkitsune.astral_dice.research.ResearchTasks.checkLicenses(player);
-        if (!grant) DiceCurioItem.refreshChipSlotCount(player);
-        if (player.containerMenu instanceof ChipShopMenu menu) menu.refreshResearch();
+        int gained = permissions(player) & ~old;
+        refresh(player);
+        for (ChipResearch t : TOPICS) if (t.unlocked(gained)) PackResearch.unlocked(player, t);
         return true;
+    }
+
+    public static void refresh(ServerPlayer player) {
+        PackResearch.sync(player);
+        Adv.inventory(player);
+        com.merlinkitsune.astral_dice.research.ResearchTasks.checkLicenses(player);
+        DiceCurioItem.refreshChipSlotCount(player);
+        if (player.containerMenu instanceof ChipShopMenu menu) menu.refreshResearch();
     }
 }

@@ -62,6 +62,28 @@ public class ModAttachments {
         CHIP_RESEARCH.set(player, mask);
     }
 
+    static final AttachedDataKey<Integer> PACK_RESEARCH =
+            register(AttachedDataKey.builder("pack_research", Codec.INT, () -> 0).sync().build());
+
+    public static int packResearch(Player player) {
+        return PACK_RESEARCH.get(player);
+    }
+
+    public static void setPackResearch(ServerPlayer player, int mask) {
+        PACK_RESEARCH.set(player, mask);
+    }
+
+    static final AttachedDataKey<String> PACK_VALUES =
+            register(AttachedDataKey.builder("pack_values", Codec.STRING, () -> "").sync().build());
+
+    public static String packValues(Player player) {
+        return PACK_VALUES.get(player);
+    }
+
+    public static void setPackValues(ServerPlayer player, String mask) {
+        PACK_VALUES.set(player, mask);
+    }
+
     public static final AttachedDataKey<Integer> PLAYER_STARLIGHT =
             register(AttachedDataKey.builder("player_starlight", Codec.INT, () -> 0).sync().build());
 
@@ -1670,6 +1692,8 @@ public class ModAttachments {
             SYNCED_KEYS.add(SHOP_TRANSFER_COOLDOWN_END);
             SYNCED_KEYS.add(CHIP_SHOP_STATE);
             SYNCED_KEYS.add(CHIP_RESEARCH);
+            SYNCED_KEYS.add(PACK_RESEARCH);
+            SYNCED_KEYS.add(PACK_VALUES);
             SYNCED_KEYS.add(EVENT_DRAWER_COOLDOWN_UNTIL);
             // 金鲤立牌(souri,2026-11-09):两个计数器行的真值都要客户端可见(tooltip + HUD 镜像)
             SYNCED_KEYS.add(SOURI_AWAKENING);

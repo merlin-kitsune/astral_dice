@@ -29,7 +29,9 @@ public class AtmChipItem extends BaseChipItem {
     }
 
     private static void grant(Player player) {
-        StarLightManager.add(player, TRANSFER_STARLIGHT);
-        ResourceConversion.giveItem(player, new ItemStack(ModItems.STAR_COIN.get(), TRANSFER_COINS));
+        int light = com.merlinkitsune.astral_dice.apiimpl.PackParameters.value("chip", "atm_chip", "starlight", TRANSFER_STARLIGHT);
+        int coins = com.merlinkitsune.astral_dice.apiimpl.PackParameters.value("chip", "atm_chip", "coins", TRANSFER_COINS);
+        if (light > 0) StarLightManager.add(player, light);
+        if (coins > 0) ResourceConversion.giveItem(player, new ItemStack(ModItems.STAR_COIN.get(), coins));
     }
 }

@@ -84,6 +84,11 @@ public final class AstralDiceServiceImpl implements AstralDiceService {
     private static final Logger LOGGER = LoggerFactory.getLogger(AstralDiceServiceImpl.class);
     private volatile ChipShopRollSettings chipShopRollSettings = ChipShopRollSettings.DEFAULT;
 
+    @Override
+    public com.merlinkitsune.starengine.api.astral.PackAccess pack() {
+        return PackService.INSTANCE;
+    }
+
     public AstralDiceServiceImpl() {
     }
 
@@ -106,7 +111,7 @@ public final class AstralDiceServiceImpl implements AstralDiceService {
     }
 
     private static DiceTierView viewOf(com.merlinkitsune.astral_dice.item.dice.DiceTier tier) {
-        return new DiceTierView(tier.id(), tier.cardSlots(), tier.chipSlots());
+        return new DiceTierView(tier.id(), tier.cardSlots(), PackParameters.slots(tier));
     }
 
     /** 按 id 取可玩骰子的只读视图;未注册返回 {@code null}。 */
@@ -135,7 +140,7 @@ public final class AstralDiceServiceImpl implements AstralDiceService {
     /** 按 id 取立牌描述符;不存在返回 {@code null}。 */
     @Override
     public SignDescriptor sign(String id) {
-        return Signs.get(id);
+        return PackParameters.sign(Signs.get(id));
     }
 
     // ------------------------------------------------------------------ 筹码
@@ -185,7 +190,7 @@ public final class AstralDiceServiceImpl implements AstralDiceService {
     /** 全部已注册立牌（库侧快照）。 */
     @Override
     public List<SignDescriptor> signs() {
-        return Signs.all();
+        return Signs.all().stream().map(PackParameters::sign).toList();
     }
 
     /** 全部已注册筹码（库侧快照）。 */
@@ -273,15 +278,20 @@ public final class AstralDiceServiceImpl implements AstralDiceService {
     @Override
     public boolean walletTransfer(LivingEntity from, LivingEntity to, long amount) {
         requireServer("walletTransfer", from);
-        if (from == null || to == null || from == to || amount <= 0) {
+        if (from == null || to == null || from.getUUID().equals(to.getUUID()) || amount <= 0) {
             return false;
         }
+        requireServer("walletTransfer", to);
         EntityWallet fromWallet = resolveWallet(from);
         EntityWallet toWallet = resolveWallet(to);
         if (fromWallet == null || toWallet == null || !fromWallet.withdraw(from, amount)) {
             return false;
         }
         if (toWallet.deposit(to, amount)) {
+            if (from instanceof ServerPlayer sender && to instanceof ServerPlayer recipient) {
+                PackService.emit(com.merlinkitsune.starengine.api.astral.PackAccess.Kind.COIN_TRANSFERRED,
+                        sender, recipient, "wallet", amount);
+            }
             return true;
         }
         if (!fromWallet.deposit(from, amount)) {
@@ -291,7 +301,8 @@ public final class AstralDiceServiceImpl implements AstralDiceService {
     }
 
     private static EntityWallet resolveWallet(LivingEntity entity) {
-        return entity == null ? null : WalletRegistry.resolve(entity);
+        EntityWallet wallet = entity == null ? null : WalletRegistry.resolve(entity);
+        return entity instanceof Player && wallet != null && !wallet.isAvailable(entity) ? null : wallet;
     }
 
     // -------------------------------------------------------------- 伤害分类

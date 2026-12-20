@@ -35,7 +35,7 @@ public record DiceTier(String id, Supplier<Item> item,
 
     /** 筹码栏目标数量（必须佩戴骰子才有；未佩戴时由调用方回退 0）。 */
     public int targetChipSlots(int starLevel) {
-        return chipSlots.applyAsInt(starLevel);
+        return com.merlinkitsune.astral_dice.apiimpl.PackParameters.value("dice", id, "chipSlots" + starLevel, chipSlots.applyAsInt(starLevel));
     }
 
     public boolean matches(ItemStack stack) {

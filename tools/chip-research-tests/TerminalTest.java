@@ -3,6 +3,7 @@ package com.merlinkitsune.astral_dice.research;
 import com.merlinkitsune.astral_dice.compat.LootrCompat;
 import com.merlinkitsune.astral_dice.research.ResearchJournal.Project;
 import com.merlinkitsune.astral_dice.screen.TerminalLayout;
+import com.merlinkitsune.starengine.api.astral.PackAccess.Mode;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 
@@ -235,8 +236,46 @@ public final class TerminalTest {
         }
     }
 
+    private static void packResearch() {
+        for (boolean grant : List.of(false, true)) {
+            for (boolean completed : List.of(false, true)) {
+                check(PackResearch.allowed(Mode.DEFAULT, grant, completed) == grant, "default permission");
+                check(PackResearch.allowed(Mode.SCRIPT, grant, completed) == grant, "script permission");
+                check(PackResearch.allowed(Mode.MIXED, grant, completed) == (grant && completed), "mixed permission");
+                check(PackResearch.allowed(Mode.UNLOCKED, grant, completed), "forced unlock");
+                check(!PackResearch.allowed(Mode.DISABLED, grant, completed), "forced lock");
+            }
+        }
+
+        CompoundTag save = new CompoundTag();
+        ResearchJournal journal = new ResearchJournal(save);
+        try {
+            for (var topic : ALL) {
+                PackResearch.set(topic.id(), Mode.MIXED);
+                check(journal.completeFromScript(topic), "first completion " + topic);
+                check(!journal.completeFromScript(topic), "repeated completion " + topic);
+                check(journal.archived(topic) && journal.project(topic).complete(), "missing receipt " + topic);
+                check(!journal.pending(), "script completion left a recording");
+                journal.defer(topic);
+            }
+            check(PackResearch.redeem(journal, 0) == 0, "mixed mode must still require a grant");
+            check(journal.clearDeferred(MARK.bit()), "explicit revoke");
+            check(journal.reset(HEALING) && !journal.reset(HEALING), "independent reset");
+        } finally {
+            PackResearch.clear();
+        }
+
+        var restored = new ResearchJournal(save.copy());
+        int expected = STARLIGHT.bit() | CHARGE.bit() | ADVANCED.bit();
+        check(PackResearch.redeem(restored, 0) == expected, "default did not redeem eligible receipts");
+        check(PackResearch.redeem(restored, expected) == expected, "sync changed existing permissions");
+        check(PackResearch.redeem(restored, 0) == 0, "duplicate redemption after revoke");
+        check(restored.archived(MARK) && !restored.accepted(HEALING), "revoke and reset differ");
+    }
+
     public static void run() {
         journal();
+        packResearch();
         trade();
         farm();
         markAndCharge();

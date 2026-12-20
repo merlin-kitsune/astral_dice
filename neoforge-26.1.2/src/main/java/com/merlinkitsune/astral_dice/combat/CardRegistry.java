@@ -69,6 +69,14 @@ public final class CardRegistry {
     }
 
     public static int defaultUses(String typeId) {
+        return com.merlinkitsune.astral_dice.apiimpl.PackParameters.value("card", typeId, "uses", baseUses(typeId));
+    }
+
+    public static int defaultUses(String typeId, Player viewer) {
+        return com.merlinkitsune.astral_dice.apiimpl.PackParameters.value(viewer, "card", typeId, "uses", baseUses(typeId));
+    }
+
+    public static int baseUses(String typeId) {
         // 注意:ModItems 静态初始化阶段会调用本方法,而 CardRegistry.init() 在 FMLCommonSetup 才执行,
         // 因此这里不能依赖 BY_ID(否则所有卡牌默认耐久都会错误地回退为 10)。
         // 内置卡牌默认耐久在此集中维护,CardType 注册时也使用同一组数值。
@@ -98,10 +106,11 @@ public final class CardRegistry {
     public static int cost(String typeId, Player player) {
         CardType t = BY_ID.get(typeId);
         if (t == null) return 1;
-        if ("meito".equals(typeId) && com.merlinkitsune.astral_dice.item.sign.MisakiSignItem.hasMisakiEquipped(player)) {
-            return 3;
+        int cost = com.merlinkitsune.astral_dice.apiimpl.PackParameters.value(player, "card", typeId, "cost", t.cost());
+        if (player != null && "meito".equals(typeId) && com.merlinkitsune.astral_dice.item.sign.MisakiSignItem.hasMisakiEquipped(player)) {
+            return Math.min(3, cost);
         }
-        return t.cost();
+        return cost;
     }
 
     /** 掷骰:类型不存在时返回 0 */

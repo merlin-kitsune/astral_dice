@@ -6,6 +6,8 @@
 
 ## 2.0.0-pre.1
 
+- Add modpack controls for research, combat, shops, selected item parameters and public events. Expose resource awards and settlement notifications through StarEngine.
+
 - The main branch now builds for three platforms. Install StarEngine 2.0.0-pre.1 for the matching game version and loader first.
 
 - Friendship Badge works across teams. Healing another target, giving them Healing stacks or sending them Star Coins grants both of you 2 stacks of Healing. Healing triggers once per target per second. Transfers count separately.

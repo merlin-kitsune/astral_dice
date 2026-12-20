@@ -83,7 +83,7 @@ public final class Outsourcing {
     private static void giftCoins(ServerPlayer giver, ServerPlayer recipient, int amount) {
         if (amount <= 0) return;
         coins(recipient, amount);
-        TransferRewards.onTransfer(giver, recipient);
+        TransferRewards.onTransfer(giver, recipient, amount);
     }
 
     static boolean start(ServerPlayer issuer, ServerPlayer recipient, ItemStack stack) {

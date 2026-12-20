@@ -58,7 +58,7 @@ public final class AstralEventRegistry {
     }
 
     /** The built-in Global Events entries opt in to server-wide dispatch. */
-    static boolean isGlobalEvent(Identifier id) {
+    public static boolean isGlobalEvent(Identifier id) {
         return GLOBAL_EVENT_IDS.contains(id);
     }
 
@@ -74,17 +74,22 @@ public final class AstralEventRegistry {
         return List.copyOf(ORDER);
     }
 
-    /** 按注册项的公共池标志取事件，供启动自检使用。 */
+    /** 只有本模组的公共事件受脚本开关控制。 */
+    public static boolean enabled(AstralEvent event) {
+        return !isGlobalEvent(event.id())
+                || com.merlinkitsune.astral_dice.apiimpl.PackParameters.value("event", event.id().getPath(), "enabled", 1) != 0;
+    }
+
     public static List<AstralEvent> publicPool() {
         ensureInit();
-        return ORDER.stream().filter(AstralEvent::inPublicPool).toList();
+        return ORDER.stream().filter(e -> e.inPublicPool() && enabled(e)).toList();
     }
 
     /** 公共抽取池。附属注册项可以额外限制队内装备。 */
     public static List<AstralEvent> publicPool(Player triggerer) {
         ensureInit();
         return ORDER.stream()
-                .filter(e -> e.inPublicPool())
+                .filter(e -> e.inPublicPool() && enabled(e))
                 // 2026-10-29 P1 修复:判据收敛到 InvestigationArbitration#canDispatchSecretOnly —— 与派发器同源。
                 .filter(e -> !e.secretOnly() || InvestigationArbitration.canDispatchSecretOnly(triggerer))
                 .toList();
@@ -104,7 +109,7 @@ public final class AstralEventRegistry {
     public static List<AstralEvent> publicPool(Player triggerer, AstralEventTrigger source) {
         ensureInit();
         return ORDER.stream()
-                .filter(AstralEvent::inPublicPool)
+                .filter(e -> e.inPublicPool() && enabled(e))
                 .filter(e -> dispatchableFor(triggerer, e, source))
                 .toList();
     }
@@ -128,7 +133,7 @@ public final class AstralEventRegistry {
      * 「候选侧与派发侧同源」,而不是靠注释约定。
      */
     public static boolean dispatchableFor(Player triggerer, AstralEvent event, AstralEventTrigger source) {
-        if (!event.allows(source)) return false;
+        if (!enabled(event) || !event.allows(source)) return false;
         if (AstralEventIds.INVESTIGATION_STAGE.equals(event.id())) {
             var team = InvestigationArbitration.investigationTeam(triggerer);
             return team.contains(triggerer) && team.stream().anyMatch(InvestigationArbitration::holdsDetectiveSign);
@@ -156,7 +161,25 @@ public final class AstralEventRegistry {
         if (pool.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of(pool.get(random.nextInt(pool.size())));
+        return Optional.of(pick(pool, random));
+    }
+
+    static AstralEvent pick(List<AstralEvent> pool, RandomSource random) {
+        int total = 0;
+        int[] weights = new int[pool.size()];
+        for (int i = 0; i < weights.length; i++) {
+            var event = pool.get(i);
+            weights[i] = isGlobalEvent(event.id())
+                    ? com.merlinkitsune.astral_dice.apiimpl.PackParameters.value("event", event.id().getPath(), "weight", 1)
+                    : 1;
+            total = Math.addExact(total, weights[i]);
+        }
+        int draw = random.nextInt(total);
+        for (int i = 0; i < weights.length; i++) {
+            draw -= weights[i];
+            if (draw < 0) return pool.get(i);
+        }
+        throw new IllegalStateException("Empty event pool");
     }
 
     /** 自检 + 机器行(幂等,首次访问时执行)。 */

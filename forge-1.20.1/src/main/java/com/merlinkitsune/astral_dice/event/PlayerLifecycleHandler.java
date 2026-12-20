@@ -227,10 +227,12 @@ public class PlayerLifecycleHandler {
     public static void onDatapackSyncRefreshChipSlots(
             net.minecraftforge.event.OnDatapackSyncEvent event) {
         if (event.getPlayer() != null) {
+            com.merlinkitsune.astral_dice.research.PackResearch.sync(event.getPlayer());
             DiceCurioItem.refreshChipSlotCount(event.getPlayer());
             return;
         }
         for (ServerPlayer player : event.getPlayerList().getPlayers()) {
+            com.merlinkitsune.astral_dice.research.PackResearch.sync(player);
             DiceCurioItem.refreshChipSlotCount(player);
             if (player.containerMenu instanceof ChipShopMenu menu) menu.refreshResearch();
         }
@@ -242,6 +244,7 @@ public class PlayerLifecycleHandler {
     public static void onPlayerCloneRefreshChipSlots(PlayerEvent.Clone event) {
         Player player = event.getEntity();
         if (player == null || player.level().isClientSide()) return;
+        if (player instanceof ServerPlayer server) com.merlinkitsune.astral_dice.research.PackResearch.sync(server);
         DiceCurioItem.refreshChipSlotCount(player);
         // 兜底复位（需求）：重生 / 重新进入时**仍未佩戴骰子** ⇒ 强制恢复无筹码栏的初始状态，
         // 并把占位的筹码退回物品栏。与上面那条防御式对账互补（它绝不缩掉占用中的槽位）。
@@ -262,5 +265,11 @@ public class PlayerLifecycleHandler {
             player.drop(book, false);
         }
         ModAttachments.setGuideBookGiven(player, true);
+    }
+
+    @SubscribeEvent
+    public static void flushPackSettings(net.minecraftforge.event.TickEvent.ServerTickEvent event) {
+        if (event.phase != net.minecraftforge.event.TickEvent.Phase.END) return;
+        com.merlinkitsune.astral_dice.apiimpl.PackService.flush(event.getServer());
     }
 }

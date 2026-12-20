@@ -26,7 +26,7 @@ public final class ResearchTasks {
 
     static Project active(ServerPlayer player, ResearchTopic topic) {
         ResearchJournal journal = ResearchJournal.of(player);
-        if (!journal.accepted(topic) || journal.archived(topic) || topic.permission.unlocked(player)) return null;
+        if (!PackResearch.terminalAllowed(topic) || !journal.accepted(topic) || journal.archived(topic) || topic.permission.unlocked(player)) return null;
         return journal.project(topic);
     }
 

@@ -90,6 +90,32 @@ public class ModAttachments {
         player.setData(CHIP_RESEARCH.get(), mask);
     }
 
+    private static final DeferredHolder<AttachmentType<?>, AttachmentType<Integer>> PACK_RESEARCH =
+            ATTACHMENTS.register("pack_research", () -> AttachmentType.builder(() -> 0)
+                    .sync(ByteBufCodecs.VAR_INT)
+                    .build());
+
+    public static int packResearch(Player player) {
+        return player.getData(PACK_RESEARCH.get());
+    }
+
+    public static void setPackResearch(ServerPlayer player, int mask) {
+        player.setData(PACK_RESEARCH.get(), mask);
+    }
+
+    private static final DeferredHolder<AttachmentType<?>, AttachmentType<String>> PACK_VALUES =
+            ATTACHMENTS.register("pack_values", () -> AttachmentType.builder(() -> "")
+                    .sync(ByteBufCodecs.STRING_UTF8)
+                    .build());
+
+    public static String packValues(Player player) {
+        return player.getData(PACK_VALUES.get());
+    }
+
+    public static void setPackValues(ServerPlayer player, String mask) {
+        player.setData(PACK_VALUES.get(), mask);
+    }
+
     public static final DeferredHolder<AttachmentType<?>, AttachmentType<Integer>> PLAYER_STARLIGHT =
             ATTACHMENTS.register("player_starlight", () -> AttachmentType.builder(() -> 0)
                     .serialize(Codec.INT.fieldOf("value"))

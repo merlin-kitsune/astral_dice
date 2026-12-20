@@ -333,10 +333,12 @@ public class PlayerLifecycleHandler {
     public static void onDatapackSyncRefreshChipSlots(
             net.neoforged.neoforge.event.OnDatapackSyncEvent event) {
         if (event.getPlayer() != null) {
+            com.merlinkitsune.astral_dice.research.PackResearch.sync(event.getPlayer());
             DiceCurioItem.refreshChipSlotCount(event.getPlayer());
             return;
         }
         for (ServerPlayer player : event.getPlayerList().getPlayers()) {
+            com.merlinkitsune.astral_dice.research.PackResearch.sync(player);
             DiceCurioItem.refreshChipSlotCount(player);
             if (player.containerMenu instanceof ChipShopMenu menu) menu.refreshResearch();
         }
@@ -346,6 +348,7 @@ public class PlayerLifecycleHandler {
     public static void onPlayerCloneRefreshChipSlots(PlayerEvent.Clone event) {
         if (!(event.getEntity() instanceof Player player)) return;
         if (player.level().isClientSide()) return;
+        if (player instanceof ServerPlayer server) com.merlinkitsune.astral_dice.research.PackResearch.sync(server);
         // Curios can copy an empty, base-size-zero chip handler without enabling its updates.
         var chip = CuriosApi.getCuriosInventory(player)
                 .flatMap(inventory -> inventory.getStacksHandler("chip")).orElse(null);
@@ -372,5 +375,10 @@ public class PlayerLifecycleHandler {
             player.drop(book, false);
         }
         ModAttachments.setGuideBookGiven(player, true);
+    }
+
+    @SubscribeEvent
+    public static void flushPackSettings(net.neoforged.neoforge.event.tick.ServerTickEvent.Post event) {
+        com.merlinkitsune.astral_dice.apiimpl.PackService.flush(event.getServer());
     }
 }

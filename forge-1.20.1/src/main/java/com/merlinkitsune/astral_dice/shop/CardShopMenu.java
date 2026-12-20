@@ -507,7 +507,7 @@ public class CardShopMenu extends AbstractContainerMenu {
         startCycleIfReady();
         // 本轮额度用掉：周期进行中 ⇒ 本轮剩余时间内转账锁定，到点换架（CardShopCycleTicker）自动清零。
         ModAttachments.setShopTransferUsed(owner, true);
-        TransferRewards.onTransfer(owner, target);
+        TransferRewards.onTransfer(owner, target, amount);
         forceDiscountOnOwnShelf();
         StarCoinBalanceSync.notifyChanged(owner);
         StarCoinBalanceSync.notifyChanged(target);

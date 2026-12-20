@@ -288,7 +288,8 @@ public class HannaSignItem extends BaseSignItem implements SignHooks.DiceRollRes
             Player friend = nearest(nearby, wearer, p -> isFriendly(wearer, p));
             if (friend != null) {
                 boolean floating = HannaFloatEffect.has(wearer);
-                giveCoins(friend, floating ? COIN_ON_PASS_FLOAT : COIN_ON_PASS);
+                int transferred = floating ? COIN_ON_PASS_FLOAT : COIN_ON_PASS;
+                giveCoins(friend, transferred);
                 TrialGoals.pass(wearer, friend, blessed, floating);
                 addCraftLayers(wearer, 1);
                 if (isComplete(wearer)) {
@@ -296,11 +297,12 @@ public class HannaSignItem extends BaseSignItem implements SignHooks.DiceRollRes
                     PlayerEffectProtection.apply(friend, new MobEffectInstance(MobEffects.MOVEMENT_SPEED,
                             COMPLETE_BUFF_TICKS, 1, false, true));
                     giveCoins(friend, COIN_ON_COMPLETE);
+                    transferred += COIN_ON_COMPLETE;
                     TrialGoals.doll(wearer, friend, floating);
                 }
                 ModAttachments.setHannaPassCooldownEnd(wearer, now + PASSIVE_INTERVAL_TICKS);
                 // 一次路过算一次转账，包括人偶完成额外发放的星币。
-                TransferRewards.onTransfer(wearer, friend);
+                TransferRewards.onTransfer(wearer, friend, transferred);
                 sendSignActionBar(wearer, "msg.astral_dice.hanna_pass");
             }
         }

@@ -1,5 +1,7 @@
 package com.merlinkitsune.astral_dice.item.chip;
 
+import com.merlinkitsune.astral_dice.apiimpl.PackService;
+import com.merlinkitsune.starengine.api.astral.PackAccess.Kind;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.shop.ChipResearch;
@@ -21,11 +23,15 @@ public final class TransferRewards {
         });
     }
 
-    public static void onTransfer(Player sender, Player recipient) {
-        if (sender.level().isClientSide() || sender.getUUID().equals(recipient.getUUID())
-                || !CurioSlotUtil.hasDiceEquipped(sender)) return;
-        TransferRewards equipped = new TransferRewards(sender);
-        if (equipped.badge) FriendshipBadgeChipItem.reward(sender, recipient);
-        if (equipped.atm) AtmChipItem.reward(sender, recipient);
+    public static void onTransfer(Player sender, Player recipient, long amount) {
+        if (sender.level().isClientSide() || amount <= 0 || sender.getUUID().equals(recipient.getUUID())) return;
+        if (CurioSlotUtil.hasDiceEquipped(sender)) {
+            TransferRewards equipped = new TransferRewards(sender);
+            if (equipped.badge) FriendshipBadgeChipItem.reward(sender, recipient);
+            if (equipped.atm) AtmChipItem.reward(sender, recipient);
+        }
+        if (sender instanceof net.minecraft.server.level.ServerPlayer server) {
+            PackService.emit(Kind.COIN_TRANSFERRED, server, recipient, "gameplay", amount);
+        }
     }
 }

@@ -115,8 +115,8 @@ public final class EventChoiceManager {
     /** 两次独立抽取，允许重复。刷新只替换当前候选，沿用会话和绝对截止时间。 */
     private static void draw(ServerPlayer player, List<AstralEvent> pool, int token, long expireTick,
                              EventChoicePage page) {
-        AstralEvent first = pool.get(player.getRandom().nextInt(pool.size()));
-        AstralEvent second = pool.get(player.getRandom().nextInt(pool.size()));
+        AstralEvent first = AstralEventRegistry.pick(pool, player.getRandom());
+        AstralEvent second = AstralEventRegistry.pick(pool, player.getRandom());
         Session session = new Session(token, first.id(), second.id(), expireTick, page);
         SESSIONS.put(player.getUUID(), session);
         int remaining = (int) (expireTick - player.level().getGameTime());

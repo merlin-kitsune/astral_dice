@@ -3,6 +3,7 @@ package com.merlinkitsune.astral_dice.screen;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.PartyTerminalItem;
 import com.merlinkitsune.astral_dice.research.ResearchJournal;
+import com.merlinkitsune.astral_dice.research.PackResearch;
 import com.merlinkitsune.astral_dice.research.ResearchTasks;
 import com.merlinkitsune.astral_dice.research.ResearchTopic;
 import com.merlinkitsune.astral_dice.research.TerminalState;
@@ -78,7 +79,7 @@ public final class PartyTerminalMenu extends TerminalContainer {
         if (command < 36) {
             ItemStack incoming = inventory.getItem(command);
             ResearchTopic next = ResearchTopic.flashOf(incoming);
-            if (next == null || incoming.getCount() != 1 || !old.isEmpty() && topic == null) return false;
+            if (next == null || !PackResearch.terminalAllowed(next) || incoming.getCount() != 1 || !old.isEmpty() && topic == null) return false;
             PartyTerminalItem.store(terminal, incoming, next.ordinal() + 1);
             inventory.setItem(command, old);
             inventory.setChanged();
@@ -86,10 +87,12 @@ public final class PartyTerminalMenu extends TerminalContainer {
         }
 
         ResearchJournal journal = ResearchJournal.of(server);
-        if (command >= RECORD && command < RECEIVE) return journal.advanceRecording(command - RECORD);
+        if (command >= RECORD && command < RECEIVE) return PackResearch.terminalAllowed(ADVANCED) && journal.advanceRecording(command - RECORD);
         if (command == SKIP || command == RECEIVE && journal.recording() == 3) {
+            if (!PackResearch.terminalAllowed(ADVANCED)) return false;
+            boolean wasUnlocked = ADVANCED.permission.unlocked(server);
             if (!journal.receiveRecording()) return false;
-            ADVANCED.permission.grant(server);
+            PackResearch.completed(server, ADVANCED, wasUnlocked);
             return true;
         }
         if (topic == null) return false;
@@ -102,7 +105,7 @@ public final class PartyTerminalMenu extends TerminalContainer {
             inventory.setChanged();
             return true;
         }
-        if (topic.permission.unlocked(server) || journal.archived(topic) || topic == ADVANCED && journal.pending()) {
+        if (!PackResearch.terminalAllowed(topic) || topic.permission.unlocked(server) || journal.archived(topic) || topic == ADVANCED && journal.pending()) {
             return false;
         }
         if (command == SEEN + index) {
@@ -132,7 +135,7 @@ public final class PartyTerminalMenu extends TerminalContainer {
         if (command != CONFIRM + index || requested != topic || !journal.confirm(topic)) return false;
         PartyTerminalItem.store(terminal, ItemStack.EMPTY, 0);
         inventory.setChanged();
-        if (topic != ADVANCED) topic.permission.grant(server);
+        if (topic != ADVANCED) PackResearch.completed(server, topic, false);
         return true;
     }
 }

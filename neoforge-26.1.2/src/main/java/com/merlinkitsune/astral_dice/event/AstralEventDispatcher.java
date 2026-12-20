@@ -1,5 +1,7 @@
 package com.merlinkitsune.astral_dice.event;
 
+import com.merlinkitsune.astral_dice.apiimpl.PackService;
+import com.merlinkitsune.starengine.api.astral.PackAccess.Kind;
 import com.merlinkitsune.astral_dice.advancement.Adv;
 
 import com.merlinkitsune.astral_dice.item.sign.CardGivenHooks;
@@ -54,7 +56,7 @@ public final class AstralEventDispatcher {
             return false;
         }
         AstralEvent event = found.get();
-        if (!event.allows(source)) {
+        if (!AstralEventRegistry.enabled(event) || !event.allows(source)) {
             LOGGER.warn("AP_EVENT_SRC_DENIED: {}:src={}", eventId, source);
             return false;
         }
@@ -122,6 +124,9 @@ public final class AstralEventDispatcher {
             List<Player> bonusAudience = fullAudience ? settledTargets
                     : GlobalEventAudience.resolve(lvl, eventAudience, globalEvent);
             rewards.applyEventBonus(onlineTriggerer, bonusAudience, globalEvent);
+            if (globalEvent && onlineTriggerer != null) {
+                PackService.emit(Kind.GLOBAL_EVENT_TRIGGERED, onlineTriggerer, null, event.id().getPath(), settledTargets.size());
+            }
             if (globalEvent && onlineTriggerer != null && (source == AstralEventTrigger.ITEM_USE
                     || source == AstralEventTrigger.ACTIVE_SKILL)) Adv.award(onlineTriggerer, "n16");
             if (selectedAfterRefresh && onlineTriggerer != null) Adv.award(onlineTriggerer, "h05");

@@ -29,7 +29,7 @@ public class ExtraBatteryChipItem extends BaseChipItem {
         if (ticks <= 1L) return ticks;
         if (!isEquipped(player)) return ticks;
         // 保留原先向下取整的规则，避免二进制小数将整刻再截去一刻。
-        int keep = 100 - COOLDOWN_REDUCTION_PERCENT;
+        int keep = 100 - com.merlinkitsune.astral_dice.apiimpl.PackParameters.value(player, "chip", "extra_battery_chip", "reductionPercent", COOLDOWN_REDUCTION_PERCENT);
         return Math.max(1L, ticks / 100L * keep + ticks % 100L * keep / 100L);
     }
 }

@@ -126,4 +126,43 @@ public final class ResearchJournal {
             return entries.size();
         }
     }
+
+    // A receipt earned without a permission in a pack counts if the normal terminal returns.
+    int deferred() { return number(data, "deferred"); }
+
+    public boolean clearDeferred(int mask) {
+        int old = deferred();
+        if ((old & mask) == 0) return false;
+        data.putInt("deferred", old & ~mask);
+        return true;
+    }
+
+    void defer(ResearchTopic topic) {
+        data.putInt("deferred", deferred() | topic.bit());
+    }
+
+    boolean reset(ResearchTopic topic) {
+        boolean changed = accepted(topic) || seen(topic) || archived(topic) || topic == ResearchTopic.ADVANCED && pending();
+        if (!changed) return false;
+        clearDeferred(topic.bit());
+        data.remove(topic.id());
+        if (topic == ResearchTopic.ADVANCED) data.remove("recording");
+        for (String key : new String[]{"archive", "seen"}) data.putInt(key, number(data, key) & ~topic.bit());
+        return true;
+    }
+
+    boolean completeFromScript(ResearchTopic topic) {
+        if (archived(topic)) return false;
+        accept(topic);
+        Project p = project(topic);
+        for (int i = 0; i < topic.jobs(); i++) {
+            p.finish(i);
+            p.read(i);
+        }
+        if (!p.complete()) return false;
+        markSeen(topic);
+        if (topic == ResearchTopic.ADVANCED) data.remove("recording");
+        archive(topic);
+        return true;
+    }
 }

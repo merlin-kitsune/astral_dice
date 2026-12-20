@@ -44,7 +44,8 @@ public final class DonutCardItem extends BaseEffectCardItem {
     protected boolean tryApplyEffect(Level level, Player user, LivingEntity target, ItemStack stack) {
         if (!target.isAlive() || !TeamTargets.isFriendly(user, target)) return false;
         float amount = target.getHealth() <= target.getMaxHealth() * LOW_HEALTH_FRACTION
-                ? LOW_HEALTH_HEAL_AMOUNT : HEAL_AMOUNT;
+                ? com.merlinkitsune.astral_dice.apiimpl.PackParameters.value("card", "effect_card_donut", "lowHeal", (int) LOW_HEALTH_HEAL_AMOUNT)
+                : com.merlinkitsune.astral_dice.apiimpl.PackParameters.value("card", "effect_card_donut", "heal", (int) HEAL_AMOUNT);
         float before = target.getHealth();
         var issuer = com.merlinkitsune.astral_dice.item.sign.Permissions.healWithCredit(user, target, amount + EmaSignItem.cardHealingBonus(user, target));
         CardGoals.donut(user, target, before, issuer);
