@@ -30,7 +30,6 @@ import com.merlinkitsune.astral_dice.component.WeaponEnhancement;
 import com.merlinkitsune.astral_dice.network.DamageNumberPayload;
 import com.merlinkitsune.astral_dice.effect.BerserkEffect;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
-import com.merlinkitsune.astral_dice.item.ModTags;
 import com.merlinkitsune.astral_dice.item.sign.LinglingSignManager;
 import com.merlinkitsune.astral_dice.resource.ResourceConversion;
 import com.merlinkitsune.astral_dice.item.sign.MosesSignItem;
@@ -1586,7 +1585,7 @@ public class DiceCombatEvents {
     }
 
     private static boolean isMeleeWeapon(ItemStack held) {
-        return DiceCombatWeapons.isMeleeWeapon(held, false, ModTags.Items.DICE_COMBAT_TOOLS);
+        return DiceCombatWeapons.isMeleeWeapon(held, false);
     }
 
     /**

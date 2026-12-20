@@ -5,6 +5,9 @@
     "minecraft:mob_attack",
     "minecraft:mob_attack_no_aggro",
     "minecraft:sting",
+    { "id": "minecraft:spear", "required": false },
+    { "id": "minecraft:mace_smash", "required": false },
+    { "id": "mounts_of_mayhem:spear_damage", "required": false },
     { "id": "#minecraft:is_player_attack", "required": false }
   ]
 }

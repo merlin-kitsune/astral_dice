@@ -21,7 +21,10 @@ public final class ModTags {
     public static final class Items {
         public static final TagKey<Item> DICE_COMBAT_TOOLS =
                 ItemTags.create(Identifier.fromNamespaceAndPath(AstralDiceMod.MODID, "dice_combat_tools"));
-
+        public static final TagKey<Item> DICE_COMBAT_WEAPONS =
+                ItemTags.create(Identifier.fromNamespaceAndPath(AstralDiceMod.MODID, "dice_combat_weapons"));
+        public static final TagKey<Item> DICE_COMBAT_EXTRA_WEAPONS =
+                ItemTags.create(Identifier.fromNamespaceAndPath(AstralDiceMod.MODID, "dice_combat_extra_weapons"));
 
         private Items() {
         }

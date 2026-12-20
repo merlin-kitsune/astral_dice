@@ -1,0 +1,26 @@
+{
+  "replace": false,
+  "values": [
+    "#minecraft:swords",
+    "minecraft:trident",
+    { "id": "minecraft:mace", "required": false },
+    { "id": "#minecraft:mace", "required": false },
+    { "id": "#minecraft:maces", "required": false },
+    { "id": "#minecraft:spears", "required": false },
+    { "id": "minecraft:wooden_spear", "required": false },
+    { "id": "minecraft:stone_spear", "required": false },
+    { "id": "minecraft:copper_spear", "required": false },
+    { "id": "minecraft:iron_spear", "required": false },
+    { "id": "minecraft:golden_spear", "required": false },
+    { "id": "minecraft:diamond_spear", "required": false },
+    { "id": "minecraft:netherite_spear", "required": false },
+    { "id": "#c:tools/melee_weapon", "required": false },
+    { "id": "#c:tools/trident", "required": false },
+    { "id": "#c:tools/mace", "required": false },
+    { "id": "#c:tools/spear", "required": false },
+    { "id": "#forge:tools/swords", "required": false },
+    { "id": "#forge:tools/tridents", "required": false },
+    { "id": "#forge:tools/maces", "required": false },
+    { "id": "#forge:tools/spears", "required": false }
+  ]
+}

@@ -25,7 +25,6 @@ import com.merlinkitsune.astral_dice.component.ModDataComponents;
 import com.merlinkitsune.astral_dice.component.WeaponEnhancement;
 import com.merlinkitsune.astral_dice.effect.BerserkEffect;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
-import com.merlinkitsune.astral_dice.item.ModTags;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.item.CounterStateManager;
 import com.merlinkitsune.astral_dice.item.sign.MosesSignItem;
@@ -1631,7 +1630,7 @@ public class DiceCombatEvents {
     }
 
     private static boolean isMeleeWeapon(ItemStack held) {
-        return DiceCombatWeapons.isMeleeWeapon(held, held.getItem() instanceof DiggerItem, ModTags.Items.DICE_COMBAT_TOOLS);
+        return DiceCombatWeapons.isMeleeWeapon(held, held.getItem() instanceof DiggerItem);
     }
 
     /**

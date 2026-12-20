@@ -1,0 +1,10 @@
+{
+  "replace": false,
+  "values": [
+    { "id": "enigmaticlegacy:eldritch_pan", "required": false },
+    { "id": "enigmaticdelicacy:voracious_pan", "required": false },
+    { "id": "kaleidoscope_cookery:pot", "required": false },
+    { "id": "mace_backport:mace", "required": false },
+    { "id": "mace_port:mace", "required": false }
+  ]
+}

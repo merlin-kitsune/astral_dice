@@ -1,14 +1,14 @@
 package com.merlinkitsune.astral_dice.combat;
 
+import com.merlinkitsune.astral_dice.AstralDiceMod;
+import com.merlinkitsune.astral_dice.item.ModTags;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.tags.ItemTags;
-import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.BrushItem;
 import net.minecraft.world.item.BucketItem;
 import net.minecraft.world.item.FishingRodItem;
 import net.minecraft.world.item.FlintAndSteelItem;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ProjectileWeaponItem;
@@ -17,22 +17,8 @@ import net.minecraft.world.item.SpyglassItem;
 
 import java.util.Set;
 
-/** 骰战和反击共用的近战武器判定。 */
+/** 玩家与注册参战生物主动发起骰战时的主手武器判定。 */
 final class DiceCombatWeapons {
-
-    // 锅也可能是工具或 BlockItem，先按注册名放行。
-    private static final Set<String> SPECIAL_MELEE_WEAPONS = Set.of(
-            "enigmaticlegacy:eldritch_pan",
-            "enigmaticdelicacy:voracious_pan",
-            "kaleidoscope_cookery:pot");
-
-    private static final Set<String> UTILITY_TOOL_TAGS = Set.of(
-            "c:tools/brush",
-            "c:tools/fishing_rod",
-            "c:tools/igniter",
-            "c:tools/shear",
-            "c:tools/wrench",
-            "forge:tools/fishing_rods");
 
     private static final Set<String> FIREARM_ITEM_NAMESPACES = Set.of(
             "tacz", "bf", "irons_artifice", "immersiveengineering", "pneumaticcraft",
@@ -45,31 +31,26 @@ final class DiceCombatWeapons {
     private DiceCombatWeapons() {
     }
 
-    static boolean isMeleeWeapon(ItemStack stack, boolean isDiggerItem, TagKey<Item> toolTag) {
-        var item = stack.getItem();
-        boolean isTool = isDiggerItem || item instanceof BucketItem || item instanceof SpyglassItem || stack.is(toolTag);
-        return isMeleeWeapon(stack, isTool);
-    }
-
     static boolean isMeleeWeapon(ItemStack stack, boolean isDiggerItem) {
-        if (stack.isEmpty()) return false;
+        if (stack == null || stack.isEmpty()) return false;
+        boolean extra = stack.is(ModTags.Items.DICE_COMBAT_EXTRA_WEAPONS);
+        if (!extra && !stack.is(ModTags.Items.DICE_COMBAT_WEAPONS)) return false;
+
         var item = stack.getItem();
         var id = BuiltInRegistries.ITEM.getKey(item);
-        if (id != null && SPECIAL_MELEE_WEAPONS.contains(id.toString())) return true;
-        if (isDiggerItem || stack.is(Items.SHIELD)
-                || item instanceof ProjectileWeaponItem || item instanceof BlockItem) {
+        if (id == null || AstralDiceMod.MODID.equals(id.getNamespace()) || isFirearm(id.getNamespace(), id.toString())) {
             return false;
         }
-        if (stack.is(ItemTags.AXES) || stack.is(ItemTags.PICKAXES)
+        // 补充名单允许明确指定的锅类武器兼具工具或方块属性。
+        if (extra) return true;
+        // c:tools/melee_weapon 同时收录了斧，普通工具仍按工具处理。
+        return !(isDiggerItem || stack.is(ModTags.Items.DICE_COMBAT_TOOLS)
+                || stack.is(ItemTags.AXES) || stack.is(ItemTags.PICKAXES)
                 || stack.is(ItemTags.SHOVELS) || stack.is(ItemTags.HOES)
+                || stack.is(Items.SHIELD) || item instanceof ProjectileWeaponItem
+                || item instanceof BlockItem || item instanceof BucketItem || item instanceof SpyglassItem
                 || item instanceof ShearsItem || item instanceof FishingRodItem
-                || item instanceof FlintAndSteelItem || item instanceof BrushItem) {
-            return false;
-        }
-        if (item.builtInRegistryHolder().tags().anyMatch(tag -> UTILITY_TOOL_TAGS.contains(tag.location().toString()))) {
-            return false;
-        }
-        return id == null || !isFirearm(id.getNamespace(), id.toString());
+                || item instanceof FlintAndSteelItem || item instanceof BrushItem);
     }
 
     static boolean isFirearmItem(ItemStack stack) {

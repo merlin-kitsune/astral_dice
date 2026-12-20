@@ -133,35 +133,57 @@ def check_melee(ev, errors):
     java = source(COMMON / "combat/DiceCombatWeapons.java")
     compare(errors, "命名空间", literals(java, "FIREARM_ITEM_NAMESPACES"), ev["namespaceWideExclusion"])
     compare(errors, "物品 ID", literals(java, "FIREARM_ITEM_IDS"), ev["itemIdExclusion"])
-    missing = PANS - set(literals(java, "SPECIAL_MELEE_WEAPONS"))
-    if missing:
-        errors.append("缺少特殊锅 " + str(sorted(missing)))
+    tags = ROOT / "common/src/main/resources/data/astral_dice/tags"
+    melee_types = json.loads((tags / "damage_type/melee.json").read_text(encoding="utf-8"))["values"]
+    for damage_id in ("minecraft:spear", "minecraft:mace_smash", "mounts_of_mayhem:spear_damage"):
+        if {"id": damage_id, "required": False} not in melee_types:
+            errors.append("长矛或重锤缺少可选的近战伤害类型 " + damage_id)
+    required = {"#minecraft:swords", "minecraft:trident"}
+    spears = {"minecraft:" + material + "_spear" for material in
+              ("wooden", "stone", "copper", "iron", "golden", "diamond", "netherite")}
+    expected = {
+        "dice_combat_weapons": required | spears | {"minecraft:mace", "#minecraft:spears", "#c:tools/melee_weapon"},
+        "dice_combat_extra_weapons": PANS | {"mace_port:mace", "mace_backport:mace"},
+    }
+    for name, wanted in expected.items():
+        forge, neo = [json.loads((tags / folder / (name + ".json")).read_text(encoding="utf-8"))
+                      for folder in ("items", "item")]
+        if forge != neo:
+            errors.append(name + " 两种标签目录内容不一致")
+        values = neo["values"]
+        ids = {v if isinstance(v, str) else v["id"] for v in values}
+        if wanted - ids:
+            errors.append(name + " 缺少 " + str(sorted(wanted - ids)))
+        for value in values:
+            if isinstance(value, str) and value in required:
+                continue
+            if not isinstance(value, dict) or value.get("required") is not False:
+                errors.append(name + " 可选武器或标签不能阻止低版本加载 " + str(value))
+        if any(i.startswith(("astral_dice:", "#astral_dice:")) for i in ids):
+            errors.append(name + " 不能把本模组的卡牌、立牌等物品加入武器名单")
 
-    signature = r"static\s+boolean\s+isMeleeWeapon\(\s*ItemStack\s+stack,\s*boolean\s+isDiggerItem"
-    tagged = method(java, signature + r",\s*TagKey<Item>\s+toolTag\s*\)")
-    melee = method(java, signature + r"\s*\)")
-    tool_checks = ("boolean isTool = isDiggerItem || item instanceof BucketItem "
-                   "|| item instanceof SpyglassItem || stack.is(toolTag);")
-    if compact(tool_checks) not in tagged or compact("return isMeleeWeapon(stack, isTool);") not in tagged:
-        errors.append("工具标签和额外工具判定未交给共用近战入口")
-
-    empty = melee.find(compact("if (stack.isEmpty()) return false;"))
-    pans = melee.find(compact("if (id != null && SPECIAL_MELEE_WEAPONS.contains(id.toString())) return true;"))
-    final = melee.find(compact("return id == null || !isFirearm(id.getNamespace(), id.toString());"))
-    if not 0 <= empty < pans < final:
-        errors.append("近战判定须按空手、特殊锅、普通排除项、枪械的顺序执行")
-        return
-    reject = re.findall(r"if\(([^;{}]+?)\)(?:\{returnfalse;\}|returnfalse;)", melee[pans:final])
+    melee = method(java, r"static\s+boolean\s+isMeleeWeapon\([^)]*\)")
+    gates = (
+        "if (stack == null || stack.isEmpty()) return false;",
+        "boolean extra = stack.is(ModTags.Items.DICE_COMBAT_EXTRA_WEAPONS);",
+        "if (!extra && !stack.is(ModTags.Items.DICE_COMBAT_WEAPONS)) return false;",
+        "AstralDiceMod.MODID.equals(id.getNamespace()) || isFirearm(id.getNamespace(), id.toString())",
+        "if (extra) return true;",
+        "return !(isDiggerItem || stack.is(ModTags.Items.DICE_COMBAT_TOOLS)",
+    )
+    positions = [melee.find(compact(test)) for test in gates]
+    if min(positions) < 0 or positions != sorted(positions):
+        errors.append("近战判定须先通过武器白名单，排除卡牌与枪械，再区分补充武器与普通工具")
     exclusions = (
-        "isDiggerItem||stack.is(Items.SHIELD)", "item instanceof ProjectileWeaponItem",
-        "item instanceof BlockItem", "stack.is(ItemTags.AXES)", "stack.is(ItemTags.PICKAXES)",
-        "stack.is(ItemTags.SHOVELS)", "stack.is(ItemTags.HOES)", "item instanceof ShearsItem",
-        "item instanceof FishingRodItem", "item instanceof FlintAndSteelItem", "item instanceof BrushItem",
-        "UTILITY_TOOL_TAGS.contains(tag.location().toString())",
+        "stack.is(Items.SHIELD)", "item instanceof ProjectileWeaponItem", "item instanceof BlockItem",
+        "stack.is(ItemTags.AXES)", "stack.is(ItemTags.PICKAXES)", "stack.is(ItemTags.SHOVELS)",
+        "stack.is(ItemTags.HOES)", "item instanceof ShearsItem", "item instanceof FishingRodItem",
+        "item instanceof FlintAndSteelItem", "item instanceof BrushItem",
+        "item instanceof BucketItem", "item instanceof SpyglassItem",
     )
     for test in exclusions:
-        if not any(compact(test) in condition for condition in reject):
-            errors.append("特殊锅放行后缺少排除条件 " + test)
+        if compact(test) not in melee[positions[-1]:]:
+            errors.append("通用近战标签缺少排除条件 " + test)
     item_check = method(java, r"static\s+boolean\s+isFirearm\([^)]*\)")
     if compact("return FIREARM_ITEM_NAMESPACES.contains(namespace) || FIREARM_ITEM_IDS.contains(id);") not in item_check:
         errors.append("枪械物品判定未使用命名空间和物品 ID 两张表")
@@ -180,9 +202,19 @@ def check_line(line, ev, errors):
     calls = (
         "return DiceCombatWeapons.isFirearmItem(stack);",
         "return isMeleeWeapon(player.getMainHandItem());",
-        "return DiceCombatWeapons.isMeleeWeapon(held, " + mining + ", ModTags.Items.DICE_COMBAT_TOOLS);",
+        "return DiceCombatWeapons.isMeleeWeapon(held, " + mining + ");",
         "attacker -> isMeleeWeapon(attacker.getMainHandItem()), DiceCombatEvents::findEquippedDie",
     )
+    item_tags = source(combat.parent / "item/ModTags.java")
+    for tag in ("dice_combat_weapons", "dice_combat_extra_weapons", "dice_combat_tools"):
+        if tag.upper() not in item_tags or '"' + tag + '"' not in item_tags:
+            errors.append(line + " 未绑定武器判定标签 " + tag)
+    # 手持活体书页挥击应走普通近战，正常出牌仍由书页飞行命中结算。
+    page = source(combat.parent / "item/card/LivingPageItem.java")
+    flight = source(combat.parent / "event/LivingPageFlightScheduler.java")
+    if ("LivingPageFlightScheduler.launch(" not in page or "ModDamageTypes.cardSpell(" not in flight
+            or "LivingPageImpact.resolve(" not in flight):
+        errors.append(line + " 活体书页出牌未走效果牌伤害路径")
     body = compact(dice)
     for call in calls:
         if compact(call) not in body:
