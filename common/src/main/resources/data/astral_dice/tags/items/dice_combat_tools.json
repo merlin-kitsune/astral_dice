@@ -1,6 +1,9 @@
 {
   "replace": false,
   "values": [
+    "#minecraft:pickaxes",
+    "#minecraft:shovels",
+    "#minecraft:hoes",
     "minecraft:shears",
     "minecraft:fishing_rod",
     "minecraft:flint_and_steel",

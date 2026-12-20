@@ -4,6 +4,7 @@ import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.astral_dice.item.ModTags;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.tags.ItemTags;
+import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.BrushItem;
 import net.minecraft.world.item.BucketItem;
@@ -16,6 +17,7 @@ import net.minecraft.world.item.ShearsItem;
 import net.minecraft.world.item.SpyglassItem;
 
 import java.util.Set;
+import java.util.function.Predicate;
 
 /** 玩家与注册参战生物主动发起骰战时的主手武器判定。 */
 final class DiceCombatWeapons {
@@ -31,26 +33,29 @@ final class DiceCombatWeapons {
     private DiceCombatWeapons() {
     }
 
-    static boolean isMeleeWeapon(ItemStack stack, boolean isDiggerItem) {
+    static boolean isMeleeWeapon(ItemStack stack, boolean isDiggerItem, Predicate<ItemStack> hasMeleeToolAction) {
         if (stack == null || stack.isEmpty()) return false;
-        boolean extra = stack.is(ModTags.Items.DICE_COMBAT_EXTRA_WEAPONS);
-        if (!extra && !stack.is(ModTags.Items.DICE_COMBAT_WEAPONS)) return false;
-
         var item = stack.getItem();
         var id = BuiltInRegistries.ITEM.getKey(item);
         if (id == null || AstralDiceMod.MODID.equals(id.getNamespace()) || isFirearm(id.getNamespace(), id.toString())) {
             return false;
         }
-        // 补充名单允许明确指定的锅类武器兼具工具或方块属性。
-        if (extra) return true;
-        // c:tools/melee_weapon 同时收录了斧，普通工具仍按工具处理。
-        return !(isDiggerItem || stack.is(ModTags.Items.DICE_COMBAT_TOOLS)
-                || stack.is(ItemTags.AXES) || stack.is(ItemTags.PICKAXES)
-                || stack.is(ItemTags.SHOVELS) || stack.is(ItemTags.HOES)
-                || stack.is(Items.SHIELD) || item instanceof ProjectileWeaponItem
+
+        // 明确指定的特殊武器可以兼具方块或工具属性。
+        if (stack.is(ModTags.Items.DICE_COMBAT_EXTRA_WEAPONS)) return true;
+        if (stack.is(Items.SHIELD) || item instanceof ProjectileWeaponItem
                 || item instanceof BlockItem || item instanceof BucketItem || item instanceof SpyglassItem
                 || item instanceof ShearsItem || item instanceof FishingRodItem
-                || item instanceof FlintAndSteelItem || item instanceof BrushItem);
+                || item instanceof FlintAndSteelItem || item instanceof BrushItem) {
+            return false;
+        }
+
+        // 部分模组将整套工具（包括镐和扳手）都加入通用近战标签。发生冲突时须有独立的武器或复合工具证据。
+        if (item instanceof AxeItem) return true;
+        if (!isDiggerItem && stack.is(ModTags.Items.DICE_COMBAT_WEAPONS)
+                && !stack.is(ModTags.Items.DICE_COMBAT_TOOLS)) return true;
+        if (stack.is(ItemTags.AXES) && stack.is(ItemTags.PICKAXES) && stack.is(ItemTags.SHOVELS)) return true;
+        return hasMeleeToolAction.test(stack);
     }
 
     static boolean isFirearmItem(ItemStack stack) {

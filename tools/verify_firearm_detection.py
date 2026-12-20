@@ -28,7 +28,10 @@ DEFAULT_JARS = ROOT / "temp/t04/mods"
 LINES = ("forge-1.20.1", "neoforge-1.21.1", "neoforge-26.1.2")
 JAVA = Path("src/main/java/com/merlinkitsune/astral_dice")
 COMMON = ROOT / "common" / JAVA
-PANS = {"enigmaticlegacy:eldritch_pan", "enigmaticdelicacy:voracious_pan", "kaleidoscope_cookery:pot"}
+TINKER_WEAPONS = {
+    "sword", "dagger", "hand_axe", "mattock", "cleaver", "sledge_hammer", "broad_axe",
+    "javelin", "battlesign", "swasher", "minotaur_axe",
+}
 # Required inheritance chain, from the Minecraft base outward. Keep it independent of the manifest.
 CONTROL_CLASSES = {
     "supplementaries:slingshot": ("net.mehvahdjukaar.supplementaries.common.items.SlingshotItem",),
@@ -138,13 +141,28 @@ def check_melee(ev, errors):
     for damage_id in ("minecraft:spear", "minecraft:mace_smash", "mounts_of_mayhem:spear_damage"):
         if {"id": damage_id, "required": False} not in melee_types:
             errors.append("长矛或重锤缺少可选的近战伤害类型 " + damage_id)
-    required = {"#minecraft:swords", "minecraft:trident"}
+    if any((entry if isinstance(entry, str) else entry["id"]) in
+           {"tconstruct:thrown_tool", "tconstruct:melee_thrown_tool"} for entry in melee_types):
+        errors.append("匠魂投掷物不能加入近战伤害标签")
+    required = {"#minecraft:swords", "#minecraft:axes", "minecraft:trident"}
     spears = {"minecraft:" + material + "_spear" for material in
               ("wooden", "stone", "copper", "iron", "golden", "diamond", "netherite")}
     expected = {
-        "dice_combat_weapons": required | spears | {"minecraft:mace", "#minecraft:spears", "#c:tools/melee_weapon"},
-        "dice_combat_extra_weapons": PANS | {"mace_port:mace", "mace_backport:mace"},
+        "dice_combat_weapons": required | spears | {
+            "minecraft:mace", "#minecraft:spears", "#c:tools/melee_weapon", "#c:tools/axe",
+            "#forge:tools/axes", "#c:tools/axes",
+        },
+        "dice_combat_extra_weapons": {"tconstruct:" + tool for tool in TINKER_WEAPONS} | {
+            "enigmaticlegacy:eldritch_pan", "enigmaticdelicacy:voracious_pan",
+            "mace_port:mace", "mace_backport:mace", "mekanism:meka_tool", "mekanism:atomic_disassembler",
+            "#forge:tools/paxels", "#c:tools/paxel", "#cucumber:paxels",
+            "#farmersdelight:tools/knives", "#kaleidoscope_cookery:kitchen_knife",
+        },
+        "dice_combat_tools": {"#minecraft:pickaxes", "#minecraft:shovels", "#minecraft:hoes"},
     }
+    forbidden = {"kaleidoscope_cookery:pot", "#tconstruct:modifiable/melee/weapon",
+                 "#tconstruct:modifiable/harvest/primary", "#c:tools/mining_tool",
+                 "#minecraft:pickaxes", "#minecraft:shovels", "#minecraft:hoes"}
     for name, wanted in expected.items():
         forge, neo = [json.loads((tags / folder / (name + ".json")).read_text(encoding="utf-8"))
                       for folder in ("items", "item")]
@@ -154,8 +172,11 @@ def check_melee(ev, errors):
         ids = {v if isinstance(v, str) else v["id"] for v in values}
         if wanted - ids:
             errors.append(name + " 缺少 " + str(sorted(wanted - ids)))
+        if name != "dice_combat_tools" and ids & forbidden:
+            errors.append(name + " 混入炒锅或宽泛工具标签 " + str(sorted(ids & forbidden)))
         for value in values:
-            if isinstance(value, str) and value in required:
+            if isinstance(value, str) and (value in required or
+                                           (name == "dice_combat_tools" and value.startswith(("minecraft:", "#minecraft:")))):
                 continue
             if not isinstance(value, dict) or value.get("required") is not False:
                 errors.append(name + " 可选武器或标签不能阻止低版本加载 " + str(value))
@@ -165,24 +186,25 @@ def check_melee(ev, errors):
     melee = method(java, r"static\s+boolean\s+isMeleeWeapon\([^)]*\)")
     gates = (
         "if (stack == null || stack.isEmpty()) return false;",
-        "boolean extra = stack.is(ModTags.Items.DICE_COMBAT_EXTRA_WEAPONS);",
-        "if (!extra && !stack.is(ModTags.Items.DICE_COMBAT_WEAPONS)) return false;",
         "AstralDiceMod.MODID.equals(id.getNamespace()) || isFirearm(id.getNamespace(), id.toString())",
-        "if (extra) return true;",
-        "return !(isDiggerItem || stack.is(ModTags.Items.DICE_COMBAT_TOOLS)",
+        "if (stack.is(ModTags.Items.DICE_COMBAT_EXTRA_WEAPONS)) return true;",
+        "if (stack.is(Items.SHIELD) || item instanceof ProjectileWeaponItem",
+        "if (item instanceof AxeItem) return true;",
+        "if (!isDiggerItem && stack.is(ModTags.Items.DICE_COMBAT_WEAPONS) && !stack.is(ModTags.Items.DICE_COMBAT_TOOLS)) return true;",
+        "if (stack.is(ItemTags.AXES) && stack.is(ItemTags.PICKAXES) && stack.is(ItemTags.SHOVELS)) return true;",
+        "return hasMeleeToolAction.test(stack);",
     )
     positions = [melee.find(compact(test)) for test in gates]
     if min(positions) < 0 or positions != sorted(positions):
-        errors.append("近战判定须先通过武器白名单，排除卡牌与枪械，再区分补充武器与普通工具")
+        errors.append("应先排除本模组物品与枪械，再依次检查补充名单、物品类型、武器标签与组合工具动作")
     exclusions = (
         "stack.is(Items.SHIELD)", "item instanceof ProjectileWeaponItem", "item instanceof BlockItem",
-        "stack.is(ItemTags.AXES)", "stack.is(ItemTags.PICKAXES)", "stack.is(ItemTags.SHOVELS)",
-        "stack.is(ItemTags.HOES)", "item instanceof ShearsItem", "item instanceof FishingRodItem",
+        "item instanceof ShearsItem", "item instanceof FishingRodItem",
         "item instanceof FlintAndSteelItem", "item instanceof BrushItem",
         "item instanceof BucketItem", "item instanceof SpyglassItem",
     )
     for test in exclusions:
-        if compact(test) not in melee[positions[-1]:]:
+        if compact(test) not in melee[positions[3]:positions[4]]:
             errors.append("通用近战标签缺少排除条件 " + test)
     item_check = method(java, r"static\s+boolean\s+isFirearm\([^)]*\)")
     if compact("return FIREARM_ITEM_NAMESPACES.contains(namespace) || FIREARM_ITEM_IDS.contains(id);") not in item_check:
@@ -198,11 +220,18 @@ def check_line(line, ev, errors):
     fallback = method(spell, r"static\s+boolean\s+matchesFirearmFallback\([^)]*\)")
     if "FIREARM_PROJECTILE_PACKAGES" not in fallback or "cls.startsWith(pkg)" not in fallback:
         errors.append(line + " 未使用弹丸包名前缀")
-    mining = "false" if line == "neoforge-26.1.2" else "held.getItem() instanceof DiggerItem"
+    tool = method(dice, r"private\s+static\s+boolean\s+isMeleeWeapon\(ItemStack held\)")
+    actions = "ToolActions" if line == "forge-1.20.1" else "ItemAbilities"
+    pair = ("AXE_STRIP", "SHOVEL_FLATTEN") if line == "neoforge-26.1.2" else ("AXE_DIG", "PICKAXE_DIG")
+    combo = " && ".join(f"stack.canPerformAction({actions}.{a})" for a in pair)
+    expected = f"return tool && (stack.canPerformAction({actions}.SWORD_SWEEP) || ({combo}));"
+    if "stack.is(ModTags.Items.DICE_COMBAT_TOOLS)" not in tool or compact(expected) not in tool:
+        errors.append(line + " 未命中武器标签时，工具须能横扫或同时支持两种动作 " + str(pair))
+    digger = "false" if line == "neoforge-26.1.2" else "held != null && held.getItem() instanceof DiggerItem"
     calls = (
         "return DiceCombatWeapons.isFirearmItem(stack);",
         "return isMeleeWeapon(player.getMainHandItem());",
-        "return DiceCombatWeapons.isMeleeWeapon(held, " + mining + ");",
+        "return DiceCombatWeapons.isMeleeWeapon(held, " + digger + ", stack ->",
         "attacker -> isMeleeWeapon(attacker.getMainHandItem()), DiceCombatEvents::findEquippedDie",
     )
     item_tags = source(combat.parent / "item/ModTags.java")

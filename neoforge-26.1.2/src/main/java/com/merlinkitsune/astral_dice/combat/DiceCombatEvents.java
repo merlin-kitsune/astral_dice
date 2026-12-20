@@ -50,6 +50,7 @@ import com.merlinkitsune.astral_dice.item.chip.FlashlightBurstChipItem;
 import com.merlinkitsune.astral_dice.item.chip.SensorChipItem;
 import com.merlinkitsune.astral_dice.item.sign.SignHookDispatcher;
 import com.merlinkitsune.astral_dice.item.ModItems;
+import com.merlinkitsune.astral_dice.item.ModTags;
 import com.merlinkitsune.astral_dice.event.WeirdDiceHandler;
 import com.merlinkitsune.astral_dice.event.CrimsonDiceHandler;
 import com.merlinkitsune.astral_dice.item.sign.PadmanSignItem;
@@ -99,6 +100,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.AnvilUpdateEvent;
 import net.neoforged.neoforge.event.LootTableLoadEvent;
 import net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent;
+import net.neoforged.neoforge.common.ItemAbilities;
 import net.neoforged.neoforge.common.damagesource.DamageContainer;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
@@ -1585,7 +1587,13 @@ public class DiceCombatEvents {
     }
 
     private static boolean isMeleeWeapon(ItemStack held) {
-        return DiceCombatWeapons.isMeleeWeapon(held, false);
+        // 26.1 不再提供采掘动作，改用原木去皮和铲平的组合。
+        return DiceCombatWeapons.isMeleeWeapon(held, false, stack -> {
+            boolean tool = stack.is(ModTags.Items.DICE_COMBAT_TOOLS) || stack.has(DataComponents.TOOL);
+            return tool && (stack.canPerformAction(ItemAbilities.SWORD_SWEEP)
+                    || (stack.canPerformAction(ItemAbilities.AXE_STRIP)
+                            && stack.canPerformAction(ItemAbilities.SHOVEL_FLATTEN)));
+        });
     }
 
     /**

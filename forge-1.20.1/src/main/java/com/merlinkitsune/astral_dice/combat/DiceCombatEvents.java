@@ -41,6 +41,7 @@ import com.merlinkitsune.astral_dice.item.MarkManager;
 import com.merlinkitsune.astral_dice.item.StarLightManager;
 import com.merlinkitsune.astral_dice.item.sign.MisakiSignItem;
 import com.merlinkitsune.astral_dice.item.ModItems;
+import com.merlinkitsune.astral_dice.item.ModTags;
 import net.minecraft.ChatFormatting;
 import com.merlinkitsune.starengine.api.astral.combat.CombatStatHooks;
 import com.merlinkitsune.starengine.api.astral.combat.CombatStatContext;
@@ -71,6 +72,7 @@ import net.minecraft.world.item.DiggerItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
+import net.minecraftforge.common.ToolActions;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import org.slf4j.Logger;
@@ -1843,7 +1845,12 @@ public class DiceCombatEvents {
     }
 
     private static boolean isMeleeWeapon(ItemStack held) {
-        return DiceCombatWeapons.isMeleeWeapon(held, held.getItem() instanceof DiggerItem);
+        return DiceCombatWeapons.isMeleeWeapon(held, held != null && held.getItem() instanceof DiggerItem, stack -> {
+            boolean tool = stack.is(ModTags.Items.DICE_COMBAT_TOOLS) || stack.getItem() instanceof DiggerItem;
+            return tool && (stack.canPerformAction(ToolActions.SWORD_SWEEP)
+                    || (stack.canPerformAction(ToolActions.AXE_DIG)
+                            && stack.canPerformAction(ToolActions.PICKAXE_DIG)));
+        });
     }
 
     /**

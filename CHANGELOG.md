@@ -6,7 +6,7 @@
 
 ## 2.0.0-pre.1
 
-- Fixed melee hits with Living Page and other non-weapons triggering dice battles. All three versions now check a main-hand weapon allowlist that includes spears, maces and explicitly listed special weapons.
+- Fixed Living Page and other non-weapons triggering dice battles. The main-hand allowlist supports spears, maces, axes, paxels and other hybrid tools, selected Tinkers' Construct weapons, Farmer's Delight knives and Kaleidoscope Cookery kitchen knives. Thrown javelins and the cooking wok do not trigger dice battles.
 - Crafting a higher-tier die resets it to 0 stars and returns its cards to your inventory. Same-tier variants keep stars and cards. Anvil upgrades cost 10 XP levels per star by default.
 - Add modpack controls for research, combat, shops, selected item parameters and public events. Expose resource awards and settlement notifications through StarEngine.
 

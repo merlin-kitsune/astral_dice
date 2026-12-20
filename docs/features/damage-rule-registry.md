@@ -31,8 +31,15 @@
 
 主动近战只检查主手。手持活体书页等卡牌、筹码、骰子、立牌或材料挥击走普通近战，不掷骰、不触发骰神赐福。正常使用活体书页仍按效果牌命中结算。物品名称和攻击力修饰器都不能单独取得骰战资格。
 
-- `astral_dice:dice_combat_weapons` 收录剑、三叉戟、重锤、长矛和通用近战武器标签。普通工具、盾牌、远程武器与方块仍排除。三线均接受 `#minecraft:spears` 和 7 个原版长矛 ID，旧版缺少的物品和标签均为可选项。近战伤害标签还接受 `minecraft:spear`、`minecraft:mace_smash` 与 `mounts_of_mayhem:spear_damage`。三叉戟投掷仍按远程结算。
-- `astral_dice:dice_combat_extra_weapons` 是补充白名单，用于特殊锅、移植重锤等。整合包可将物品 ID 追加到 `data/astral_dice/tags/items/dice_combat_extra_weapons.json`（1.20.1）或 `data/astral_dice/tags/item/dice_combat_extra_weapons.json`（1.21.1、26.1.2），使用 `"replace": false` 保留默认项。补充名单允许工具或方块作为特殊武器，但本模组物品与已识别的枪械仍不能发起骰战。
+判断主手时先排除空手、本模组物品和已识别的枪械。其余物品按下列顺序判断。
+
+1. `#astral_dice:dice_combat_extra_weapons` 明确放行特殊武器，包括神秘遗物系列的两种锅、移植重锤、镐尖斧、农夫乐事的小刀、森罗物语的菜刀、MEK 的 Meka 工具和原子分解机，以及匠魂 3 的剑、匕首、短柄斧、鹤嘴锄、劈刀、大锤、板斧、标枪、战斗牌子、喷流刃和米诺陶战斧。森罗物语的炒锅不在名单内。
+2. 排除盾牌、弓弩类、方块物品、钓竿等日用品，再检查 `#astral_dice:dice_combat_weapons` 和 `AxeItem`。支持剑、斧、三叉戟、重锤和长矛。若同时命中普通工具标签或继承 `DiggerItem`，仅凭武器标签不够，还需满足斧类、复合工具或下述动作条件。同时具有斧、镐、锹三种标签的工具按镐尖斧处理。
+3. 对尚未命中的工具，按当前物品栈检测横扫或斧类动作。`#astral_dice:dice_combat_tools`、旧版的 `DiggerItem` 或新版的 `TOOL` 组件只表示它是工具。具备横扫动作时允许近战。其余工具在 1.20.1 和 1.21.1 须同时支持斧和镐的采掘动作，在 26.1.2 须同时支持原木去皮与铲平。普通镐、锹、锄不会仅因能采掘就参与骰战。
+
+武器资格仅对直接近战有效。三叉戟和匠魂标枪投出后不触发骰战，即使命中前换回近战武器也一样。三线兼容 `#minecraft:spears` 和 7 个原版长矛 ID，近战伤害标签还接受 `minecraft:spear`、`minecraft:mace_smash` 与 `mounts_of_mayhem:spear_damage`。
+
+整合包可将其他特殊武器 ID 追加到 `data/astral_dice/tags/items/dice_combat_extra_weapons.json`（1.20.1）或 `data/astral_dice/tags/item/dice_combat_extra_weapons.json`（1.21.1、26.1.2）。使用 `"replace": false` 保留默认项，非必装模组的物品应设为 `"required": false`。
 
 玩家、女仆及其他注册参战生物使用符合骰战判定的近战武器相互交战时，各自按所装备的骰子结算。装备骰子的一方正常掷骰，无骰的一方固定为 1。双方均无骰时按 1 对 1 结算。掷骰奖励由实际掷骰触发。主模组通过 `astral_dice:dice_combatants` 实体类型标签识别车万女仆的参战身份。
 

@@ -2,6 +2,7 @@
   "replace": false,
   "values": [
     "#minecraft:swords",
+    "#minecraft:axes",
     "minecraft:trident",
     { "id": "minecraft:mace", "required": false },
     { "id": "#minecraft:mace", "required": false },
@@ -15,6 +16,9 @@
     { "id": "minecraft:diamond_spear", "required": false },
     { "id": "minecraft:netherite_spear", "required": false },
     { "id": "#c:tools/melee_weapon", "required": false },
+    { "id": "#c:tools/axe", "required": false },
+    { "id": "#c:tools/axes", "required": false },
+    { "id": "#forge:tools/axes", "required": false },
     { "id": "#c:tools/trident", "required": false },
     { "id": "#c:tools/mace", "required": false },
     { "id": "#c:tools/spear", "required": false },

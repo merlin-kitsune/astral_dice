@@ -38,6 +38,7 @@ import com.merlinkitsune.astral_dice.item.StarLightManager;
 import com.merlinkitsune.astral_dice.item.sign.MisakiSignItem;
 import com.merlinkitsune.astral_dice.item.sign.SignHookDispatcher;
 import com.merlinkitsune.astral_dice.item.ModItems;
+import com.merlinkitsune.astral_dice.item.ModTags;
 import com.merlinkitsune.astral_dice.event.WeirdDiceHandler;
 import com.merlinkitsune.astral_dice.event.CrimsonDiceHandler;
 import net.minecraft.ChatFormatting;
@@ -45,6 +46,7 @@ import com.merlinkitsune.starengine.api.astral.combat.CombatStatHooks;
 import com.merlinkitsune.starengine.api.astral.combat.CombatStatContext;
 import com.merlinkitsune.starengine.api.astral.combat.CombatStatStage;
 import com.merlinkitsune.starengine.api.astral.combat.CombatStat;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -83,6 +85,7 @@ import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent;
+import net.neoforged.neoforge.common.ItemAbilities;
 import net.neoforged.neoforge.common.damagesource.DamageContainer;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
@@ -1630,7 +1633,13 @@ public class DiceCombatEvents {
     }
 
     private static boolean isMeleeWeapon(ItemStack held) {
-        return DiceCombatWeapons.isMeleeWeapon(held, held.getItem() instanceof DiggerItem);
+        return DiceCombatWeapons.isMeleeWeapon(held, held != null && held.getItem() instanceof DiggerItem, stack -> {
+            boolean tool = stack.is(ModTags.Items.DICE_COMBAT_TOOLS) || stack.getItem() instanceof DiggerItem
+                    || stack.has(DataComponents.TOOL);
+            return tool && (stack.canPerformAction(ItemAbilities.SWORD_SWEEP)
+                    || (stack.canPerformAction(ItemAbilities.AXE_DIG)
+                            && stack.canPerformAction(ItemAbilities.PICKAXE_DIG)));
+        });
     }
 
     /**
