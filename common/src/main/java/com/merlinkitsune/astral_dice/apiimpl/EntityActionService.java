@@ -129,6 +129,15 @@ public final class EntityActionService implements EntityActions {
         return request(actor, stack, target, false, true);
     }
 
+    // Only the old no-target entry may choose a different placement. Never retry a committed action.
+    static Target legacyPlacement(Target aimed, Target support, Target below,
+                                  java.util.function.Predicate<Target> ready) {
+        if (aimed.block() != null && ready.test(aimed)) return aimed;
+        if (!support.equals(aimed) && ready.test(support)) return support;
+        if (!below.equals(aimed) && !below.equals(support) && ready.test(below)) return below;
+        return Target.NONE;
+    }
+
     /** Legacy no-target API. Only the historical Misaki action may infer Mob#getTarget. */
     public boolean legacySign(LivingEntity actor, ItemStack stack) {
         if (!ActorAuthority.registered(actor) || stack == null || stack.isEmpty()) return false;
@@ -144,11 +153,11 @@ public final class EntityActionService implements EntityActions {
             if (ray instanceof net.minecraft.world.phys.BlockHitResult hit
                     && hit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK) {
                 target = Target.at(hit.getBlockPos(), hit.getDirection());
-            } else {
-                target = Target.at(actor.getOnPos(), net.minecraft.core.Direction.UP);
-                if (!previewSign(actor, equipped, target).ready())
-                    target = Target.at(actor.blockPosition().below(), net.minecraft.core.Direction.UP);
             }
+            target = legacyPlacement(target, Target.at(actor.getOnPos(), net.minecraft.core.Direction.UP),
+                    Target.at(actor.blockPosition().below(), net.minecraft.core.Direction.UP),
+                    candidate -> previewSign(actor, equipped, candidate).ready());
+            if (target == Target.NONE) return false;
         }
         return activateSign(actor, equipped, target).committed();
     }

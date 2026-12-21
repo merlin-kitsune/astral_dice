@@ -7,6 +7,7 @@
 ## 2.0.0-pre.2
 
 - Addons can integrate with existing community terminal research or register their own projects, tasks, rewards and permissions.
+- Companion skill cooldowns resume after unloading without a die. The legacy untargeted Souri skill checks for a valid spot underfoot if the aimed location is unusable.
 - Fixed the first loot chest gift going to a neighboring double chest. Terminal research also checks which halves are connected and whether either lid is blocked.
 - Registered companions can use effect cards and supported sign skills through addons, participate in global events and retain separate Healing, Starlight and Charge. Owners can opt into combined Starlight exchanges. Companion Token spending starts disabled.
 - All three platforms require a matching StarEngine build from 2.0.0-pre.2 through 2.0.0.

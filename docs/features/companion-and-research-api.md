@@ -61,7 +61,7 @@
 
 1. 用 `entityActions().combat(actor, target)` 读取参战、佩骰、主手白名单、赐福、目标资格和伤害许可。结算以真实伤害源及本体回调为准。不得在附属重算伤害或重复写回最终伤害。
 2. 用 `describe(actor, stack)` 取得目标类型、自选限制和当前范围。空值表示该物品没有此执行入口。可用 `matches` 初筛，再将 Brain 或普通目标直接传给 `Target.at(entity)`。方块传被点击的位置和面，服务端复核距离、视线、世界边界、主人建造权限等。
-3. 立牌需要佩骰、SIGNS 和装备槽内真实立牌。用 `previewSign` 后接 `activateSign`。目前有即时入口的立牌为 jasmine、misaki、alana、souri、lulu、rin、moses。fanny 使用全体事件候选流程。其余立牌的玩家主动机制没有自动移植到随从。
+3. 立牌需要佩骰、SIGNS 和装备槽内真实立牌。用 `previewSign` 后接 `activateSign`。目前有即时入口的立牌为 jasmine、misaki、alana、souri、lulu、rin、moses。fanny 使用全体事件候选流程。其余立牌的玩家主动机制没有自动移植到随从。已有的技能计时在卸骰和重载后继续。旧版无目标金鲤调用会依次预检视线命中点、实际站立面和脚下方块，最多提交一次。显式指定方块时只检查该目标。
 4. 战斗牌用 `previewEquip` 和 `equip` 装入自身骰子。效果牌用 `cardCycle`、`previewCard` 和 `useCard`。保留具体卡牌的目标限制，临时牌要求骰子。READY 表示此刻满足已检查条件。APPLIED 或 SCHEDULED 才代表动作已提交。后者仍可能落空。不要再扣牌、补发牌或重放动作。
 5. `observe` 只通知经该服务提交成功的动作。回调里的实体、目标属于本次调用。支持位的一次主人指令应只选一个动作并完成一次提交，主动决策、指令权限和职业配置由附属实现。
 

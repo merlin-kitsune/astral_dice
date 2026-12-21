@@ -4,6 +4,15 @@ public final class ActorLockTest {
     public static void run() {
         long cooldown = 3600L;
         for (long now : new long[]{0, 1000, 1_000_000}) {
+            // Gear can disappear before unloading. Once the effect ends the stored deadline
+            // must count down even while there is no handler, and must not restart on re-equip.
+            long locked = -cooldown - 1;
+            long ended = ActorSigns.afterEffect(locked, 0, now);
+            if (ActorSigns.afterEffect(locked, 1, now) != locked || ended != now + cooldown
+                    || ActorSigns.afterEffect(ended, 0, now + 500) != ended
+                    || ActorSigns.duration(ended, 0, now + cooldown + 1) != 0
+                    || ActorSigns.afterEffect(-1, 0, now) != now || ActorSigns.afterEffect(0, 0, now) != 0)
+                throw new AssertionError("effect lock stalled or restarted");
             long pending = ActorSigns.reduced(-cooldown - 1, cooldown / 2, now);
             if (ActorSigns.duration(pending, 20, now) != 1820
                     || ActorSigns.reduced(pending, cooldown, now) != -1

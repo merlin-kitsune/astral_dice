@@ -6,7 +6,6 @@ import com.merlinkitsune.astral_dice.item.chip.BattleChipItem;
 import com.merlinkitsune.astral_dice.item.card.CardSettlement;
 import com.merlinkitsune.astral_dice.event.EventCardService;
 import com.merlinkitsune.astral_dice.item.ModItems;
-import com.merlinkitsune.astral_dice.target.PlayerLikeTargets;
 import net.minecraft.server.level.ServerLevel;
 import com.merlinkitsune.starengine.api.astral.EntityActions.Ability;
 import com.merlinkitsune.starengine.api.astral.EntityActions.Aim;
@@ -89,16 +88,23 @@ public final class ActorSigns {
                 || sign instanceof JasmineSignItem || sign instanceof MisakiSignItem)) unlock(actor, sign);
     }
 
+    static long afterEffect(long stored, int effectTicks, long now) {
+        return stored < 0 && effectTicks <= 0 ? now + (-stored - 1) : stored;
+    }
+
     private static boolean unlock(LivingEntity actor, BaseSignItem sign) {
-        long stored = ModAttachments.actorDeadline(actor, key(sign));
+        String id = key(sign);
+        long stored = ModAttachments.actorDeadline(actor, id);
         if (stored >= 0) return true;
-        if (sign.actorLockTicks(actor) > 0) return false;
-        actor.getPersistentData().putLong(key(sign), actor.level().getGameTime() + (-stored - 1));
+        long deadline = afterEffect(stored, sign.actorLockTicks(actor), actor.level().getGameTime());
+        if (deadline < 0) return false;
+        actor.getPersistentData().putLong(id, deadline);
         return true;
     }
 
     public static void resume(LivingEntity actor) {
-        if (!PlayerLikeTargets.isPlayerLike(actor)) return;
+        // Only a stored lock matters here. Removing the die can revoke the handler before reload.
+        if (actor instanceof net.minecraft.world.entity.player.Player || actor.level().isClientSide()) return;
         for (var item : java.util.List.of(ModItems.ALANA_SIGN.get(), ModItems.JASMINE_SIGN.get(), ModItems.MISAKI_SIGN.get())) {
             BaseSignItem sign = (BaseSignItem) item;
             if (ModAttachments.actorDeadline(actor, key(sign)) < 0) follow(actor, sign);
