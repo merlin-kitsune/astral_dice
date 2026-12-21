@@ -232,6 +232,10 @@ public final class RandomCardHandler {
 
     // 给指定玩家随机一张卡(背包满则掉落;无发放者)
     public static void giveCardTo(Player receiver, CardCategory category) {
+        giveCardTo((net.minecraft.world.entity.LivingEntity) null, (net.minecraft.world.entity.LivingEntity) receiver, category);
+    }
+
+    public static void giveCardTo(net.minecraft.world.entity.LivingEntity receiver, CardCategory category) {
         giveCardTo(null, receiver, category);
     }
 
@@ -240,10 +244,23 @@ public final class RandomCardHandler {
      * 发放者用于立牌被动计数(蛟龙立牌 mamushi「湖沼之王」:佩戴者使其他角色获得卡牌时计觉醒层数)。
      */
     public static void giveCardTo(Player giver, Player receiver, CardCategory category) {
+        giveCardTo((net.minecraft.world.entity.LivingEntity) giver, (net.minecraft.world.entity.LivingEntity) receiver, category);
+    }
+
+    public static void giveCardTo(net.minecraft.world.entity.LivingEntity giver,
+                                  net.minecraft.world.entity.LivingEntity receiver, CardCategory category) {
+        if (receiver == null || receiver.level().isClientSide()) return;
         ItemStack card = randomCard(category);
         if (card.isEmpty()) return;
-        // 维生素药丸发牌统一入口(治愈联动;看板娘立牌被动不再随奖励/复制/返还触发,仅合成与主动返还显式触发)
-        VitaminPillChipItem.giveCard(giver, receiver, card);
+        if (receiver instanceof Player player && (giver == null || giver instanceof Player)) {
+            VitaminPillChipItem.giveCard((Player) giver, player, card);
+            return;
+        }
+        if (!com.merlinkitsune.astral_dice.target.PlayerLikeTargets.giveCardFrom(giver, receiver, card)
+                && !card.isEmpty()) {
+            net.minecraft.world.Containers.dropItemStack(
+                    receiver.level(), receiver.getX(), receiver.getY(), receiver.getZ(), card);
+        }
     }
 
     // 给指定玩家一张固定公共牌(不走随机池;背包满则掉落)

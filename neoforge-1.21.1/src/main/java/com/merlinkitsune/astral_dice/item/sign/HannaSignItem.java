@@ -321,10 +321,23 @@ public class HannaSignItem extends BaseSignItem implements SignHooks.DiceRollRes
         List<Player> nearby = RadiusTargets.find(wearer.level(), Player.class, wearer.position(), PASS_RADIUS,
                 p -> p != wearer && p.isAlive());
 
-        // ① 挚友祝福:路过装备「怪力侦探」立牌的玩家
+        // ① 挚友祝福:路过装备「怪力侦探」立牌的玩家或注册随从
         Player blessed = null;
         if (blessingReady) {
-            Player sherryWearer = nearest(nearby, wearer, p -> wearsSign(p, SHERRY_SIGN_ID));
+            List<LivingEntity> sherryCandidates = RadiusTargets.find(wearer.level(), LivingEntity.class,
+                    wearer.position(), PASS_RADIUS,
+                    e -> e != wearer && e.isAlive()
+                            && com.merlinkitsune.astral_dice.target.PlayerLikeTargets.isPlayerLike(e)
+                            && SherrySignItem.isEquipped(e));
+            LivingEntity sherryWearer = null;
+            double bestDist = Double.MAX_VALUE;
+            for (LivingEntity candidate : sherryCandidates) {
+                double dist = candidate.distanceToSqr(wearer);
+                if (dist < bestDist) {
+                    bestDist = dist;
+                    sherryWearer = candidate;
+                }
+            }
             if (sherryWearer != null) {
                 PlayerEffectProtection.apply(sherryWearer, new MobEffectInstance(MobEffects.DAMAGE_BOOST,
                         BLESSING_BUFF_TICKS, 1, false, true));
@@ -332,10 +345,10 @@ public class HannaSignItem extends BaseSignItem implements SignHooks.DiceRollRes
                         BLESSING_BUFF_TICKS, 0, false, true));
                 int previous = SherrySignItem.getLayers(sherryWearer);
                 SherrySignItem.addLayers(sherryWearer, 1);
-                if (blessed(sherryWearer)) {
-                    blessed = sherryWearer;
+                if (sherryWearer instanceof Player sherryPlayer && blessed(sherryPlayer)) {
+                    blessed = sherryPlayer;
                     if (wearer instanceof Player playerWearer) {
-                        TrialGoals.blessed(sherryWearer, playerWearer, previous, BLESSING_BUFF_TICKS);
+                        TrialGoals.blessed(sherryPlayer, playerWearer, previous, BLESSING_BUFF_TICKS);
                     }
                 }
                 ModAttachments.setHannaBlessingCooldownEnd(wearer, now + PASSIVE_INTERVAL_TICKS);

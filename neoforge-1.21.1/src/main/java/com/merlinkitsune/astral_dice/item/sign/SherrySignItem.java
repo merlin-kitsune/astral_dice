@@ -31,7 +31,11 @@ import top.theillusivec4.curios.api.CuriosApi;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Set;
+import java.util.WeakHashMap;
 import com.merlinkitsune.starengine.combat.PartyRelations;
 
 /** 怪力侦探使用独立的目标记录，按首次命中累计推理时间。 */
@@ -75,6 +79,7 @@ public class SherrySignItem extends BaseSignItem {
     public static final float HIGH_HEALTH_THRESHOLD = 20.0F;
     /** 人偶师立牌注册 id(尚未落地 ⇒ 用字符串匹配,见类 javadoc) */
     public static final String HANNA_SIGN_ID = AstralDiceMod.MODID + ":hanna_sign";
+    private static final Set<LivingEntity> ACTIVE_COMPANION_SHERRY = Collections.newSetFromMap(new WeakHashMap<>());
 
     public SherrySignItem(Properties properties) {
         super(properties);
@@ -90,17 +95,25 @@ public class SherrySignItem extends BaseSignItem {
     }
 
     public static int maxReasoning(Player holder) {
+        return maxReasoning((LivingEntity) holder);
+    }
+
+    public static int maxReasoning(LivingEntity holder) {
         return holder != null && CurioSlotUtil.hasAnyCurioMatching(holder, stack -> maxReasoning(stack) > MAX_REASONING)
                 ? SignSkillUpgrade.SHERRY_REASONING_CAP.upgradedValue() : MAX_REASONING;
     }
 
-    private static int minimumReasoning(Player holder, int value) {
+    private static int minimumReasoning(LivingEntity holder, int value) {
         return value < EmaSignItem.SHERRY_MINIMUM_LAYERS
                 && SignEquipCheck.isEquipped(holder, ModItems.SHERRY_SIGN.get()) && EmaSignItem.hasTeammate(holder)
                 ? EmaSignItem.SHERRY_MINIMUM_LAYERS : 0;
     }
 
     public static int getLayers(Player holder) {
+        return getLayers((LivingEntity) holder);
+    }
+
+    public static int getLayers(LivingEntity holder) {
         if (holder == null) return 0;
         int layers = ModAttachments.getSherryReasoningLayers(holder);
         int capped = layers <= MAX_REASONING ? layers : Math.min(layers, maxReasoning(holder));
@@ -109,6 +122,10 @@ public class SherrySignItem extends BaseSignItem {
 
     /** 直接写入层数(夹逼到 0..MAX;同时刷新 HUD 镜像) */
     public static void setLayers(Player holder, int value) {
+        setLayers((LivingEntity) holder, value);
+    }
+
+    public static void setLayers(LivingEntity holder, int value) {
         if (holder == null || holder.level().isClientSide()) return;
         int clamped = Math.max(0, Math.min(maxReasoning(holder), value));
         ModAttachments.setSherryReasoningLayers(holder, clamped);
@@ -118,30 +135,63 @@ public class SherrySignItem extends BaseSignItem {
 
     /** 层数增减(夹逼;同时刷新 HUD 镜像) */
     public static void addLayers(Player holder, int amount) {
+        addLayers((LivingEntity) holder, amount);
+    }
+
+    public static void addLayers(LivingEntity holder, int amount) {
         if (holder == null || amount == 0) return;
         setLayers(holder, ModAttachments.getSherryReasoningLayers(holder) + amount);
     }
 
-    /** 玩家是否佩戴怪力侦探立牌 */
+    /** 实体是否佩戴怪力侦探立牌 */
     public static boolean isEquipped(Player player) {
-        return SignEquipCheck.isEquipped(player, ModItems.SHERRY_SIGN.get());
+        return isEquipped((LivingEntity) player);
+    }
+
+    public static boolean isEquipped(LivingEntity holder) {
+        return SignEquipCheck.isEquipped(holder, ModItems.SHERRY_SIGN.get());
+    }
+
+    public static void trackCompanion(LivingEntity holder) {
+        if (holder != null && !(holder instanceof Player) && !holder.level().isClientSide()) {
+            ACTIVE_COMPANION_SHERRY.add(holder);
+        }
+    }
+
+    public static void untrackCompanion(LivingEntity holder) {
+        if (holder != null) {
+            ACTIVE_COMPANION_SHERRY.remove(holder);
+        }
+    }
+
+    @Override
+    public void onEquip(top.theillusivec4.curios.api.SlotContext slotContext, ItemStack prevStack, ItemStack stack) {
+        super.onEquip(slotContext, prevStack, stack);
+        LivingEntity holder = slotContext.entity();
+        if (holder != null && !(holder instanceof Player) && !holder.level().isClientSide()
+                && "stand".equals(slotContext.identifier()) && !slotContext.cosmetic()) {
+            trackCompanion(holder);
+        }
     }
 
     @Override
     protected void onCurioTick(top.theillusivec4.curios.api.SlotContext slotContext, ItemStack stack) {
-        if (!(slotContext.entity() instanceof Player player)) return;
-        if (player.level().isClientSide()) return;
-        if (EmaSignItem.beginTeammateEquip(player)) {
+        LivingEntity holder = slotContext.entity();
+        if (holder == null || holder.level().isClientSide()) return;
+        if (!(holder instanceof Player)) {
+            trackCompanion(holder);
+        }
+        if (holder instanceof Player player && EmaSignItem.beginTeammateEquip(player)) {
             addLayers(player, EmaSignItem.SHERRY_INITIAL_LAYERS);
             TrialGoals.equip(player);
         }
         // 层数镜像每 tick 校正(死亡重生后附件仍在而效果实例已丢 ⇒ 靠这里重建)
-        int storedLayers = ModAttachments.getSherryReasoningLayers(player);
+        int storedLayers = ModAttachments.getSherryReasoningLayers(holder);
         int layers = Math.min(storedLayers, maxReasoning(stack));
-        if (layers != storedLayers) ModAttachments.setSherryReasoningLayers(player, layers);
-        if (layers < EmaSignItem.SHERRY_MINIMUM_LAYERS && player.tickCount % 20 != 0) return;
-        int effective = Math.max(layers, minimumReasoning(player, layers));
-        SherryReasoningEffect.mirror(player, effective, effective > layers);
+        if (layers != storedLayers) ModAttachments.setSherryReasoningLayers(holder, layers);
+        if (layers < EmaSignItem.SHERRY_MINIMUM_LAYERS && holder.tickCount % 20 != 0) return;
+        int effective = Math.max(layers, minimumReasoning(holder, layers));
+        SherryReasoningEffect.mirror(holder, effective, effective > layers);
     }
 
     /**
@@ -155,6 +205,15 @@ public class SherrySignItem extends BaseSignItem {
         ModAttachments.setSherryReasoningLayers(player, 0);
         clearReasonedTargets(player);
         SherryReasoningEffect.clear(player);
+    }
+
+    @Override
+    public void clearEntitySignData(LivingEntity holder, ItemStack stack) {
+        super.clearEntitySignData(holder, stack);
+        untrackCompanion(holder);
+        ModAttachments.setSherryReasoningLayers(holder, 0);
+        clearReasonedTargets(holder);
+        SherryReasoningEffect.clear(holder);
     }
 
     // ══════════════════════════════════════════════════════════════════════════
@@ -180,36 +239,59 @@ public class SherrySignItem extends BaseSignItem {
         return InteractionResultHolder.success(stack);
     }
 
+    private static List<LivingEntity> findThrowTargets(LivingEntity caster) {
+        List<LivingEntity> targets = new ArrayList<>();
+        for (LivingEntity candidate : RadiusTargets.find(caster.level(), LivingEntity.class, caster.position(), THROW_RADIUS,
+                e -> e != caster && e.isAlive())) {
+            if (!PartyRelations.isHostileTo(caster, candidate)) continue;
+            if (!(caster instanceof Player)
+                    && !com.merlinkitsune.astral_dice.apiimpl.ActorTargets.mayDamage(caster, candidate)) continue;
+            // 隔墙不拉:只投掷视线可达的目标(与「从墙后把怪拉出来」互斥)
+            if (ClaudeBanEffect.banned(candidate) || !caster.hasLineOfSight(candidate)) continue;
+            targets.add(candidate);
+        }
+        return targets;
+    }
+
+    public static int previewThrow(LivingEntity caster) {
+        if (caster == null || caster.level().isClientSide() || !isEquipped(caster)) return 0;
+        List<LivingEntity> targets = findThrowTargets(caster);
+        if (targets.isEmpty()) return 0;
+        return resolveThrowDestination(caster, targets) == null ? THROW_BAD_GROUND : targets.size();
+    }
+
     /**
      * 投掷范围内可见的敌对目标。以准星落点为中心，从近到远搜索互不重叠的落脚点。
      *
      * @return 投掷数量。无目标返回 0，前方无可用落点返回 {@link #THROW_BAD_GROUND}。
      */
     public static int castThrow(Player player) {
-        if (player == null || player.level().isClientSide() || !isEquipped(player)) return 0;
-        Level level = player.level();
-        List<LivingEntity> targets = new ArrayList<>();
-        for (LivingEntity candidate : RadiusTargets.find(level, LivingEntity.class, player.position(), THROW_RADIUS, e -> e != player && e.isAlive())) {
-            if (!PartyRelations.isHostileTo(player, candidate)) continue;
-            // 隔墙不拉:只投掷玩家**视线可达**的目标(与「从墙后把怪拉出来」互斥)
-            if (ClaudeBanEffect.banned(candidate) || !player.hasLineOfSight(candidate)) continue;
-            targets.add(candidate);
-        }
+        return castThrow((LivingEntity) player);
+    }
+
+    public static int castThrow(LivingEntity caster) {
+        if (caster == null || caster.level().isClientSide() || !isEquipped(caster)) return 0;
+        Level level = caster.level();
+        List<LivingEntity> targets = findThrowTargets(caster);
         if (targets.isEmpty()) return 0;
 
         // 落点:准星指向的地面/水面(1–6 格)优先,否则退到面前 6 格并被掩体逐格向内逼退;
         // 面前 1–6 格内全部不可落 ⇒ 拒绝施放(零消耗)
-        Vec3 aim = resolveThrowDestination(player);
+        Vec3 aim = resolveThrowDestination(caster, targets);
         if (aim == null) return THROW_BAD_GROUND;
 
-        boolean maxed = getLayers(player) >= THROW_BONUS_THRESHOLD;
-        var trial = TrialGoals.startThrow(player, maxed);
+        boolean maxed = getLayers(caster) >= THROW_BONUS_THRESHOLD;
+        var trial = caster instanceof Player player ? TrialGoals.startThrow(player, maxed) : null;
         int bonus = maxed ? THROW_BONUS_DAMAGE : 0;
-        int throwDamage = SignSkillUpgrade.SHERRY_THROW_DAMAGE.value(player, THROW_BASE_DAMAGE) + bonus;
+        int throwDamage = SignSkillUpgrade.SHERRY_THROW_DAMAGE.value(caster, THROW_BASE_DAMAGE) + bonus;
 
         // 水平视线方向(去掉俯仰,仅用于多点散布的垂直向量)
-        Vec3 look = player.getLookAngle();
+        Vec3 look = caster instanceof Player ? caster.getLookAngle() : aim.subtract(caster.position());
         Vec3 flat = new Vec3(look.x, 0.0D, look.z);
+        if (flat.lengthSqr() < 1.0E-4D) {
+            Vec3 fallbackLook = caster.getLookAngle();
+            flat = new Vec3(fallbackLook.x, 0.0D, fallbackLook.z);
+        }
         if (flat.lengthSqr() < 1.0E-4D) {
             flat = new Vec3(0.0D, 0.0D, 1.0D);
         }
@@ -218,13 +300,6 @@ public class SherrySignItem extends BaseSignItem {
         Vec3 side = new Vec3(-flat.z, 0.0D, flat.x);
 
         int n = targets.size();
-        // ⚠️ **落点必须互不重叠**:
-        //    旧实现是「围绕落点沿一条线 ±0.9 格铺开」⇒ n >= 4 时相邻落点间距 < 0.6 格、实体严重重叠;
-        //    而原版 LivingEntity#aiStep 末尾**无条件**调 pushEntities()（noAi 只关 AI 决策、不阻止推挤），
-        //    对包围盒内每个可推实体各调一次 doPush ⇒ 重叠的怪被互相弹开（线性排布下两端受力同向叠加,
-        //    弹得最明显）;AI 又让它们走回玩家 ⇒ 周期性复现。
-        //    现改为「中心优先、按到中心距离升序」的网格候选点，间距 >= DROP_SPACING
-        //    （并按目标里最大的碰撞箱宽度放大），每个候选点独立求可落地面 ⇒ 落地即不重叠。
         double spacing = DROP_SPACING;
         for (LivingEntity candidate : targets) {
             spacing = Math.max(spacing, (double) candidate.getBbWidth() + DROP_SPACING_MARGIN);
@@ -237,38 +312,40 @@ public class SherrySignItem extends BaseSignItem {
                 int[] cell = cells.get(cursor++);
                 double x = aim.x + side.x * cell[0] * spacing + flat.x * cell[1] * spacing;
                 double z = aim.z + side.z * cell[0] * spacing + flat.z * cell[1] * spacing;
-                dest = groundBelow(level, player, x, z);
+                dest = groundBelow(level, caster, x, z);
                 if (dest != null) break;
             }
             // 候选格点耗尽（地形受限）⇒ 退化为共用中心落点（至少保证每个目标都有落点）
-            SherryThrowManager.schedule(target, dest != null ? dest : aim, player, throwDamage, trial);
+            SherryThrowManager.schedule(target, dest != null ? dest : aim, caster, throwDamage, trial);
         }
         return n;
     }
 
-    /**
-     * 解析投掷落点：
-     * <ol>
-     *   <li>准星在 {@value #AIM_MAX_DISTANCE} 格内指向<b>地面或水面</b> ⇒ 基准落点 = 该处；</li>
-     *   <li>准星指向更远处或天空（{@value #AIM_MAX_DISTANCE} 格内未命中地面/水面）⇒ 基准落点 =
-     *       <b>面前 {@value #AIM_MAX_DISTANCE} 格</b>；</li>
-     *   <li>基准落点被掩体/高方块阻挡 ⇒ <b>向内逐 {@value #DROP_STEP} 格靠近</b>后重试；</li>
-     *   <li>退到面前 {@value #AIM_MIN_DISTANCE} 格仍无可落地面（被高于 {@value #DROP_CLEARANCE} 格的
-     *       方块阻挡）⇒ 返回 {@code null} ⇒ 调用方发提示并<b>拒绝施放</b>（零消耗）。</li>
-     * </ol>
-     *
-     * <p>「可落地面」的三条判据见 {@link #groundBelow}。
-     *
-     * @return 落点坐标；面前 {@value #AIM_MIN_DISTANCE}–{@value #AIM_MAX_DISTANCE} 格内全部不可落 ⇒ {@code null}
-     */
-    private static Vec3 resolveThrowDestination(Player player) {
-        Level level = player.level();
-        Vec3 eye = player.getEyePosition();
-        Vec3 feet = player.position();
+    private static Vec3 resolveThrowDestination(LivingEntity caster, List<LivingEntity> targets) {
+        Vec3 dest = resolveAlongDirection(caster, caster.getLookAngle(), true);
+        if (dest != null || caster instanceof Player || targets == null || targets.isEmpty()) {
+            return dest;
+        }
+        LivingEntity nearest = null;
+        double bestDist = Double.MAX_VALUE;
+        for (LivingEntity candidate : targets) {
+            double d = candidate.distanceToSqr(caster);
+            if (d < bestDist) {
+                bestDist = d;
+                nearest = candidate;
+            }
+        }
+        if (nearest == null) return null;
+        return resolveAlongDirection(caster, nearest.position().subtract(caster.position()), false);
+    }
+
+    private static Vec3 resolveAlongDirection(LivingEntity caster, Vec3 rawDir, boolean clipLookRay) {
+        Level level = caster.level();
+        Vec3 eye = caster.getEyePosition();
+        Vec3 feet = caster.position();
 
         // 水平前方(去掉俯仰;垂直俯视导致水平分量退化时用 +Z 兜底,与 castThrow 的多点散布同款)
-        Vec3 look = player.getLookAngle();
-        Vec3 flat = new Vec3(look.x, 0.0D, look.z);
+        Vec3 flat = new Vec3(rawDir.x, 0.0D, rawDir.z);
         if (flat.lengthSqr() < 1.0E-4D) {
             flat = new Vec3(0.0D, 0.0D, 1.0D);
         }
@@ -276,55 +353,48 @@ public class SherrySignItem extends BaseSignItem {
 
         // ① 准星射线(含俯仰,最长 6 格):命中地面/水面且距离落在 [1,6] ⇒ 基准距离取该处
         double base = AIM_MAX_DISTANCE;
-        Vec3 end = eye.add(look.scale(AIM_MAX_DISTANCE));
-        net.minecraft.world.phys.BlockHitResult hit = level.clip(new net.minecraft.world.level.ClipContext(
-                eye, end, net.minecraft.world.level.ClipContext.Block.COLLIDER,
-                net.minecraft.world.level.ClipContext.Fluid.ANY, player));
-        if (hit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK) {
-            double dist = hit.getLocation().distanceTo(feet);
-            if (dist >= AIM_MIN_DISTANCE && dist <= AIM_MAX_DISTANCE) {
-                base = dist;
+        if (clipLookRay) {
+            Vec3 end = eye.add(rawDir.scale(AIM_MAX_DISTANCE));
+            net.minecraft.world.phys.BlockHitResult hit = level.clip(new net.minecraft.world.level.ClipContext(
+                    eye, end, net.minecraft.world.level.ClipContext.Block.COLLIDER,
+                    net.minecraft.world.level.ClipContext.Fluid.ANY, caster));
+            if (hit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK) {
+                double dist = hit.getLocation().distanceTo(feet);
+                if (dist >= AIM_MIN_DISTANCE && dist <= AIM_MAX_DISTANCE) {
+                    base = dist;
+                }
             }
         }
 
         // ②③④ 自基准距离向内逐格靠近,取第一个可落地面;全部失败 ⇒ null(拒绝施放)
         for (double d = base; ; d -= DROP_STEP) {
             double probe = Math.max(d, AIM_MIN_DISTANCE);
-            Vec3 dest = groundBelow(level, player, feet.x + flat.x * probe, feet.z + flat.z * probe);
+            Vec3 dest = groundBelow(level, caster, feet.x + flat.x * probe, feet.z + flat.z * probe);
             if (dest != null) return dest;
             if (probe <= AIM_MIN_DISTANCE + 1.0E-6D) return null;
         }
     }
 
-    /**
-     * 求水平坐标 {@code (x, z)} 处的「可落地面」；三条判据任一不满足即返回 {@code null}：
-     * <ol>
-     *   <li>该列向下 {@code 8} 格内存在碰撞面（地面 / 水面），且面高 ≤ 玩家脚底 +1 格
-     *       （更高 ⇒ 那是墙顶或高台，不是「面前的地面」）；</li>
-     *   <li>该面之上 {@value #DROP_CLEARANCE} 格内无碰撞 —— 即用户所说「超过 3 格高的方块阻挡」的反面；</li>
-     *   <li>自玩家<b>眼睛</b>到该落点的路径无方块遮挡（掩体判据）。</li>
-     * </ol>
-     */
-    private static Vec3 groundBelow(Level level, Player player, double x, double z) {
-        double feetY = player.getY();
+    private static Vec3 groundBelow(Level level, LivingEntity caster, double x, double z) {
+        double feetY = caster.getY();
         net.minecraft.world.phys.BlockHitResult down = level.clip(new net.minecraft.world.level.ClipContext(
                 new Vec3(x, feetY + 1.0D, z), new Vec3(x, feetY - 8.0D, z),
                 net.minecraft.world.level.ClipContext.Block.COLLIDER,
-                net.minecraft.world.level.ClipContext.Fluid.ANY, player));
+                net.minecraft.world.level.ClipContext.Fluid.ANY, caster));
         if (down.getType() != net.minecraft.world.phys.HitResult.Type.BLOCK) return null;
         double surfaceY = down.getLocation().y;
-        // 面高上限:高于玩家脚底 1 格 ⇒ 该列是墙/高台(被方块阻挡),向内回退
+        // 面高上限:高于施法者脚底 1 格 ⇒ 该列是墙/高台(被方块阻挡),向内回退
         if (surfaceY > feetY + 1.0D) return null;
         // 净空:落点之上 DROP_CLEARANCE 格内无碰撞(被高方块盖住 ⇒ 不合格)
-        if (!level.noCollision(player, new net.minecraft.world.phys.AABB(
+        if (!level.noCollision(caster, new net.minecraft.world.phys.AABB(
                 x - 0.3D, surfaceY, z - 0.3D, x + 0.3D, surfaceY + DROP_CLEARANCE, z + 0.3D))) {
             return null;
         }
         Vec3 dest = new Vec3(x, surfaceY + 0.05D, z);
         // 掩体:自眼睛到落点的路径不得被方块挡住(命中点明显早于落点 ⇒ 其间有遮挡物)
         net.minecraft.world.phys.BlockHitResult los = level.clip(new net.minecraft.world.level.ClipContext(
-                player.getEyePosition(), dest, net.minecraft.world.level.ClipContext.Block.COLLIDER,
-                net.minecraft.world.level.ClipContext.Fluid.NONE, player));
+                caster.getEyePosition(), dest, net.minecraft.world.level.ClipContext.Block.COLLIDER,
+                net.minecraft.world.level.ClipContext.Fluid.NONE, caster));
         if (los.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK
                 && los.getLocation().distanceToSqr(dest) > 0.25D) {
             return null;
@@ -366,102 +436,109 @@ public class SherrySignItem extends BaseSignItem {
      * 「每攻击一个**新**目标获得一层(每个目标只能获得一层)」不符;已登记的目标直接跳过。
      */
     public static void onAttackedHighHealthHostile(Player attacker, net.minecraft.world.entity.LivingEntity target) {
+        onAttackedHighHealthHostile((LivingEntity) attacker, target);
+    }
+
+    public static void onAttackedHighHealthHostile(LivingEntity attacker, net.minecraft.world.entity.LivingEntity target) {
         if (attacker == null || target == null) return;
         if (attacker.level().isClientSide()) return;
         if (!isEquipped(attacker)) return;
         if (getLayers(attacker) >= maxReasoning(attacker)) return;
         if (!markReasonedTarget(attacker, target)) return;
         addLayers(attacker, 1);
-        Attempt.current(attacker, "reasoning").targets.add(target.getUUID());
+        if (attacker instanceof Player player) {
+            Attempt.current(player, "reasoning").targets.add(target.getUUID());
+        }
     }
 
     // ══════════════════════════════════════════════════════════════════════
     //  「已推理目标」记录(「每个目标只提供 1 层」的唯一判据)
     // ══════════════════════════════════════════════════════════════════════
 
-    /**
-     * 登记「该目标已提供过 1 层」;返回 {@code true} = **本次是新目标**(调用方据此 +1 层),
-     * {@code false} = 该目标已登记过(不再发放)。记录超 {@link #MAX_TRACKED_TARGETS} 时按最旧淘汰。
-     */
-    private static boolean markReasonedTarget(Player player, net.minecraft.world.entity.LivingEntity target) {
+    private static boolean markReasonedTarget(LivingEntity holder, net.minecraft.world.entity.LivingEntity target) {
         String uuid = target.getUUID().toString();
-        List<String> granted = readReasonedTargets(player);
+        List<String> granted = readReasonedTargets(holder);
         if (granted.contains(uuid)) return false;
         granted.add(uuid);
         while (granted.size() > MAX_TRACKED_TARGETS) {
             granted.remove(0);
         }
-        ModAttachments.setSherryReasoningTargets(player, String.join(",", granted));
+        ModAttachments.setSherryReasoningTargets(holder, String.join(",", granted));
         return true;
     }
 
     /** 清空「已推理目标」记录(卸下立牌时,与层数同寿命) */
     public static void clearReasonedTargets(Player player) {
-        if (player == null) return;
-        ModAttachments.setSherryReasoningTargets(player, "");
+        clearReasonedTargets((LivingEntity) player);
     }
 
-    private static List<String> readReasonedTargets(Player player) {
-        String raw = ModAttachments.getSherryReasoningTargets(player);
+    public static void clearReasonedTargets(LivingEntity holder) {
+        if (holder == null) return;
+        ModAttachments.setSherryReasoningTargets(holder, "");
+    }
+
+    private static List<String> readReasonedTargets(LivingEntity holder) {
+        String raw = ModAttachments.getSherryReasoningTargets(holder);
         if (raw == null || raw.isEmpty()) return new ArrayList<>();
         return new ArrayList<>(Arrays.asList(raw.split(",")));
     }
 
-
     /**
-     * 「挚友守护」:玩家 {@code victim} 若与某个佩戴怪力侦探立牌的玩家**同队**,则其受到的伤害 −1。
+     * 「挚友守护」:佩戴人偶师立牌的 {@code victim} 若与某个佩戴怪力侦探立牌的友方**同队**,则其受到的伤害 −1。
      *
      * @return 应当扣减的固定点数(0 = 不适用)
      */
     public static float guardianReductionFor(Player victim) {
+        return guardianReductionFor((LivingEntity) victim);
+    }
+
+    public static float guardianReductionFor(LivingEntity victim) {
         if (victim == null || victim.level().isClientSide()) return 0.0F;
-        if (!hasTeam(victim)) return 0.0F;      // 无队伍 ⇒ 不生效
-        for (Player ally : PartyRelations.collectTeamPlayers(victim)) {
-            if (ally == victim) continue;
-            if (!isEquipped(ally)) continue;
-            if (wearsSign(victim, HANNA_SIGN_ID)) return 1.0F;
+        if (!SignEquipCheck.isEquipped(victim, ModItems.HANNA_SIGN.get())) return 0.0F;
+        for (Player ally : com.merlinkitsune.astral_dice.combat.TeamTargets.collectTeamPlayers(victim)) {
+            if (ally != victim && ally.isAlive() && isEquipped(ally)) {
+                return 1.0F;
+            }
+        }
+        if (victim.level() instanceof net.minecraft.server.level.ServerLevel serverLevel) {
+            var server = serverLevel.getServer();
+            Iterator<LivingEntity> it = ACTIVE_COMPANION_SHERRY.iterator();
+            while (it.hasNext()) {
+                LivingEntity ally = it.next();
+                if (ally == null || ally.isRemoved()
+                        || !(ally.level() instanceof net.minecraft.server.level.ServerLevel allyLevel)
+                        || allyLevel.getServer() != server) {
+                    it.remove();
+                    continue;
+                }
+                if (ally == victim || ally instanceof Player || !ally.isAlive()) continue;
+                if (!isEquipped(ally)) {
+                    it.remove();
+                    continue;
+                }
+                if (PartyRelations.isSameTeam(victim, ally)) {
+                    return 1.0F;
+                }
+            }
         }
         return 0.0F;
     }
 
-    /** 是否存在队伍(无队伍时「同队伍内」条件不成立) */
-    private static boolean hasTeam(Player player) {
-        return PartyRelations.hasTeam(player);
-    }
-
-    /** 该玩家是否在 curios 槽里装着指定注册 id 的立牌(按 id 字符串匹配,见类 javadoc) */
-    private static boolean wearsSign(Player player, String itemId) {
-        if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
-        var curios = CuriosApi.getCuriosInventory(player);
-        if (curios.isEmpty()) return false;
-        return curios.get().findFirstCurio(s -> {
-            var key = BuiltInRegistries.ITEM.getKey(s.getItem());
-            return key != null && itemId.equals(key.toString());
-        }).isPresent();
-    }
-
-    // ══════════════════════════════════════════════════════════════════════════
-    //  全局钩子:「侦探出击」计层
-    // ══════════════════════════════════════════════════════════════════════════
-
-    /**
-     * 攻击方侧伤害前钩子:玩家**直接攻击**(近战)命中敌对目标且其最大生命 ≥ 门槛 ⇒ +1 层。
-     *
-     * <p>只认 {@code getDirectEntity()} 是玩家本人的近战 —— 弹射物、法术、AOE 与环境伤害一律不计
-     * (与「每攻击一个」的语义一致;本模组既有的「玩家近战」判据同款)。
-     */
     @SubscribeEvent(priority = EventPriority.NORMAL)
     public static void onAttackHostile(LivingDamageEvent.Pre event) {
         LivingEntity victim = event.getEntity();
         if (victim.level().isClientSide()) return;
         if (victim.getMaxHealth() < HIGH_HEALTH_THRESHOLD) return;
-        if (!(event.getSource().getDirectEntity() instanceof Player attacker)) return;
+        if (!(event.getSource().getDirectEntity() instanceof LivingEntity attacker)) return;
+        if (!isEquipped(attacker)) return;
         if (!PartyRelations.isHostileTo(attacker, victim)) return;
         onAttackedHighHealthHostile(attacker, victim);
-    
-}
+    }
+
     @Override
     protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
-        return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.deny("sherry", owner, "needs_player_target");
+        int thrown = castThrow(owner);
+        if (thrown <= 0) return false;
+        return SignEntitySkills.ok("sherry", owner, thrown);
     }
 }

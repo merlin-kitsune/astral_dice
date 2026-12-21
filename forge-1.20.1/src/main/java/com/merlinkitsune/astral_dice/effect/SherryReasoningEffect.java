@@ -4,6 +4,7 @@ import com.merlinkitsune.starengine.event.ModEffectRemoval;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 
 /**
@@ -39,6 +40,10 @@ public class SherryReasoningEffect extends MobEffect {
 
     /** 当前「推理时间」层数(无效果为 0) */
     public static int getStacks(Player player) {
+        return getStacks((LivingEntity) player);
+    }
+
+    public static int getStacks(LivingEntity player) {
         if (player == null) return 0;
         MobEffectInstance instance = player.getEffect(ModEffects.SHERRY_REASONING.get());
         return instance != null ? instance.getAmplifier() + 1 : 0;
@@ -46,11 +51,19 @@ public class SherryReasoningEffect extends MobEffect {
 
     /** 把已积累的层数镜像为带计时的效果，0 层时移除。 */
     public static void mirror(Player player, int count) {
+        mirror((LivingEntity) player, count, false);
+    }
+
+    public static void mirror(LivingEntity player, int count) {
         mirror(player, count, false);
     }
 
     /** 仅显示队友联动下限时，效果不参与层数衰减。 */
     public static void mirror(Player player, int count, boolean minimumOnly) {
+        mirror((LivingEntity) player, count, minimumOnly);
+    }
+
+    public static void mirror(LivingEntity player, int count, boolean minimumOnly) {
         if (player == null || player.level().isClientSide()) return;
         MobEffectInstance current = player.getEffect(ModEffects.SHERRY_REASONING.get());
         if (current != null) {
@@ -65,6 +78,10 @@ public class SherryReasoningEffect extends MobEffect {
 
     /** 清空效果实例(层数真值另由附件负责;卸下立牌与测试脚手架用) */
     public static void clear(Player player) {
+        clear((LivingEntity) player);
+    }
+
+    public static void clear(LivingEntity player) {
         if (player == null || player.level().isClientSide()) return;
         ModEffectRemoval.remove(player, ModEffects.SHERRY_REASONING.get());
     }

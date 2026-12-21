@@ -105,6 +105,25 @@ public final class Tier1SignLogic {
         return true;
     }
 
+    public static int computeKomachiActorLockTicks(boolean active, boolean played, int graceTicks,
+                                                   long deadline, long now) {
+        if (!active) return 0;
+        if (played) {
+            return deadline > now ? (int) Math.min(Integer.MAX_VALUE, deadline - now) : 0;
+        }
+        if (deadline > 0 && now >= deadline) {
+            return 0;
+        }
+        if (graceTicks <= 0) {
+            return 0;
+        }
+        long remaining = graceTicks;
+        if (deadline > now) {
+            remaining = Math.min(remaining, deadline - now);
+        }
+        return (int) Math.min(Integer.MAX_VALUE, Math.max(0L, remaining));
+    }
+
     public static final class BiteTracker<V, S> {
         public record Entry<S>(S source, float damage, long tick) {}
 

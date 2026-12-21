@@ -151,8 +151,9 @@ public final class DiceCombatModifiers {
         bonus += com.merlinkitsune.astral_dice.effect.ConcealmentEffect.attackBonus(attacker);
         if (attacker.hasEffect(ModEffects.FEN_FRENZY)
                 && CurioSlotUtil.hasDiceEquipped(attacker)) {
-            bonus += attacker instanceof Player holder ? SignSkillUpgrade.FEN_ACTIVE_ATTACK.value(holder, 3) : 3;
+            bonus += SignSkillUpgrade.FEN_ACTIVE_ATTACK.value(attacker, 3);
         }
+        bonus += NancyLuSignItem.getActiveAttackBonus(attacker);
         if (attacker instanceof Player player) {
             var energy = player.getEffect(ModEffects.SUPER_ENERGY);
             if (energy != null) bonus += 2 * Math.min(10, energy.getAmplifier() + 1);
@@ -162,7 +163,6 @@ public final class DiceCombatModifiers {
             if (player.hasEffect(ModEffects.IMMORTAL_BREW)) {
                 bonus += (int) com.merlinkitsune.astral_dice.effect.ImmortalBrewEffect.ATTACK_BONUS;
             }
-            bonus += NancyLuSignItem.getActiveAttackBonus(player);
         }
         if (MosesSignItem.isEquipped(attacker)) bonus += WeaknessRevealEffect.attackBonus(attacker);
         if (SouriSignItem.isEquipped(attacker) && attacker.hasEffect(ModEffects.SOURI_DRAGON)) {
@@ -783,11 +783,8 @@ public final class DiceCombatModifiers {
 
         // === 内置:大当家立牌(boss)被动:拥有养精蓄锐时攻击力 +2 ===
         BUILTIN_ATTACK_MODIFIERS.add((ctx, ap) -> {
-            Player __g6p = playerOrNull(ctx);
-            if (__g6p == null) return ap;
-            if (skipOnClient(ctx)) return ap;
-            if (FenSignItem.isEquipped(__g6p)
-                    && ModAttachments.getFenRecharge(__g6p) > 0) {
+            if (skipOnClient(ctx) || ctx.attacker == null) return ap;
+            if (FenSignItem.isEquipped(ctx.attacker) && ModAttachments.getFenRecharge(ctx.attacker) > 0) {
                 ap += 2;
             }
             return ap;
@@ -795,8 +792,8 @@ public final class DiceCombatModifiers {
 
         // === 内置:骇客立牌(nancy_lu)被动攻击力 ===
         BUILTIN_ATTACK_MODIFIERS.add((ctx, ap) -> {
-            if (skipOnClient(ctx) || !(ctx.attacker instanceof Player player)) return ap;
-            return ap + NancyLuSignItem.getAttackBonus(player);
+            if (skipOnClient(ctx) || ctx.attacker == null) return ap;
+            return ap + NancyLuSignItem.getAttackBonus(ctx.attacker);
         });
 
         // 隐匿 II / III 对带标记目标的追伤已移至 concealmentMarkDamageBonus（保留小数，覆盖近战/远程/法术等独立攻击）。
@@ -888,9 +885,12 @@ public final class DiceCombatModifiers {
         // 层数真值在附件(死亡不清),这里以**实时谓词**读取、不落地任何状态 ⇒ 层数变化立即体现,
         // 卸下立牌(clearSignData 归零)后即刻失效。
         BUILTIN_ATTACK_MODIFIERS.add((ctx, ap) -> {
-            Player __g6p = playerOrNull(ctx);
-            if (skipOnClient(ctx)) return ap;
-            return __g6p == null ? ap : ap + com.merlinkitsune.astral_dice.item.sign.SherrySignItem.getLayers(__g6p);
+            if (skipOnClient(ctx) || ctx.attacker == null) return ap;
+            if (ctx.attacker instanceof Player player) {
+                return ap + com.merlinkitsune.astral_dice.item.sign.SherrySignItem.getLayers(player);
+            }
+            return ap + (com.merlinkitsune.astral_dice.item.sign.SherrySignItem.isEquipped(ctx.attacker)
+                    ? com.merlinkitsune.astral_dice.item.sign.SherrySignItem.getLayers(ctx.attacker) : 0);
         });
 
 

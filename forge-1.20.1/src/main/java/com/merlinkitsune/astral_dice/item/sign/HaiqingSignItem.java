@@ -90,28 +90,77 @@ public class HaiqingSignItem extends BaseSignItem {
         return "haiqing_weak_mark";
     }
 
-    public static void grantWeakMarkKillReward(Player applier, Player killer) {
-        if (!SignEquipCheck.isEquipped(applier, ModItems.HAIQING_SIGN.get())) return;
-        if (applier == null || applier.level().isClientSide()) return;
-        int coins = SignSkillUpgrade.HAIQING_MARK_COINS.value(applier, WEAK_MARK_COINS);
-        ResourceConversion.giveItem(applier, new ItemStack(ModItems.STAR_COIN.get(), coins));
+    public static void giveCoins(LivingEntity receiver, int count) {
+        if (receiver == null || count <= 0 || receiver.level().isClientSide()) return;
+        ItemStack coins = new ItemStack(ModItems.STAR_COIN.get(), count);
+        if (!com.merlinkitsune.astral_dice.target.PlayerLikeTargets.giveItem(receiver, coins) && !coins.isEmpty()) {
+            net.minecraft.world.Containers.dropItemStack(
+                    receiver.level(), receiver.getX(), receiver.getY(), receiver.getZ(), coins);
+        }
+    }
 
-        if (killer != applier) {
-            sendSignActionBarColored(applier, ChatFormatting.YELLOW, "msg.astral_dice.weak_mark_assist_reward",
+    public static boolean canApplyWeakMark(LivingEntity target) {
+        if (target == null || !target.isAlive()) return false;
+        MobEffectInstance probe = new MobEffectInstance(ModEffects.WEAK_MARK.get(), 6000, 0, false, true);
+        return target.canBeAffected(probe) && SignControls.replacesActive(target, probe);
+    }
+
+    public static boolean applyWeakMark(LivingEntity caster, LivingEntity target) {
+        if (caster == null || target == null || caster.level().isClientSide()) return false;
+        if (!SignEquipCheck.isEquipped(caster, ModItems.HAIQING_SIGN.get())) return false;
+        MobEffectInstance mark = new MobEffectInstance(ModEffects.WEAK_MARK.get(), 6000, 0, false, true);
+        if (!target.canBeAffected(mark) || !SignControls.replacesActive(target, mark)) return false;
+        if (!PlayerEffectProtection.apply(target, mark)) return false;
+        PlayerEffectProtection.apply(target, new MobEffectInstance(MobEffects.WEAKNESS, 6000, 0, false, true));
+        ModAttachments.setWeakMarkSource(target, Optional.of(caster.getUUID()));
+        return SignEntitySkills.ok("haiqing", caster, 6000);
+    }
+
+    public static void grantWeakMarkKillReward(Player applier, Player killer) {
+        grantWeakMarkKillReward((LivingEntity) applier, (LivingEntity) killer);
+    }
+
+    public static void grantWeakMarkKillReward(LivingEntity applier, LivingEntity killer) {
+        if (applier == null || applier.level().isClientSide()) return;
+        if (!SignEquipCheck.isEquipped(applier, ModItems.HAIQING_SIGN.get())) return;
+        int coins = SignSkillUpgrade.HAIQING_MARK_COINS.value(applier, WEAK_MARK_COINS);
+        giveCoins(applier, coins);
+
+        if (applier instanceof Player applierPlayer && killer != applier) {
+            sendSignActionBarColored(applierPlayer, ChatFormatting.YELLOW, "msg.astral_dice.weak_mark_assist_reward",
                     coins);
         }
         if (killer == null) return;
 
         ItemStack card = new ItemStack(ModItems.FATE_GUIDANCE_CARD.get());
-        ExclusiveCardUtil.setOwner(card, killer);
-        VitaminPillChipItem.giveCard(killer, card);
-        if (killer == applier) {
-            if (card.isEmpty()) Attempt.begin(killer, "fortune");
-            sendSignActionBarColored(applier, ChatFormatting.YELLOW, "msg.astral_dice.weak_mark_own_reward",
-                    coins);
+        if (killer instanceof Player killerPlayer) {
+            ExclusiveCardUtil.setOwner(card, killerPlayer);
+            VitaminPillChipItem.giveCard(killerPlayer, card);
+            if (killer == applier) {
+                if (card.isEmpty()) Attempt.begin(killerPlayer, "fortune");
+                sendSignActionBarColored(killerPlayer, ChatFormatting.YELLOW, "msg.astral_dice.weak_mark_own_reward",
+                        coins);
+            } else {
+                sendSignActionBarColored(killerPlayer, ChatFormatting.YELLOW, "msg.astral_dice.weak_mark_kill_reward");
+            }
         } else {
-            sendSignActionBarColored(killer, ChatFormatting.YELLOW, "msg.astral_dice.weak_mark_kill_reward");
+            ExclusiveCardUtil.setActorOwner(card, killer);
+            if (!com.merlinkitsune.astral_dice.target.PlayerLikeTargets.giveCardFrom(applier, killer, card)
+                    && !card.isEmpty()) {
+                net.minecraft.world.Containers.dropItemStack(
+                        killer.level(), killer.getX(), killer.getY(), killer.getZ(), card);
+            }
         }
+    }
+
+    private static LivingEntity findEntity(net.minecraft.server.MinecraftServer server, UUID id) {
+        if (server == null || id == null) return null;
+        Player player = server.getPlayerList().getPlayer(id);
+        if (player != null) return player;
+        for (net.minecraft.server.level.ServerLevel world : server.getAllLevels()) {
+            if (world.getEntity(id) instanceof LivingEntity living) return living;
+        }
+        return null;
     }
 
     @SubscribeEvent
@@ -122,11 +171,13 @@ public class HaiqingSignItem extends BaseSignItem {
         Optional<UUID> source = ModAttachments.getWeakMarkSource(target);
         if (!com.merlinkitsune.astral_dice.combat.DeathTriggerGuard.claim(event.getEntity(), "weak_mark")) return;
         if (source.isEmpty()) return;
-        // 1.20.1:Level.getPlayerByUUID 返回类型即 Player,不可用 instanceof 模式匹配
-        Player applier = target.level().getPlayerByUUID(source.get());
-        if (applier != null) {
-            Player killer = event.getSource().getEntity() instanceof Player k ? k : null;
-            HaiqingSignItem.grantWeakMarkKillReward(applier, killer);
+        if (target.level() instanceof net.minecraft.server.level.ServerLevel serverLevel) {
+            LivingEntity applier = findEntity(serverLevel.getServer(), source.get());
+            if (applier != null) {
+                LivingEntity killer = event.getSource().getEntity() instanceof LivingEntity k
+                        && com.merlinkitsune.astral_dice.target.PlayerLikeTargets.isPlayerLike(k) ? k : null;
+                HaiqingSignItem.grantWeakMarkKillReward(applier, killer);
+            }
         }
     }
 

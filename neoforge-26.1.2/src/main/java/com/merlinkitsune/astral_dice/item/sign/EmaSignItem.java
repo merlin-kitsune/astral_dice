@@ -179,7 +179,12 @@ public final class EmaSignItem extends BaseSignItem {
     }
 
     static boolean hasTeammate(Player player) {
-        for (Player teammate : PartyRelations.collectTeamPlayers(player)) {
+        return hasTeammate((LivingEntity) player);
+    }
+
+    static boolean hasTeammate(LivingEntity actor) {
+        if (actor == null) return false;
+        for (Player teammate : TeamTargets.collectTeamPlayers(actor)) {
             if (teammate.isAlive() && isEquipped(teammate)) return true;
         }
         return false;

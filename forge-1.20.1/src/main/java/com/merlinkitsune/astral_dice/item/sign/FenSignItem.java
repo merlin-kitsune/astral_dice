@@ -61,13 +61,22 @@ public class FenSignItem extends BaseSignItem implements SignHooks.SplashBlessin
     @Override
     public void onEquip(SlotContext slotContext, ItemStack prevStack, ItemStack stack) {
         super.onEquip(slotContext, prevStack, stack);
-        if (!(slotContext.entity() instanceof Player player)) return;
-        if (player.level().isClientSide()) return;
-        if (!CurioSlotUtil.hasDiceEquipped(player)) return;
-        startEquipInterval(player);
+        net.minecraft.world.entity.LivingEntity holder = slotContext.entity();
+        if (holder == null || holder.level().isClientSide()) return;
+        if (!CurioSlotUtil.hasDiceEquipped(holder)) return;
+        startEquipInterval(holder);
     }
 
-    private static boolean startEquipInterval(Player player) {
+    @Override
+    protected void onCurioTick(SlotContext slotContext, ItemStack stack) {
+        net.minecraft.world.entity.LivingEntity holder = slotContext.entity();
+        if (holder == null || holder instanceof Player || holder.level().isClientSide()) return;
+        if (holder.tickCount % 20 == 0) {
+            tick(holder);
+        }
+    }
+
+    private static boolean startEquipInterval(net.minecraft.world.entity.LivingEntity player) {
         // ⚠️ 第 3 参 stack 才是刚装上的那件(恒非空);旧代码把空槽守卫写在第 3 参上 ⇒ 恒 return,
         // 所以"装备时重置计时起点"从未生效过。空槽守卫换成「装备会话闸门」:Curios 登录 / 重生 / 切维度后
         // 会重放 onEquip(重放时 prevStack 恰好是空栈,守卫拦不住),没有闸门就会每次登录白重置一次"1 分钟"
@@ -82,6 +91,16 @@ public class FenSignItem extends BaseSignItem implements SignHooks.SplashBlessin
     @Override
     protected void clearSignData(Player player, ItemStack stack) {
         StarLightManager.releaseEquipGrant(player, StarLightManager.GRANT_BIT_FEN_SIGN);
+    }
+
+    @Override
+    public void clearEntitySignData(net.minecraft.world.entity.LivingEntity holder, ItemStack stack) {
+        super.clearEntitySignData(holder, stack);
+        StarLightManager.releaseEquipGrant(holder, StarLightManager.GRANT_BIT_FEN_SIGN);
+        PlayerEffectProtection.removeNow(holder, ModEffects.FEN_FRENZY.get());
+        PlayerEffectProtection.removeNow(holder, ModEffects.FEN_SWIFTNESS.get());
+        StandSwiftnessEffect.refreshSpeed(holder);
+        com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.setDefenseArmorBonus(holder, "fen_def_armor", 0);
     }
 
     @Override
@@ -130,85 +149,81 @@ public class FenSignItem extends BaseSignItem implements SignHooks.SplashBlessin
         return player.hasEffect(ModEffects.FEN_FRENZY.get());
     }
 
+    @Override
+    protected int actorLockTicks(net.minecraft.world.entity.LivingEntity actor) {
+        var instance = actor.getEffect(ModEffects.FEN_FRENZY.get());
+        return instance == null ? 0 : Math.max(0, instance.getDuration());
+    }
+
     public static boolean isEquipped(Player player) {
-        return SignEquipCheck.isEquipped(player, ModItems.FEN_SIGN.get());
+        return isEquipped((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static boolean isEquipped(net.minecraft.world.entity.LivingEntity holder) {
+        return SignEquipCheck.isEquipped(holder, ModItems.FEN_SIGN.get());
     }
 
     // 使用治疗类效果牌时调用(佩戴立牌且未满上限时):养精蓄锐 +1 层
     public static void onHealingCardUsed(Player player) {
-        addRecharge(player, 1);
+        onHealingCardUsed((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static void onHealingCardUsed(net.minecraft.world.entity.LivingEntity holder) {
+        addRecharge(holder, 1);
     }
 
     /**
-     * 养精蓄锐 +{@code amount} 层(佩戴立牌且未满上限时;唯一加点入口)。
-     *
-     * <p>复用既有的养精蓄锐附件计数({@code fen_recharge}),**不新建效果/计数器**。
-     * 调用方:
-     * <ul>
-     *   <li>使用治疗类效果牌(既有被动);</li>
-     *   <li>风水师立牌(zhao)被动「完美帮手」:对装备本立牌者施加「白泽赐福」时**直接拉满**({@link #fillRecharge})
-     *       (见 {@code ZhaoSignItem} 的主动动作 apply)。</li>
-     * </ul>
-     */
-    /**
      * 把养精蓄锐**直接拉满**到 {@value #MAX_RECHARGE} 层(2026-09-28 用户裁决:风水师立牌「完美帮手」)。
-     *
-     * <p>与 {@link #addRecharge} 的差别是**语义**:后者是「+N 层」的增量口径,本方法是「全满」的赋值口径
-     * ⇒ 一次写足上限,不再依赖"当前层数 + 1"。两者共用同一附件键
-     * ({@code ModAttachments#FEN_RECHARGE}),不新建效果/计数器;已满时写入同值(幂等)。
      */
     public static void fillRecharge(Player player) {
-        if (player == null || player.level().isClientSide()) return;
-        ModAttachments.setFenRecharge(player, MAX_RECHARGE);
+        fillRecharge((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static void fillRecharge(net.minecraft.world.entity.LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide()) return;
+        ModAttachments.setFenRecharge(holder, MAX_RECHARGE);
     }
 
     public static void addRecharge(Player player, int amount) {
-        if (player == null || amount <= 0) return;
-        if (player.level().isClientSide()) return;
-        if (!isEquipped(player)) return;
-        int current = ModAttachments.getFenRecharge(player);
-        if (current >= MAX_RECHARGE) return;
-        ModAttachments.setFenRecharge(player, Math.min(MAX_RECHARGE, current + amount));
+        addRecharge((net.minecraft.world.entity.LivingEntity) player, amount);
     }
 
-    /**
-     * 触发骰神赐福时调用(DiceCombatEvents triggeredBlessing 块):记录触发时刻;
-     * 佩戴立牌时养精蓄锐 -1 层(下限 0);**已满 {@value #MAX_RECHARGE} 层时返回 true 且不在此扣层**,
-     * 表示本次攻击应在伤害定稿后立即引爆一次溅射——代价由 {@link #consumeSplashCost} 在
-     * 溅射真正生效时扣除(攻击若在结算前被取消,例如 PvP 闪避导致事件提前 return,层数不会被白扣)。
-     *
-     * <p>返回值由调用方(DiceCombatEvents)保存在**本次事件的局部变量**里,不落附件:
-     * 溅射天生只属于"触发它的这一次攻击",用局部变量表达"单次效果"最直接,
-     * 也不会出现跨攻击残留(旧实现的"待命/生效"两个附件已删除)。
-     *
-     * @return 本次攻击是否应引爆"战斗爽·溅射"
-     */
+    public static void addRecharge(net.minecraft.world.entity.LivingEntity holder, int amount) {
+        if (holder == null || amount <= 0) return;
+        if (holder.level().isClientSide()) return;
+        if (!isEquipped(holder)) return;
+        int current = ModAttachments.getFenRecharge(holder);
+        if (current >= MAX_RECHARGE) return;
+        ModAttachments.setFenRecharge(holder, Math.min(MAX_RECHARGE, current + amount));
+    }
+
     public static boolean onBlessingTriggered(Player player) {
-        if (player.level().isClientSide()) return false;
-        long now = player.level().getGameTime();
-        ModAttachments.setFenLastBlessingTick(player, now);
-        if (!isEquipped(player)) return false;
-        int stacks = ModAttachments.getFenRecharge(player);
+        return onBlessingTriggered((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static boolean onBlessingTriggered(net.minecraft.world.entity.LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide()) return false;
+        long now = holder.level().getGameTime();
+        ModAttachments.setFenLastBlessingTick(holder, now);
+        if (!isEquipped(holder)) return false;
+        int stacks = ModAttachments.getFenRecharge(holder);
         if (stacks >= MAX_RECHARGE) {
             return true;
         }
         if (stacks > 0) {
-            ModAttachments.setFenRecharge(player, stacks - 1);
+            ModAttachments.setFenRecharge(holder, stacks - 1);
         }
         return false;
     }
 
-    /**
-     * 扣除"战斗爽·溅射"的养精蓄锐代价({@value #SPLASH_COST} 层,下限 0),
-     * 由 DiceCombatEvents 在**真正引爆溅射之前**调用。
-     *
-     * <p>与 {@link #onBlessingTriggered} 分开的原因与电磁炮一致:只有效果真正发生才付代价——
-     * 攻击若在结算前被取消(如 PvP 闪避提前 return),层数不会被白白扣掉。
-     */
     public static void consumeSplashCost(Player player) {
-        if (player == null || player.level().isClientSide()) return;
-        int stacks = ModAttachments.getFenRecharge(player);
-        ModAttachments.setFenRecharge(player, Math.max(0, stacks - SPLASH_COST));
+        consumeSplashCost((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static void consumeSplashCost(net.minecraft.world.entity.LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide()) return;
+        int stacks = ModAttachments.getFenRecharge(holder);
+        ModAttachments.setFenRecharge(holder, Math.max(0, stacks - SPLASH_COST));
     }
 
     // === B1 注册式钩子分发入口（实例方法转发；静态方法保留以兼容 KubeJS 探针等外部直调） ===
@@ -219,35 +234,66 @@ public class FenSignItem extends BaseSignItem implements SignHooks.SplashBlessin
     }
 
     @Override
+    public boolean handleBlessingTriggered(net.minecraft.world.entity.LivingEntity actor) {
+        return onBlessingTriggered(actor);
+    }
+
+    @Override
     public void handleSplashCost(Player player) {
         consumeSplashCost(player);
     }
 
+    @Override
+    public void handleSplashCost(net.minecraft.world.entity.LivingEntity actor) {
+        consumeSplashCost(actor);
+    }
+
     /**
-     * 每 20 tick 驱动(PlayerTickEvents.onPlayerTick):1 分钟内没有触发骰神赐福 → 养精蓄锐 +1 层。
+     * 每 20 tick 驱动(PlayerTickEvents.onPlayerTick / 非玩家 onCurioTick):1 分钟内没有触发骰神赐福 → 养精蓄锐 +1 层。
      * 计时起点:装备立牌时(onEquip)或首次 tick 惰性初始化。
      */
     public static void tick(Player player) {
-        if (player.level().isClientSide()) return;
+        tick((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static void tick(net.minecraft.world.entity.LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide()) return;
         // 被动:拥有养精蓄锐层数时防御力 +2 → 护甲 +4(经 ARMOR 属性;层数/卸下后自动移除)
         com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.setDefenseArmorBonus(
-                player, "fen_def_armor", isEquipped(player) && ModAttachments.getFenRecharge(player) > 0 ? 2 : 0);
-        long now = player.level().getGameTime();
-        long last = ModAttachments.getFenLastBlessingTick(player);
+                holder, "fen_def_armor", isEquipped(holder) && ModAttachments.getFenRecharge(holder) > 0 ? 2 : 0);
+        long now = holder.level().getGameTime();
+        long last = ModAttachments.getFenLastBlessingTick(holder);
         if (last <= 0) {
-            ModAttachments.setFenLastBlessingTick(player, now);
+            ModAttachments.setFenLastBlessingTick(holder, now);
             return;
         }
-        if (!isEquipped(player)) return;
-        if (startEquipInterval(player)) return;
+        if (!isEquipped(holder)) return;
+        if (startEquipInterval(holder)) return;
         if (now - last < FRENZY_DURATION_TICKS) return;
-        if (ModAttachments.getFenRecharge(player) >= MAX_RECHARGE) return;
-        ModAttachments.setFenRecharge(player, ModAttachments.getFenRecharge(player) + 1);
+        if (ModAttachments.getFenRecharge(holder) >= MAX_RECHARGE) return;
+        ModAttachments.setFenRecharge(holder, ModAttachments.getFenRecharge(holder) + 1);
         // 重新计时
-        ModAttachments.setFenLastBlessingTick(player, now);
+        ModAttachments.setFenLastBlessingTick(holder, now);
     }
+
     @Override
     protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
-        return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.deny("fen", owner, "needs_player_card_channel");
+        if (owner == null || owner.level().isClientSide() || !isEquipped(owner)) return false;
+        boolean applied = PlayerEffectProtection.apply(owner, new MobEffectInstance(ModEffects.FEN_FRENZY.get(),
+                FRENZY_DURATION_TICKS, 0, false, true, true));
+        if (!applied && !owner.hasEffect(ModEffects.FEN_FRENZY.get())) return false;
+        int stacks = ModAttachments.getFenRecharge(owner);
+        if (stacks > 0) {
+            owner.heal(ACTIVE_HEAL);
+            if (PlayerEffectProtection.apply(owner, new MobEffectInstance(ModEffects.FEN_SWIFTNESS.get(),
+                    FRENZY_DURATION_TICKS, 0, false, false, false))) {
+                StandSwiftnessEffect.refreshSpeed(owner);
+            }
+        }
+        int linked = ZhaoSignItem.onAllyActiveSkill(owner);
+        if (linked > 0) {
+            LOGGER.debug("[Astral Dice][Fen][心意相连] 非玩家主动技能为 {} 名同队风水师立牌佩戴者发放符卡-福", linked);
+        }
+        return SignEntitySkills.ok("fen", owner, FRENZY_DURATION_TICKS);
     }
 }

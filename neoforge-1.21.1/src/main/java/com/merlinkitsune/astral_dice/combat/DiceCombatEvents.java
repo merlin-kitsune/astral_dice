@@ -625,49 +625,7 @@ public class DiceCombatEvents {
             SignHookDispatcher.fireSplashCost(player);
             boolean full = Attempt.take(player, "fen") != null
                     && reserve - ModAttachments.getFenRecharge(player) == FenSignItem.SPLASH_COST;
-            int secondary = 0;
-            beginAoe();
-            try {
-                // 下限取立牌常量(5 点),高于全局"按比例不足 1 时按 1 计"的兜底
-                float splashDmg = (float) Math.max(
-                        com.merlinkitsune.astral_dice.item.sign.FenSignItem.SPLASH_DAMAGE_MIN,
-                        finalDmg * com.merlinkitsune.astral_dice.item.sign.FenSignItem.SPLASH_RATIO);
-                var splashVictims = RadiusTargets.find(target.level(), net.minecraft.world.entity.LivingEntity.class, target.position(), com.merlinkitsune.astral_dice.item.sign.FenSignItem.SPLASH_RANGE,
-                        e -> isSplashTarget(e, player, target));
-                if (!splashVictims.isEmpty()) {
-                    // 技能伤害保留立牌佩戴者的击杀归属。
-                    var splashSource = com.merlinkitsune.astral_dice.damage.ModDamageTypes.skillDamage(
-                            target.level(), player);
-                    for (var victim : splashVictims) {
-                        // 主目标保留外层计时器，能否命中由溅射来源的无敌帧规则判定。
-                        boolean isMainTarget = victim == target;
-                        int savedInvulnerable = isMainTarget ? victim.invulnerableTime : 0;
-                        try {
-                            DamageNumberAggregator.tag(victim, splashSource,
-                                    DamageNumberAggregator.Group.SPELL);
-                            float before = victim.getHealth() + victim.getAbsorptionAmount();
-                            victim.hurt(splashSource, splashDmg);
-                            if (full && !isMainTarget && victim.getHealth() + victim.getAbsorptionAmount() < before
-                                    && ++secondary == 2) Adv.award(player, "h41");
-                        } finally {
-                            if (isMainTarget) victim.invulnerableTime = savedInvulnerable;
-                        }
-                    }
-                    // 爆炸视觉效果:只发粒子与音效,不改动世界(不破坏方块)
-                    if (target.level() instanceof net.minecraft.server.level.ServerLevel serverLevel) {
-                        double ex = target.getX();
-                        double ey = target.getY(0.5);
-                        double ez = target.getZ();
-                        serverLevel.sendParticles(net.minecraft.core.particles.ParticleTypes.EXPLOSION_EMITTER,
-                                ex, ey, ez, 1, 0.0, 0.0, 0.0, 0.0);
-                        serverLevel.playSound(null, ex, ey, ez, net.minecraft.sounds.SoundEvents.GENERIC_EXPLODE,
-                                net.minecraft.sounds.SoundSource.BLOCKS, 4.0F,
-                                (1.0F + (serverLevel.random.nextFloat() - serverLevel.random.nextFloat()) * 0.2F) * 0.7F);
-                    }
-                }
-            } finally {
-                endAoe();
-            }
+            settleFenSplash(player, target, finalDmg, full);
         }
 
 
@@ -1007,6 +965,9 @@ public class DiceCombatEvents {
         hit.commitRollEffects();
         if (opposed && hasAttackDie && !mob.level().isClientSide()) {
             SignHookDispatcher.fireDiceRollResult(mob, hit.paidSix() ? 4 : mobRoll);
+            if (mobRoll == 6 && !hit.paidSix() && SignEquipCheck.isEquipped(mob, ModItems.HAIQING_SIGN.get())) {
+                com.merlinkitsune.astral_dice.item.sign.HaiqingSignItem.giveCoins(mob, 6);
+            }
         }
         WeaponEnhancement attackerEnh = null;
         DiceCombatContext attackContext = null;
@@ -1109,12 +1070,69 @@ public class DiceCombatEvents {
         // 骰战参与者同样触发骰神赐福,加在参与者**自己**身上;
         //   触发条件与效果参数沿用玩家侧(带骰 && 未持有 && isBlessingTarget),但不跑玩家专属筹码/立牌/附件标记。
         if (hasAttackDie && !mob.hasEffect(ModEffects.DICE_BLESSING) && isBlessingTarget(target, mob)) {
-            mob.addEffect(new MobEffectInstance(ModEffects.DICE_BLESSING,
-                    AstralGameplayConstants.DICE_BLESSING_DURATION_TICKS, 0, false, false, true));
+            if (mob.addEffect(new MobEffectInstance(ModEffects.DICE_BLESSING,
+                    AstralGameplayConstants.DICE_BLESSING_DURATION_TICKS, 0, false, false, true))) {
+                boolean mobFenSplash = SignHookDispatcher.fireBlessingTriggered(mob);
+                if (mobFenSplash && !mob.level().isClientSide()) {
+                    SignHookDispatcher.fireSplashCost(mob);
+                    settleFenSplash(mob, target, finalDmg, false);
+                }
+            }
         }
 
         CombatResolutionListeners.fire(new CombatResolutionView(mob, target, finalDmg, mobLanding,
                 g6ExtraSettled, attackerDie, attackContext == null || attackContext.enhancement == null ? 0 : attackContext.enhancement.starLevel()));
+    }
+
+    private static void settleFenSplash(LivingEntity caster, LivingEntity target, double finalDmg, boolean trackTrial) {
+        int secondary = 0;
+        beginAoe();
+        try {
+            // 下限取立牌常量(5 点),高于全局"按比例不足 1 时按 1 计"的兜底
+            float splashDmg = (float) Math.max(
+                    com.merlinkitsune.astral_dice.item.sign.FenSignItem.SPLASH_DAMAGE_MIN,
+                    finalDmg * com.merlinkitsune.astral_dice.item.sign.FenSignItem.SPLASH_RATIO);
+            var splashVictims = RadiusTargets.find(target.level(), LivingEntity.class, target.position(),
+                    com.merlinkitsune.astral_dice.item.sign.FenSignItem.SPLASH_RANGE,
+                    e -> isSplashTarget(e, caster, target));
+            if (!splashVictims.isEmpty()) {
+                // 技能伤害保留立牌佩戴者的击杀归属。
+                var splashSource = com.merlinkitsune.astral_dice.damage.ModDamageTypes.skillDamage(
+                        target.level(), caster);
+                Player trialOwner = trackTrial && caster instanceof Player p ? p : null;
+                for (var victim : splashVictims) {
+                    // 主目标保留外层计时器，能否命中由溅射来源的无敌帧规则判定。
+                    boolean isMainTarget = victim == target;
+                    int savedInvulnerable = isMainTarget ? victim.invulnerableTime : 0;
+                    try {
+                        DamageNumberAggregator.tag(victim, splashSource,
+                                DamageNumberAggregator.Group.SPELL);
+                        float before = victim.getHealth() + victim.getAbsorptionAmount();
+                        victim.hurt(splashSource, splashDmg);
+                        if (trialOwner != null && !isMainTarget
+                                && victim.getHealth() + victim.getAbsorptionAmount() < before
+                                && ++secondary == 2) {
+                            Adv.award(trialOwner, "h41");
+                        }
+                    } finally {
+                        if (isMainTarget) victim.invulnerableTime = savedInvulnerable;
+                    }
+                }
+                // 爆炸视觉效果:只发粒子与音效,不改动世界(不破坏方块)
+                if (target.level() instanceof ServerLevel serverLevel) {
+                    double ex = target.getX();
+                    double ey = target.getY(0.5);
+                    double ez = target.getZ();
+                    serverLevel.sendParticles(net.minecraft.core.particles.ParticleTypes.EXPLOSION_EMITTER,
+                            ex, ey, ez, 1, 0.0, 0.0, 0.0, 0.0);
+                    serverLevel.playSound(null, ex, ey, ez, net.minecraft.sounds.SoundEvents.GENERIC_EXPLODE,
+                            net.minecraft.sounds.SoundSource.BLOCKS, 4.0F,
+                            (1.0F + (serverLevel.random.nextFloat() - serverLevel.random.nextFloat()) * 0.2F) * 0.7F);
+                }
+            }
+        } finally {
+            endAoe();
+        }
     }
 
     public static void settleDescentFollowUp(LivingEntity target, DamageSource source) {
@@ -1240,23 +1258,24 @@ public class DiceCombatEvents {
     @SubscribeEvent
     public static void onLivingChangeTarget(LivingChangeTargetEvent event) {
         if (event.isCanceled()) return;
-        // 肉弹战车立牌「嘲讽」:带嘲讽的目标只能攻击施加嘲讽的玩家
+        // 肉弹战车立牌「嘲讽」:带嘲讽的目标只能攻击施加嘲讽的佩戴者
         var tauntSource = ModAttachments.getPandamanTauntSource(event.getEntity());
         if (event.getEntity().hasEffect(ModEffects.PANDAMAN_TAUNT) && tauntSource.isPresent()) {
-            Player taunter = event.getEntity().level().getPlayerByUUID(tauntSource.get());
-            if (PandamanSignItem.isEquipped(taunter) && taunter.isAlive()) {
+            if (event.getEntity().level() instanceof ServerLevel serverLevel
+                    && serverLevel.getEntity(tauntSource.get()) instanceof LivingEntity taunter
+                    && PandamanSignItem.isEquipped(taunter) && taunter.isAlive() && !taunter.isRemoved()) {
                 event.setNewAboutToBeSetTarget(taunter);
                 return;
             }
         }
         var newTarget = event.getNewAboutToBeSetTarget();
-        if (!(newTarget instanceof Player player)) return;
-        if (player.level().isClientSide()) return;
-        // 骇客立牌完全隐身:绝对禁止生物将该玩家设为索敌目标
-        if (NancyLuSignItem.isHidden(player)) {
+        // 骇客立牌完全隐身:绝对禁止生物将其设为索敌目标
+        if (newTarget != null && !newTarget.level().isClientSide() && NancyLuSignItem.isHidden(newTarget)) {
             event.setCanceled(true);
             return;
         }
+        if (!(newTarget instanceof Player player)) return;
+        if (player.level().isClientSide()) return;
         // 尚未攻击时，隐匿阻止生物索敌。
         if (com.merlinkitsune.astral_dice.effect.ConcealmentEffect.blocksMobTargeting(player)) {
             event.setCanceled(true);
@@ -1320,6 +1339,7 @@ public class DiceCombatEvents {
 
         if (!(holder instanceof Player player)) {
             if (DiceCombatParticipants.isParticipant(holder)) BattleChipItem.endBlessing(holder);
+            SignHookDispatcher.fireDiceBlessingEnded(holder);
             return;
         }
         long remaining = blessingTicksLeft(player, effect);
@@ -1411,7 +1431,6 @@ public class DiceCombatEvents {
         } else {
             return;
         }
-        if (sherry && !(player instanceof Player)) return;
         PASSIVE_DECAY_PENDING.add(new PassiveDecay(player, sherry, effect.getAmplifier()));
     }
 
@@ -1428,7 +1447,7 @@ public class DiceCombatEvents {
             if (decay.sherry()) {
                 // 「推理时间」层数真值在附件:到期前层数 = amplifier + 1 ⇒ 新层数 = amplifier
                 com.merlinkitsune.astral_dice.item.sign.SherrySignItem
-                        .setLayers((Player) player, decay.expiredAmplifier());
+                        .setLayers(player, decay.expiredAmplifier());
             } else {
                 // 「精密技巧」层数真值 = 效果实例本身:还有剩余层数时按更低层数重施加
                 WeaknessRevealEffect.applyDecayed(player, decay.expiredAmplifier());

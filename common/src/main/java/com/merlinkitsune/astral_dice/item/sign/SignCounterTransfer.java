@@ -128,7 +128,12 @@ public final class SignCounterTransfer {
                 || AlanaSignItem.class.isAssignableFrom(signClass)
                 || AlSignItem.class.isAssignableFrom(signClass)
                 || DorothySignItem.class.isAssignableFrom(signClass)
-                || InkShadowSignItem.class.isAssignableFrom(signClass);
+                || InkShadowSignItem.class.isAssignableFrom(signClass)
+                || KomachiSignItem.class.isAssignableFrom(signClass)
+                || FenSignItem.class.isAssignableFrom(signClass)
+                || NancyLuSignItem.class.isAssignableFrom(signClass)
+                || PandamanSignItem.class.isAssignableFrom(signClass)
+                || SherrySignItem.class.isAssignableFrom(signClass);
     }
 
     private static boolean isDirectCleanupSign(BaseSignItem sign) {
@@ -139,6 +144,9 @@ public final class SignCounterTransfer {
         if (wearer == null || wearer.level().isClientSide() || stack == null || stack.isEmpty()) return;
         if (!(stack.getItem() instanceof BaseSignItem)) return;
         TRACKED_WEARERS.put(stack, new WeakReference<>(wearer));
+        if (!(wearer instanceof Player) && stack.getItem() instanceof SherrySignItem) {
+            SherrySignItem.trackCompanion(wearer);
+        }
     }
 
     public static void untrack(ItemStack stack) {

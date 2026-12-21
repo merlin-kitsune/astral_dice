@@ -33,6 +33,6 @@ abstract class NancyLuInvisibilityMixin {
 
     @Unique
     private boolean astralDice$hasCloak() {
-        return (Object) this instanceof Player player && player.hasEffect(ModEffects.HIRO_STEALTH);
+        return (Object) this instanceof LivingEntity living && living.hasEffect(ModEffects.HIRO_STEALTH);
     }
 }

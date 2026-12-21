@@ -33,6 +33,10 @@ public final class FriendlyHealing {
     }
 
     public static float heal(Player giver, LivingEntity target, float amount) {
+        return heal((LivingEntity) giver, target, amount);
+    }
+
+    public static float heal(LivingEntity giver, LivingEntity target, float amount) {
         return applyHealing(giver, target, amount, true);
     }
 

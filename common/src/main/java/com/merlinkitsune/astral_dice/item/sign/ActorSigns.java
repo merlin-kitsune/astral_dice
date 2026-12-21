@@ -28,7 +28,7 @@ public final class ActorSigns {
     public static Ability describe(BaseSignItem sign) {
         if (sign instanceof MisakiSignItem)
             return new Ability(Aim.ENTITY, Optional.of(TargetType.ENEMY_OR_RIVAL), false, MisakiSkill.ACTIVE_RANGE);
-        if (sign instanceof MosesSignItem) {
+        if (sign instanceof MosesSignItem || sign instanceof HaiqingSignItem || sign instanceof NancyLuSignItem) {
             var skill = com.merlinkitsune.starengine.target.TargetSelectionRegistry.get(sign.selectorActionId());
             return skill == null ? null : new Ability(Aim.ENTITY, Optional.of(skill.targetType()), false, skill.radius());
         }
@@ -41,7 +41,9 @@ public final class ActorSigns {
         }
         if (sign instanceof JasmineSignItem || sign instanceof AlanaSignItem || sign instanceof RinSignItem
                 || sign instanceof PadmanSignItem || sign instanceof PaparaSignItem
-                || sign instanceof HannaSignItem || sign instanceof AmeSignItem)
+                || sign instanceof HannaSignItem || sign instanceof AmeSignItem
+                || sign instanceof KomachiSignItem || sign instanceof FenSignItem
+                || sign instanceof PandamanSignItem || sign instanceof SherrySignItem)
             return new Ability(Aim.SELF, Optional.empty(), true, 0);
         return null;
     }
@@ -84,17 +86,52 @@ public final class ActorSigns {
         return cooldown + effect;
     }
 
+    static boolean shouldRestartFollow(long lastFollowTick, long now) {
+        return lastFollowTick <= 0L || now < lastFollowTick || now - lastFollowTick > 2L;
+    }
+
     private static void follow(LivingEntity actor, BaseSignItem sign) {
-        var id = actor.getUUID();
+        String id = key(sign);
+        String genKey = id + "/follow_gen";
+        long gen = ModAttachments.actorDeadline(actor, genKey) + 1L;
+        actor.getPersistentData().putLong(genKey, gen);
+        actor.getPersistentData().putLong(id + "/follow_tick", actor.level().getGameTime());
+        scheduleFollow(actor, sign, gen);
+    }
+
+    private static void scheduleFollow(LivingEntity actor, BaseSignItem sign, long gen) {
+        var entityId = actor.getUUID();
+        String id = key(sign);
+        String genKey = id + "/follow_gen";
+        String tickKey = id + "/follow_tick";
         EventCardService.schedule((ServerLevel) actor.level(), 1, level -> {
-            if (level.getEntity(id) instanceof LivingEntity current && current.isAlive()
-                    && !unlock(current, sign)) follow(current, sign);
+            if (level.getEntity(entityId) instanceof LivingEntity current && current.isAlive()
+                    && ModAttachments.actorDeadline(current, genKey) == gen) {
+                current.getPersistentData().putLong(tickKey, level.getGameTime());
+                if (sign instanceof KomachiSignItem) KomachiSignItem.tickActorLock(current);
+                if (!unlock(current, sign)) scheduleFollow(current, sign, gen);
+            }
         });
     }
 
     // A revival can preserve the original instance without a join event. Keep previews read-only.
     static void reconcile(LivingEntity actor, BaseSignItem sign) {
-        if (actor.tickCount % 20 == 0 && ModAttachments.actorDeadline(actor, key(sign)) < 0) unlock(actor, sign);
+        if (actor.tickCount % 20 == 0 && ModAttachments.actorDeadline(actor, key(sign)) < 0
+                && !unlock(actor, sign)
+                && shouldRestartFollow(ModAttachments.actorDeadline(actor, key(sign) + "/follow_tick"),
+                        actor.level().getGameTime())) {
+            follow(actor, sign);
+        }
+    }
+
+    public static void unlockKomachiIfExpired(LivingEntity actor) {
+        if (actor == null || actor instanceof net.minecraft.world.entity.player.Player || actor.level().isClientSide()) return;
+        if (ModItems.KOMACHI_SIGN.get() instanceof BaseSignItem komachi) {
+            KomachiSignItem.reconcileActorLock(actor);
+            if (ModAttachments.actorDeadline(actor, key(komachi)) < 0) {
+                unlock(actor, komachi);
+            }
+        }
     }
 
     static long afterEffect(long stored, int effectTicks, long now) {
@@ -105,7 +142,8 @@ public final class ActorSigns {
         String id = key(sign);
         long stored = ModAttachments.actorDeadline(actor, id);
         if (stored >= 0) return true;
-        if (sign.actorLockTicks(actor) > 0) {
+        if (sign instanceof KomachiSignItem) KomachiSignItem.reconcileActorLock(actor);
+        if (!(sign instanceof KomachiSignItem) && sign.actorLockTicks(actor) > 0) {
             var action = Tier1SignLogic.reconcileSignAbsence(
                     SignEquipCheck.isEquipped(actor, sign),
                     SignEquipCheck.hasSign(actor, sign));
@@ -128,12 +166,18 @@ public final class ActorSigns {
                 (BaseSignItem) ModItems.MISAKI_SIGN.get(),
                 (BaseSignItem) ModItems.PAPARA_SIGN.get(),
                 (BaseSignItem) ModItems.HANNA_SIGN.get(),
-                (BaseSignItem) ModItems.AME_SIGN.get());
+                (BaseSignItem) ModItems.AME_SIGN.get(),
+                (BaseSignItem) ModItems.KOMACHI_SIGN.get(),
+                (BaseSignItem) ModItems.FEN_SIGN.get(),
+                (BaseSignItem) ModItems.NANCY_LU_SIGN.get());
     }
 
     public static void resume(LivingEntity actor) {
         // Only a stored lock matters here. Removing the die can revoke the handler before reload.
         if (actor instanceof net.minecraft.world.entity.player.Player || actor.level().isClientSide()) return;
+        if (SherrySignItem.isEquipped(actor)) {
+            SherrySignItem.trackCompanion(actor);
+        }
         for (BaseSignItem sign : lockableSigns()) {
             if (ModAttachments.actorDeadline(actor, key(sign)) < 0) follow(actor, sign);
         }
@@ -148,6 +192,7 @@ public final class ActorSigns {
         if (sign instanceof SouriSignItem) SouriSignManager.clearAll(actor);
         if (sign instanceof FannySignItem) com.merlinkitsune.astral_dice.event.GlobalEventService.cancel(actor);
         if (sign instanceof LuluSignItem) SignControls.release(actor, "lulu_sign");
+        if (sign instanceof PandamanSignItem) SignControls.release(actor, "pandaman_sign");
         unlock(actor, sign);
     }
 
@@ -187,7 +232,29 @@ public final class ActorSigns {
             return result(Reason.INVALID_TARGET);
         if (sign instanceof MosesSignItem && !MosesSignItem.canApplyBroken(actor, other))
             return result(Reason.INVALID_TARGET);
+        if (sign instanceof HaiqingSignItem && !HaiqingSignItem.canApplyWeakMark(other))
+            return result(Reason.INVALID_TARGET);
+        if (sign instanceof KomachiSignItem && !KomachiSignItem.canActivateForEntity(actor))
+            return result(Reason.LIMIT);
+        if (sign instanceof NancyLuSignItem) {
+            if (com.merlinkitsune.astral_dice.effect.ClaudeBanEffect.banned(actor)
+                    || actor.isPassenger() || actor.isVehicle()
+                    || !NancyLuSignItem.canActivateForEntity(actor))
+                return result(Reason.REJECTED);
+            if (DorothySignItem.findSafeSpot(other) == null)
+                return result(Reason.OBSTRUCTED);
+        }
         if (sign.actorLockTicks(actor) > 0) return result(Reason.REJECTED);
+        if (sign instanceof SherrySignItem) {
+            int preview = SherrySignItem.previewThrow(actor);
+            if (preview == SherrySignItem.THROW_BAD_GROUND) return result(Reason.OBSTRUCTED);
+            if (preview <= 0) return result(Reason.INVALID_TARGET);
+            if (!commit) return result(Reason.READY);
+            int thrown = SherrySignItem.castThrow(actor);
+            if (thrown == SherrySignItem.THROW_BAD_GROUND) return result(Reason.OBSTRUCTED);
+            if (thrown <= 0) return result(Reason.REJECTED);
+            return new Result(Reason.SCHEDULED, startCooldown(actor, sign), 0);
+        }
         if (!commit) return result(Reason.READY);
         boolean applied;
         if (sign instanceof MisakiSignItem misaki) applied = misaki.activateAt(actor, other);
@@ -195,6 +262,8 @@ public final class ActorSigns {
             applied = souri.placeDrink(actor, target.block().relative(target.face()));
         else if (sign instanceof MosesSignItem) applied = MosesSignItem.applyBroken(actor, other);
         else if (sign instanceof LuluSignItem) applied = LuluSignItem.assist(actor, other);
+        else if (sign instanceof HaiqingSignItem) applied = HaiqingSignItem.applyWeakMark(actor, other);
+        else if (sign instanceof NancyLuSignItem) applied = NancyLuSignItem.activateAt(actor, other);
         else applied = sign.activateForEntity(actor);
         return applied ? new Result(Reason.APPLIED, startCooldown(actor, sign), 0) : result(Reason.REJECTED);
     }

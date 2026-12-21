@@ -98,10 +98,18 @@ public final class SherryThrowManager {
      * @param damage 落地伤害（含推理时间加成）
      */
     public static void schedule(LivingEntity entity, Vec3 destination, Player caster, int damage) {
+        schedule(entity, destination, (LivingEntity) caster, damage, null);
+    }
+
+    public static void schedule(LivingEntity entity, Vec3 destination, LivingEntity caster, int damage) {
         schedule(entity, destination, caster, damage, null);
     }
 
     public static void schedule(LivingEntity entity, Vec3 destination, Player caster, int damage, TrialGoals.Throw trial) {
+        schedule(entity, destination, (LivingEntity) caster, damage, trial);
+    }
+
+    public static void schedule(LivingEntity entity, Vec3 destination, LivingEntity caster, int damage, TrialGoals.Throw trial) {
         if (entity == null || caster == null) return;
         if (entity.level().isClientSide()) return;
         if (entity.isRemoved() || !entity.isAlive() || ClaudeBanEffect.banned(entity)) return;
@@ -128,8 +136,8 @@ public final class SherryThrowManager {
                     || living.isRemoved() || !living.isAlive()) {
                 continue;   // 目标已消失 ⇒ 本次投掷作废(不结算)
             }
-            Player caster = level.getPlayerByUUID(job.playerId());
-            if (ClaudeBanEffect.banned(living) || caster == null || !SherrySignItem.isEquipped(caster)) {
+            LivingEntity caster = level.getEntity(job.playerId()) instanceof LivingEntity casterEntity ? casterEntity : null;
+            if (ClaudeBanEffect.banned(living) || caster == null || !caster.isAlive() || !SherrySignItem.isEquipped(caster)) {
                 if (living instanceof Mob mob && !job.hadNoAi()) mob.setNoAi(false);
                 living.fallDistance = 0.0F;
                 continue;
@@ -178,7 +186,7 @@ public final class SherryThrowManager {
      * ⇒ **只结算自身点数**。伤害数字沿用「活体书页」同款配色(2026-09-26 起与全部法伤/技能伤害
      * 共用同一个**绿色数值**,见 {@link DamageNumberAggregator})。
      */
-    private static void settle(LivingEntity target, ServerLevel level, Player caster, int damage, TrialGoals.Throw trial) {
+    private static void settle(LivingEntity target, ServerLevel level, LivingEntity caster, int damage, TrialGoals.Throw trial) {
         if (caster != null && !caster.level().isClientSide()) {
             DiceCombatEvents.beginAoe();
             try {
@@ -188,7 +196,9 @@ public final class SherryThrowManager {
                 DamageNumberAggregator.tag(target, skillSource, DamageNumberAggregator.Group.SPELL);
                 float hp = target.getHealth() + target.getAbsorptionAmount();
                 target.hurt(skillSource, damage);
-                if (target.getHealth() + target.getAbsorptionAmount() < hp) TrialGoals.land(caster, target, trial);
+                if (caster instanceof Player playerCaster && target.getHealth() + target.getAbsorptionAmount() < hp) {
+                    TrialGoals.land(playerCaster, target, trial);
+                }
             } finally {
                 DiceCombatEvents.endAoe();
             }

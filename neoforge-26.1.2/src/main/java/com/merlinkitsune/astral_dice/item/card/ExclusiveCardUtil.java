@@ -22,7 +22,7 @@ public final class ExclusiveCardUtil {
         stack.set(ModDataComponents.OWNER_NAME.get(), player.getGameProfile().name());
     }
 
-    static void setActorOwner(ItemStack stack, net.minecraft.world.entity.LivingEntity player) {
+    public static void setActorOwner(ItemStack stack, net.minecraft.world.entity.LivingEntity player) {
         stack.set(ModDataComponents.OWNER_UUID.get(), Optional.of(player.getUUID()));
         stack.set(ModDataComponents.OWNER_NAME.get(), player.getName().getString());
     }

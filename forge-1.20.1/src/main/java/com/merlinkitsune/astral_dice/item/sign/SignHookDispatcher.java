@@ -75,13 +75,17 @@ public final class SignHookDispatcher {
      * @return 是否有立牌请求本次攻击引爆溅射（原 {@code fenSplashArmed} 语义）
      */
     public static boolean fireBlessingTriggered(Player player) {
+        return fireBlessingTriggered((LivingEntity) player);
+    }
+
+    public static boolean fireBlessingTriggered(LivingEntity actor) {
         final boolean[] splashArmed = {false};
-        forEachSign(player, sign -> {
-            if (sign instanceof SignHooks.BlessingTriggered hook) {
+        forEachSign(actor, sign -> {
+            if (actor instanceof Player player && sign instanceof SignHooks.BlessingTriggered hook) {
                 hook.handleBlessingTriggered(player);
             }
             if (sign instanceof SignHooks.SplashBlessingTrigger hook) {
-                splashArmed[0] |= hook.handleBlessingTriggered(player);
+                splashArmed[0] |= hook.handleBlessingTriggered(actor);
             }
         });
         return splashArmed[0];
@@ -98,9 +102,13 @@ public final class SignHookDispatcher {
 
     /** 骰神赐福结束。 */
     public static void fireDiceBlessingEnded(Player player) {
-        forEachSign(player, sign -> {
+        fireDiceBlessingEnded((LivingEntity) player);
+    }
+
+    public static void fireDiceBlessingEnded(LivingEntity actor) {
+        forEachSign(actor, sign -> {
             if (sign instanceof SignHooks.BlessingEnded hook) {
-                hook.handleDiceBlessingEnded(player);
+                hook.handleDiceBlessingEnded(actor);
             }
         });
     }
@@ -152,9 +160,13 @@ public final class SignHookDispatcher {
 
     /** 扣除非门控立牌主动的实际代价（大当家「战斗爽·溅射」）。 */
     public static void fireSplashCost(Player player) {
-        forEachSign(player, sign -> {
+        fireSplashCost((LivingEntity) player);
+    }
+
+    public static void fireSplashCost(LivingEntity actor) {
+        forEachSign(actor, sign -> {
             if (sign instanceof SignHooks.SplashCost hook) {
-                hook.handleSplashCost(player);
+                hook.handleSplashCost(actor);
             }
         });
     }

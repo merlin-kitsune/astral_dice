@@ -53,6 +53,10 @@ public final class StarLightManager {
      * <p>装备时申领、卸下时由 {@link #releaseEquipGrant} 释放 ⇒ 再次装备可以再发。
      */
     public static boolean claimEquipGrant(Player player, int bit) {
+        return claimEquipGrant((net.minecraft.world.entity.LivingEntity) player, bit);
+    }
+
+    public static boolean claimEquipGrant(net.minecraft.world.entity.LivingEntity player, int bit) {
         int flags = ModAttachments.getStarlightEquipGrantFlags(player);
         if ((flags & bit) != 0) return false;
         ModAttachments.setStarlightEquipGrantFlags(player, flags | bit);
@@ -61,6 +65,10 @@ public final class StarLightManager {
 
     /** 卸下筹码/立牌时释放闸门位(与 {@link #claimEquipGrant} 配对)。 */
     public static void releaseEquipGrant(Player player, int bit) {
+        releaseEquipGrant((net.minecraft.world.entity.LivingEntity) player, bit);
+    }
+
+    public static void releaseEquipGrant(net.minecraft.world.entity.LivingEntity player, int bit) {
         int flags = ModAttachments.getStarlightEquipGrantFlags(player);
         if ((flags & bit) != 0) {
             ModAttachments.setStarlightEquipGrantFlags(player, flags & ~bit);

@@ -217,8 +217,8 @@ public class ZhaoSignItem extends BaseSignItem implements SignHooks.DiceJudgment
         ZhaoBlessingEffect.apply(receiver);
         // ③ 完美帮手:目标装备大当家立牌 ⇒ 养精蓄锐**直接全满**(5 层)。
         //    复用既有附件计数(ModAttachments#FEN_RECHARGE),不新建效果。
-        if (receiver instanceof Player player && FenSignItem.isEquipped(player)) {
-            FenSignItem.fillRecharge(player);
+        if (FenSignItem.isEquipped(receiver)) {
+            FenSignItem.fillRecharge(receiver);
         }
         // ④ 施法者:1 张符卡-福 + 自身全部符卡-祸 → 符卡-福
         FuCardItem.give(caster, caster, SignSkillUpgrade.ZHAO_CAST_FU_CARDS.value(caster, 1));
@@ -483,10 +483,13 @@ public class ZhaoSignItem extends BaseSignItem implements SignHooks.DiceJudgment
      * @return 实际收到符卡-福的队友数量(自己不在发放集合内:立牌栏只有一个槽位,佩戴大当家者不可能同时佩戴风水师)
      */
     public static int onAllyActiveSkill(Player fenOwner) {
+        return onAllyActiveSkill((LivingEntity) fenOwner);
+    }
+
+    public static int onAllyActiveSkill(LivingEntity fenOwner) {
         if (fenOwner == null || fenOwner.level().isClientSide()) return 0;
-        if (!PartyRelations.hasTeam(fenOwner)) return 0;
         int granted = 0;
-        for (Player other : PartyRelations.collectTeamPlayers(fenOwner)) {
+        for (Player other : com.merlinkitsune.astral_dice.combat.TeamTargets.collectTeamPlayers(fenOwner)) {
             if (other == null || other == fenOwner) continue;
             if (!isEquipped(other)) continue;
             FuCardItem.give(other, other, 1);

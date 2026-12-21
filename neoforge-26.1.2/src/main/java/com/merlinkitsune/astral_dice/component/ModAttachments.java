@@ -454,17 +454,33 @@ public class ModAttachments {
     }
 
     public static int getKomachiUseCount(net.minecraft.world.entity.player.Player player) {
+        return getKomachiUseCount((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static int getKomachiUseCount(net.minecraft.world.entity.LivingEntity player) {
         return player.getData(KOMACHI_USE_COUNT.get());
     }
     public static void setKomachiUseCount(net.minecraft.world.entity.player.Player player, int value) {
+        setKomachiUseCount((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setKomachiUseCount(net.minecraft.world.entity.LivingEntity player, int value) {
         player.setData(KOMACHI_USE_COUNT.get(), Math.max(0, value));
     }
 
     public static String getKomachiLastCard(net.minecraft.world.entity.player.Player player) {
+        return getKomachiLastCard((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static String getKomachiLastCard(net.minecraft.world.entity.LivingEntity player) {
         return player.getData(KOMACHI_LAST_CARD.get());
     }
 
     public static void setKomachiLastCard(net.minecraft.world.entity.player.Player player, String value) {
+        setKomachiLastCard((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setKomachiLastCard(net.minecraft.world.entity.LivingEntity player, String value) {
         player.setData(KOMACHI_LAST_CARD.get(), value);
     }
 
@@ -477,6 +493,10 @@ public class ModAttachments {
     }
 
     public static void setKomachiDamageBonus(net.minecraft.world.entity.player.Player player, int value) {
+        setKomachiDamageBonus((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setKomachiDamageBonus(net.minecraft.world.entity.LivingEntity player, int value) {
         player.setData(KOMACHI_DAMAGE_BONUS.get(), Math.max(0, value));
     }
 
@@ -1275,10 +1295,18 @@ public class ModAttachments {
     }
 
     public static int getStarlightEquipGrantFlags(net.minecraft.world.entity.player.Player player) {
+        return getStarlightEquipGrantFlags((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static int getStarlightEquipGrantFlags(net.minecraft.world.entity.LivingEntity player) {
         return player.getData(STARLIGHT_EQUIP_GRANT_FLAGS.get());
     }
 
     public static void setStarlightEquipGrantFlags(net.minecraft.world.entity.player.Player player, int value) {
+        setStarlightEquipGrantFlags((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setStarlightEquipGrantFlags(net.minecraft.world.entity.LivingEntity player, int value) {
         player.setData(STARLIGHT_EQUIP_GRANT_FLAGS.get(), value);
     }
 
@@ -1355,34 +1383,66 @@ public class ModAttachments {
     }
 
     public static int getNancyLuPassiveType(net.minecraft.world.entity.player.Player player) {
+        return getNancyLuPassiveType((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static int getNancyLuPassiveType(net.minecraft.world.entity.LivingEntity player) {
         return player.getData(NANCY_LU_PASSIVE_TYPE.get());
     }
 
     public static void setNancyLuPassiveType(net.minecraft.world.entity.player.Player player, int value) {
+        setNancyLuPassiveType((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setNancyLuPassiveType(net.minecraft.world.entity.LivingEntity player, int value) {
         player.setData(NANCY_LU_PASSIVE_TYPE.get(), Math.max(0, value));
     }
 
     public static int getNancyLuActiveBonus(net.minecraft.world.entity.player.Player player) {
+        return getNancyLuActiveBonus((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static int getNancyLuActiveBonus(net.minecraft.world.entity.LivingEntity player) {
         return player.getData(NANCY_LU_ACTIVE_BONUS.get());
     }
 
     public static void setNancyLuActiveBonus(net.minecraft.world.entity.player.Player player, int value) {
+        setNancyLuActiveBonus((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setNancyLuActiveBonus(net.minecraft.world.entity.LivingEntity player, int value) {
         player.setData(NANCY_LU_ACTIVE_BONUS.get(), Math.max(0, value));
     }
 
     public static long getNancyLuActiveBonusUntil(net.minecraft.world.entity.player.Player player) {
+        return getNancyLuActiveBonusUntil((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static long getNancyLuActiveBonusUntil(net.minecraft.world.entity.LivingEntity player) {
         return player.getData(NANCY_LU_ACTIVE_BONUS_UNTIL.get());
     }
 
     public static void setNancyLuActiveBonusUntil(net.minecraft.world.entity.player.Player player, long value) {
+        setNancyLuActiveBonusUntil((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setNancyLuActiveBonusUntil(net.minecraft.world.entity.LivingEntity player, long value) {
         player.setData(NANCY_LU_ACTIVE_BONUS_UNTIL.get(), Math.max(0, value));
     }
 
     public static long getNancyLuHiddenUntil(net.minecraft.world.entity.player.Player player) {
+        return getNancyLuHiddenUntil((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static long getNancyLuHiddenUntil(net.minecraft.world.entity.LivingEntity player) {
         return player.getData(NANCY_LU_HIDDEN_UNTIL.get());
     }
 
     public static void setNancyLuHiddenUntil(net.minecraft.world.entity.player.Player player, long value) {
+        setNancyLuHiddenUntil((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setNancyLuHiddenUntil(net.minecraft.world.entity.LivingEntity player, long value) {
         player.setData(NANCY_LU_HIDDEN_UNTIL.get(), Math.max(0, value));
     }
 
@@ -1395,10 +1455,18 @@ public class ModAttachments {
     }
 
     public static long getNancyLuEnderPearlImmuneUntil(net.minecraft.world.entity.player.Player player) {
+        return getNancyLuEnderPearlImmuneUntil((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static long getNancyLuEnderPearlImmuneUntil(net.minecraft.world.entity.LivingEntity player) {
         return player.getData(NANCY_LU_ENDER_PEARL_IMMUNE_UNTIL.get());
     }
 
     public static void setNancyLuEnderPearlImmuneUntil(net.minecraft.world.entity.player.Player player, long value) {
+        setNancyLuEnderPearlImmuneUntil((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setNancyLuEnderPearlImmuneUntil(net.minecraft.world.entity.LivingEntity player, long value) {
         player.setData(NANCY_LU_ENDER_PEARL_IMMUNE_UNTIL.get(), Math.max(0, value));
     }
 
@@ -1420,18 +1488,34 @@ public class ModAttachments {
     // 注:"战斗爽·溅射"已改为被动单次效果,由 DiceCombatEvents 的局部变量承载,不再需要附件
 
     public static int getFenRecharge(net.minecraft.world.entity.player.Player player) {
+        return getFenRecharge((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static int getFenRecharge(net.minecraft.world.entity.LivingEntity player) {
         return player.getData(FEN_RECHARGE.get());
     }
 
     public static void setFenRecharge(net.minecraft.world.entity.player.Player player, int value) {
+        setFenRecharge((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setFenRecharge(net.minecraft.world.entity.LivingEntity player, int value) {
         player.setData(FEN_RECHARGE.get(), Math.max(0, value));
     }
 
     public static long getFenLastBlessingTick(net.minecraft.world.entity.player.Player player) {
+        return getFenLastBlessingTick((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static long getFenLastBlessingTick(net.minecraft.world.entity.LivingEntity player) {
         return player.getData(FEN_LAST_BLESSING_TICK.get());
     }
 
     public static void setFenLastBlessingTick(net.minecraft.world.entity.player.Player player, long value) {
+        setFenLastBlessingTick((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setFenLastBlessingTick(net.minecraft.world.entity.LivingEntity player, long value) {
         player.setData(FEN_LAST_BLESSING_TICK.get(), value);
     }
 
@@ -1479,10 +1563,18 @@ public class ModAttachments {
                     .build());
 
     public static int getPandamanMaxHealthBonus(net.minecraft.world.entity.player.Player player) {
+        return getPandamanMaxHealthBonus((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static int getPandamanMaxHealthBonus(net.minecraft.world.entity.LivingEntity player) {
         return player.getData(PANDAMAN_MAX_HEALTH_BONUS.get());
     }
 
     public static void setPandamanMaxHealthBonus(net.minecraft.world.entity.player.Player player, int value) {
+        setPandamanMaxHealthBonus((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setPandamanMaxHealthBonus(net.minecraft.world.entity.LivingEntity player, int value) {
         player.setData(PANDAMAN_MAX_HEALTH_BONUS.get(), Math.max(0, value));
     }
 
@@ -2431,10 +2523,18 @@ public class ModAttachments {
                     .build());
 
     public static int getSherryReasoningLayers(net.minecraft.world.entity.player.Player player) {
+        return getSherryReasoningLayers((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static int getSherryReasoningLayers(net.minecraft.world.entity.LivingEntity player) {
         return player.getData(SHERRY_REASONING_LAYERS.get());
     }
 
     public static void setSherryReasoningLayers(net.minecraft.world.entity.player.Player player, int value) {
+        setSherryReasoningLayers((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setSherryReasoningLayers(net.minecraft.world.entity.LivingEntity player, int value) {
         player.setData(SHERRY_REASONING_LAYERS.get(), Math.max(0, value));
     }
 
@@ -2455,10 +2555,18 @@ public class ModAttachments {
                     .build());
 
     public static String getSherryReasoningTargets(net.minecraft.world.entity.player.Player player) {
+        return getSherryReasoningTargets((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static String getSherryReasoningTargets(net.minecraft.world.entity.LivingEntity player) {
         return player.getData(SHERRY_REASONING_TARGETS.get());
     }
 
     public static void setSherryReasoningTargets(net.minecraft.world.entity.player.Player player, String value) {
+        setSherryReasoningTargets((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setSherryReasoningTargets(net.minecraft.world.entity.LivingEntity player, String value) {
         player.setData(SHERRY_REASONING_TARGETS.get(), value == null ? "" : value);
     }
 

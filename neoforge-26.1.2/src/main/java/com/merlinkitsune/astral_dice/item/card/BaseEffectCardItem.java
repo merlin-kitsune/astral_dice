@@ -170,11 +170,23 @@ public abstract class BaseEffectCardItem extends Item {
      * @param owner      获得者(专属牌绑定其 UUID;非专属牌不受影响)
      */
     public static ItemStack createCopyFor(String cardTypeId, net.minecraft.world.entity.player.Player owner) {
+        return createCopyFor(cardTypeId, (net.minecraft.world.entity.LivingEntity) owner);
+    }
+
+    public static ItemStack createCopyFor(String cardTypeId, net.minecraft.world.entity.LivingEntity owner) {
         ItemStack card = cardByTypeId(cardTypeId);
         if (owner != null && ExclusiveCardUtil.isExclusive(card)) {
-            ExclusiveCardUtil.setOwner(card, owner);
+            if (owner instanceof Player player) {
+                ExclusiveCardUtil.setOwner(card, player);
+            } else {
+                ExclusiveCardUtil.setActorOwner(card, owner);
+            }
         }
         return card;
+    }
+
+    public boolean isHealingEffectCard() {
+        return isHealingCard();
     }
 
     /**

@@ -78,6 +78,10 @@ public final class ChipDamageHandler {
                 if (WhetstoneChipItem.isLowHealth(entity) && WhetstoneChipItem.isEquipped(entity)) {
                     cut += WhetstoneChipItem.DAMAGE_REDUCTION;
                 }
+                if (SherrySignItem.isEquipped(entity)) {
+                    cut += SherrySignItem.getLayers(entity);
+                }
+                cut += SherrySignItem.guardianReductionFor(entity);
                 if (entity.hasEffect(ModEffects.HOLY_SWORD_GUARD)) cut += HOLY_SWORD_REDUCTION;
                 if (cut > 0.0F) event.setNewDamage(Math.max(0.0F, event.getNewDamage() - cut));
             }

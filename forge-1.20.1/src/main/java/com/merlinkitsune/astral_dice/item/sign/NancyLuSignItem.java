@@ -56,19 +56,23 @@ public class NancyLuSignItem extends BaseSignItem implements SignHooks.BlessingE
 
     @Override
     protected void onCurioTick(SlotContext slotContext, ItemStack stack) {
-        if (!(slotContext.entity() instanceof Player player)) return;
-        if (player.level().isClientSide()) return;
-        long now = player.level().getGameTime();
+        LivingEntity holder = slotContext.entity();
+        if (holder == null || holder.level().isClientSide()) return;
+        long now = holder.level().getGameTime();
 
         // 主动攻击力加成到期
-        if (now >= ModAttachments.getNancyLuActiveBonusUntil(player)) {
-            ModAttachments.setNancyLuActiveBonus(player, 0);
-            ModAttachments.setNancyLuActiveBonusUntil(player, 0);
-            ModEffectRemoval.remove(player, ModEffects.NANCY_LU_HACK.get());
+        if (now >= ModAttachments.getNancyLuActiveBonusUntil(holder)) {
+            ModAttachments.setNancyLuActiveBonus(holder, 0);
+            ModAttachments.setNancyLuActiveBonusUntil(holder, 0);
+            ModEffectRemoval.remove(holder, ModEffects.NANCY_LU_HACK.get());
+        }
+        if (!(holder instanceof Player) && ModAttachments.getNancyLuHiddenUntil(holder) > 0
+                && !holder.hasEffect(ModEffects.HIRO_STEALTH.get())) {
+            ModAttachments.setNancyLuHiddenUntil(holder, 0);
         }
         // 防御力折算为真实护甲(1 防御力 = 1÷护甲系数 护甲值;按当前被动加成更新)
         com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.setDefenseArmorBonus(
-                player, PASSIVE_DEFENSE_KEY, getDefenseBonus(player));
+                holder, PASSIVE_DEFENSE_KEY, getDefenseBonus(holder));
     }
 
     @Override
@@ -81,6 +85,17 @@ public class NancyLuSignItem extends BaseSignItem implements SignHooks.BlessingE
         ModAttachments.setNancyLuActiveBonusUntil(player, 0);
         ModAttachments.setNancyLuEnderPearlImmuneUntil(player, 0);
         ModEffectRemoval.remove(player, ModEffects.NANCY_LU_HACK.get());
+    }
+
+    @Override
+    public void clearEntitySignData(LivingEntity holder, ItemStack stack) {
+        super.clearEntitySignData(holder, stack);
+        clearActiveInvisibility(holder);
+        setPassiveBonus(holder, false);
+        ModAttachments.setNancyLuActiveBonus(holder, 0);
+        ModAttachments.setNancyLuActiveBonusUntil(holder, 0);
+        ModAttachments.setNancyLuEnderPearlImmuneUntil(holder, 0);
+        ModEffectRemoval.remove(holder, ModEffects.NANCY_LU_HACK.get());
     }
 
     public static final String ACTION_ID = "nancy_lu_infiltrate";
@@ -145,6 +160,42 @@ public class NancyLuSignItem extends BaseSignItem implements SignHooks.BlessingE
         return ModAttachments.getNancyLuHiddenUntil(player) > 0 && player.hasEffect(ModEffects.HIRO_STEALTH.get());
     }
 
+    @Override
+    protected int actorLockTicks(LivingEntity actor) {
+        if (ModAttachments.getNancyLuHiddenUntil(actor) <= 0) return 0;
+        MobEffectInstance stealth = actor.getEffect(ModEffects.HIRO_STEALTH.get());
+        return stealth == null ? 0 : Math.max(0, stealth.getDuration());
+    }
+
+    public static boolean canActivateForEntity(LivingEntity actor) {
+        if (actor == null || !actor.isAlive() || !isEquipped(actor)) return false;
+        MobEffectInstance probe = new MobEffectInstance(ModEffects.HIRO_STEALTH.get(),
+                SignSkillUpgrade.NANCY_HIDDEN_TICKS.value(actor, HIDDEN_DURATION_TICKS), 0, false, false, true);
+        return actor.canBeAffected(probe) && SignControls.replacesActive(actor, probe);
+    }
+
+    public static boolean activateAt(LivingEntity actor, LivingEntity target) {
+        if (actor == null || target == null || actor.level().isClientSide() || !isEquipped(actor)) return false;
+        if (!(target.level() instanceof net.minecraft.server.level.ServerLevel targetLevel)) return false;
+        MobEffectInstance stealthEffect = new MobEffectInstance(ModEffects.HIRO_STEALTH.get(),
+                SignSkillUpgrade.NANCY_HIDDEN_TICKS.value(actor, HIDDEN_DURATION_TICKS), 0, false, false, true);
+        if (!actor.canBeAffected(stealthEffect) || !SignControls.replacesActive(actor, stealthEffect)) return false;
+        var safe = DorothySignItem.findSafeSpot(target);
+        if (safe == null) return false;
+        Vec3 origin = actor.position();
+        if (!SkillTeleport.moveActor(actor, targetLevel, Vec3.atBottomCenterOf(safe), false)) return false;
+        boolean applied = PlayerEffectProtection.apply(actor, stealthEffect);
+        MobEffectInstance stealth = actor.getEffect(ModEffects.HIRO_STEALTH.get());
+        if (!applied || stealth == null) {
+            actor.teleportTo(origin.x, origin.y, origin.z);
+            actor.resetFallDistance();
+            return false;
+        }
+        ModAttachments.setNancyLuHiddenUntil(actor, actor.level().getGameTime() + stealth.getDuration());
+        clearNearbyMobTargets(actor);
+        return SignEntitySkills.ok("nancy_lu", actor, stealth.getDuration());
+    }
+
     // 隐身状态下攻击任意目标时调用:先解除隐身,再固定给 +6 攻击力(不消耗战斗牌)
     public static void onAttackWhileHidden(Player player) {
         if (player == null || player.level().isClientSide()) return;
@@ -162,6 +213,23 @@ public class NancyLuSignItem extends BaseSignItem implements SignHooks.BlessingE
                 ACTIVE_DURATION_TICKS, 0, false, true, true));
     }
 
+    public static void onAttackWhileHidden(LivingEntity actor) {
+        if (actor instanceof Player player) {
+            onAttackWhileHidden(player);
+            return;
+        }
+        if (actor == null || actor.level().isClientSide() || !isEquipped(actor)) return;
+        long now = actor.level().getGameTime();
+        if (!isHiddenLockActive(actor)) return;
+
+        clearActiveInvisibility(actor);
+
+        ModAttachments.setNancyLuActiveBonus(actor, ACTIVE_ATTACK_BONUS);
+        ModAttachments.setNancyLuActiveBonusUntil(actor, now + ACTIVE_DURATION_TICKS);
+        PlayerEffectProtection.apply(actor, new MobEffectInstance(ModEffects.NANCY_LU_HACK.get(),
+                ACTIVE_DURATION_TICKS, 0, false, true, true));
+    }
+
     // 主动技能 ActionBar:完全隐身提示(注册到主动技能响应事件)
     @SubscribeEvent
     public static void onSignActiveTriggered(com.merlinkitsune.starengine.event.SignActiveTriggeredEvent event) {
@@ -174,15 +242,23 @@ public class NancyLuSignItem extends BaseSignItem implements SignHooks.BlessingE
     // === 被动 ===
 
     public static boolean isEquipped(Player player) {
-        return SignEquipCheck.isEquipped(player, ModItems.NANCY_LU_SIGN.get());
+        return isEquipped((LivingEntity) player);
+    }
+
+    public static boolean isEquipped(LivingEntity holder) {
+        return SignEquipCheck.isEquipped(holder, ModItems.NANCY_LU_SIGN.get());
     }
 
     // 是否处于完全隐身(绝对无法被生物索敌)状态
     public static boolean isHidden(Player player) {
-        if (player == null || player.level().isClientSide()) return false;
-        if (HiroSignItem.isStealthed(player)) return true;
-        if (!isEquipped(player)) return false;
-        return isHiddenLockActive(player);
+        return isHidden((LivingEntity) player);
+    }
+
+    public static boolean isHidden(LivingEntity actor) {
+        if (actor == null || actor.level().isClientSide()) return false;
+        if (actor instanceof Player player && HiroSignItem.isStealthed(player)) return true;
+        if (!isEquipped(actor)) return false;
+        return isHiddenLockActive(actor);
     }
 
     // 客户端按同步的施放标记与「完全隐身」状态决定是否抑制渲染。
@@ -217,6 +293,10 @@ public class NancyLuSignItem extends BaseSignItem implements SignHooks.BlessingE
     }
 
     static void clearActiveInvisibility(Player player) {
+        clearActiveInvisibility((LivingEntity) player);
+    }
+
+    static void clearActiveInvisibility(LivingEntity player) {
         if (ModAttachments.getNancyLuHiddenUntil(player) <= 0) return;
         ModAttachments.setNancyLuHiddenUntil(player, 0);
         PlayerEffectProtection.removeNow(player, ModEffects.HIRO_STEALTH.get());
@@ -228,20 +308,38 @@ public class NancyLuSignItem extends BaseSignItem implements SignHooks.BlessingE
                 && isSignActiveLocked(player);
     }
 
+    private static boolean isHiddenLockActive(LivingEntity actor) {
+        if (actor instanceof Player player) return isHiddenLockActive(player);
+        return ModAttachments.getNancyLuHiddenUntil(actor) > 0
+                && actor.hasEffect(ModEffects.HIRO_STEALTH.get());
+    }
+
     public static int getAttackBonus(Player player) {
-        return isEquipped(player) && ModAttachments.getNancyLuPassiveType(player) == PASSIVE_BOTH
+        return getAttackBonus((LivingEntity) player);
+    }
+
+    public static int getAttackBonus(LivingEntity holder) {
+        return isEquipped(holder) && ModAttachments.getNancyLuPassiveType(holder) == PASSIVE_BOTH
                 ? PASSIVE_BONUS : 0;
     }
 
     public static int getDefenseBonus(Player player) {
-        return isEquipped(player) && ModAttachments.getNancyLuPassiveType(player) == PASSIVE_BOTH
+        return getDefenseBonus((LivingEntity) player);
+    }
+
+    public static int getDefenseBonus(LivingEntity holder) {
+        return isEquipped(holder) && ModAttachments.getNancyLuPassiveType(holder) == PASSIVE_BOTH
                 ? PASSIVE_BONUS : 0;
     }
 
     public static int getActiveAttackBonus(Player player) {
-        if (!isEquipped(player)) return 0;
-        if (player.hasEffect(ModEffects.NANCY_LU_HACK.get())) {
-            return ModAttachments.getNancyLuActiveBonus(player);
+        return getActiveAttackBonus((LivingEntity) player);
+    }
+
+    public static int getActiveAttackBonus(LivingEntity holder) {
+        if (!isEquipped(holder)) return 0;
+        if (holder.hasEffect(ModEffects.NANCY_LU_HACK.get())) {
+            return ModAttachments.getNancyLuActiveBonus(holder);
         }
         return 0;
     }
@@ -258,16 +356,41 @@ public class NancyLuSignItem extends BaseSignItem implements SignHooks.BlessingE
             Attempt.begin(player, "firewall");
     }
 
+    public static void onDiceBlessingEnded(LivingEntity actor) {
+        if (actor instanceof Player player) {
+            onDiceBlessingEnded(player);
+            return;
+        }
+        if (actor == null || actor.level().isClientSide() || !isEquipped(actor)) return;
+        setPassiveBonus(actor, false);
+        if (!isHidden(actor) && !nearbyEnemies(actor, SignSkillUpgrade.NANCY_PASSIVE_RANGE.value(actor, (int) PASSIVE_RANGE)).isEmpty()) return;
+
+        setPassiveBonus(actor, true);
+        RandomCardHandler.giveCardTo(actor, RandomCardHandler.CardCategory.BATTLE);
+    }
+
     private static java.util.List<Mob> nearbyEnemies(Player player, double range) {
         return RadiusTargets.find(player.level(), Mob.class, player.position(), range,
                 mob -> mob.isAlive()
                         && PartyRelations.isHostileTo(player, mob));
     }
 
+    private static java.util.List<Mob> nearbyEnemies(LivingEntity actor, double range) {
+        return RadiusTargets.find(actor.level(), Mob.class, actor.position(), range,
+                mob -> mob.isAlive()
+                        && PartyRelations.isHostileTo(actor, mob));
+    }
+
     private static void setPassiveBonus(Player player, boolean enabled) {
         ModAttachments.setNancyLuPassiveType(player, enabled ? PASSIVE_BOTH : PASSIVE_NONE);
         com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.setDefenseArmorBonus(
                 player, PASSIVE_DEFENSE_KEY, enabled ? PASSIVE_BONUS : 0);
+    }
+
+    private static void setPassiveBonus(LivingEntity actor, boolean enabled) {
+        ModAttachments.setNancyLuPassiveType(actor, enabled ? PASSIVE_BOTH : PASSIVE_NONE);
+        com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.setDefenseArmorBonus(
+                actor, PASSIVE_DEFENSE_KEY, enabled ? PASSIVE_BONUS : 0);
     }
 
     // === B1 注册式钩子分发入口（实例转发；静态方法保留兼容外部直调） ===
@@ -277,11 +400,20 @@ public class NancyLuSignItem extends BaseSignItem implements SignHooks.BlessingE
         onDiceBlessingEnded(player);
     }
 
+    @Override
+    public void handleDiceBlessingEnded(LivingEntity actor) {
+        onDiceBlessingEnded(actor);
+    }
+
     // === 主动辅助 ===
 
-    // 清除附近已把该玩家设为目标生物的仇恨
+    // 清除附近已把该实体设为目标生物的仇恨
     static void clearNearbyMobTargets(Player player) {
-        for (Mob mob : RadiusTargets.find(player.level(), Mob.class, player.position(), 64.0, mob -> mob.getTarget() == player)) {
+        clearNearbyMobTargets((LivingEntity) player);
+    }
+
+    static void clearNearbyMobTargets(LivingEntity holder) {
+        for (Mob mob : RadiusTargets.find(holder.level(), Mob.class, holder.position(), 64.0, mob -> mob.getTarget() == holder)) {
             mob.setTarget(null);
         }
     }
@@ -298,22 +430,24 @@ public class NancyLuSignItem extends BaseSignItem implements SignHooks.BlessingE
 
 
     // 骇客立牌:任何攻击行为(含远程/投掷物/魔法)命中目标时,同样解除隐身并获得固定攻击力加成
-    @SubscribeEvent(priority = EventPriority.NORMAL)
+    // HIGH 优先级确保非玩家近战破隐先于 DiceCombatEvents(NORMAL) 结算，使本次破隐攻击吃到 +6 攻击力加成。
+    @SubscribeEvent(priority = EventPriority.HIGH)
     public static void onNancyLuAnyAttackWhileHidden(LivingDamageEvent event) {
         if (event.getEntity().level().isClientSide()) return;
-        if (!(event.getSource().getEntity() instanceof Player player)) return;
-        if (player == event.getEntity()) return;
-        NancyLuSignItem.onAttackWhileHidden(player);
+        if (!(event.getSource().getEntity() instanceof LivingEntity attacker)) return;
+        if (attacker == event.getEntity()) return;
+        if (!NancyLuSignItem.isEquipped(attacker)) return;
+        NancyLuSignItem.onAttackWhileHidden(attacker);
     }
 
     // 骇客立牌:末影珍珠落地时记录短时免疫窗口,免疫随后的传送摔落伤害
     @SubscribeEvent
     public static void onNancyLuEnderPearlImpact(ProjectileImpactEvent event) {
         if (event.getProjectile() instanceof net.minecraft.world.entity.projectile.ThrownEnderpearl pearl
-                && pearl.getOwner() instanceof Player player
-                && NancyLuSignItem.isEquipped(player)) {
-            ModAttachments.setNancyLuEnderPearlImmuneUntil(player,
-                    player.level().getGameTime() + com.merlinkitsune.astral_dice.item.sign.NancyLuSignItem.ENDER_PEARL_IMMUNE_TICKS);
+                && pearl.getOwner() instanceof LivingEntity holder
+                && NancyLuSignItem.isEquipped(holder)) {
+            ModAttachments.setNancyLuEnderPearlImmuneUntil(holder,
+                    holder.level().getGameTime() + com.merlinkitsune.astral_dice.item.sign.NancyLuSignItem.ENDER_PEARL_IMMUNE_TICKS);
         }
     }
 
@@ -329,15 +463,14 @@ public class NancyLuSignItem extends BaseSignItem implements SignHooks.BlessingE
     // 并播放全部受伤反馈。
     @SubscribeEvent(priority = EventPriority.NORMAL)
     public static void onNancyLuEnderPearlDamage(LivingAttackEvent event) {
-        if (!(event.getEntity() instanceof Player player)) return;
-        if (player.level().isClientSide()) return;
-        if (!NancyLuSignItem.isEquipped(player)) return;
+        LivingEntity holder = event.getEntity();
+        if (holder.level().isClientSide()) return;
+        if (!NancyLuSignItem.isEquipped(holder)) return;
         if (!event.getSource().is(net.minecraft.world.damagesource.DamageTypes.FALL)) return;
-        if (player.level().getGameTime() < ModAttachments.getNancyLuEnderPearlImmuneUntil(player)) {
+        if (holder.level().getGameTime() < ModAttachments.getNancyLuEnderPearlImmuneUntil(holder)) {
             event.setCanceled(true);
         }
-    
-}
+    }
 
     @Override
     protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {

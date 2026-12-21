@@ -73,15 +73,23 @@ public final class ChipDamageHandler {
         LivingEntity entity = event.getEntity();
         if (entity.level().isClientSide()) return;
         if (!(entity instanceof Player player)) {
-            // 圣剑守护对经 DiceCombatParticipants 注册的非玩家生物同样生效(如骰战女仆)
-            if (com.merlinkitsune.astral_dice.combat.DiceCombatParticipants.isParticipant(entity)
-                    && DamageRuleRegistry.allowsBuiltinReduction(event.getSource())) {
-                float cut = BattleChipItem.snakeReduction(entity);
-                if (WhetstoneChipItem.isLowHealth(entity) && WhetstoneChipItem.isEquipped(entity)) {
-                    cut += WhetstoneChipItem.DAMAGE_REDUCTION;
+            try {
+                // 圣剑守护对经 DiceCombatParticipants 注册的非玩家生物同样生效(如骰战女仆)
+                if (com.merlinkitsune.astral_dice.combat.DiceCombatParticipants.isParticipant(entity)
+                        && DamageRuleRegistry.allowsBuiltinReduction(event.getSource())) {
+                    float cut = BattleChipItem.snakeReduction(entity);
+                    if (WhetstoneChipItem.isLowHealth(entity) && WhetstoneChipItem.isEquipped(entity)) {
+                        cut += WhetstoneChipItem.DAMAGE_REDUCTION;
+                    }
+                    if (SherrySignItem.isEquipped(entity)) {
+                        cut += SherrySignItem.getLayers(entity);
+                    }
+                    cut += SherrySignItem.guardianReductionFor(entity);
+                    if (entity.hasEffect(ModEffects.HOLY_SWORD_GUARD.get())) cut += HOLY_SWORD_REDUCTION;
+                    if (cut > 0.0F) event.setAmount(Math.max(0.0F, event.getAmount() - cut));
                 }
-                if (entity.hasEffect(ModEffects.HOLY_SWORD_GUARD.get())) cut += HOLY_SWORD_REDUCTION;
-                if (cut > 0.0F) event.setAmount(Math.max(0.0F, event.getAmount() - cut));
+            } finally {
+                DiceCombatEvents.compensateAbsorption(entity, event.getAmount());
             }
             return;
         }

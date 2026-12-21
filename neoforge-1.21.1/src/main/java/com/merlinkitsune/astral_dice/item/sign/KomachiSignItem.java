@@ -43,6 +43,10 @@ import net.neoforged.bus.api.SubscribeEvent;
 public class KomachiSignItem extends BaseSignItem {
     /** 锁定(生效中)态的宽限时长(1:00):期内未出任何效果牌 ⇒ 强制重置出牌状态并起主动冷却 */
     public static final int LOCK_GRACE_TICKS = 1200;
+    private static final String ACTOR_LOCK_ACTIVE = "astral_dice:komachi_lock_active";
+    private static final String ACTOR_LOCK_PLAYED = "astral_dice:komachi_lock_played";
+    private static final String ACTOR_LOCK_GRACE = "astral_dice:komachi_lock_grace";
+    private static final String ACTOR_LOCK_LAST_TICK = "astral_dice:komachi_lock_last_tick";
 
     public KomachiSignItem(Properties properties) {
         super(properties);
@@ -56,6 +60,13 @@ public class KomachiSignItem extends BaseSignItem {
         // 若在此清除,会造成"上限在周期中途下降"的不变量违例(见 EffectCardPeriod#tick)。
         ModAttachments.setKomachiUseCount(player, 0);
         ModAttachments.setKomachiDamageBonus(player, 0);
+    }
+
+    @Override
+    public void clearEntitySignData(net.minecraft.world.entity.LivingEntity holder, ItemStack stack) {
+        super.clearEntitySignData(holder, stack);
+        ModAttachments.setKomachiUseCount(holder, 0);
+        ModAttachments.setKomachiDamageBonus(holder, 0);
     }
 
     /**
@@ -140,8 +151,126 @@ public class KomachiSignItem extends BaseSignItem {
         }
     }
 
+    public static void onEffectCardUsed(net.minecraft.world.entity.LivingEntity actor, String cardType) {
+        if (actor instanceof Player player) {
+            onEffectCardUsed(player, cardType);
+            return;
+        }
+        if (actor == null || actor.level().isClientSide()) return;
+        if (!SignEquipCheck.isEquipped(actor, ModItems.KOMACHI_SIGN.get())) return;
+
+        int count = ModAttachments.getKomachiUseCount(actor) + 1;
+        ModAttachments.setKomachiUseCount(actor, count);
+        ModAttachments.setKomachiLastCard(actor, cardType);
+        if (count >= 3) {
+            String lastCardType = ModAttachments.getKomachiLastCard(actor);
+            if (lastCardType == null || lastCardType.isEmpty()) lastCardType = cardType;
+            ItemStack card = BaseEffectCardItem.createCopyFor(lastCardType, actor);
+            if (!card.isEmpty()
+                    && !com.merlinkitsune.astral_dice.target.PlayerLikeTargets.giveCardFrom(actor, actor, card)
+                    && !card.isEmpty()) {
+                net.minecraft.world.Containers.dropItemStack(
+                        actor.level(), actor.getX(), actor.getY(), actor.getZ(), card);
+            }
+            ModAttachments.setKomachiDamageBonus(actor,
+                    ModAttachments.getKomachiDamageBonus(actor) + 1);
+            ModAttachments.setKomachiUseCount(actor, 0);
+        }
+    }
+
+    static int computeActorLockTicks(boolean active, boolean played, int graceTicks, long deadline, long now) {
+        return Tier1SignLogic.computeKomachiActorLockTicks(active, played, graceTicks, deadline, now);
+    }
+
+    private static int readActorLockTicks(net.minecraft.world.entity.LivingEntity actor) {
+        if (actor == null || actor instanceof Player) return 0;
+        var tag = actor.getPersistentData();
+        return computeActorLockTicks(
+                tag.getBoolean(ACTOR_LOCK_ACTIVE),
+                tag.getBoolean(ACTOR_LOCK_PLAYED),
+                tag.getInt(ACTOR_LOCK_GRACE),
+                ModAttachments.getEffectCardCooldownEnd(actor),
+                actor.level().getGameTime());
+    }
+
+    @Override
+    protected int actorLockTicks(net.minecraft.world.entity.LivingEntity actor) {
+        return readActorLockTicks(actor);
+    }
+
+    public static boolean isActorGraceExpired(net.minecraft.world.entity.LivingEntity actor) {
+        if (actor == null || actor instanceof Player) return false;
+        var tag = actor.getPersistentData();
+        return tag.getBoolean(ACTOR_LOCK_ACTIVE) && !tag.getBoolean(ACTOR_LOCK_PLAYED)
+                && tag.getInt(ACTOR_LOCK_GRACE) <= 0;
+    }
+
+    static void tickActorLock(net.minecraft.world.entity.LivingEntity actor) {
+        if (actor == null || actor instanceof Player || actor.level().isClientSide()) return;
+        var tag = actor.getPersistentData();
+        if (!tag.getBoolean(ACTOR_LOCK_ACTIVE) || tag.getBoolean(ACTOR_LOCK_PLAYED)) return;
+        long now = actor.level().getGameTime();
+        if (tag.contains(ACTOR_LOCK_LAST_TICK) && tag.getLong(ACTOR_LOCK_LAST_TICK) == now) return;
+        tag.putLong(ACTOR_LOCK_LAST_TICK, now);
+        int grace = tag.getInt(ACTOR_LOCK_GRACE);
+        if (grace > 0) {
+            tag.putInt(ACTOR_LOCK_GRACE, grace - 1);
+        }
+    }
+
+    static void reconcileActorLock(net.minecraft.world.entity.LivingEntity actor) {
+        if (actor == null || actor instanceof Player || actor.level().isClientSide()) return;
+        var tag = actor.getPersistentData();
+        if (!tag.getBoolean(ACTOR_LOCK_ACTIVE)) return;
+        if (readActorLockTicks(actor) > 0) return;
+        tag.remove(ACTOR_LOCK_ACTIVE);
+        tag.remove(ACTOR_LOCK_PLAYED);
+        tag.remove(ACTOR_LOCK_GRACE);
+        tag.remove(ACTOR_LOCK_LAST_TICK);
+        ModAttachments.setEffectCardBonusPlays(actor, 0);
+        ModAttachments.setEffectCardPlayCount(actor, 0);
+        ModAttachments.setEffectCardCooldownEnd(actor, 0L);
+        ModAttachments.setFuCardCycleBonus(actor, 0);
+        ModAttachments.setLivingPageCycleBonus(actor, 0);
+        ModAttachments.setRepulsionCycleBonus(actor, 0);
+    }
+
+    public static void onActorCardCommitted(net.minecraft.world.entity.LivingEntity actor) {
+        if (actor == null || actor instanceof Player || actor.level().isClientSide()) return;
+        var tag = actor.getPersistentData();
+        if (tag.getBoolean(ACTOR_LOCK_ACTIVE)) {
+            tag.putBoolean(ACTOR_LOCK_PLAYED, true);
+            tag.putInt(ACTOR_LOCK_GRACE, 0);
+        }
+    }
+
+    public static boolean canActivateForEntity(net.minecraft.world.entity.LivingEntity actor) {
+        if (actor == null || actor.level().isClientSide() || !isEquipped(actor)) return false;
+        var cycle = com.merlinkitsune.astral_dice.item.card.ActorCards.cycle(actor);
+        if (cycle.maximum() >= AstralGameplayConstants.MAX_EFFECT_CARD_PLAYS) return false;
+        long now = actor.level().getGameTime();
+        long deadline = ModAttachments.getEffectCardCooldownEnd(actor);
+        return ModAttachments.getEffectCardBonusPlays(actor) <= 0 || (deadline > 0 && deadline <= now);
+    }
+
     @Override
     protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
-        return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.deny("komachi", owner, "needs_player_card_channel");
+        if (!canActivateForEntity(owner)) return false;
+        long now = owner.level().getGameTime();
+        long deadline = ModAttachments.getEffectCardCooldownEnd(owner);
+        if (deadline > 0 && deadline <= now) {
+            ModAttachments.setEffectCardPlayCount(owner, 0);
+            ModAttachments.setEffectCardCooldownEnd(owner, 0L);
+            ModAttachments.setFuCardCycleBonus(owner, 0);
+            ModAttachments.setLivingPageCycleBonus(owner, 0);
+            ModAttachments.setRepulsionCycleBonus(owner, 0);
+        }
+        ModAttachments.setEffectCardBonusPlays(owner, 1);
+        var tag = owner.getPersistentData();
+        tag.putBoolean(ACTOR_LOCK_ACTIVE, true);
+        tag.putBoolean(ACTOR_LOCK_PLAYED, false);
+        tag.putInt(ACTOR_LOCK_GRACE, LOCK_GRACE_TICKS);
+        tag.remove(ACTOR_LOCK_LAST_TICK);
+        return SignEntitySkills.ok("komachi", owner, LOCK_GRACE_TICKS);
     }
 }

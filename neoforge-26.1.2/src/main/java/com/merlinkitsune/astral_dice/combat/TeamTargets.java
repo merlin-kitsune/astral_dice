@@ -20,7 +20,24 @@ public final class TeamTargets {
 
     /** 是否为自己、同队玩家或双方的已登记随从。 */
     public static boolean isFriendly(Player viewer, Entity other) {
+        return isFriendly((LivingEntity) viewer, other);
+    }
+
+    public static boolean isFriendly(LivingEntity viewer, Entity other) {
         return !(other instanceof Player player && player.isSpectator()) && PartyRelations.isSameTeam(viewer, other);
+    }
+
+    /** 其他同队在线非旁观玩家（非玩家随从返回其在线主人及同队玩家）。 */
+    public static List<Player> collectTeamPlayers(LivingEntity actor) {
+        if (actor == null || !(actor.level() instanceof ServerLevel level)) return List.of();
+        if (actor instanceof Player player) return PartyRelations.collectTeamPlayers(player);
+        List<Player> party = new ArrayList<>();
+        for (Player candidate : level.getServer().getPlayerList().getPlayers()) {
+            if (!candidate.isSpectator() && PartyRelations.isSameTeam(actor, candidate)) {
+                party.add(candidate);
+            }
+        }
+        return party;
     }
 
     /** 本人、其他在线队友及各自附近的已注册随从。 */
@@ -89,14 +106,26 @@ public final class TeamTargets {
 
     /** Taunts exclude players while retaining PvP protections for their companions. */
     public static boolean canTauntMob(Player caster, LivingEntity target) {
-        if (target instanceof Player || !target.isAlive() || !isHostileTo(caster, target)) return false;
+        return canTauntMob((LivingEntity) caster, target);
+    }
+
+    public static boolean canTauntMob(LivingEntity caster, LivingEntity target) {
+        if (caster == null || target == null || target instanceof Player || !target.isAlive()
+                || !isHostileTo(caster, target)) return false;
         UUID owner = PartyRelations.principalId(target);
-        return owner == null || mayHarmPrincipal(caster, target, owner);
+        if (owner == null) return true;
+        return caster instanceof Player player
+                ? mayHarmPrincipal(player, target, owner)
+                : companionMayHarm(caster, target, owner);
     }
 
     /** 敌对目标须从观察者所在的队伍判断。 */
     public static boolean isHostileTo(Player viewer, Entity target) {
-        if (target == null) return false;
+        return isHostileTo((LivingEntity) viewer, target);
+    }
+
+    public static boolean isHostileTo(LivingEntity viewer, Entity target) {
+        if (viewer == null || target == null) return false;
         if (isFriendly(viewer, target)) return false;
         return PartyRelations.isHostileTo(viewer, target);
     }

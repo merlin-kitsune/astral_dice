@@ -46,14 +46,20 @@ public final class SkillTeleport {
     }
 
     public static boolean moveActor(LivingEntity actor, ServerLevel level, Vec3 landing) {
+        return moveActor(actor, level, landing, true);
+    }
+
+    public static boolean moveActor(LivingEntity actor, ServerLevel level, Vec3 landing, boolean showEffects) {
         if (landing == null || actor.level() != level || ClaudeBanEffect.banned(actor)
                 || actor.isPassenger() || actor.isVehicle()) return false;
         Vec3 start = actor.position();
         actor.teleportTo(landing.x, landing.y, landing.z);
         if (actor.level() != level || actor.position().distanceToSqr(landing) > 1.0E-6D) return false;
         actor.resetFallDistance();
-        EnderDiceHandler.playTeleportEffectAt(level, start);
-        EnderDiceHandler.playTeleportEffectAt(level, actor.position());
+        if (showEffects) {
+            EnderDiceHandler.playTeleportEffectAt(level, start);
+            EnderDiceHandler.playTeleportEffectAt(level, actor.position());
+        }
         return true;
     }
 

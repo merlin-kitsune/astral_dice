@@ -41,7 +41,9 @@ final class ActorCardRound {
         if (CurioSlotUtil.hasDiceEquipped(actor)) {
             if (PlayerLikeTargets.supports(actor, PlayerLikeTargets.Capability.SIGNS)) {
                 ItemStack sign = BaseSignItem.equippedSignStack(actor);
-                if (keepsGrant(deadline, now)) fixed += ModAttachments.getEffectCardBonusPlays(actor);
+                if (keepsGrant(deadline, now)
+                        && !com.merlinkitsune.astral_dice.item.sign.KomachiSignItem.isActorGraceExpired(actor))
+                    fixed += ModAttachments.getEffectCardBonusPlays(actor);
                 fixed += SignSkillUpgrade.KOMACHI_EXTRA_PLAYS.value(sign, 0);
                 if (sign.is(ModItems.LINGLING_SIGN.get())) bonus += ModAttachments.getRepulsionCycleBonus(actor);
             }
@@ -56,6 +58,7 @@ final class ActorCardRound {
     }
 
     static long commit(LivingEntity actor, CardCycle before, BaseEffectCardItem card) {
+        com.merlinkitsune.astral_dice.item.sign.ActorSigns.unlockKomachiIfExpired(actor);
         if (before.remainingTicks() == 0) {
             ModAttachments.setFuCardCycleBonus(actor, 0);
             ModAttachments.setLivingPageCycleBonus(actor, 0);
@@ -74,6 +77,7 @@ final class ActorCardRound {
         ModAttachments.setEffectCardPlayCount(actor, before.played() + 1);
         long ticks = ChargeManager.effectCardCooldownTicks(actor, EffectCardPeriod.COOLDOWN_SECONDS * 20L);
         ModAttachments.setEffectCardCooldownEnd(actor, actor.level().getGameTime() + ticks);
+        com.merlinkitsune.astral_dice.item.sign.KomachiSignItem.onActorCardCommitted(actor);
         // The dessert flag grants the same round bonus as EffectCardPeriod.grantCycleBonusPlays.
         // This earned bonus survives gear changes. EffectCardBonusPlays is a different effect.
         CardSettlement.after("effect card chips", () -> BattleChipItem.onCommittedPlay(actor,
@@ -83,6 +87,23 @@ final class ActorCardRound {
                     ModAttachments.setFuCardCycleBonus(actor, Math.min(CAP, value + BattleChipItem.FLAG_PLAYS));
                     return true;
                 }));
+        CardSettlement.after("effect card signs", () -> {
+            if (card.isHealingEffectCard()) {
+                com.merlinkitsune.astral_dice.item.sign.FenSignItem.onHealingCardUsed(actor);
+            }
+            if (card instanceof HamburgerCardItem || card instanceof ChocolateCakeCardItem) {
+                com.merlinkitsune.astral_dice.item.sign.PandamanSignItem.onHealingFoodUsed(
+                        actor, card instanceof HamburgerCardItem);
+            }
+            if (card instanceof HamburgerCardItem || card instanceof ChocolateCakeCardItem
+                    || card instanceof DonutCardItem || card instanceof LuxuryFeastCardItem) {
+                if (com.merlinkitsune.astral_dice.item.sign.PandamanSignItem.isEquipped(actor)) {
+                    com.merlinkitsune.astral_dice.item.CounterStateManager.grantAndCheck(
+                            actor, com.merlinkitsune.astral_dice.item.sign.PandamanSkill.COUNTER_PER_MEAL);
+                }
+            }
+            com.merlinkitsune.astral_dice.item.sign.KomachiSignItem.onEffectCardUsed(actor, card.cardTypeId());
+        });
         return ticks;
     }
 }

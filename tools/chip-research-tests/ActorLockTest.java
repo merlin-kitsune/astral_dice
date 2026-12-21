@@ -34,8 +34,10 @@ public final class ActorLockTest {
                 throw new AssertionError("active effect and cooldown must be separate intervals");
         }
         verifyBatch1aContracts();
+        verifyBatch1bContracts();
         verifyTier1Behavior();
-        System.out.println("PASS entity sign effect locks, full ABI descriptors and Tier 1 lifecycle tests");
+        verifyBatch1bBehavior();
+        System.out.println("PASS entity sign effect locks, full ABI descriptors, Tier 1 & Batch 1B lifecycle tests");
     }
 
     private static boolean isNeoForgeRuntime() {
@@ -202,6 +204,219 @@ public final class ActorLockTest {
         if (!SignControls.supersedes(0, 100, 1, 50) || SignControls.supersedes(1, 100, 0, 200)
                 || !SignControls.supersedes(0, 100, 0, -1) || SignControls.supersedes(0, -1, 0, 200)) {
             throw new AssertionError("SignControls supersede ordering broken");
+        }
+    }
+
+    private static void verifyBatch1bContracts() {
+        try {
+            Class<?> living = net.minecraft.world.entity.LivingEntity.class;
+            Class<?> player = net.minecraft.world.entity.player.Player.class;
+            Class<?> entity = net.minecraft.world.entity.Entity.class;
+            Class<?> stack = net.minecraft.world.item.ItemStack.class;
+            Class<?> serverLevel = net.minecraft.server.level.ServerLevel.class;
+            Class<?> vec3 = net.minecraft.world.phys.Vec3.class;
+
+            for (Class<?> sign : new Class<?>[]{
+                    KomachiSignItem.class, FenSignItem.class, NancyLuSignItem.class}) {
+                Method m = sign.getDeclaredMethod("actorLockTicks", living);
+                if (m.getReturnType() != int.class) {
+                    throw new AssertionError(sign.getSimpleName() + ".actorLockTicks return type mismatch");
+                }
+            }
+            for (Class<?> sign : new Class<?>[]{
+                    KomachiSignItem.class, FenSignItem.class, NancyLuSignItem.class,
+                    PandamanSignItem.class, SherrySignItem.class}) {
+                Method m = sign.getDeclaredMethod("clearEntitySignData", living, stack);
+                if (!Modifier.isPublic(m.getModifiers()) || m.getReturnType() != void.class) {
+                    throw new AssertionError(sign.getSimpleName() + ".clearEntitySignData must be public void");
+                }
+                if (!SignCounterTransfer.isDirectCleanupSign(sign)) {
+                    throw new AssertionError(sign.getSimpleName() + " must be in SignCounterTransfer.isDirectCleanupSign");
+                }
+            }
+            for (Class<?> sign : new Class<?>[]{
+                    KomachiSignItem.class, HaiqingSignItem.class, FenSignItem.class,
+                    NancyLuSignItem.class, PandamanSignItem.class, SherrySignItem.class}) {
+                try {
+                    sign.getDeclaredMethod("onUnequip",
+                            top.theillusivec4.curios.api.SlotContext.class, stack, stack);
+                    throw new AssertionError(sign.getSimpleName() + " must not override onUnequip (use clearSignData)");
+                } catch (NoSuchMethodException expected) {
+                    // Expected: inherits BaseSignItem.onUnequip guard.
+                }
+            }
+            for (Class<?> sign : new Class<?>[]{
+                    KomachiSignItem.class, FenSignItem.class, PandamanSignItem.class, SherrySignItem.class}) {
+                Method m = sign.getDeclaredMethod("activateForEntity", living);
+                if (m.getReturnType() != boolean.class) {
+                    throw new AssertionError(sign.getSimpleName() + ".activateForEntity return type mismatch");
+                }
+            }
+
+            // Komachi
+            assertStaticMethod(KomachiSignItem.class, "isEquipped", boolean.class, player);
+            assertStaticMethod(KomachiSignItem.class, "isEquipped", boolean.class, living);
+            assertStaticMethod(KomachiSignItem.class, "onEffectCardUsed", void.class, player, String.class);
+            assertStaticMethod(KomachiSignItem.class, "onEffectCardUsed", void.class, living, String.class);
+            assertStaticMethod(KomachiSignItem.class, "canActivateForEntity", boolean.class, living);
+            assertStaticMethod(KomachiSignItem.class, "isActorGraceExpired", boolean.class, living);
+            assertStaticMethod(KomachiSignItem.class, "onActorCardCommitted", void.class, living);
+            assertStaticMethod(ActorSigns.class, "unlockKomachiIfExpired", void.class, living);
+
+            // Haiqing
+            assertStaticMethod(HaiqingSignItem.class, "giveCoins", void.class, living, int.class);
+            assertStaticMethod(HaiqingSignItem.class, "canApplyWeakMark", boolean.class, living);
+            assertStaticMethod(HaiqingSignItem.class, "applyWeakMark", boolean.class, living, living);
+            assertStaticMethod(HaiqingSignItem.class, "grantWeakMarkKillReward", void.class, player, player);
+            assertStaticMethod(HaiqingSignItem.class, "grantWeakMarkKillReward", void.class, living, living);
+
+            // Fen
+            assertStaticMethod(FenSignItem.class, "isEquipped", boolean.class, player);
+            assertStaticMethod(FenSignItem.class, "isEquipped", boolean.class, living);
+            assertStaticMethod(FenSignItem.class, "onHealingCardUsed", void.class, player);
+            assertStaticMethod(FenSignItem.class, "onHealingCardUsed", void.class, living);
+            assertStaticMethod(FenSignItem.class, "fillRecharge", void.class, player);
+            assertStaticMethod(FenSignItem.class, "fillRecharge", void.class, living);
+            assertStaticMethod(FenSignItem.class, "addRecharge", void.class, player, int.class);
+            assertStaticMethod(FenSignItem.class, "addRecharge", void.class, living, int.class);
+            assertStaticMethod(FenSignItem.class, "onBlessingTriggered", boolean.class, player);
+            assertStaticMethod(FenSignItem.class, "onBlessingTriggered", boolean.class, living);
+            assertStaticMethod(FenSignItem.class, "consumeSplashCost", void.class, player);
+            assertStaticMethod(FenSignItem.class, "consumeSplashCost", void.class, living);
+            assertStaticMethod(FenSignItem.class, "tick", void.class, player);
+            assertStaticMethod(FenSignItem.class, "tick", void.class, living);
+
+            // NancyLu
+            assertStaticMethod(NancyLuSignItem.class, "isEquipped", boolean.class, player);
+            assertStaticMethod(NancyLuSignItem.class, "isEquipped", boolean.class, living);
+            assertStaticMethod(NancyLuSignItem.class, "isHidden", boolean.class, player);
+            assertStaticMethod(NancyLuSignItem.class, "isHidden", boolean.class, living);
+            assertStaticMethod(NancyLuSignItem.class, "getAttackBonus", int.class, player);
+            assertStaticMethod(NancyLuSignItem.class, "getAttackBonus", int.class, living);
+            assertStaticMethod(NancyLuSignItem.class, "getDefenseBonus", int.class, player);
+            assertStaticMethod(NancyLuSignItem.class, "getDefenseBonus", int.class, living);
+            assertStaticMethod(NancyLuSignItem.class, "getActiveAttackBonus", int.class, player);
+            assertStaticMethod(NancyLuSignItem.class, "getActiveAttackBonus", int.class, living);
+            assertStaticMethod(NancyLuSignItem.class, "onAttackWhileHidden", void.class, player);
+            assertStaticMethod(NancyLuSignItem.class, "onAttackWhileHidden", void.class, living);
+            assertStaticMethod(NancyLuSignItem.class, "onDiceBlessingEnded", void.class, player);
+            assertStaticMethod(NancyLuSignItem.class, "onDiceBlessingEnded", void.class, living);
+            assertStaticMethod(NancyLuSignItem.class, "canActivateForEntity", boolean.class, living);
+            assertStaticMethod(NancyLuSignItem.class, "activateAt", boolean.class, living, living);
+
+            // Pandaman
+            assertStaticMethod(PandamanSignItem.class, "isEquipped", boolean.class, player);
+            assertStaticMethod(PandamanSignItem.class, "isEquipped", boolean.class, living);
+            assertStaticMethod(PandamanSignItem.class, "onHealingFoodUsed", void.class, player, boolean.class);
+            assertStaticMethod(PandamanSignItem.class, "onHealingFoodUsed", void.class, living, boolean.class);
+            assertStaticMethod(PandamanSignItem.class, "refreshMaxHealthBonus", void.class, player);
+            assertStaticMethod(PandamanSignItem.class, "refreshMaxHealthBonus", void.class, living);
+
+            // Sherry
+            assertStaticMethod(SherrySignItem.class, "isEquipped", boolean.class, player);
+            assertStaticMethod(SherrySignItem.class, "isEquipped", boolean.class, living);
+            assertStaticMethod(SherrySignItem.class, "maxReasoning", int.class, player);
+            assertStaticMethod(SherrySignItem.class, "maxReasoning", int.class, living);
+            assertStaticMethod(SherrySignItem.class, "getLayers", int.class, player);
+            assertStaticMethod(SherrySignItem.class, "getLayers", int.class, living);
+            assertStaticMethod(SherrySignItem.class, "setLayers", void.class, player, int.class);
+            assertStaticMethod(SherrySignItem.class, "setLayers", void.class, living, int.class);
+            assertStaticMethod(SherrySignItem.class, "addLayers", void.class, player, int.class);
+            assertStaticMethod(SherrySignItem.class, "addLayers", void.class, living, int.class);
+            assertStaticMethod(SherrySignItem.class, "previewThrow", int.class, living);
+            assertStaticMethod(SherrySignItem.class, "castThrow", int.class, player);
+            assertStaticMethod(SherrySignItem.class, "castThrow", int.class, living);
+            assertStaticMethod(SherrySignItem.class, "onAttackedHighHealthHostile", void.class, player, living);
+            assertStaticMethod(SherrySignItem.class, "onAttackedHighHealthHostile", void.class, living, living);
+            assertStaticMethod(SherrySignItem.class, "clearReasonedTargets", void.class, player);
+            assertStaticMethod(SherrySignItem.class, "clearReasonedTargets", void.class, living);
+            assertStaticMethod(SherrySignItem.class, "guardianReductionFor", float.class, player);
+            assertStaticMethod(SherrySignItem.class, "guardianReductionFor", float.class, living);
+            assertStaticMethod(SherrySignItem.class, "trackCompanion", void.class, living);
+            assertStaticMethod(SherrySignItem.class, "untrackCompanion", void.class, living);
+
+            // Shared plumbing ABI
+            assertStaticMethod(SignHookDispatcher.class, "fireBlessingTriggered", boolean.class, player);
+            assertStaticMethod(SignHookDispatcher.class, "fireBlessingTriggered", boolean.class, living);
+            assertStaticMethod(SignHookDispatcher.class, "fireSplashCost", void.class, player);
+            assertStaticMethod(SignHookDispatcher.class, "fireSplashCost", void.class, living);
+            assertStaticMethod(SignHookDispatcher.class, "fireDiceBlessingEnded", void.class, player);
+            assertStaticMethod(SignHookDispatcher.class, "fireDiceBlessingEnded", void.class, living);
+            assertStaticMethod(com.merlinkitsune.astral_dice.item.FriendlyHealing.class, "heal",
+                    float.class, player, living, float.class);
+            assertStaticMethod(com.merlinkitsune.astral_dice.item.FriendlyHealing.class, "heal",
+                    float.class, living, living, float.class);
+            assertStaticMethod(com.merlinkitsune.astral_dice.event.SkillTeleport.class, "moveActor",
+                    boolean.class, living, serverLevel, vec3);
+            assertStaticMethod(com.merlinkitsune.astral_dice.event.SkillTeleport.class, "moveActor",
+                    boolean.class, living, serverLevel, vec3, boolean.class);
+            assertStaticMethod(com.merlinkitsune.astral_dice.combat.TeamTargets.class, "isFriendly",
+                    boolean.class, living, entity);
+            assertStaticMethod(com.merlinkitsune.astral_dice.combat.TeamTargets.class, "isHostileTo",
+                    boolean.class, living, entity);
+            assertStaticMethod(com.merlinkitsune.astral_dice.combat.TeamTargets.class, "canTauntMob",
+                    boolean.class, living, living);
+            assertStaticMethod(com.merlinkitsune.astral_dice.combat.TeamTargets.class, "collectTeamPlayers",
+                    java.util.List.class, living);
+            assertStaticMethod(com.merlinkitsune.astral_dice.item.StarLightManager.class, "claimEquipGrant",
+                    boolean.class, living, int.class);
+            assertStaticMethod(com.merlinkitsune.astral_dice.item.StarLightManager.class, "releaseEquipGrant",
+                    void.class, living, int.class);
+            assertStaticMethod(com.merlinkitsune.astral_dice.item.card.ExclusiveCardUtil.class, "setActorOwner",
+                    void.class, stack, living);
+            assertStaticMethod(com.merlinkitsune.astral_dice.item.card.BaseEffectCardItem.class, "createCopyFor",
+                    stack, String.class, living);
+            assertInstanceMethod(com.merlinkitsune.astral_dice.item.card.BaseEffectCardItem.class,
+                    "isHealingEffectCard", boolean.class);
+            assertStaticMethod(com.merlinkitsune.astral_dice.item.card.RandomCardHandler.class, "giveCardTo",
+                    void.class, living, com.merlinkitsune.astral_dice.item.card.RandomCardHandler.CardCategory.class);
+            assertStaticMethod(com.merlinkitsune.astral_dice.item.card.RandomCardHandler.class, "giveCardTo",
+                    void.class, living, living, com.merlinkitsune.astral_dice.item.card.RandomCardHandler.CardCategory.class);
+            assertStaticMethod(com.merlinkitsune.astral_dice.combat.SherryThrowManager.class, "schedule",
+                    void.class, living, vec3, living, int.class);
+            assertStaticMethod(com.merlinkitsune.astral_dice.combat.SherryThrowManager.class, "schedule",
+                    void.class, living, vec3, living, int.class, com.merlinkitsune.astral_dice.advancement.TrialGoals.Throw.class);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("Batch 1B entity sign contract missing", e);
+        }
+    }
+
+    private static void verifyBatch1bBehavior() {
+        // 1. Komachi non-player lock state machine (grace countdown, mid-round cast, card-played round binding, expiry).
+        if (Tier1SignLogic.computeKomachiActorLockTicks(false, false, 1200, 0L, 100L) != 0) {
+            throw new AssertionError("Inactive Komachi lock reported positive ticks");
+        }
+        if (Tier1SignLogic.computeKomachiActorLockTicks(true, false, 1200, 0L, 100L) != 1200
+                || Tier1SignLogic.computeKomachiActorLockTicks(true, false, 1, 0L, 50000L) != 1
+                || Tier1SignLogic.computeKomachiActorLockTicks(true, false, 0, 0L, 50000L) != 0) {
+            throw new AssertionError("Komachi unplayed grace countdown broken");
+        }
+        // Mid-round cast: bounded by min(grace, deadline - now); expires cleanly when round ends without another play.
+        if (Tier1SignLogic.computeKomachiActorLockTicks(true, false, 1200, 500L, 200L) != 300
+                || Tier1SignLogic.computeKomachiActorLockTicks(true, false, 100, 500L, 200L) != 100
+                || Tier1SignLogic.computeKomachiActorLockTicks(true, false, 900, 500L, 500L) != 0) {
+            throw new AssertionError("Komachi mid-round unplayed lock transition broken");
+        }
+        // Played card binds lock strictly to round deadline and unlocks at exact deadline tick.
+        if (Tier1SignLogic.computeKomachiActorLockTicks(true, true, 0, 1500L, 400L) != 1100
+                || Tier1SignLogic.computeKomachiActorLockTicks(true, true, 0, 1500L, 1500L) != 0
+                || Tier1SignLogic.computeKomachiActorLockTicks(true, true, 0, 1500L, 1501L) != 0) {
+            throw new AssertionError("Komachi played-round lock tracking broken");
+        }
+        // Negative / edge graceTicks and long-overflow clamping.
+        if (Tier1SignLogic.computeKomachiActorLockTicks(true, false, -5, 0L, 100L) != 0
+                || Tier1SignLogic.computeKomachiActorLockTicks(true, true, 0, Long.MAX_VALUE, 0L) != Integer.MAX_VALUE) {
+            throw new AssertionError("Komachi boundary lock computation broken");
+        }
+        // 2. ActorSigns follow-loop stall/revival restart predicate (prevents duplicate loops AND revives stalled locks).
+        if (!ActorSigns.shouldRestartFollow(0L, 100L)
+                || !ActorSigns.shouldRestartFollow(-1L, 100L)
+                || !ActorSigns.shouldRestartFollow(200L, 100L)
+                || ActorSigns.shouldRestartFollow(100L, 100L)
+                || ActorSigns.shouldRestartFollow(100L, 101L)
+                || ActorSigns.shouldRestartFollow(100L, 102L)
+                || !ActorSigns.shouldRestartFollow(100L, 103L)) {
+            throw new AssertionError("ActorSigns.shouldRestartFollow stall detection broken");
         }
     }
 

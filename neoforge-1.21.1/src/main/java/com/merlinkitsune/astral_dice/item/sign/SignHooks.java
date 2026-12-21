@@ -27,6 +27,10 @@ public final class SignHooks {
     /** 骰神赐福触发，并返回本次攻击是否需要引爆溅射（大当家立牌）。 */
     public interface SplashBlessingTrigger {
         boolean handleBlessingTriggered(Player player);
+
+        default boolean handleBlessingTriggered(LivingEntity actor) {
+            return actor instanceof Player player && handleBlessingTriggered(player);
+        }
     }
 
     /** 骰神赐福触发（蛟龙立牌「觉醒 +1 层 / 锁存撕咬加成」）。 */
@@ -37,6 +41,12 @@ public final class SignHooks {
     /** 骰神赐福结束（骇客 / 蛟龙）。 */
     public interface BlessingEnded {
         void handleDiceBlessingEnded(Player player);
+
+        default void handleDiceBlessingEnded(LivingEntity actor) {
+            if (actor instanceof Player player) {
+                handleDiceBlessingEnded(player);
+            }
+        }
     }
 
     /** 骰点定稿（风水师「福祸相倚」，返回发放的卡牌类型）。 */
@@ -68,5 +78,11 @@ public final class SignHooks {
     /** 扣除非门控立牌主动的实际代价（大当家「战斗爽·溅射」）。 */
     public interface SplashCost {
         void handleSplashCost(Player player);
+
+        default void handleSplashCost(LivingEntity actor) {
+            if (actor instanceof Player player) {
+                handleSplashCost(player);
+            }
+        }
     }
 }

@@ -86,18 +86,36 @@ public final class SignDiceState {
 
     public static void suspendEntitySkills(LivingEntity holder) {
         if (!(holder instanceof Player)) {
+            float oldMaximum = holder.getMaxHealth();
             com.merlinkitsune.astral_dice.event.GlobalEventService.cancel(holder);
             CounterStateManager.reconcile(holder);
             SouriSignManager.suspend(holder);
             suspendSelfEffects(holder);
+            var reasoning = holder.getEffect(ModEffects.SHERRY_REASONING.get());
+            if (reasoning != null && reasoning.isInfiniteDuration()) {
+                ModEffectRemoval.remove(holder, ModEffects.SHERRY_REASONING.get());
+            }
+            SherrySignItem.untrackCompanion(holder);
+            PlayerEffectProtection.removeNow(holder, ModEffects.FEN_FRENZY.get());
+            PlayerEffectProtection.removeNow(holder, ModEffects.FEN_SWIFTNESS.get());
+            com.merlinkitsune.astral_dice.effect.StandSwiftnessEffect.refreshSpeed(holder);
             ModEffectRemoval.remove(holder, ModEffects.PAPARA_BITE.get());
             ModEffectRemoval.remove(holder, ModEffects.HANNA_FLOAT.get());
             ModEffectRemoval.remove(holder, ModEffects.AME_OVERDOSE.get());
+            NancyLuSignItem.clearActiveInvisibility(holder);
+            ModEffectRemoval.remove(holder, ModEffects.HIRO_STEALTH.get());
+            ModEffectRemoval.remove(holder, ModEffects.NANCY_LU_HACK.get());
             AmeSignItem.clearModifiers(holder);
+            PandamanSignItem.refreshMaxHealthBonus(holder);
+            SignAttributeUtil.remove(holder, Attributes.ARMOR, "fen_def_armor");
             SignAttributeUtil.remove(holder, Attributes.ARMOR, "padman_def_armor");
             SignAttributeUtil.remove(holder, Attributes.MOVEMENT_SPEED, "padman_active_speed");
             SignAttributeUtil.remove(holder, Attributes.ARMOR, "papara_def_armor");
+            SignAttributeUtil.remove(holder, Attributes.ARMOR, "nancy_lu_def_armor");
             com.merlinkitsune.astral_dice.item.chip.AdrenalineChipItem.reconcileArmor(holder);
+            if (holder.getMaxHealth() < oldMaximum && holder.getHealth() > holder.getMaxHealth()) {
+                holder.setHealth(holder.getMaxHealth());
+            }
         }
     }
 
