@@ -1186,7 +1186,7 @@ Forge 1.20.1、NeoForge 1.21.1 和 NeoForge 26.1.2 同属开发与交付范围�
 - ⚠️ **必须显式 `unpackLootTable(player)` 再写入**：`RandomizableContainerBlockEntity#getItem/setItem/removeItem/removeItemNoUpdate/isEmpty` **都会先调 `unpackLootTable(null)`**（1.21.1 L50/59/68/77/86；26.1.2 L49/55/61/67/73）⇒ 若放任我方写入触发无玩家口径补货，会缺 `LootContextParams.THIS_ENTITY` 且不触发 `GENERATE_LOOT` 进度准则，与原版（`createMenu` 里带玩家补货）不一致。
 - ⚠️ **必须挂 `PlayerEvent.Clone` 搬运标记**：标记存在 `Entity#getPersistentData()`（落盘于玩家 `.dat` 的 `NeoForgeData` / 1.20.1 `ForgeData` 段；根键 = `astral_dice`、字段 `first_loot_chest_done`），**不随实体克隆复制** ⇒ 不搬过去等于「死一次 → 再开箱」能刷第二次。不注册任何注册表条目。
 - **触发面**：方块容器 = `PlayerInteractEvent.RightClickBlock` + 战利品表判据；实体容器（运输矿车）= `PlayerInteractEvent.EntityInteract` + `ContainerEntity`。**仅当战利品表 id 落在 `chests/` 前缀下才生效**（玩家自放箱子没有表 ⇒ 天然排除），排除 `chests/jungle_temple_dispenser`（发射器不是箱子）；箱子被方块压住 / 猫坐在箱子上（`ChestBlock#isChestBlockedAt`）跳过且**不抢先消费标记**。
-- **大箱子两半**：表可能挂在另一半上 ⇒ `partnerChestWithLoot` 用 `ChestBlock.TYPE != SINGLE` + 水平邻居扫描补齐（原版 `MENU_PROVIDER_COMBINER` 对两半都补货）；相邻独立箱子必为 `SINGLE`，不会误判成一对。
+- **大箱子两半**按方块状态的连接方向找另一半，要求同种方块、左右互补、朝向一致。任一半被挡时不预发赠礼。单箱、木桶和相邻的另一组双箱不参与配对。终端研究复用同一判据，打开时再核实菜单实际包含的容器。
 
 ### 各线 API 差异（逐条核过 sources jar，**勿互抄**）
 

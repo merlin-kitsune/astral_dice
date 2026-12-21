@@ -17,12 +17,9 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.vehicle.ContainerEntity;
-import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
-import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod.EventBusSubscriber;
@@ -74,14 +71,13 @@ public final class TerminalEvents {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
         ServerPlayer player = human(event.getEntity());
         if (player == null || player.isSpectator()) return;
-        if (player.isSecondaryUseActive() && (!player.getMainHandItem().isEmpty() || !player.getOffhandItem().isEmpty())) return;
         BlockEntity be = level.getBlockEntity(event.getPos());
         if (!(be instanceof RandomizableContainerBlockEntity)) return;
         if (player.isSecondaryUseActive() && LootrCompat.isLootrContainer(be)) return;
-        if (be instanceof ChestBlockEntity && ChestBlock.isChestBlockedAt(level, event.getPos())) return;
-        BlockState state = level.getBlockState(event.getPos());
-        String partner = state.getBlock() instanceof ChestBlock && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE
-                ? ResearchTrade.blockKey(level, event.getPos().relative(ChestBlock.getConnectedDirection(state))) : null;
+        // A click only queues a candidate. The actual open menu must prove which inventory it contains.
+        var other = ChestPartners.other(level, event.getPos());
+        if (be instanceof ChestBlockEntity && ChestPartners.blocked(level, event.getPos(), other)) return;
+        String partner = other == null ? null : ResearchTrade.blockKey(level, other);
         ResearchTrade.reopenPendingChest(player, ResearchTrade.blockKey(level, event.getPos()), partner);
     }
 
@@ -90,7 +86,6 @@ public final class TerminalEvents {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
         ServerPlayer player = human(event.getEntity());
         if (player == null || player.isSpectator()) return;
-        if (player.isSecondaryUseActive() && (!player.getMainHandItem().isEmpty() || !player.getOffhandItem().isEmpty())) return;
         if (event.getTarget() instanceof ContainerEntity) {
             if (player.isSecondaryUseActive() && LootrCompat.isLootrContainer(event.getTarget())) return;
             ResearchTrade.reopenPendingChest(player, ResearchTrade.entityKey(level, event.getTarget()), null);

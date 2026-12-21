@@ -7,7 +7,6 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.Container;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
@@ -15,16 +14,15 @@ import net.minecraft.world.RandomizableContainer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.vehicle.ContainerEntity;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
-import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.storage.loot.BuiltInLootTables;
 import net.minecraft.world.level.storage.loot.LootTable;
 
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 
@@ -92,26 +90,28 @@ public final class FirstLootChestHandler {
     // ═══════════════════════════ 触发面 ═══════════════════════════
 
     /** 方块容器（箱子 / 木桶 / 潜影盒 / 漏斗…）：玩家右键的**那一瞬间**（早于原版 createMenu 补货）。 */
-    @SubscribeEvent
+    @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
         if (event.getLevel().isClientSide()) return;
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
-        if (player.isSpectator()) return;
+        if (player.isSpectator() || player instanceof FakePlayer) return;
         if (isDone(player)) return;
 
+        // On this line vanilla only calls the chest's useWithoutItem from the main hand.
+        if (event.getHand() != net.minecraft.world.InteractionHand.MAIN_HAND) return;
         Level level = event.getLevel();
         BlockPos pos = event.getPos();
         BlockEntity be = level.getBlockEntity(pos);
         if (!(be instanceof RandomizableContainer self)) return;
         // Lootr containers have a no-op unpackLootTable on the backing BE; grant inside LootTable.fill instead.
         if (LootrCompat.isLootrContainer(be)) return;
-        // 箱子被方块压住 / 猫坐在箱子上 ⇒ 原版不会打开（ChestBlock#isChestBlockedAt），别抢先消费标记
-        if (be instanceof ChestBlockEntity && ChestBlock.isChestBlockedAt(level, pos)) return;
+        BlockPos other = ChestPartners.other(level, pos);
+        if (be instanceof ChestBlockEntity && ChestPartners.blocked(level, pos, other)) return;
 
         RandomizableContainer target = isChestLootTable(self.getLootTable())
                 ? self
-                : partnerChestWithLoot(level, pos);
-        if (target == null) return;
+                : partnerChestWithLoot(level, other);
+        if (target == null || !usesBlock(event, player)) return;
 
         boolean keepBlankChip = BuiltInLootTables.BURIED_TREASURE.equals(target.getLootTable());
         target.unpackLootTable(player);
@@ -120,11 +120,11 @@ public final class FirstLootChestHandler {
     }
 
     /** 实体容器（运输矿车）：原版同样在 createMenu 里补货，这里提前到右键时刻。 */
-    @SubscribeEvent
+    @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onEntityInteract(PlayerInteractEvent.EntityInteract event) {
         if (event.getLevel().isClientSide()) return;
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
-        if (player.isSpectator()) return;
+        if (player.isSpectator() || player instanceof FakePlayer) return;
         if (isDone(player)) return;
         if (!(event.getTarget() instanceof ContainerEntity vehicle)) return;
         if (LootrCompat.isLootrContainer(event.getTarget())) return;
@@ -148,22 +148,22 @@ public final class FirstLootChestHandler {
 
     // ═══════════════════════════ 实现 ═══════════════════════════
 
-    /**
-     * 大箱子的战利品表可能挂在**另一半**上（原版 {@code MENU_PROVIDER_COMBINER} 会把两半都补货）
-     * ⇒ 需要时返回带表的那一半。判据用 {@code ChestBlock.TYPE != SINGLE}：相邻的独立箱子必为
-     * {@code SINGLE}，故不会误判成一对。
-     */
-    private static RandomizableContainer partnerChestWithLoot(Level level, BlockPos pos) {
-        for (Direction dir : Direction.Plane.HORIZONTAL) {
-            BlockPos neighbour = pos.relative(dir);
-            BlockState state = level.getBlockState(neighbour);
-            if (!(state.getBlock() instanceof ChestBlock)) continue;
-            if (state.getValue(ChestBlock.TYPE) == ChestType.SINGLE) continue;
-            if (level.getBlockEntity(neighbour) instanceof RandomizableContainer partner
-                    && !LootrCompat.isLootrContainer(partner)
-                    && isChestLootTable(partner.getLootTable())) {
-                return partner;
-            }
+    /** Do not unpack on a denied block use or a sneak interaction intended for the held item. */
+    private static boolean usesBlock(PlayerInteractEvent.RightClickBlock event, ServerPlayer player) {
+        var use = event.getUseBlock();
+        if (!use.isDefault()) return use.isTrue();
+        var main = player.getMainHandItem();
+        var off = player.getOffhandItem();
+        return !player.isSecondaryUseActive() || (main.isEmpty() && off.isEmpty())
+                || (main.doesSneakBypassUse(event.getLevel(), event.getPos(), player)
+                && off.doesSneakBypassUse(event.getLevel(), event.getPos(), player));
+    }
+
+    /** The caller has already matched the opposite half and checked both lids. */
+    private static RandomizableContainer partnerChestWithLoot(Level level, BlockPos other) {
+        if (other != null && level.getBlockEntity(other) instanceof RandomizableContainer partner
+                && !LootrCompat.isLootrContainer(partner) && isChestLootTable(partner.getLootTable())) {
+            return partner;
         }
         return null;
     }

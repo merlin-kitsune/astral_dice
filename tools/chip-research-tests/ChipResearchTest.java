@@ -126,6 +126,7 @@ public final class ChipResearchTest {
                         && line.getString().matches("X+") && line.getSiblings().isEmpty()), "obfuscated placeholders");
         System.out.printf("PASS chip research: %d chips (%d locked), 32 masks, grant/revoke, tag changes, slot repair and masked text%n",
                 catalog.size(), locked);
+        com.merlinkitsune.astral_dice.event.ChestPartnersTest.run();
         com.merlinkitsune.astral_dice.research.ResearchFacadeTest.run();
     }
 }
