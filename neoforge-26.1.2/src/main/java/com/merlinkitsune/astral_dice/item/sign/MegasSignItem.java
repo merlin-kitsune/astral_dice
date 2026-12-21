@@ -153,12 +153,7 @@ public class MegasSignItem extends BaseSignItem {
     }
 
     public static boolean isEquipped(Player player) {
-        // 总闸门(骰子装备和卸除调整):未佩戴骰子 ⇒ 本件功能一律不生效(数值保留)
-        if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
-        if (player == null) return false;
-        var curios = CuriosApi.getCuriosInventory(player);
-        return curios.isPresent()
-                && curios.get().findFirstCurio(s -> s.is(ModItems.MEGAS_SIGN.get())).isPresent();
+        return SignEquipCheck.isEquipped(player, ModItems.MEGAS_SIGN.get());
     }
 
     //  被动「物资补充」

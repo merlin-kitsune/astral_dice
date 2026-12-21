@@ -203,12 +203,7 @@ public class TeruSignItem extends BaseSignItem {
 
     /** 玩家是否佩戴教主立牌(被动增层/职业判定的佩戴口径) */
     public static boolean isEquipped(Player player) {
-        // 总闸门(骰子装备和卸除调整):未佩戴骰子 ⇒ 本件功能一律不生效(数值保留)
-        if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
-        if (player == null) return false;
-        var curios = CuriosApi.getCuriosInventory(player);
-        return curios.isPresent()
-                && curios.get().findFirstCurio(s -> s.is(ModItems.TERU_SIGN.get())).isPresent();
+        return SignEquipCheck.isEquipped(player, ModItems.TERU_SIGN.get());
     }
 
     //  狐光层数(附件真值 0..MAX_HUGUANG)

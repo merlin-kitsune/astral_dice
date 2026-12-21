@@ -2,6 +2,7 @@ package com.merlinkitsune.astral_dice.effect;
 
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
@@ -45,6 +46,10 @@ public class HannaFloatEffect extends MobEffect {
 
     /** 是否处于「魔女漂浮」生效期(被动「幻想千金」的星币档位判据) */
     public static boolean has(Player player) {
-        return player != null && player.hasEffect(ModEffects.HANNA_FLOAT.get());
+        return has((LivingEntity) player);
+    }
+
+    public static boolean has(LivingEntity holder) {
+        return holder != null && holder.hasEffect(ModEffects.HANNA_FLOAT.get());
     }
 }

@@ -1,5 +1,11 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+
 public final class ActorLockTest {
     public static void run() {
         long cooldown = 3600L;
@@ -27,6 +33,617 @@ public final class ActorLockTest {
                     || ActorSigns.duration(now + cooldown, 0, now + cooldown) != 0)
                 throw new AssertionError("active effect and cooldown must be separate intervals");
         }
-        System.out.println("PASS entity sign effect locks, early end, unload and cooldown expiry");
+        verifyBatch1aContracts();
+        verifyTier1Behavior();
+        System.out.println("PASS entity sign effect locks, full ABI descriptors and Tier 1 lifecycle tests");
+    }
+
+    private static boolean isNeoForgeRuntime() {
+        try {
+            Class.forName("net.neoforged.neoforge.common.NeoForge", false, ActorLockTest.class.getClassLoader());
+            return true;
+        } catch (ClassNotFoundException ignored) {
+            return false;
+        }
+    }
+
+    private static void verifyBatch1aContracts() {
+        try {
+            Class<?> living = net.minecraft.world.entity.LivingEntity.class;
+            Class<?> player = net.minecraft.world.entity.player.Player.class;
+            Class<?> stack = net.minecraft.world.item.ItemStack.class;
+            Class<?> damageSource = net.minecraft.world.damagesource.DamageSource.class;
+            Class<?> attrOp = net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.class;
+
+            for (Class<?> sign : new Class<?>[]{
+                    AlanaSignItem.class, JasmineSignItem.class, MisakiSignItem.class,
+                    PaparaSignItem.class, HannaSignItem.class, AmeSignItem.class}) {
+                Method m = sign.getDeclaredMethod("actorLockTicks", living);
+                if (m.getReturnType() != int.class) {
+                    throw new AssertionError(sign.getSimpleName() + ".actorLockTicks return type mismatch");
+                }
+            }
+            for (Class<?> sign : new Class<?>[]{
+                    AlanaSignItem.class, JasmineSignItem.class, MisakiSignItem.class,
+                    PadmanSignItem.class, PaparaSignItem.class, HannaSignItem.class, AmeSignItem.class}) {
+                Method m = sign.getDeclaredMethod("clearEntitySignData", living, stack);
+                if (!Modifier.isPublic(m.getModifiers()) || m.getReturnType() != void.class) {
+                    throw new AssertionError(sign.getSimpleName() + ".clearEntitySignData must be public void");
+                }
+            }
+            for (Class<?> sign : new Class<?>[]{
+                    PadmanSignItem.class, PaparaSignItem.class, HannaSignItem.class, AmeSignItem.class}) {
+                Method m = sign.getDeclaredMethod("activateForEntity", living);
+                if (m.getReturnType() != boolean.class) {
+                    throw new AssertionError(sign.getSimpleName() + ".activateForEntity return type mismatch");
+                }
+            }
+
+            assertStaticMethod(PadmanSignItem.class, "resetStackData", void.class, stack);
+            assertStaticMethod(PadmanSignItem.class, "ensureSession", boolean.class, living, stack);
+            assertStaticMethod(PadmanSignItem.class, "invalidateWearerSession", void.class, living);
+            assertStaticMethod(PadmanSignItem.class, "onWearerDeath", void.class, living, stack);
+            assertStaticMethod(PadmanSignItem.class, "copySessionOnClone", void.class, player, player, boolean.class);
+            assertStaticMethod(PadmanSignItem.class, "getAttackBonus", int.class, stack);
+            assertStaticMethod(PadmanSignItem.class, "getAttackBonus", int.class, living, stack);
+            assertStaticMethod(AmeSignItem.class, "copyEquipInitOnClone", void.class, player, player, boolean.class);
+            assertStaticMethod(PaparaSignItem.class, "hasBite", boolean.class, player);
+            assertStaticMethod(PaparaSignItem.class, "hasBite", boolean.class, living);
+            assertStaticMethod(PaparaSignItem.class, "isBiteActiveForChips", boolean.class, living);
+
+            assertStaticMethod(SignCounterTransfer.class, "onCuriosSlotRemoved", void.class,
+                    top.theillusivec4.curios.api.SlotContext.class, stack);
+            assertStaticMethod(SignCounterTransfer.class, "onCuriosSlotInserted", void.class,
+                    top.theillusivec4.curios.api.SlotContext.class, stack);
+            assertStaticMethod(SignCounterTransfer.class, "resolveEquippedSign",
+                    SignCounterTransfer.EquippedSign.class, player, stack);
+            assertStaticMethod(SignCounterTransfer.class, "quickMove", stack,
+                    net.minecraft.world.inventory.AbstractContainerMenu.class, player, int.class);
+            assertStaticMethod(SignCounterTransfer.class, "afterSplit", void.class, stack, stack);
+            // Subclass onUnequip must never bypass BaseSignItem.onUnequip's non-cosmetic "stand" guard.
+            for (Class<?> sign : new Class<?>[]{
+                    AlanaSignItem.class, AlSignItem.class, DorothySignItem.class, InkShadowSignItem.class,
+                    AmeSignItem.class, HannaSignItem.class, PaparaSignItem.class, PadmanSignItem.class,
+                    JasmineSignItem.class, MisakiSignItem.class}) {
+                try {
+                    sign.getDeclaredMethod("onUnequip",
+                            top.theillusivec4.curios.api.SlotContext.class, stack, stack);
+                    throw new AssertionError(sign.getSimpleName() + " must not override onUnequip (use clearSignData)");
+                } catch (NoSuchMethodException expected) {
+                    // Expected: inherits BaseSignItem.onUnequip guard.
+                }
+            }
+            for (Class<?> sign : new Class<?>[]{
+                    AlanaSignItem.class, AlSignItem.class, DorothySignItem.class, InkShadowSignItem.class}) {
+                Method clear = sign.getDeclaredMethod("clearSignData", player, stack);
+                if (clear.getReturnType() != void.class) {
+                    throw new AssertionError(sign.getSimpleName() + ".clearSignData return type mismatch");
+                }
+            }
+            for (Class<?> sign : new Class<?>[]{
+                    PadmanSignItem.class, AmeSignItem.class, PaparaSignItem.class, HannaSignItem.class,
+                    MisakiSignItem.class, JasmineSignItem.class,
+                    AlanaSignItem.class, AlSignItem.class, DorothySignItem.class, InkShadowSignItem.class}) {
+                if (!SignCounterTransfer.isDirectCleanupSign(sign)) {
+                    throw new AssertionError(sign.getSimpleName() + " must be covered by direct removal/quick-move cleanup");
+                }
+            }
+            assertStaticMethod(SignDiceState.class, "suspendStandSlot", void.class, player);
+            assertStaticMethod(SignEquipCheck.class, "hasSign", boolean.class, player, net.minecraft.world.item.Item.class);
+            assertStaticMethod(SignEquipCheck.class, "hasSign", boolean.class, living, net.minecraft.world.item.Item.class);
+            assertStaticMethod(SignEquipCheck.class, "isEquipped", boolean.class, player, net.minecraft.world.item.Item.class);
+            assertStaticMethod(SignEquipCheck.class, "isEquipped", boolean.class, living, net.minecraft.world.item.Item.class);
+            assertStaticMethod(SignEquipCheck.class, "findActiveSign", stack, living, net.minecraft.world.item.Item.class);
+            assertStaticMethod(SignEquipCheck.class, "findActiveSign", stack, living, java.util.function.Predicate.class);
+            assertStaticMethod(SignEquipCheck.class, "hasStandStack", boolean.class, living, stack);
+            assertStaticMethod(SignEquipCheck.class, "collectActiveSigns", java.util.List.class, living);
+            Class.forName("com.merlinkitsune.astral_dice.mixin.container.DynamicStackHandlerAccessor",
+                    false, ActorLockTest.class.getClassLoader());
+            Class.forName("com.merlinkitsune.astral_dice.mixin.container.CuriosStandExtractMixin",
+                    false, ActorLockTest.class.getClassLoader());
+            Class.forName("com.merlinkitsune.astral_dice.mixin.container.CuriosStandSetMixin",
+                    false, ActorLockTest.class.getClassLoader());
+
+            assertInstanceMethod(SignStackCounters.class, "clearSignData", void.class, player, stack);
+            assertInstanceMethod(SignStackCounters.class, "clearEntitySignData", void.class, living, stack);
+            assertInstanceMethod(SignSkillUpgrade.class, "value", int.class, living, int.class);
+            assertInstanceMethod(SignSkillUpgrade.class, "value", int.class, player, int.class);
+            assertInstanceMethod(com.merlinkitsune.astral_dice.platform.AstralDicePlatform.class, "findActiveSign",
+                    stack, living, java.util.function.Predicate.class);
+
+            assertStaticMethod(SignHookDispatcher.class, "fireDiceRollResult", void.class, living, int.class);
+            assertStaticMethod(SignHookDispatcher.class, "fireDiceRollResult", void.class, player, int.class);
+            assertStaticMethod(com.merlinkitsune.astral_dice.combat.DiceCombatEvents.class, "isHostileAttack",
+                    boolean.class, living, damageSource);
+            assertStaticMethod(com.merlinkitsune.astral_dice.combat.DiceCombatEvents.class, "isHostileAttack",
+                    boolean.class, player, damageSource);
+            assertStaticMethod(com.merlinkitsune.astral_dice.target.SelectorRangeModifiers.class, "apply",
+                    double.class, living, String.class, double.class);
+            assertStaticMethod(com.merlinkitsune.astral_dice.target.SelectorRangeModifiers.class, "apply",
+                    double.class, player, String.class, double.class);
+
+            // Adrenaline & Whetstone chip exact ABI descriptors (both Player and LivingEntity overloads)
+            Class<?> adrenaline = com.merlinkitsune.astral_dice.item.chip.AdrenalineChipItem.class;
+            assertStaticMethod(adrenaline, "isLowHp", boolean.class, player);
+            assertStaticMethod(adrenaline, "isLowHp", boolean.class, living);
+            assertStaticMethod(adrenaline, "hasLowEquipped", boolean.class, player);
+            assertStaticMethod(adrenaline, "hasLowEquipped", boolean.class, living);
+            assertStaticMethod(adrenaline, "hasHighEquipped", boolean.class, player);
+            assertStaticMethod(adrenaline, "hasHighEquipped", boolean.class, living);
+            assertStaticMethod(adrenaline, "dodgeBonus", int.class, player);
+            assertStaticMethod(adrenaline, "dodgeBonus", int.class, living);
+            assertStaticMethod(adrenaline, "reconcileArmor", void.class, living);
+
+            Class<?> whetstone = com.merlinkitsune.astral_dice.item.chip.WhetstoneChipItem.class;
+            assertStaticMethod(whetstone, "isLowHealth", boolean.class, player);
+            assertStaticMethod(whetstone, "isLowHealth", boolean.class, living);
+            assertStaticMethod(whetstone, "getAttackBonus", int.class, player);
+            assertStaticMethod(whetstone, "getAttackBonus", int.class, living);
+            assertStaticMethod(whetstone, "modifyIncomingDamage", float.class, player, float.class);
+            assertStaticMethod(whetstone, "modifyIncomingDamage", float.class, player, float.class, boolean.class);
+            assertStaticMethod(whetstone, "modifyIncomingDamage", float.class, living, float.class, boolean.class);
+
+            // Independent loader detection (never inferred from SignAttributeUtil itself!)
+            boolean neoForge = isNeoForgeRuntime();
+            Class<?> attrType = neoForge
+                    ? Class.forName("net.minecraft.core.Holder")
+                    : net.minecraft.world.entity.ai.attributes.Attribute.class;
+            assertStaticMethod(SignAttributeUtil.class, "apply", void.class, living, attrType, String.class, double.class, attrOp);
+            assertStaticMethod(SignAttributeUtil.class, "applyPersistent", void.class, living, attrType, String.class, double.class, attrOp);
+            assertStaticMethod(SignAttributeUtil.class, "remove", void.class, living, attrType, String.class);
+            if (neoForge) {
+                assertStaticMethod(SignAttributeUtil.class, "apply", void.class, player, attrType, String.class, double.class, attrOp);
+                assertStaticMethod(SignAttributeUtil.class, "applyPersistent", void.class, player, attrType, String.class, double.class, attrOp);
+                assertStaticMethod(SignAttributeUtil.class, "remove", void.class, player, attrType, String.class);
+            }
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("Batch 1A entity sign contract missing", e);
+        }
+        if (!SignControls.supersedes(0, 100, 1, 50) || SignControls.supersedes(1, 100, 0, 200)
+                || !SignControls.supersedes(0, 100, 0, -1) || SignControls.supersedes(0, -1, 0, 200)) {
+            throw new AssertionError("SignControls supersede ordering broken");
+        }
+    }
+
+    private static void assertStaticMethod(Class<?> owner, String name, Class<?> returnType, Class<?>... params)
+            throws NoSuchMethodException {
+        Method m = owner.getMethod(name, params);
+        if (!Modifier.isPublic(m.getModifiers()) || !Modifier.isStatic(m.getModifiers())
+                || m.getReturnType() != returnType) {
+            throw new AssertionError("Static ABI mismatch for " + owner.getSimpleName() + "#" + name);
+        }
+    }
+
+    private static void assertInstanceMethod(Class<?> owner, String name, Class<?> returnType, Class<?>... params)
+            throws NoSuchMethodException {
+        Method m = owner.getMethod(name, params);
+        if (!Modifier.isPublic(m.getModifiers()) || Modifier.isStatic(m.getModifiers())
+                || m.getReturnType() != returnType) {
+            throw new AssertionError("Instance ABI mismatch for " + owner.getSimpleName() + "#" + name);
+        }
+    }
+
+    private static final class PadmanStackFixture {
+        String owner = "";
+        int atk;
+        int def;
+        long lastRefresh;
+        boolean activeSpeed;
+        boolean forceSix;
+
+        PadmanStackFixture copy() {
+            PadmanStackFixture c = new PadmanStackFixture();
+            c.owner = owner;
+            c.atk = atk;
+            c.def = def;
+            c.lastRefresh = lastRefresh;
+            c.activeSpeed = activeSpeed;
+            c.forceSix = forceSix;
+            return c;
+        }
+
+        void reset() {
+            owner = "";
+            atk = 0;
+            def = 0;
+            lastRefresh = 0L;
+            activeSpeed = false;
+            forceSix = false;
+        }
+    }
+
+    private static final class PadmanWearerFixture {
+        final UUID id;
+        long gen;
+        int armorBonus;
+        boolean speedBonus;
+
+        PadmanWearerFixture() {
+            this(UUID.randomUUID(), 0L);
+        }
+
+        PadmanWearerFixture(UUID id, long gen) {
+            this.id = id;
+            this.gen = gen;
+        }
+
+        boolean ensureSession(PadmanStackFixture stack) {
+            var res = Tier1SignLogic.reconcilePadmanSession(id, gen, stack.owner);
+            if (!res.resetRequired()) return false;
+            gen = res.nextGen();
+            stack.reset();
+            stack.owner = res.nextSession();
+            armorBonus = 0;
+            speedBonus = false;
+            return true;
+        }
+
+        void activate(PadmanStackFixture stack, long now) {
+            ensureSession(stack);
+            stack.atk = 4;
+            stack.def = 4;
+            stack.lastRefresh = now;
+            stack.activeSpeed = true;
+            armorBonus = 4;
+            speedBonus = true;
+        }
+
+        /** Mirrors PadmanSignItem.refreshUpgradeSpeed: validates session before reading activeSpeed. */
+        void refreshUpgradeSpeed(PadmanStackFixture stack) {
+            if (stack != null) {
+                ensureSession(stack);
+            }
+            speedBonus = stack != null && stack.activeSpeed;
+        }
+
+        /** Simulates CuriosStandExtractMixin / CuriosStandSetMixin firing directly on handler mutation (NO onUnequip!). */
+        void onDirectHandlerRemoval(PadmanStackFixture removed) {
+            removed.reset();
+            gen = Tier1SignLogic.invalidatePadmanSession(gen);
+            armorBonus = 0;
+            speedBonus = false;
+        }
+
+        PadmanWearerFixture clonePlayer(boolean wasDeath) {
+            long copiedGen = Tier1SignLogic.copyPadmanSessionOnClone(gen, wasDeath);
+            return new PadmanWearerFixture(id, copiedGen);
+        }
+    }
+
+    private static void verifyTier1Behavior() {
+        // 1. Rejected Ame effect: no healing, no snapshot mutation, returns false.
+        AtomicReference<Double> healed = new AtomicReference<>(0.0);
+        AtomicInteger snapshot = new AtomicInteger(-1);
+        boolean rejected = Tier1SignLogic.tryActivateAme(
+                6, 2.0F,
+                () -> false,
+                snapshot::set,
+                amount -> healed.set(healed.get() + amount));
+        if (rejected || healed.get() != 0.0 || snapshot.get() != -1) {
+            throw new AssertionError("Rejected Ame activation mutated heal or snapshot");
+        }
+        StringBuilder order = new StringBuilder();
+        boolean accepted = Tier1SignLogic.tryActivateAme(
+                5, 2.0F,
+                () -> { order.append("E"); return true; },
+                s -> { order.append("S").append(s); snapshot.set(s); },
+                h -> { order.append("H").append((int) h); healed.set(h); });
+        if (!accepted || !"ES5H10".equals(order.toString()) || snapshot.get() != 5 || healed.get() != 10.0) {
+            throw new AssertionError("Accepted Ame activation order/values wrong: " + order);
+        }
+
+        // 2. Ame first-equip immediate cast & damage-before-init ordering vs continuous wear at 0 love.
+        boolean ameInitialized = false;
+        int ameLove = 0;
+        // 2a. Passive damage before onEquip/cast initializes 2 first, then adds +1 -> 3 love (heals 6 HP).
+        if (Tier1SignLogic.shouldApplyAmeFirstEquipInit(ameInitialized, ameLove)) {
+            ameInitialized = true;
+            ameLove = 2;
+        }
+        ameLove += 1;
+        if (!ameInitialized || ameLove != 3) {
+            throw new AssertionError("Ame damage-before-init lost initial 2 love layers");
+        }
+        AtomicReference<Double> immediateHeal = new AtomicReference<>(0.0);
+        Tier1SignLogic.tryActivateAme(ameLove, 2.0F, () -> true, s -> {}, immediateHeal::set);
+        if (immediateHeal.get() != 6.0) {
+            throw new AssertionError("Ame damage-before-init immediate cast did not heal 6 HP");
+        }
+        // 2b. Fresh first-equip immediate cast without prior damage initializes 2 -> heals 4 HP.
+        boolean freshInit = false;
+        int freshLove = 0;
+        if (!Tier1SignLogic.shouldApplyAmeFirstEquipInit(freshInit, freshLove)) {
+            throw new AssertionError("Ame first-equip immediate cast failed to initialize love");
+        }
+        freshInit = true;
+        freshLove = 2;
+        AtomicReference<Double> firstCastHeal = new AtomicReference<>(0.0);
+        Tier1SignLogic.tryActivateAme(freshLove, 2.0F, () -> true, s -> {}, firstCastHeal::set);
+        if (firstCastHeal.get() != 4.0) {
+            throw new AssertionError("Ame first-equip immediate cast did not heal 4 HP");
+        }
+        // 2c. After natural overdose expiry drops love to 0 during continuous wear, neither cast nor refresh re-inits love.
+        ameLove = 0;
+        if (Tier1SignLogic.shouldApplyAmeFirstEquipInit(ameInitialized, ameLove)
+                || !Tier1SignLogic.isSameItemRefresh(true) || Tier1SignLogic.isSameItemRefresh(false)
+                || Tier1SignLogic.shouldInitializeAmeOnEquip(true, 0)) {
+            throw new AssertionError("Ame continuous-wear zero-love guard broken");
+        }
+
+        // 3. Padman roll 1 -> guaranteed 6 -> normal roll sequence.
+        boolean forceSix = false;
+        var first = Tier1SignLogic.resolvePadmanRoll(true, forceSix, false, () -> 1);
+        if (first.roll() != 1 || first.forced() || first.clearForceSix() || !first.armForceSix()) {
+            throw new AssertionError("Padman roll 1 did not arm force-six");
+        }
+        forceSix = true;
+        var second = Tier1SignLogic.resolvePadmanRoll(true, forceSix, false, () -> 2);
+        if (second.roll() != 6 || !second.forced() || !second.clearForceSix() || second.armForceSix()) {
+            throw new AssertionError("Padman armed force-six did not yield 6 and clear");
+        }
+        forceSix = false;
+        var third = Tier1SignLogic.resolvePadmanRoll(true, forceSix, false, () -> 4);
+        if (third.roll() != 4 || third.forced() || third.clearForceSix() || third.armForceSix()) {
+            throw new AssertionError("Padman roll after forced-six did not return to normal");
+        }
+        var noPadman = Tier1SignLogic.resolvePadmanRoll(false, false, false, () -> 1);
+        if (noPadman.armForceSix()) {
+            throw new AssertionError("Non-Padman roll 1 armed force-six");
+        }
+
+        // 4. Padman lifecycle: immediate cast, non-death clone, death clone collision prevention, no-onUnequip handler removal.
+        PadmanWearerFixture playerA = new PadmanWearerFixture();
+        PadmanWearerFixture maidB = new PadmanWearerFixture();
+        PadmanStackFixture stackA = new PadmanStackFixture();
+
+        // 4a. Equip + immediate activation BEFORE delayed Curios onEquip: delayed onEquip must NOT erase activation.
+        playerA.activate(stackA, 500L);
+        stackA.forceSix = true;
+        if (playerA.ensureSession(stackA) || stackA.atk != 4 || stackA.def != 4 || !stackA.activeSpeed || !stackA.forceSix) {
+            throw new AssertionError("Delayed Curios onEquip erased freshly activated Padman state");
+        }
+
+        // 4b. Non-death player clone (End portal -> NEW Player entity instance with copied gen): state MUST be preserved.
+        PadmanWearerFixture clonedEndPortal = playerA.clonePlayer(false);
+        PadmanStackFixture carriedStack = stackA.copy();
+        if (clonedEndPortal.ensureSession(carriedStack) || carriedStack.atk != 4 || carriedStack.def != 4
+                || !carriedStack.activeSpeed || !carriedStack.forceSix) {
+            throw new AssertionError("Non-death player clone unexpectedly wiped Padman state");
+        }
+
+        // 4c. Same-tick programmatic handler removal + re-insertion of pre-copied stack WITH ZERO onUnequip callback!
+        // Incoming-damage refreshUpgradeSpeed before the next Curios tick must validate session first and NOT reapply stale speed.
+        PadmanStackFixture preCopiedSnapshot = carriedStack.copy();
+        clonedEndPortal.onDirectHandlerRemoval(carriedStack);
+        if (clonedEndPortal.armorBonus != 0 || clonedEndPortal.speedBonus) {
+            throw new AssertionError("Direct handler removal left active armor/speed modifiers");
+        }
+        clonedEndPortal.refreshUpgradeSpeed(preCopiedSnapshot);
+        if (clonedEndPortal.speedBonus || preCopiedSnapshot.atk != 0
+                || preCopiedSnapshot.def != 0 || preCopiedSnapshot.activeSpeed || preCopiedSnapshot.forceSix) {
+            throw new AssertionError("Same-tick programmatic remove + incoming refreshUpgradeSpeed restored stale Padman state");
+        }
+
+        // 4d. Death clone collision test: extract stack at gen=1, die/respawn (distinct new player instance), equip dummy, swap old stack back.
+        PadmanWearerFixture playerBeforeDeath = new PadmanWearerFixture();
+        PadmanStackFixture preDeathActive = new PadmanStackFixture();
+        playerBeforeDeath.activate(preDeathActive, 800L);
+        PadmanStackFixture savedStaleCopy = preDeathActive.copy(); // carries "<uuid>:1" and +4/+4
+        PadmanWearerFixture respawnedPlayer = playerBeforeDeath.clonePlayer(true); // gen must advance past 1!
+        PadmanStackFixture dummyPadman = new PadmanStackFixture();
+        respawnedPlayer.ensureSession(dummyPadman);
+        if (!respawnedPlayer.ensureSession(savedStaleCopy) || savedStaleCopy.atk != 0 || savedStaleCopy.activeSpeed) {
+            throw new AssertionError("Death respawn allowed generation collision with pre-death Padman stack");
+        }
+
+        // 4e. Copied transfer to another entity (maidB) resets all bonuses.
+        PadmanStackFixture transferredCopy = stackA.copy();
+        if (!maidB.ensureSession(transferredCopy) || transferredCopy.atk != 0 || transferredCopy.def != 0
+                || transferredCopy.lastRefresh != 0L || transferredCopy.activeSpeed || transferredCopy.forceSix) {
+            throw new AssertionError("Copied Padman transfer to another wearer retained stale bonuses");
+        }
+
+        // 5. Dice-removal / inactive-slot suspension vs physical sign-removal cleanup distinction & re-equip state transitions.
+        if (Tier1SignLogic.reconcileSignAbsence(true, true) != Tier1SignLogic.UnequipAction.KEEP
+                || Tier1SignLogic.reconcileSignAbsence(false, true) != Tier1SignLogic.UnequipAction.SUSPEND_ONLY
+                || Tier1SignLogic.reconcileSignAbsence(false, false) != Tier1SignLogic.UnequipAction.CLEAR_SIGN_DATA) {
+            throw new AssertionError("Dice-removal / inactive-slot suspension vs sign-removal cleanup classification broken");
+        }
+        // Direct handler remove + same-tick re-insert for Ame and Hanna must arm the mandatory 180s (3600t) re-equip cooldown.
+        for (String id : new String[]{"ame_sign", "hanna_sign"}) {
+            if (!SignReequipCooldown.required(id)) {
+                throw new AssertionError(id + " must require re-equip cooldown");
+            }
+            var initial = SignReequipState.EMPTY;
+            // First equip / login without prior removal is a no-op.
+            if (initial.equip(id, 100L, 3600) != initial) {
+                throw new AssertionError("Re-equip cooldown armed without prior removal for " + id);
+            }
+            var removed = initial.remove(id);
+            var reinserted = removed.equip(id, 100L, 3600);
+            if (reinserted.until() != 3700L || reinserted.ticks() != 3600 || !reinserted.pending().isEmpty()) {
+                throw new AssertionError("Same-tick direct remove + re-insert failed to start 3600t cooldown for " + id);
+            }
+            // Deduplicated repeat equip in same tick is idempotent.
+            if (reinserted.equip(id, 100L, 3600) != reinserted) {
+                throw new AssertionError("Duplicate equip mutated re-equip state for " + id);
+            }
+        }
+        // Stateless version-independent Curios reconstruction caller classification (covers Curios 5.14.1, 9.5.1, 9.6.1, 15.0.1).
+        if (SignCounterTransfer.isInternalCuriosReconstructionCall()) {
+            throw new AssertionError("Direct test caller falsely classified as Curios internal reconstruction");
+        }
+        String[][] positiveFrames = {
+                // Curios 5.14.1 (Forge 1.20.1)
+                {"top.theillusivec4.curios.common.event.CuriosEventHandler", "lambda$onDatapackSync$5"},
+                {"top.theillusivec4.curios.common.capability.CurioInventoryCapability$CurioInventoryWrapper", "loadStacks"},
+                {"top.theillusivec4.curios.common.capability.CurioInventoryCapability$CurioInventoryWrapper", "lambda$readTag$12"},
+                // Curios 9.5.1 (NeoForge 1.21.1)
+                {"top.theillusivec4.curios.common.event.CuriosEventHandler", "lambda$onDatapackSync$2"},
+                {"top.theillusivec4.curios.common.event.CuriosEventHandler", "lambda$onDatapackSync$4"},
+                {"top.theillusivec4.curios.common.event.CuriosEventHandler", "lambda$entityConstructing$6"},
+                {"top.theillusivec4.curios.common.capability.CurioInventory", "lambda$init$0"},
+                {"top.theillusivec4.curios.common.capability.CurioInventoryCapability", "loadStacks"},
+                // Curios 9.6.1 (NeoForge 1.21.1)
+                {"top.theillusivec4.curios.common.event.CuriosEventHandler", "lambda$onDatapackSync$6"},
+                {"top.theillusivec4.curios.common.event.CuriosEventHandler", "lambda$entityConstructing$8"},
+                // Curios 15.0.1 (NeoForge 26.1.2)
+                {"top.theillusivec4.curios.common.capability.CurioInventory", "loadInventoryConfiguration"},
+        };
+        for (String[] pair : positiveFrames) {
+            if (!SignCounterTransfer.isCuriosReconstructionFrame(pair[0], pair[1])
+                    || !SignCounterTransfer.isNonMutatingHandlerCaller(pair[0], pair[1])) {
+                throw new AssertionError("Missed Curios reconstruction frame: " + pair[0] + "#" + pair[1]);
+            }
+        }
+        // Forge 1.20.1 SlotItemHandler#getMaxStackSize(ItemStack) (Mojmap & SRG m_5866_) temporary capacity probe.
+        String[][] positiveProbeFrames = {
+                {"net.minecraftforge.items.SlotItemHandler", "getMaxStackSize"},
+                {"net.minecraftforge.items.SlotItemHandler", "m_5866_"},
+                {"net.neoforged.neoforge.items.SlotItemHandler", "getMaxStackSize"},
+                {"net.neoforged.neoforge.items.SlotItemHandler", "m_5866_"},
+        };
+        for (String[] pair : positiveProbeFrames) {
+            if (!SignCounterTransfer.isSlotCapacityProbeFrame(pair[0], pair[1])
+                    || !SignCounterTransfer.isNonMutatingHandlerCaller(pair[0], pair[1])) {
+                throw new AssertionError("Missed SlotItemHandler capacity probe frame: " + pair[0] + "#" + pair[1]);
+            }
+        }
+        String[][] negativeFrames = {
+                {"top.theillusivec4.curios.common.capability.CurioInventoryCapability", "setEquippedCurio"},
+                {"top.theillusivec4.curios.common.capability.CurioInventoryCapability$CurioInventoryWrapper", "setEquippedCurio"},
+                {"top.theillusivec4.curios.common.event.CuriosEventHandler", "lambda$curioRightClick$16"},
+                {"top.theillusivec4.curios.common.event.CuriosEventHandler", "lambda$curioRightClick$22"},
+                {"top.theillusivec4.curios.common.CuriosCommonEvents", "lambda$curioRightClick$1"},
+                {"top.theillusivec4.curios.common.event.CuriosEventHandler", "handleDrops"},
+                {"top.theillusivec4.curios.common.inventory.CurioStacksHandler", "loseStacks"},
+                {"top.theillusivec4.curios.server.command.CuriosCommand", "clear"},
+                {"top.theillusivec4.curios.api.common.inventory.CuriosResourceHandler", "onContentsChanged"},
+                {"net.minecraftforge.items.SlotItemHandler", "set"},
+                {"net.minecraftforge.items.SlotItemHandler", "m_5852_"},
+                {"net.minecraftforge.items.SlotItemHandler", "initialize"},
+                {"net.minecraftforge.items.SlotItemHandler", "remove"},
+                {"net.minecraftforge.items.SlotItemHandler", "m_6201_"},
+                {"net.neoforged.neoforge.items.SlotItemHandler", "set"},
+                {"net.neoforged.neoforge.items.SlotItemHandler", "initialize"},
+                {"com.example.ThirdPartyMod", "getMaxStackSize"},
+                {"com.example.ThirdPartyMod", "m_5866_"},
+                {"com.example.ThirdPartyMod", "onCurioCanEquip"},
+        };
+        for (String[] pair : negativeFrames) {
+            if (SignCounterTransfer.isCuriosReconstructionFrame(pair[0], pair[1])
+                    || SignCounterTransfer.isSlotCapacityProbeFrame(pair[0], pair[1])
+                    || SignCounterTransfer.isNonMutatingHandlerCaller(pair[0], pair[1])) {
+                throw new AssertionError("Genuine mutation frame falsely classified as non-mutating: " + pair[0] + "#" + pair[1]);
+            }
+        }
+        if (!SignCounterTransfer.isInternalHookFrame("net.minecraftforge.items.ItemStackHandler")
+                || !SignCounterTransfer.isInternalHookFrame("net.neoforged.neoforge.items.ItemStackHandler")
+                || !SignCounterTransfer.isInternalHookFrame("top.theillusivec4.curios.common.inventory.DynamicStackHandler")
+                || SignCounterTransfer.isInternalHookFrame("com.example.ThirdPartyMod")) {
+            throw new AssertionError("Internal hook frame filter misconfigured");
+        }
+
+        // 5b. Production no-split quick-move reconciliation: reaches actual transferred destination/carried stack(s),
+        // avoids re-arming cooldown when directRemoved already ran, and falls back to snapshot only if no slot holds it.
+        Object empty = new Object();
+        Object unrelated = new Object();
+        Object sourceSign = new Object();
+        Object detachedSnapshot = new Object();
+        Object copiedTransferred = new Object();
+        Object carriedTransferred = new Object();
+        Object[] beforeSlots = new Object[]{sourceSign, empty, unrelated};
+        Object[] afterCopyMove = new Object[]{empty, copiedTransferred, unrelated};
+        var withCooldown = new java.util.ArrayList<Object>();
+        var dataOnly = new java.util.ArrayList<Object>();
+        java.util.function.Predicate<Object> isSign =
+                s -> s == sourceSign || s == copiedTransferred || s == carriedTransferred;
+
+        // Case 1: no-split copy + source emptied without directRemoved -> clears actual transferred stack with cooldown.
+        SignCounterTransfer.reconcileNoSplitTransfer(
+                beforeSlots, afterCopyMove, 0, empty, empty, detachedSnapshot,
+                false, false, isSign, withCooldown::add, dataOnly::add);
+        if (withCooldown.size() != 1 || withCooldown.get(0) != copiedTransferred || !dataOnly.isEmpty()) {
+            throw new AssertionError("No-split quick-move failed to clear actual transferred destination stack");
+        }
+        // Case 2: no-split copy + directRemoved already fired -> clears actual transferred stack data-only (no duplicate cooldown).
+        withCooldown.clear();
+        dataOnly.clear();
+        SignCounterTransfer.reconcileNoSplitTransfer(
+                beforeSlots, afterCopyMove, 0, empty, empty, detachedSnapshot,
+                false, true, isSign, withCooldown::add, dataOnly::add);
+        if (!withCooldown.isEmpty() || dataOnly.size() != 1 || dataOnly.get(0) != copiedTransferred) {
+            throw new AssertionError("No-split quick-move after directRemoved failed to clear destination data-only");
+        }
+        // Case 3: standard split already handled -> no-op.
+        withCooldown.clear();
+        dataOnly.clear();
+        SignCounterTransfer.reconcileNoSplitTransfer(
+                beforeSlots, afterCopyMove, 0, empty, empty, detachedSnapshot,
+                true, false, isSign, withCooldown::add, dataOnly::add);
+        if (!withCooldown.isEmpty() || !dataOnly.isEmpty()) {
+            throw new AssertionError("Split-handled quick-move unexpectedly re-ran no-split reconciliation");
+        }
+        // Case 4: no-split moved into carried stack -> clears actual carried stack.
+        withCooldown.clear();
+        dataOnly.clear();
+        Object[] afterCarriedMove = new Object[]{empty, empty, unrelated};
+        SignCounterTransfer.reconcileNoSplitTransfer(
+                beforeSlots, afterCarriedMove, 0, empty, carriedTransferred, detachedSnapshot,
+                false, false, isSign, withCooldown::add, dataOnly::add);
+        if (withCooldown.size() != 1 || withCooldown.get(0) != carriedTransferred || !dataOnly.isEmpty()) {
+            throw new AssertionError("No-split quick-move failed to clear carried transferred stack");
+        }
+        // Case 5: no-split moved outside menu.slots -> falls back to snapshot only when !directRemoved.
+        withCooldown.clear();
+        dataOnly.clear();
+        Object[] afterExternalMove = new Object[]{empty, empty, unrelated};
+        SignCounterTransfer.reconcileNoSplitTransfer(
+                beforeSlots, afterExternalMove, 0, empty, empty, detachedSnapshot,
+                false, false, isSign, withCooldown::add, dataOnly::add);
+        if (withCooldown.size() != 1 || withCooldown.get(0) != detachedSnapshot || !dataOnly.isEmpty()) {
+            throw new AssertionError("External no-split quick-move failed snapshot fallback");
+        }
+        withCooldown.clear();
+        SignCounterTransfer.reconcileNoSplitTransfer(
+                beforeSlots, afterExternalMove, 0, empty, empty, detachedSnapshot,
+                false, true, isSign, withCooldown::add, dataOnly::add);
+        if (!withCooldown.isEmpty() || !dataOnly.isEmpty()) {
+            throw new AssertionError("External no-split quick-move re-ran fallback after directRemoved");
+        }
+        // Null-safe direct invocation check for onCuriosSlotInserted / onCuriosSlotRemoved.
+        SignCounterTransfer.onCuriosSlotInserted(null, null);
+        SignCounterTransfer.onCuriosSlotRemoved(null, null);
+
+        // 6. Hanna float dice + Capability.SIGNS + companion live stand ownership gate.
+        if (Tier1SignLogic.canUseHannaFloat(true, false, true, true, true)
+                || Tier1SignLogic.canUseHannaFloat(true, false, false, true, true)
+                || Tier1SignLogic.canUseHannaFloat(true, true, false, false, true)
+                || Tier1SignLogic.canUseHannaFloat(true, true, false, true, false)
+                || Tier1SignLogic.canUseHannaFloat(false, true, true, true, true)
+                || !Tier1SignLogic.canUseHannaFloat(true, true, true, false, false)
+                || !Tier1SignLogic.canUseHannaFloat(true, true, false, true, true)) {
+            throw new AssertionError("Hanna float dice/capability/ownership gate broken");
+        }
+
+        // 7. Papara death protection: unmatched record never pays out and is purged at tick end.
+        var tracker = new Tier1SignLogic.BiteTracker<Object, Object>();
+        Object victim = new Object();
+        Object srcA = new Object();
+        Object srcB = new Object();
+        tracker.record(victim, srcA, 12.0F, 100L);
+        if (tracker.consume(victim, srcB, 100L) != null) {
+            throw new AssertionError("Papara bite tracker matched wrong damage source");
+        }
+        tracker.record(victim, srcA, 12.0F, 100L);
+        tracker.purgeTickEnd();
+        if (tracker.size() != 0 || tracker.consume(victim, srcA, 100L) != null) {
+            throw new AssertionError("Papara bite tracker retained stale record across tick end");
+        }
+        tracker.record(victim, srcA, 14.0F, 101L);
+        var matched = tracker.consume(victim, srcA, 101L);
+        if (matched == null || matched.damage() != 14.0F || tracker.size() != 0) {
+            throw new AssertionError("Papara bite tracker failed valid same-tick match");
+        }
     }
 }

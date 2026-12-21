@@ -3,9 +3,11 @@ package com.merlinkitsune.astral_dice.item.sign;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
 import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
+import com.merlinkitsune.astral_dice.item.ModItems;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.core.UUIDUtil;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
@@ -131,16 +133,26 @@ public final class SignControls {
         return (!present || entry.released) && entries.remove(entry.key(), entry);
     }
 
+    private static LivingEntity findCaster(MinecraftServer server, UUID caster) {
+        if (server == null || caster == null) return null;
+        Player player = server.getPlayerList().getPlayer(caster);
+        if (player != null) return player;
+        for (ServerLevel world : server.getAllLevels()) {
+            if (world.getEntity(caster) instanceof LivingEntity living) return living;
+        }
+        return null;
+    }
+
     private static void recover(ServerLevel level, LivingEntity target, Kind kind, UUID caster) {
         var storage = SignActiveTargetStorage.get(level.getServer());
         var entries = storage.state.controls.entries;
         var key = new Key(target.getUUID(), kind);
         if (entries.containsKey(key)) return;
-        Player owner = level.getServer().getPlayerList().getPlayer(caster);
+        LivingEntity owner = findCaster(level.getServer(), caster);
         boolean released = owner != null && !switch (kind) {
-            case TAUNT -> PandamanSignItem.isEquipped(owner);
-            case BROKEN -> MosesSignItem.isEquipped(owner);
-            case INCORRECT -> HiroSignItem.isEquipped(owner);
+            case TAUNT -> SignEquipCheck.isEquipped(owner, ModItems.PANDAMAN_SIGN.get());
+            case BROKEN -> SignEquipCheck.isEquipped(owner, ModItems.MOSES_SIGN.get());
+            case INCORRECT -> SignEquipCheck.isEquipped(owner, ModItems.HIRO_SIGN.get());
             default -> true;
         };
         entries.put(key, new Entry(key.target, kind, caster, released));

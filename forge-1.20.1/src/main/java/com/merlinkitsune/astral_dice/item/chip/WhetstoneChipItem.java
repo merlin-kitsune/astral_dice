@@ -27,23 +27,35 @@ public class WhetstoneChipItem extends BaseChipItem {
      * (无条件触发),故此处直接返回 true。
      */
     public static boolean isLowHealth(Player player) {
-        if (player == null) return false;
-        return player.hasEffect(com.merlinkitsune.astral_dice.effect.ModEffects.PAPARA_BITE.get())
-                || player.getHealth() <= player.getMaxHealth() * HEALTH_THRESHOLD;
+        return isLowHealth((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static boolean isLowHealth(net.minecraft.world.entity.LivingEntity holder) {
+        if (holder == null) return false;
+        return com.merlinkitsune.astral_dice.item.sign.PaparaSignItem.isBiteActiveForChips(holder)
+                || holder.getHealth() <= holder.getMaxHealth() * HEALTH_THRESHOLD;
     }
 
     /** 当前攻击力加成(0 或 {@link #ATTACK_BONUS}) */
     public static int getAttackBonus(Player player) {
-        if (!isEquipped(player)) return 0;
-        return isLowHealth(player) ? ATTACK_BONUS : 0;
+        return getAttackBonus((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static int getAttackBonus(net.minecraft.world.entity.LivingEntity holder) {
+        if (!isEquipped(holder)) return 0;
+        return isLowHealth(holder) ? ATTACK_BONUS : 0;
     }
 
     public static float modifyIncomingDamage(Player player, float damage) {
-        return modifyIncomingDamage(player, damage, true);
+        return modifyIncomingDamage((net.minecraft.world.entity.LivingEntity) player, damage, true);
     }
 
     public static float modifyIncomingDamage(Player player, float damage, boolean flatReductionEnabled) {
-        if (!flatReductionEnabled || damage <= 0.0F || !isLowHealth(player) || !isEquipped(player)) return damage;
+        return modifyIncomingDamage((net.minecraft.world.entity.LivingEntity) player, damage, flatReductionEnabled);
+    }
+
+    public static float modifyIncomingDamage(net.minecraft.world.entity.LivingEntity holder, float damage, boolean flatReductionEnabled) {
+        if (!flatReductionEnabled || damage <= 0.0F || !isLowHealth(holder) || !isEquipped(holder)) return damage;
         return Math.max(0.0F, damage - DAMAGE_REDUCTION);
     }
 }

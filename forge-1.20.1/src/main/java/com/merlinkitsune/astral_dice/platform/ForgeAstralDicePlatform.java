@@ -131,8 +131,13 @@ public final class ForgeAstralDicePlatform implements AstralDicePlatform {
 
     @Override
     public ItemStack findActiveSign(Player player, Predicate<ItemStack> matches) {
-        return CurioSlotUtil.hasDiceEquipped(player)
-                ? CurioSlotUtil.findFirstCurioMatching(player, matches) : ItemStack.EMPTY;
+        return findActiveSign((LivingEntity) player, matches);
+    }
+
+    @Override
+    public ItemStack findActiveSign(LivingEntity holder, Predicate<ItemStack> matches) {
+        ItemStack found = com.merlinkitsune.astral_dice.item.sign.SignEquipCheck.findActiveSign(holder, matches);
+        return found.isEmpty() ? ItemStack.EMPTY : found.copy();
     }
 
     @Override

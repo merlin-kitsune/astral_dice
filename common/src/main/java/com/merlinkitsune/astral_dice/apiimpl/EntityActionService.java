@@ -13,6 +13,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import com.merlinkitsune.astral_dice.item.sign.ActorSigns;
 import com.merlinkitsune.astral_dice.item.sign.BaseSignItem;
 import com.merlinkitsune.astral_dice.item.sign.MisakiSignItem;
+import com.merlinkitsune.astral_dice.item.sign.SignEquipCheck;
 import com.merlinkitsune.astral_dice.target.PlayerLikeTargets;
 import com.merlinkitsune.starengine.api.astral.EntityActions;
 import com.merlinkitsune.starengine.api.target.TargetType;
@@ -98,11 +99,16 @@ public final class EntityActionService implements EntityActions {
     }
 
     private static Ability adjusted(LivingEntity actor, ItemStack stack, Ability base) {
-        if (base.aim() != Aim.ENTITY || !(stack.getItem() instanceof com.merlinkitsune.astral_dice.item.card.BaseEffectCardItem card))
-            return base;
-        double range = com.merlinkitsune.astral_dice.target.SelectorRangeModifiers.applyCard(actor,
-                card.selectorActionId(), base.range());
-        return new Ability(base.aim(), base.selector(), base.allowSelf(), range);
+        if (base.aim() != Aim.ENTITY) return base;
+        if (stack.getItem() instanceof com.merlinkitsune.astral_dice.item.card.BaseEffectCardItem card) {
+            double range = com.merlinkitsune.astral_dice.target.SelectorRangeModifiers.applyCard(actor,
+                    card.selectorActionId(), base.range());
+            return new Ability(base.aim(), base.selector(), base.allowSelf(), range);
+        }
+        if (stack.getItem() instanceof BaseSignItem sign) {
+            return ActorSigns.adjusted(actor, sign, base);
+        }
+        return base;
     }
 
     @Override public boolean matches(TargetType type, LivingEntity actor, LivingEntity target, boolean self) {
@@ -171,9 +177,11 @@ public final class EntityActionService implements EntityActions {
             if ((sign || TemporaryCardUtil.isTemporary(stack)) && !CurioSlotUtil.hasDiceEquipped(actor))
                 return result(Reason.MISSING_DICE);
             if (sign) {
-                if (!(stack.getItem() instanceof BaseSignItem)
+                if (!(stack.getItem() instanceof BaseSignItem baseSign)
                         || !PlayerLikeTargets.supports(actor, PlayerLikeTargets.Capability.SIGNS)
-                        || BaseSignItem.equippedSignStack(actor) != stack) return result(Reason.WRONG_EQUIPMENT);
+                        || BaseSignItem.equippedSignStack(actor) != stack
+                        || SignEquipCheck.findActiveSign(actor, baseSign) != stack)
+                    return result(Reason.WRONG_EQUIPMENT);
             } else if (!PlayerLikeTargets.ownsStack(actor, stack)) return result(Reason.NOT_OWNED);
             Ability ability = sign ? ActorSigns.describe((BaseSignItem) stack.getItem()) : ActorCards.describe(stack);
             if (ability == null) return result(Reason.UNSUPPORTED);

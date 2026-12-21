@@ -4,6 +4,7 @@ import com.merlinkitsune.starengine.event.ModEffectRemoval;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 
 /**
@@ -35,8 +36,12 @@ public class HannaDollCraftEffect extends MobEffect {
 
     /** 当前「人偶制作」层数(无效果为 0) */
     public static int getStacks(Player player) {
-        if (player == null) return 0;
-        MobEffectInstance instance = player.getEffect(ModEffects.HANNA_DOLL_CRAFT.get());
+        return getStacks((LivingEntity) player);
+    }
+
+    public static int getStacks(LivingEntity holder) {
+        if (holder == null) return 0;
+        MobEffectInstance instance = holder.getEffect(ModEffects.HANNA_DOLL_CRAFT.get());
         return instance != null ? instance.getAmplifier() + 1 : 0;
     }
 
@@ -45,19 +50,27 @@ public class HannaDollCraftEffect extends MobEffect {
      * 层数已等于目标值时不做任何写入(避免每 tick 的重复同步包)。
      */
     public static void mirror(Player player, int count) {
-        if (player == null || player.level().isClientSide()) return;
-        int current = getStacks(player);
+        mirror((LivingEntity) player, count);
+    }
+
+    public static void mirror(LivingEntity holder, int count) {
+        if (holder == null || holder.level().isClientSide()) return;
+        int current = getStacks(holder);
         if (current == count) return;
-        ModEffectRemoval.remove(player, ModEffects.HANNA_DOLL_CRAFT.get());
+        ModEffectRemoval.remove(holder, ModEffects.HANNA_DOLL_CRAFT.get());
         if (count > 0) {
-            player.addEffect(new MobEffectInstance(ModEffects.HANNA_DOLL_CRAFT.get(),
+            holder.addEffect(new MobEffectInstance(ModEffects.HANNA_DOLL_CRAFT.get(),
                     DURATION_TICKS, count - 1, false, false, true));
         }
     }
 
     /** 清空效果实例(层数真值另由附件负责;卸下立牌与测试脚手架用) */
     public static void clear(Player player) {
-        if (player == null || player.level().isClientSide()) return;
-        ModEffectRemoval.remove(player, ModEffects.HANNA_DOLL_CRAFT.get());
+        clear((LivingEntity) player);
+    }
+
+    public static void clear(LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide()) return;
+        ModEffectRemoval.remove(holder, ModEffects.HANNA_DOLL_CRAFT.get());
     }
 }

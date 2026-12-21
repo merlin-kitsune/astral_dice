@@ -3,6 +3,7 @@ package com.merlinkitsune.astral_dice.effect;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffectCategory;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 
 /**
@@ -28,6 +29,10 @@ public class HannaDollCompleteEffect extends MobEffect {
 
     /** 是否已进入「人偶完成」状态(被动额外奖励的唯一判据) */
     public static boolean has(Player player) {
-        return player != null && player.hasEffect(ModEffects.HANNA_DOLL_COMPLETE.get());
+        return has((LivingEntity) player);
+    }
+
+    public static boolean has(LivingEntity holder) {
+        return holder != null && holder.hasEffect(ModEffects.HANNA_DOLL_COMPLETE.get());
     }
 }

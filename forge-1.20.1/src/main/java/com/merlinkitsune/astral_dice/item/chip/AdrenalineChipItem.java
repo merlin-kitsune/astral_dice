@@ -3,6 +3,7 @@ import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.starengine.item.CuriosCompat;
 
 import com.merlinkitsune.astral_dice.item.ModItems;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import top.theillusivec4.curios.api.SlotContext;
@@ -34,38 +35,44 @@ public class AdrenalineChipItem extends BaseChipItem {
     // 是否处于触发加成状态(生命值为 50% 或更低)
     // 吸血鬼立牌「汲取」生效期间:以血量条件决定是否生效的效果视为条件通过(无条件触发)
     public static boolean isLowHp(Player player) {
-        if (player == null) return false;
-        return player.hasEffect(com.merlinkitsune.astral_dice.effect.ModEffects.PAPARA_BITE.get())
-                || player.getHealth() <= player.getMaxHealth() / 2.0f;
+        return isLowHp((LivingEntity) player);
+    }
+
+    public static boolean isLowHp(LivingEntity holder) {
+        if (holder == null) return false;
+        return com.merlinkitsune.astral_dice.item.sign.PaparaSignItem.isBiteActiveForChips(holder)
+                || holder.getHealth() <= holder.getMaxHealth() / 2.0f;
     }
 
     public static boolean hasLowEquipped(Player player) {
-        return hasCurio(player, ModItems.ADRENALINE_LOW.get());
+        return hasLowEquipped((LivingEntity) player);
+    }
+
+    public static boolean hasLowEquipped(LivingEntity holder) {
+        return CompanionChips.equipped(holder, ModItems.ADRENALINE_LOW.get());
     }
 
     public static boolean hasHighEquipped(Player player) {
-        return hasCurio(player, ModItems.ADRENALINE_HIGH.get());
+        return hasHighEquipped((LivingEntity) player);
     }
 
-    private static boolean hasCurio(Player player, net.minecraft.world.item.Item item) {
-        if (player == null) return false;
-        if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
-        var curios = CuriosCompat.getCuriosInventory(player);
-        return curios.isPresent() && curios.get().findFirstCurio(s -> s.is(item)).isPresent();
+    public static boolean hasHighEquipped(LivingEntity holder) {
+        return CompanionChips.equipped(holder, ModItems.ADRENALINE_HIGH.get());
     }
 
     @Override
     public void curioTick(SlotContext slotContext, ItemStack stack) {
-        if (!(slotContext.entity() instanceof Player player)) return;
-        if (player.level().isClientSide()) return;
-        // 总闸门:未佩戴骰子 ⇒ 本筹码的持续效果不生效(数值保留)
-        if (slotContext.entity() instanceof net.minecraft.world.entity.player.Player gatePlayer
-                && !CurioSlotUtil.hasDiceEquipped(gatePlayer)) {
+        LivingEntity holder = slotContext.entity();
+        if (holder == null || holder.level().isClientSide()) return;
+        // 总闸门:未佩戴骰子或同伴筹码停用 ⇒ 本筹码的持续效果不生效
+        if (!CompanionChips.equipped(holder, this)) {
+            com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.setDefenseArmorBonus(
+                    holder, "adrenaline_def_armor" + bonus, 0);
             return;
         }
         // 防御力折算真实护甲(1 防御力 = 1÷护甲系数 护甲值):触发加成状态生效,否则移除
         com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.setDefenseArmorBonus(
-                player, "adrenaline_def_armor" + bonus, isLowHp(player) ? bonus : 0);
+                holder, "adrenaline_def_armor" + bonus, isLowHp(holder) ? bonus : 0);
     }
 
     @Override
@@ -74,11 +81,32 @@ public class AdrenalineChipItem extends BaseChipItem {
                 player, "adrenaline_def_armor" + bonus, 0);
     }
 
+    @Override
+    protected void onActorUnequip(LivingEntity actor, ItemStack stack) {
+        com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.setDefenseArmorBonus(
+                actor, "adrenaline_def_armor" + bonus, 0);
+    }
+
+    public static void reconcileArmor(LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide()) return;
+        boolean lowHp = isLowHp(holder);
+        com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.setDefenseArmorBonus(
+                holder, "adrenaline_def_armor" + BONUS_LOW,
+                lowHp && hasLowEquipped(holder) ? BONUS_LOW : 0);
+        com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.setDefenseArmorBonus(
+                holder, "adrenaline_def_armor" + BONUS_HIGH,
+                lowHp && hasHighEquipped(holder) ? BONUS_HIGH : 0);
+    }
+
     public static int dodgeBonus(Player player) {
-        if (!isLowHp(player)) return 0;
+        return dodgeBonus((LivingEntity) player);
+    }
+
+    public static int dodgeBonus(LivingEntity holder) {
+        if (!isLowHp(holder)) return 0;
         int chance = 0;
-        if (hasLowEquipped(player)) chance += DODGE_BONUS;
-        if (hasHighEquipped(player)) chance += DODGE_BONUS;
+        if (hasLowEquipped(holder)) chance += DODGE_BONUS;
+        if (hasHighEquipped(holder)) chance += DODGE_BONUS;
         return chance;
     }
 }

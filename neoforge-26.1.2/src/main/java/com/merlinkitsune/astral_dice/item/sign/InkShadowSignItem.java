@@ -146,8 +146,7 @@ public class InkShadowSignItem extends BaseSignItem {
     }
 
     @Override
-    public void curioTick(top.theillusivec4.curios.api.SlotContext slotContext, ItemStack stack) {
-        super.curioTick(slotContext, stack);
+    protected void onCurioTick(top.theillusivec4.curios.api.SlotContext slotContext, ItemStack stack) {
         if (slotContext.entity() instanceof Player player && !player.level().isClientSide()
                 && player.tickCount % 20 == 0) {
             InkShadowSignManager.refreshStacks(player);
@@ -155,10 +154,8 @@ public class InkShadowSignItem extends BaseSignItem {
     }
 
     @Override
-    public void onUnequip(top.theillusivec4.curios.api.SlotContext slotContext,
-                          ItemStack newStack, ItemStack stack) {
-        super.onUnequip(slotContext, newStack, stack);
-        if (slotContext.entity() instanceof Player player && !player.level().isClientSide()) {
+    protected void clearSignData(Player player, ItemStack stack) {
+        if (!player.level().isClientSide()) {
             InkShadowSignManager.onUnequip(player);
         }
     }

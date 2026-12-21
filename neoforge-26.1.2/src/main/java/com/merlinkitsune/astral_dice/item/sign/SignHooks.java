@@ -47,6 +47,12 @@ public final class SignHooks {
     /** 骰点定稿（人偶师「幻想千金」）。 */
     public interface DiceRollResult {
         void handleDiceRollResult(Player player, int dice);
+
+        default void handleDiceRollResult(LivingEntity actor, int dice) {
+            if (actor instanceof Player player) {
+                handleDiceRollResult(player, dice);
+            }
+        }
     }
 
     /** 闪避/反击类触发（枪匠获得 1 层「精密技巧」）。 */

@@ -2,7 +2,6 @@ package com.merlinkitsune.astral_dice.mixin.container;
 
 import com.merlinkitsune.astral_dice.item.sign.SignCounterTransfer;
 import com.merlinkitsune.astral_dice.item.sign.SignReequipCooldown;
-import com.merlinkitsune.astral_dice.item.sign.SignStackCounters;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
@@ -41,10 +40,11 @@ public abstract class SignCounterClickMixin {
     @Redirect(method = "doClick", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/inventory/Slot;tryRemove(IILnet/minecraft/world/entity/player/Player;)Ljava/util/Optional;"))
     private Optional<ItemStack> astralDice$takeSign(Slot slot, int amount, int limit, Player player) {
-        SignStackCounters counters = SignCounterTransfer.equippedCounters(player, slot.getItem());
+        SignCounterTransfer.EquippedSign equipped = SignCounterTransfer.resolveEquippedSign(player, slot.getItem());
         Optional<ItemStack> removed = slot.tryRemove(amount, limit, player);
-        if (counters != null && removed.isPresent() && !removed.get().isEmpty()) {
-            counters.clearSignData(player, removed.get());
+        if (equipped != null && removed.isPresent() && !removed.get().isEmpty()) {
+            SignCounterTransfer.untrack(removed.get());
+            equipped.clearDataOnly(removed.get());
         }
         return removed;
     }
@@ -52,9 +52,12 @@ public abstract class SignCounterClickMixin {
     @Redirect(method = "doClick", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/inventory/Slot;safeTake(IILnet/minecraft/world/entity/player/Player;)Lnet/minecraft/world/item/ItemStack;"))
     private ItemStack astralDice$throwSign(Slot slot, int amount, int limit, Player player) {
-        SignStackCounters counters = SignCounterTransfer.equippedCounters(player, slot.getItem());
+        SignCounterTransfer.EquippedSign equipped = SignCounterTransfer.resolveEquippedSign(player, slot.getItem());
         ItemStack removed = slot.safeTake(amount, limit, player);
-        if (counters != null && !removed.isEmpty()) counters.clearSignData(player, removed);
+        if (equipped != null && !removed.isEmpty()) {
+            SignCounterTransfer.untrack(removed);
+            equipped.clearDataOnly(removed);
+        }
         return removed;
     }
 
@@ -63,9 +66,12 @@ public abstract class SignCounterClickMixin {
     private void astralDice$swapSign(Slot slot, ItemStack replacement) {
         ItemStack removed = slot.getItem();
         Player player = astralDice$clickingPlayer;
-        SignStackCounters counters = SignCounterTransfer.equippedCounters(player, removed);
+        SignCounterTransfer.EquippedSign equipped = SignCounterTransfer.resolveEquippedSign(player, removed);
         slot.setByPlayer(replacement);
-        if (counters != null && slot.getItem() != removed) counters.clearSignData(player, removed);
+        if (equipped != null && slot.getItem() != removed) {
+            SignCounterTransfer.untrack(removed);
+            equipped.clearDataOnly(removed);
+        }
     }
 
     @Redirect(method = "doClick", at = @At(value = "INVOKE",

@@ -275,12 +275,14 @@ public class DiceCombatEvents {
         // 此处先取值可保证骰战路径搬运的仍是"本实例"的倍率(仅同一受害者的登记才会被读取)。
         double victimFactor = DiceCombatModifiers.instanceVictimFactor(target);
 
-        // 立牌受击钩子分发(史莱姆立牌等受击类被动由各立牌 onHurt 实现,不再在此硬编码)
-        if (!target.level().isClientSide() && target instanceof Player targetPlayer) {
-            SignHookDispatcher.fireHurtHooks(targetPlayer, event.getSource(), event.getNewDamage());
-            // 缓冲盾牌筹码:受到**敌对目标**攻击时 +2 治愈 +3 星币(每 15 秒一次;
-            // 环境伤害与自伤不再触发,判定见 DiceCombatEvents#isHostileAttack)
-            com.merlinkitsune.astral_dice.item.chip.BufferShieldChipItem.onHurt(targetPlayer, event.getSource(), event.getNewDamage());
+        // 立牌受击钩子分发(史莱姆立牌等受击类被动由各立牌 onHurt/onHurtEntity 实现,不再在此硬编码)
+        if (!target.level().isClientSide()) {
+            SignHookDispatcher.fireHurtHooks(target, event.getSource(), event.getNewDamage());
+            if (target instanceof Player targetPlayer) {
+                // 缓冲盾牌筹码:受到**敌对目标**攻击时 +2 治愈 +3 星币(每 15 秒一次;
+                // 环境伤害与自伤不再触发,判定见 DiceCombatEvents#isHostileAttack)
+                com.merlinkitsune.astral_dice.item.chip.BufferShieldChipItem.onHurt(targetPlayer, event.getSource(), event.getNewDamage());
+            }
         }
 
         // 反击链中的伤害不进入骰战结算(已按反击公式自算),同时结构性阻止反击递归
@@ -880,9 +882,7 @@ public class DiceCombatEvents {
             ItemStack die = hit.attackerDie();
             if (hit.attackerUsesEquipment()) {
                 if (die.isEmpty()) return MeleeCombatRules.UNEQUIPPED_ROLL;
-                if (attacker instanceof Player player) return rollPlayerAttack(player, die, hit);
-                if (FateGuidanceCardItem.isFateGuidanceActive(attacker)) return forcedAttack(hit, false, true);
-                return rollCombatDieFor(attacker, die, target, true, hit::deferRollEffect);
+                return rollEquippedAttack(attacker, die, target, hit);
             }
             return target instanceof Player && defenderDie.isEmpty()
                     ? MeleeCombatRules.UNEQUIPPED_ROLL : rollDice(6);
@@ -901,20 +901,30 @@ public class DiceCombatEvents {
         return 6;
     }
 
-    private static int rollPlayerAttack(Player player, ItemStack die, DamageRuleRegistry.Hit hit) {
-        var inventory = CuriosApi.getCuriosInventory(player);
-        ItemStack padman = inventory.isEmpty() ? ItemStack.EMPTY : inventory.get()
-                .findFirstCurio(stack -> stack.is(ModItems.PADMAN_SIGN.get()))
-                .map(slot -> slot.stack()).orElse(ItemStack.EMPTY);
-        boolean forced = !padman.isEmpty() && padman.getOrDefault(ModDataComponents.PADMAN_FORCE_SIX.get(), false);
-        boolean guided = FateGuidanceCardItem.isFateGuidanceActive(player);
-        if (forced || guided) {
-            if (forced) hit.deferRollEffect(() -> padman.set(ModDataComponents.PADMAN_FORCE_SIX.get(), !forced));
-            return forcedAttack(hit, forced, guided);
+    private static int rollEquippedAttack(LivingEntity attacker, ItemStack die, LivingEntity target,
+                                          DamageRuleRegistry.Hit hit) {
+        ItemStack padman = SignEquipCheck.findActiveSign(attacker, ModItems.PADMAN_SIGN.get());
+        boolean hasPadman = !padman.isEmpty();
+        if (hasPadman) {
+            com.merlinkitsune.astral_dice.item.sign.PadmanSignItem.ensureSession(attacker, padman);
         }
-        int roll = rollCombatDie(player, die, hit::deferRollEffect, hit, null);
-        if (roll == 1 && !padman.isEmpty()) hit.deferRollEffect(() -> padman.set(ModDataComponents.PADMAN_FORCE_SIX.get(), !forced));
-        return roll;
+        boolean forced = hasPadman && padman.getOrDefault(ModDataComponents.PADMAN_FORCE_SIX.get(), false);
+        boolean guided = FateGuidanceCardItem.isFateGuidanceActive(attacker);
+        var resolved = com.merlinkitsune.astral_dice.item.sign.Tier1SignLogic.resolvePadmanRoll(
+                hasPadman, forced, guided,
+                () -> attacker instanceof Player player
+                        ? rollCombatDie(player, die, hit::deferRollEffect, hit, null)
+                        : rollCombatDieFor(attacker, die, target, true, hit::deferRollEffect));
+        if (resolved.clearForceSix()) {
+            hit.deferRollEffect(() -> padman.set(ModDataComponents.PADMAN_FORCE_SIX.get(), false));
+        }
+        if (resolved.armForceSix()) {
+            hit.deferRollEffect(() -> padman.set(ModDataComponents.PADMAN_FORCE_SIX.get(), true));
+        }
+        if (resolved.forced() || resolved.guided()) {
+            return forcedAttack(hit, resolved.forced(), resolved.guided());
+        }
+        return resolved.roll();
     }
 
     private static int defenseRoll(LivingEntity attacker, LivingEntity defender,
@@ -995,6 +1005,9 @@ public class DiceCombatEvents {
         ItemStack equippedDefenderDie = opposed ? findEquippedDefenseDie(target, defenderUsesEquipment) : ItemStack.EMPTY;
         int mobRoll = opposed ? battleAttackRoll(hit, target, equippedDefenderDie) : 0;
         hit.commitRollEffects();
+        if (opposed && hasAttackDie && !mob.level().isClientSide()) {
+            SignHookDispatcher.fireDiceRollResult(mob, hit.paidSix() ? 4 : mobRoll);
+        }
         WeaponEnhancement attackerEnh = null;
         DiceCombatContext attackContext = null;
         if (opposed && attackerUsesEquipment) {
@@ -1743,11 +1756,15 @@ public class DiceCombatEvents {
      * 闪避取消路径传入的是未减免的原始值)。
      */
     public static boolean isHostileAttack(Player player, DamageSource source) {
-        if (player == null || source == null) return false;
+        return isHostileAttack((LivingEntity) player, source);
+    }
+
+    public static boolean isHostileAttack(LivingEntity victim, DamageSource source) {
+        if (victim == null || source == null) return false;
         // 本模组**自身的惩罚类伤害**不算「敌对目标的攻击」。
         //   反噬(onBerserkDamageTaken)与事件牌惩罚(EventEffects#hurtAsEventCardPenalty)都走
         //   unreducible_damage、且攻击者归属 = 原攻击者;卡代价(card_cost)的攻击者恒为使用者本人
-        //   (本已被下面 attacker == player 拦掉,这里纳入只为让「惩罚类伤害」在闸门上**成文**)。
+        //   (本已被下面 attacker == victim 拦掉,这里纳入只为让「惩罚类伤害」在闸门上**成文**)。
         //   不排除的后果:原击已触发过一次受击被动,反噬落在同一次受击流程里会**再触发一遍**;
         //   牌惩罚在 PvP 里也会被误算成「被人打了」。
         // 额外加伤段(extra_damage)是骰战主伤害的**派生物**(嵌套 hurt,
@@ -1759,8 +1776,8 @@ public class DiceCombatEvents {
             return false;
         }
         if (!(source.getEntity() instanceof LivingEntity attacker)) return false;
-        if (attacker == player) return false;
-        return PartyRelations.isHostileTo(player, attacker);
+        if (attacker == victim) return false;
+        return PartyRelations.isHostileTo(victim, attacker);
     }
 
     // 试验假人(dummmmmmy)识别:实体注册 id 命名空间为 dummmmmmy,或类名包含 dummy(兼容不同版本/命名)。
@@ -1848,13 +1865,13 @@ public class DiceCombatEvents {
         // 取消会跳过整段伤害处理,故在此显式补发一次(取消后伤害阶段不再派发 → 不会重复触发)。
         // 注:此处传入的是减伤前原始值;两个钩子实现都不读取该数值(仅用于"是否受击"判定)。
         if (target.level().isClientSide()) return;
+        SignHookDispatcher.fireHurtHooks(target, source, amount);
         if (!(target instanceof Player) && DiceCombatParticipants.isParticipant(target) && !isInCounterChain()) {
             com.merlinkitsune.astral_dice.item.chip.SensorChipItem.onDodgeSuccess(target, source);
             BattleChipItem.onDodge(target);
             if (source.getEntity() instanceof LivingEntity attacker) SignHookDispatcher.fireDodgeCounter(target, attacker);
         }
         if (target instanceof Player player) {
-            SignHookDispatcher.fireHurtHooks(player, source, amount);
             com.merlinkitsune.astral_dice.item.chip.BufferShieldChipItem.onHurt(player, source, amount);
             // 感测装置筹码:闪避成功 ⇒ 攻击者获得 1 层标记。本方法是**全部闪避来源**的统一取消入口
             // (枪匠破绽 / 肾上腺素闪避 / 魔女漂浮闪避)⇒ 挂在此处即全覆盖;

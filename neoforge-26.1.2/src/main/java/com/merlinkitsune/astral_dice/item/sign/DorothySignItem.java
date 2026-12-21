@@ -153,16 +153,13 @@ public class DorothySignItem extends BaseSignItem {
     }
 
     @Override
-    public void onUnequip(SlotContext slotContext, net.minecraft.world.item.ItemStack newStack,
-                             net.minecraft.world.item.ItemStack stack) {
-        if (slotContext.entity() instanceof Player player) {
-            SignAttributeUtil.remove(player, Attributes.ARMOR, "dorothy_warmth_armor");
-            SignAttributeUtil.remove(player, Attributes.ATTACK_DAMAGE, "dorothy_bond_attack");
-            ModAttachments.setDorothyWindowEnd(player, 0L);
-            ModAttachments.setDorothyAttackBonus(player, 0);
-            ModAttachments.clearDorothyPartners(player);
-        }
-        super.onUnequip(slotContext, newStack, stack);
+    protected void clearSignData(Player player, net.minecraft.world.item.ItemStack stack) {
+        super.clearSignData(player, stack);
+        SignAttributeUtil.remove(player, Attributes.ARMOR, "dorothy_warmth_armor");
+        SignAttributeUtil.remove(player, Attributes.ATTACK_DAMAGE, "dorothy_bond_attack");
+        ModAttachments.setDorothyWindowEnd(player, 0L);
+        ModAttachments.setDorothyAttackBonus(player, 0);
+        ModAttachments.clearDorothyPartners(player);
     }
 
     private static final class DorothyBondAction implements TargetSelectionAction {

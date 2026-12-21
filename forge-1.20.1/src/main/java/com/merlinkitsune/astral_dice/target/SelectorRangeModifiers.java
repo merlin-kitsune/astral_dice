@@ -28,6 +28,10 @@ public final class SelectorRangeModifiers {
      * @return 加成并夹取后的会话半径(客户端与服务端共用)
      */
     public static double apply(Player player, String actionId, double baseRadius) {
+        return apply((net.minecraft.world.entity.LivingEntity) player, actionId, baseRadius);
+    }
+
+    public static double apply(net.minecraft.world.entity.LivingEntity player, String actionId, double baseRadius) {
         if (player == null || actionId == null || baseRadius <= 0.0D) return baseRadius;
         if (ZhaoSignItem.ACTION_ID.equals(actionId)) {
             int range = SignSkillUpgrade.ZHAO_TARGET_RANGE.value(player, 0);

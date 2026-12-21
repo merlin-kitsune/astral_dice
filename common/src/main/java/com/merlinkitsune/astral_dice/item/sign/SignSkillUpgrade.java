@@ -9,6 +9,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
@@ -111,6 +112,13 @@ public enum SignSkillUpgrade {
         var platform = AstralDicePlatforms.get();
         if (platform == null || player == null) return baseValue;
         ItemStack sign = platform.findActiveSign(player, matchingSign);
+        return SignLevelUpgrade.level(sign) >= LEVEL ? improvedValue : baseValue;
+    }
+
+    public int value(LivingEntity holder, int baseValue) {
+        var platform = AstralDicePlatforms.get();
+        if (platform == null || holder == null) return baseValue;
+        ItemStack sign = platform.findActiveSign(holder, matchingSign);
         return SignLevelUpgrade.level(sign) >= LEVEL ? improvedValue : baseValue;
     }
 

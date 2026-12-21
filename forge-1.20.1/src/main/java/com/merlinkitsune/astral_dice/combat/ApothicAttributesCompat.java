@@ -89,7 +89,7 @@ public final class ApothicAttributesCompat {
         double attributeValue = attribute == null ? 0.0 : attribute.getValue();
         if (defender instanceof Player) return attributeValue;
         var sign = SignEquipCheck.findActiveSign(defender, ModItems.MOSES_SIGN.get());
-        return attributeValue + cardBonus + SignSkillUpgrade.MOSES_DODGE_CHANCE.value(sign, 0);
+        return attributeValue + cardBonus + AdrenalineChipItem.dodgeBonus(defender) + SignSkillUpgrade.MOSES_DODGE_CHANCE.value(sign, 0);
     }
 
     private static void addPlayerAttributes(EntityAttributeModificationEvent event) {

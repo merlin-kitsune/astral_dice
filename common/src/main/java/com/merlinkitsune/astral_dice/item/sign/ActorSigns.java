@@ -39,9 +39,19 @@ public final class ActorSigns {
             return skill == null ? null : new Ability(Aim.ENTITY, Optional.of(TargetType.PLAYER_OR_REGISTERED),
                     true, skill.radius());
         }
-        if (sign instanceof JasmineSignItem || sign instanceof AlanaSignItem || sign instanceof RinSignItem)
+        if (sign instanceof JasmineSignItem || sign instanceof AlanaSignItem || sign instanceof RinSignItem
+                || sign instanceof PadmanSignItem || sign instanceof PaparaSignItem
+                || sign instanceof HannaSignItem || sign instanceof AmeSignItem)
             return new Ability(Aim.SELF, Optional.empty(), true, 0);
         return null;
+    }
+
+    public static Ability adjusted(LivingEntity actor, BaseSignItem sign, Ability base) {
+        if (base == null || base.aim() != Aim.ENTITY || sign == null) return base;
+        String actionId = sign.selectorActionId();
+        if (actionId == null) return base;
+        double range = com.merlinkitsune.astral_dice.target.SelectorRangeModifiers.apply(actor, actionId, base.range());
+        return new Ability(base.aim(), base.selector(), base.allowSelf(), range);
     }
 
     private static String key(BaseSignItem sign) {
@@ -84,8 +94,7 @@ public final class ActorSigns {
 
     // A revival can preserve the original instance without a join event. Keep previews read-only.
     static void reconcile(LivingEntity actor, BaseSignItem sign) {
-        if (actor.tickCount % 20 == 0 && (sign instanceof AlanaSignItem
-                || sign instanceof JasmineSignItem || sign instanceof MisakiSignItem)) unlock(actor, sign);
+        if (actor.tickCount % 20 == 0 && ModAttachments.actorDeadline(actor, key(sign)) < 0) unlock(actor, sign);
     }
 
     static long afterEffect(long stored, int effectTicks, long now) {
@@ -96,17 +105,36 @@ public final class ActorSigns {
         String id = key(sign);
         long stored = ModAttachments.actorDeadline(actor, id);
         if (stored >= 0) return true;
+        if (sign.actorLockTicks(actor) > 0) {
+            var action = Tier1SignLogic.reconcileSignAbsence(
+                    SignEquipCheck.isEquipped(actor, sign),
+                    SignEquipCheck.hasSign(actor, sign));
+            if (action == Tier1SignLogic.UnequipAction.SUSPEND_ONLY) {
+                SignDiceState.suspendEntitySkills(actor);
+            } else if (action == Tier1SignLogic.UnequipAction.CLEAR_SIGN_DATA) {
+                sign.clearEntitySignData(actor, ItemStack.EMPTY);
+            }
+        }
         long deadline = afterEffect(stored, sign.actorLockTicks(actor), actor.level().getGameTime());
         if (deadline < 0) return false;
         actor.getPersistentData().putLong(id, deadline);
         return true;
     }
 
+    static java.util.List<BaseSignItem> lockableSigns() {
+        return java.util.List.of(
+                (BaseSignItem) ModItems.ALANA_SIGN.get(),
+                (BaseSignItem) ModItems.JASMINE_SIGN.get(),
+                (BaseSignItem) ModItems.MISAKI_SIGN.get(),
+                (BaseSignItem) ModItems.PAPARA_SIGN.get(),
+                (BaseSignItem) ModItems.HANNA_SIGN.get(),
+                (BaseSignItem) ModItems.AME_SIGN.get());
+    }
+
     public static void resume(LivingEntity actor) {
         // Only a stored lock matters here. Removing the die can revoke the handler before reload.
         if (actor instanceof net.minecraft.world.entity.player.Player || actor.level().isClientSide()) return;
-        for (var item : java.util.List.of(ModItems.ALANA_SIGN.get(), ModItems.JASMINE_SIGN.get(), ModItems.MISAKI_SIGN.get())) {
-            BaseSignItem sign = (BaseSignItem) item;
+        for (BaseSignItem sign : lockableSigns()) {
             if (ModAttachments.actorDeadline(actor, key(sign)) < 0) follow(actor, sign);
         }
     }
@@ -120,8 +148,6 @@ public final class ActorSigns {
         if (sign instanceof SouriSignItem) SouriSignManager.clearAll(actor);
         if (sign instanceof FannySignItem) com.merlinkitsune.astral_dice.event.GlobalEventService.cancel(actor);
         if (sign instanceof LuluSignItem) SignControls.release(actor, "lulu_sign");
-        if (sign instanceof JasmineSignItem || sign instanceof AlanaSignItem || sign instanceof MisakiSignItem)
-            SignDiceState.suspendEntitySkills(actor);
         unlock(actor, sign);
     }
 

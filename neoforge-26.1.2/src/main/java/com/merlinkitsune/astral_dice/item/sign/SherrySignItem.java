@@ -126,12 +126,7 @@ public class SherrySignItem extends BaseSignItem {
 
     /** 玩家是否佩戴怪力侦探立牌 */
     public static boolean isEquipped(Player player) {
-        // 总闸门(骰子装备和卸除调整):未佩戴骰子 ⇒ 本件功能一律不生效(数值保留)
-        if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
-        if (player == null) return false;
-        var curios = CuriosApi.getCuriosInventory(player);
-        return curios.isPresent()
-                && curios.get().findFirstCurio(s -> s.is(ModItems.SHERRY_SIGN.get())).isPresent();
+        return SignEquipCheck.isEquipped(player, ModItems.SHERRY_SIGN.get());
     }
 
     @Override
@@ -438,13 +433,13 @@ public class SherrySignItem extends BaseSignItem {
 
     /** 该玩家是否在 curios 槽里装着指定注册 id 的立牌(按 id 字符串匹配,见类 javadoc) */
     private static boolean wearsSign(Player player, String itemId) {
-        if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
-        var curios = CuriosApi.getCuriosInventory(player);
-        if (curios.isEmpty()) return false;
-        return curios.get().findFirstCurio(s -> {
+        if (HANNA_SIGN_ID.equals(itemId)) {
+            return SignEquipCheck.isEquipped(player, ModItems.HANNA_SIGN.get());
+        }
+        return !com.merlinkitsune.astral_dice.platform.AstralDicePlatforms.get().findActiveSign(player, s -> {
             var key = BuiltInRegistries.ITEM.getKey(s.getItem());
             return key != null && itemId.equals(key.toString());
-        }).isPresent();
+        }).isEmpty();
     }
 
     // ══════════════════════════════════════════════════════════════════════════

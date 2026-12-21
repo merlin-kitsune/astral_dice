@@ -1638,43 +1638,83 @@ public class ModAttachments {
             register(AttachedDataKey.builder("hanna_blessing_cooldown_end", Codec.LONG, () -> 0L).build());
 
     public static int getHannaDollCraftLayers(net.minecraft.world.entity.player.Player player) {
-        return HANNA_DOLL_CRAFT_LAYERS.get(player);
+        return getHannaDollCraftLayers((LivingEntity) player);
+    }
+
+    public static int getHannaDollCraftLayers(LivingEntity holder) {
+        return HANNA_DOLL_CRAFT_LAYERS.get(holder);
     }
 
     public static void setHannaDollCraftLayers(net.minecraft.world.entity.player.Player player, int value) {
-        HANNA_DOLL_CRAFT_LAYERS.set(player, Math.max(0, value));
+        setHannaDollCraftLayers((LivingEntity) player, value);
+    }
+
+    public static void setHannaDollCraftLayers(LivingEntity holder, int value) {
+        HANNA_DOLL_CRAFT_LAYERS.set(holder, Math.max(0, value));
     }
 
     public static boolean getHannaDollComplete(net.minecraft.world.entity.player.Player player) {
-        return HANNA_DOLL_COMPLETE.get(player);
+        return getHannaDollComplete((LivingEntity) player);
+    }
+
+    public static boolean getHannaDollComplete(LivingEntity holder) {
+        return HANNA_DOLL_COMPLETE.get(holder);
     }
 
     public static void setHannaDollComplete(net.minecraft.world.entity.player.Player player, boolean value) {
-        HANNA_DOLL_COMPLETE.set(player, value);
+        setHannaDollComplete((LivingEntity) player, value);
+    }
+
+    public static void setHannaDollComplete(LivingEntity holder, boolean value) {
+        HANNA_DOLL_COMPLETE.set(holder, value);
     }
 
     public static long getHannaFantasyCooldownEnd(net.minecraft.world.entity.player.Player player) {
-        return HANNA_FANTASY_COOLDOWN_END.get(player);
+        return getHannaFantasyCooldownEnd((LivingEntity) player);
+    }
+
+    public static long getHannaFantasyCooldownEnd(LivingEntity holder) {
+        return HANNA_FANTASY_COOLDOWN_END.get(holder);
     }
 
     public static void setHannaFantasyCooldownEnd(net.minecraft.world.entity.player.Player player, long value) {
-        HANNA_FANTASY_COOLDOWN_END.set(player, Math.max(0L, value));
+        setHannaFantasyCooldownEnd((LivingEntity) player, value);
+    }
+
+    public static void setHannaFantasyCooldownEnd(LivingEntity holder, long value) {
+        HANNA_FANTASY_COOLDOWN_END.set(holder, Math.max(0L, value));
     }
 
     public static long getHannaPassCooldownEnd(net.minecraft.world.entity.player.Player player) {
-        return HANNA_PASS_COOLDOWN_END.get(player);
+        return getHannaPassCooldownEnd((LivingEntity) player);
+    }
+
+    public static long getHannaPassCooldownEnd(LivingEntity holder) {
+        return HANNA_PASS_COOLDOWN_END.get(holder);
     }
 
     public static void setHannaPassCooldownEnd(net.minecraft.world.entity.player.Player player, long value) {
-        HANNA_PASS_COOLDOWN_END.set(player, Math.max(0L, value));
+        setHannaPassCooldownEnd((LivingEntity) player, value);
+    }
+
+    public static void setHannaPassCooldownEnd(LivingEntity holder, long value) {
+        HANNA_PASS_COOLDOWN_END.set(holder, Math.max(0L, value));
     }
 
     public static long getHannaBlessingCooldownEnd(net.minecraft.world.entity.player.Player player) {
-        return HANNA_BLESSING_COOLDOWN_END.get(player);
+        return getHannaBlessingCooldownEnd((LivingEntity) player);
+    }
+
+    public static long getHannaBlessingCooldownEnd(LivingEntity holder) {
+        return HANNA_BLESSING_COOLDOWN_END.get(holder);
     }
 
     public static void setHannaBlessingCooldownEnd(net.minecraft.world.entity.player.Player player, long value) {
-        HANNA_BLESSING_COOLDOWN_END.set(player, Math.max(0L, value));
+        setHannaBlessingCooldownEnd((LivingEntity) player, value);
+    }
+
+    public static void setHannaBlessingCooldownEnd(LivingEntity holder, long value) {
+        HANNA_BLESSING_COOLDOWN_END.set(holder, Math.max(0L, value));
     }
 
     /**
@@ -2360,11 +2400,19 @@ public class ModAttachments {
             register(AttachedDataKey.builder("ame_love_layers", Codec.INT, () -> 0).sync().build());
 
     public static int getAmeLoveLayers(net.minecraft.world.entity.player.Player player) {
-        return AME_LOVE_LAYERS.get(player);
+        return getAmeLoveLayers((LivingEntity) player);
+    }
+
+    public static int getAmeLoveLayers(LivingEntity holder) {
+        return AME_LOVE_LAYERS.get(holder);
     }
 
     public static void setAmeLoveLayers(net.minecraft.world.entity.player.Player player, int value) {
-        AME_LOVE_LAYERS.set(player, Math.max(0, value));
+        setAmeLoveLayers((LivingEntity) player, value);
+    }
+
+    public static void setAmeLoveLayers(LivingEntity holder, int value) {
+        AME_LOVE_LAYERS.set(holder, Math.max(0, value));
     }
 
     /** 感情过量摄入的施放快照。支持重登，不随死亡保留。 */
@@ -2372,11 +2420,19 @@ public class ModAttachments {
             register(AttachedDataKey.builder("ame_love_at_cast", Codec.INT, () -> 0).build());
 
     public static int getAmeLoveAtCast(net.minecraft.world.entity.player.Player player) {
-        return AME_LOVE_AT_CAST.get(player);
+        return getAmeLoveAtCast((LivingEntity) player);
+    }
+
+    public static int getAmeLoveAtCast(LivingEntity holder) {
+        return AME_LOVE_AT_CAST.get(holder);
     }
 
     public static void setAmeLoveAtCast(net.minecraft.world.entity.player.Player player, int value) {
-        AME_LOVE_AT_CAST.set(player, Math.max(0, value));
+        setAmeLoveAtCast((LivingEntity) player, value);
+    }
+
+    public static void setAmeLoveAtCast(LivingEntity holder, int value) {
+        AME_LOVE_AT_CAST.set(holder, Math.max(0, value));
     }
 
     /**
@@ -2388,11 +2444,19 @@ public class ModAttachments {
             register(AttachedDataKey.builder("ame_love_cap", Codec.INT, () -> 4).sync().build());
 
     public static int getAmeLoveCap(net.minecraft.world.entity.player.Player player) {
-        return AME_LOVE_CAP.get(player);
+        return getAmeLoveCap((LivingEntity) player);
+    }
+
+    public static int getAmeLoveCap(LivingEntity holder) {
+        return AME_LOVE_CAP.get(holder);
     }
 
     public static void setAmeLoveCap(net.minecraft.world.entity.player.Player player, int value) {
-        AME_LOVE_CAP.set(player, Math.max(1, value));
+        setAmeLoveCap((LivingEntity) player, value);
+    }
+
+    public static void setAmeLoveCap(LivingEntity holder, int value) {
+        AME_LOVE_CAP.set(holder, Math.max(1, value));
     }
 
     /**
@@ -2405,11 +2469,19 @@ public class ModAttachments {
             register(AttachedDataKey.builder("ame_love_gain_cd_end", Codec.LONG, () -> 0L).build());
 
     public static long getAmeLoveGainCdEnd(net.minecraft.world.entity.player.Player player) {
-        return AME_LOVE_GAIN_CD_END.get(player);
+        return getAmeLoveGainCdEnd((LivingEntity) player);
+    }
+
+    public static long getAmeLoveGainCdEnd(LivingEntity holder) {
+        return AME_LOVE_GAIN_CD_END.get(holder);
     }
 
     public static void setAmeLoveGainCdEnd(net.minecraft.world.entity.player.Player player, long value) {
-        AME_LOVE_GAIN_CD_END.set(player, Math.max(0L, value));
+        setAmeLoveGainCdEnd((LivingEntity) player, value);
+    }
+
+    public static void setAmeLoveGainCdEnd(LivingEntity holder, long value) {
+        AME_LOVE_GAIN_CD_END.set(holder, Math.max(0L, value));
     }
 
     private ModAttachments() {

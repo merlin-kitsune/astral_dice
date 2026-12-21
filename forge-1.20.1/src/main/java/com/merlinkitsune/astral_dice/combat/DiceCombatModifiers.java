@@ -735,10 +735,11 @@ public final class DiceCombatModifiers {
 
         // === 内置:吸血鬼立牌(papara)半血被动与汲取的攻击加成 ===
         BUILTIN_ATTACK_MODIFIERS.add((ctx, ap) -> {
-            if (skipOnClient(ctx) || !(ctx.attacker instanceof Player player)) return ap;
-            boolean lowHealth = player.getHealth() <= player.getMaxHealth() / 2.0F;
-            if (!(lowHealth) || !hasCurio(player, ModItems.PAPARA_SIGN.get())) return ap;
-            return ap + SignSkillUpgrade.PAPARA_POWER.value(player, 3);
+            if (skipOnClient(ctx) || ctx.attacker == null) return ap;
+            if (ctx.attacker.getHealth() > ctx.attacker.getMaxHealth() / 2.0F) return ap;
+            ItemStack sign = SignEquipCheck.findActiveSign(ctx.attacker, ModItems.PAPARA_SIGN.get());
+            if (sign.isEmpty()) return ap;
+            return ap + SignSkillUpgrade.PAPARA_POWER.value(sign, 3);
         });
 
         // === 内置:拳击手套(初级/中级/高级:骰神赐福攻击力 +1/+3/+5) ===
@@ -807,7 +808,7 @@ public final class DiceCombatModifiers {
             if (skipOnClient(ctx)) return ap;
             ItemStack sign = SignEquipCheck.findActiveSign(ctx.attacker, ModItems.PADMAN_SIGN.get());
             if (!sign.isEmpty()) {
-                ap += PadmanSignItem.getAttackBonus(sign);
+                ap += PadmanSignItem.getAttackBonus(ctx.attacker, sign);
                 if (ctx.baseDice == 6 && !ctx.appealBoost) {
                     ctx.padmanDefBypass = true;
                 }
@@ -831,12 +832,10 @@ public final class DiceCombatModifiers {
 
         // === 内置:肾上腺素-高效筹码(生命值为 50% 或更低时攻击力 +8;汲取期间无条件触发) ===
         BUILTIN_ATTACK_MODIFIERS.add((ctx, ap) -> {
-            Player p = playerOrNull(ctx);
-            if (p == null) return ap;
-            if (skipOnClient(ctx)) return ap;
-            if (!com.merlinkitsune.astral_dice.item.chip.AdrenalineChipItem.isLowHp(p)) return ap;
-            if (hasCurio(p, ModItems.ADRENALINE_LOW.get())) ap += AdrenalineChipItem.BONUS_LOW;
-            if (hasCurio(p, ModItems.ADRENALINE_HIGH.get())) ap += AdrenalineChipItem.BONUS_HIGH;
+            if (ctx.attacker == null || skipOnClient(ctx)) return ap;
+            if (!com.merlinkitsune.astral_dice.item.chip.AdrenalineChipItem.isLowHp(ctx.attacker)) return ap;
+            if (AdrenalineChipItem.hasLowEquipped(ctx.attacker)) ap += AdrenalineChipItem.BONUS_LOW;
+            if (AdrenalineChipItem.hasHighEquipped(ctx.attacker)) ap += AdrenalineChipItem.BONUS_HIGH;
             return ap;
         });
 
@@ -850,10 +849,8 @@ public final class DiceCombatModifiers {
 
         // === 内置:磨刀石筹码(生命值为 50% 或更低时攻击力 +4;减伤在受击侧处理) ===
         BUILTIN_ATTACK_MODIFIERS.add((ctx, ap) -> {
-            Player p = playerOrNull(ctx);
-            if (p == null) return ap;
-            if (skipOnClient(ctx)) return ap;
-            return ap + com.merlinkitsune.astral_dice.item.chip.WhetstoneChipItem.getAttackBonus(p);
+            if (ctx.attacker == null || skipOnClient(ctx)) return ap;
+            return ap + com.merlinkitsune.astral_dice.item.chip.WhetstoneChipItem.getAttackBonus(ctx.attacker);
         });
 
         // === 内置:教主立牌(teru)主动「降神」—— 施法者获得目标 50% 攻击力(镜像缓存) ===

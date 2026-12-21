@@ -112,12 +112,20 @@ public class AmeSignItem extends BaseSignItem {
 
     /** 当前「爱」层数(0..上限) */
     public static int getLove(Player holder) {
+        return getLove((LivingEntity) holder);
+    }
+
+    public static int getLove(LivingEntity holder) {
         if (holder == null) return 0;
         return ModAttachments.getAmeLoveLayers(holder);
     }
 
     /** 当前「爱」层数上限(默认 {@value #AME_LOVE_CAP_DEFAULT},最高 {@value #AME_LOVE_CAP_MAX}) */
     public static int getLoveCap(Player holder) {
+        return getLoveCap((LivingEntity) holder);
+    }
+
+    public static int getLoveCap(LivingEntity holder) {
         if (holder == null) return AME_LOVE_CAP_DEFAULT;
         int cap = ModAttachments.getAmeLoveCap(holder);
         return Math.max(1, Math.min(AME_LOVE_CAP_MAX, cap));
@@ -125,6 +133,10 @@ public class AmeSignItem extends BaseSignItem {
 
     /** 直接写入层数(夹逼到 0..上限;同时刷新 HUD 镜像与属性修饰器) */
     public static void setLove(Player holder, int value) {
+        setLove((LivingEntity) holder, value);
+    }
+
+    public static void setLove(LivingEntity holder, int value) {
         if (holder == null || holder.level().isClientSide()) return;
         int clamped = Math.max(0, Math.min(getLoveCap(holder), value));
         ModAttachments.setAmeLoveLayers(holder, clamped);
@@ -134,6 +146,10 @@ public class AmeSignItem extends BaseSignItem {
 
     /** 层数增减(夹逼;同时刷新 HUD 镜像与属性修饰器) */
     public static void addLove(Player holder, int amount) {
+        addLove((LivingEntity) holder, amount);
+    }
+
+    public static void addLove(LivingEntity holder, int amount) {
         if (holder == null || amount == 0) return;
         setLove(holder, getLove(holder) + amount);
     }
@@ -143,7 +159,14 @@ public class AmeSignItem extends BaseSignItem {
      * 最多 +1 层,且受自身上限约束。受击触发与**一心同体供给方**送入的层数都经此闸门。
      */
     public static void addLoveWithGate(Player holder) {
+        addLoveWithGate((LivingEntity) holder);
+    }
+
+    public static void addLoveWithGate(LivingEntity holder) {
         if (holder == null || holder.level().isClientSide()) return;
+        if (isEquipped(holder)) {
+            ensureInitialLove(holder);
+        }
         long now = holder.level().getGameTime();
         if (now < ModAttachments.getAmeLoveGainCdEnd(holder)) return;
         if (getLove(holder) >= getLoveCap(holder)) return;
@@ -151,36 +174,52 @@ public class AmeSignItem extends BaseSignItem {
         addLove(holder, 1);
     }
 
-    /** 玩家是否佩戴地雷女立牌(功能闸门:需已佩戴骰子) */
+    /** 是否佩戴地雷女立牌(功能闸门:需已佩戴骰子) */
     public static boolean isEquipped(Player player) {
-        return SignEquipCheck.isEquipped(player, ModItems.AME_SIGN.get());
+        return isEquipped((LivingEntity) player);
+    }
+
+    public static boolean isEquipped(LivingEntity holder) {
+        return SignEquipCheck.isEquipped(holder, ModItems.AME_SIGN.get());
     }
 
     /** 供联动使用的地雷女立牌生效判定。 */
     public static boolean wearsSign(Player player) {
-        return isEquipped(player);
+        return wearsSign((LivingEntity) player);
+    }
+
+    public static boolean wearsSign(LivingEntity holder) {
+        return isEquipped(holder);
     }
 
     //  属性修饰器(防御 + 最大生命;瞬态、幂等重挂)
 
     /** 应用固定防御加成并移除早期版本残留的生命上限修饰器。 */
     public static void applyLoveModifiers(Player player, int love) {
-        if (player == null || player.level().isClientSide()) return;
-        DiceCombatModifiers.setDefenseArmorBonus(player, DEFENSE_KEY, SignSkillUpgrade.AME_BASE_DEFENSE.value(player, BASE_DEFENSE));
-        setMaxHealthBonus(player, 0);
+        applyLoveModifiers((LivingEntity) player, love);
+    }
+
+    public static void applyLoveModifiers(LivingEntity holder, int love) {
+        if (holder == null || holder.level().isClientSide()) return;
+        DiceCombatModifiers.setDefenseArmorBonus(holder, DEFENSE_KEY, SignSkillUpgrade.AME_BASE_DEFENSE.value(holder, BASE_DEFENSE));
+        setMaxHealthBonus(holder, 0);
     }
 
     /** 施加/覆盖最大生命加成(≤ 0 ⇒ 移除);与 {@code setDefenseArmorBonus} 同一口径(仅数值变化时写) */
-    private static void setMaxHealthBonus(Player player, int bonus) {
-        SignAttributeUtil.apply(player, Attributes.MAX_HEALTH, MAX_HEALTH_KEY, bonus,
+    private static void setMaxHealthBonus(LivingEntity holder, int bonus) {
+        SignAttributeUtil.apply(holder, Attributes.MAX_HEALTH, MAX_HEALTH_KEY, bonus,
                 AttributeModifier.Operation.ADD_VALUE);
     }
 
     /** 移除本立牌施加的全部瞬态修饰器(卸下立牌 / 层数归零) */
     public static void clearModifiers(Player player) {
-        if (player == null || player.level().isClientSide()) return;
-        DiceCombatModifiers.setDefenseArmorBonus(player, DEFENSE_KEY, 0);
-        setMaxHealthBonus(player, 0);
+        clearModifiers((LivingEntity) player);
+    }
+
+    public static void clearModifiers(LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide()) return;
+        DiceCombatModifiers.setDefenseArmorBonus(holder, DEFENSE_KEY, 0);
+        setMaxHealthBonus(holder, 0);
     }
 
     //  主动「感情过量摄入」
@@ -190,6 +229,7 @@ public class AmeSignItem extends BaseSignItem {
         if (level.isClientSide()) {
             return InteractionResult.SUCCESS;
         }
+        ensureInitialLove(player);
         int love = getLove(player);
         // ① 立即恢复 爱层数 × 2 生命值(不超过最大生命)
         float before = player.getHealth();
@@ -222,12 +262,46 @@ public class AmeSignItem extends BaseSignItem {
         return player.hasEffect(ModEffects.AME_OVERDOSE);
     }
 
+    @Override
+    protected int actorLockTicks(LivingEntity actor) {
+        var effect = actor.getEffect(ModEffects.AME_OVERDOSE);
+        return effect == null ? 0 : Math.max(0, effect.getDuration());
+    }
+
     /**
      * 已结算过的「感情过量摄入」实例:弱引用 + **身份比较**({@code MapMaker().weakKeys()})。
      * 用途 = 一次自然到期只结算一次,见 {@link #onOverdoseExpired}。
      */
-    private static final java.util.Set<Player> PENDING_EQUIP =
+    private static final String EQUIP_INIT_KEY = "astral_dice:ame_equip_initialized";
+    private static final java.util.Set<LivingEntity> PENDING_EQUIP =
             java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+
+    private static boolean isEquipInitialized(LivingEntity holder) {
+        return holder != null && holder.getPersistentData().getBooleanOr(EQUIP_INIT_KEY, false);
+    }
+
+    private static void setEquipInitialized(LivingEntity holder, boolean initialized) {
+        if (holder == null || holder.level().isClientSide()) return;
+        holder.getPersistentData().putBoolean(EQUIP_INIT_KEY, initialized);
+    }
+
+    static void ensureInitialLove(LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide()) return;
+        boolean initialized = isEquipInitialized(holder);
+        if (Tier1SignLogic.shouldApplyAmeFirstEquipInit(initialized, getLove(holder))) {
+            setEquipInitialized(holder, true);
+            setLove(holder, EQUIP_INITIAL_LOVE);
+        } else if (!initialized) {
+            setEquipInitialized(holder, true);
+        }
+    }
+
+    public static void copyEquipInitOnClone(Player oldPlayer, Player newPlayer, boolean wasDeath) {
+        if (oldPlayer == null || newPlayer == null || newPlayer.level().isClientSide()) return;
+        if (!wasDeath && isEquipInitialized(oldPlayer)) {
+            setEquipInitialized(newPlayer, true);
+        }
+    }
     private static final Map<MobEffectInstance, Boolean> SETTLED_OVERDOSE =
             new MapMaker().weakKeys().makeMap();
 
@@ -241,15 +315,16 @@ public class AmeSignItem extends BaseSignItem {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onOverdoseRemoved(MobEffectEvent.Remove event) {
         if (event.isCanceled() || EffectTimerGuard.isForcedRemoval()) return;
-        if (!(event.getEntity() instanceof Player player) || player.level().isClientSide()) return;
+        LivingEntity holder = event.getEntity();
+        if (holder == null || holder.level().isClientSide()) return;
         var effect = event.getEffectInstance();
         if (effect != null && effect.getEffect().equals(ModEffects.AME_OVERDOSE)) {
-            ModAttachments.setAmeLoveAtCast(player, 0);
+            ModAttachments.setAmeLoveAtCast(holder, 0);
         }
     }
 
     /** 待结算的自然到期(保留施放快照):延到同一 tick 的服务端 tick 末尾执行,见 {@link #onOverdoseExpired} */
-    private record PendingOverdoseExpiry(Player player, int loveAtCast) {
+    private record PendingOverdoseExpiry(LivingEntity holder, int loveAtCast) {
     }
 
     private static final List<PendingOverdoseExpiry> PENDING_OVERDOSE_EXPIRY = new ArrayList<>();
@@ -277,24 +352,24 @@ public class AmeSignItem extends BaseSignItem {
      * **恰好结算一次**。键用**弱引用 + 身份比较**({@code MapMaker().weakKeys()}),不会因为两个
      * 参数相同的实例(到期时 duration 都为 0)被 {@code MobEffectInstance#equals} 判等而误吞下一次真实结算。
      *
-     * <p><b>不可</b>用 {@code player.getEffect(AME_OVERDOSE) != null} 作「是否本玩家当前那一份」的判据:
-     * NeoForge 21.1.235 的 {@code LivingEntity#tickEffects} 在派发本事件**之后**才从 activeEffects
-     * 移除实例 ⇒ 事件处理期间 {@code getEffect} 必非 null,该判据会把结算整段跳过(2026-10-16 修复 A1)。
+     * <p><b>不可</b>用 {@code holder.getEffect(AME_OVERDOSE) != null} 作「是否当前那一份」的判据:
+     * {@code LivingEntity#tickEffects} 在派发本事件**之后**才从 activeEffects 移除实例 ⇒ 事件处理期间
+     * {@code getEffect} 必非 null,该判据会把结算整段跳过(2026-10-16 修复 A1)。
      * 「卸下立牌不结算」仍由 {@link #wearsSign} 拦截覆盖(登记与执行各判一次)。
      */
     @SubscribeEvent
     public static void onOverdoseExpired(MobEffectEvent.Expired event) {
-        if (!(event.getEntity() instanceof Player player)) return;
-        if (player.level().isClientSide()) return;
+        LivingEntity holder = event.getEntity();
+        if (holder == null || holder.level().isClientSide()) return;
         MobEffectInstance instance = event.getEffectInstance();
         if (instance == null) return;
         if (!instance.getEffect().equals(ModEffects.AME_OVERDOSE)) return;
         // 未佩戴立牌时不结算(卸下立牌已由 clearSignData 清理,不应再扣层)
-        if (!wearsSign(player)) return;
+        if (!wearsSign(holder)) return;
         // 幂等:同一到期实例只登记一次(重复派发 / 取消后重放都不再结算)
         if (SETTLED_OVERDOSE.put(instance, Boolean.TRUE) != null) return;
-        PENDING_OVERDOSE_EXPIRY.add(new PendingOverdoseExpiry(player, ModAttachments.getAmeLoveAtCast(player)));
-        ModAttachments.setAmeLoveAtCast(player, 0);
+        PENDING_OVERDOSE_EXPIRY.add(new PendingOverdoseExpiry(holder, ModAttachments.getAmeLoveAtCast(holder)));
+        ModAttachments.setAmeLoveAtCast(holder, 0);
     }
 
     /** 服务端 tick 末尾统一结算排队中的「感情过量摄入」自然到期(见 {@link #onOverdoseExpired})。 */
@@ -304,17 +379,21 @@ public class AmeSignItem extends BaseSignItem {
         List<PendingOverdoseExpiry> pending = new ArrayList<>(PENDING_OVERDOSE_EXPIRY);
         PENDING_OVERDOSE_EXPIRY.clear();
         for (PendingOverdoseExpiry expiry : pending) {
-            Player player = expiry.player();
-            if (player == null || player.isRemoved() || !player.isAlive()) continue;
-            if (player.level().isClientSide()) continue;
+            LivingEntity holder = expiry.holder();
+            if (holder == null || holder.isRemoved() || !holder.isAlive()) continue;
+            if (holder.level().isClientSide()) continue;
             // 同一 tick 内卸下立牌 / 清场 ⇒ 不结算(维持「卸下清零不结算」口径)
-            if (!wearsSign(player)) continue;
-            var trial = Attempt.take(player, "love");
-            if (trial != null && trial.ready && getLove(player) >= EXPIRE_COST) Adv.award(player, "h23");
-            setLove(player, getLove(player) - EXPIRE_COST);
-            ModAttachments.setAmeLoveCap(player, nextLoveCap(getLoveCap(player), expiry.loveAtCast()));
-            AmeLoveEffect.mirror(player, getLove(player));
-            sendSignActionBar(player, "msg.astral_dice.ame_overdose_expire", getLove(player));
+            if (!wearsSign(holder)) continue;
+            if (holder instanceof Player player) {
+                var trial = Attempt.take(player, "love");
+                if (trial != null && trial.ready && getLove(player) >= EXPIRE_COST) Adv.award(player, "h23");
+            }
+            setLove(holder, getLove(holder) - EXPIRE_COST);
+            ModAttachments.setAmeLoveCap(holder, nextLoveCap(getLoveCap(holder), expiry.loveAtCast()));
+            AmeLoveEffect.mirror(holder, getLove(holder));
+            if (holder instanceof Player player) {
+                sendSignActionBar(player, "msg.astral_dice.ame_overdose_expire", getLove(player));
+            }
         }
     }
 
@@ -332,7 +411,7 @@ public class AmeSignItem extends BaseSignItem {
      */
     @Override
     protected void onHurt(Player player, DamageSource source, float amount) {
-        if (player.level().isClientSide()) return;
+        if (player.level().isClientSide() || !isEquipped(player)) return;
         // 一心同体:被敌对攻击 ⇒ 攻击者也上「粉丝」(isHostileAttack 闸门已由 fireHurtHooks 统一过)
         if (KangelSignItem.hasTeamKangelWearer(player)
                 && source.getEntity() instanceof LivingEntity attacker && attacker != player) {
@@ -381,18 +460,33 @@ public class AmeSignItem extends BaseSignItem {
      * 初始层数为2层」)。Curios 官方签名 {@code onEquip(slotContext, prevStack, stack)}:
      * 第 2 参 prevStack 是**槽位原内容**,第 3 参 stack 才是刚装上的那件(照芯片类先例)。
      */
+    private static void syncActiveState(LivingEntity holder) {
+        int love = getLove(holder);
+        applyLoveModifiers(holder, love);
+        if (AmeLoveEffect.getLayers(holder) != love) {
+            AmeLoveEffect.mirror(holder, love);
+        }
+    }
+
     @Override
     public void onEquip(SlotContext slotContext, ItemStack prevStack, ItemStack stack) {
         super.onEquip(slotContext, prevStack, stack);
-        if (!(slotContext.entity() instanceof Player player)) return;
-        if (player.level().isClientSide()) return;
-        if (!CurioSlotUtil.hasDiceEquipped(player)) {
-            PENDING_EQUIP.add(player);
+        LivingEntity holder = slotContext.entity();
+        if (holder == null || holder.level().isClientSide()
+                || slotContext.cosmetic() || !"stand".equals(slotContext.identifier())) return;
+        boolean sameItem = prevStack != null && !prevStack.isEmpty() && prevStack.is(this);
+        if (Tier1SignLogic.isSameItemRefresh(sameItem)) {
+            if (isEquipped(holder)) {
+                syncActiveState(holder);
+            }
             return;
         }
-        if (getLove(player) <= 0) {
-            setLove(player, EQUIP_INITIAL_LOVE);
+        if (!isEquipped(holder)) {
+            PENDING_EQUIP.add(holder);
+            return;
         }
+        ensureInitialLove(holder);
+        syncActiveState(holder);
     }
 
     /**
@@ -404,39 +498,63 @@ public class AmeSignItem extends BaseSignItem {
      */
     @Override
     protected void onCurioTick(SlotContext slotContext, ItemStack stack) {
-        if (!(slotContext.entity() instanceof Player player)) return;
-        if (player.level().isClientSide()) return;
-        if (PENDING_EQUIP.remove(player) && getLove(player) <= 0) {
-            setLove(player, EQUIP_INITIAL_LOVE);
+        LivingEntity holder = slotContext.entity();
+        if (holder == null || holder.level().isClientSide()) return;
+        if (PENDING_EQUIP.remove(holder) || !isEquipInitialized(holder)) {
+            ensureInitialLove(holder);
         }
-        long now = player.level().getGameTime();
+        long now = holder.level().getGameTime();
         if (now % MODIFIER_REFRESH_INTERVAL_TICKS != 0) return;
-        int love = getLove(player);
-        applyLoveModifiers(player, love);
-        if (AmeLoveEffect.getLayers(player) != love) {
-            AmeLoveEffect.mirror(player, love);
+        int love = getLove(holder);
+        applyLoveModifiers(holder, love);
+        if (AmeLoveEffect.getLayers(holder) != love) {
+            AmeLoveEffect.mirror(holder, love);
         }
     }
 
     /** 卸下立牌:层数清零、上限回默认、移除镜像效果与全部修饰器(含「感情过量摄入」) */
     @Override
     protected void clearSignData(Player player, ItemStack stack) {
-        PENDING_EQUIP.remove(player);
-        PENDING_OVERDOSE_EXPIRY.removeIf(pending -> pending.player() == player);
-        ModAttachments.setAmeLoveAtCast(player, 0);
         super.clearSignData(player, stack);
         Attempt.take(player, "fan");
         Attempt.take(player, "love");
-        ModAttachments.setAmeLoveLayers(player, 0);
-        ModAttachments.setAmeLoveCap(player, AME_LOVE_CAP_DEFAULT);
-        ModAttachments.setAmeLoveGainCdEnd(player, 0L);
-        AmeLoveEffect.clear(player);
-        ModEffectRemoval.remove(player, ModEffects.AME_OVERDOSE);
-        clearModifiers(player);
+        clearData(player);
     }
 
     @Override
-    protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
-        return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.deny("ame", owner, "needs_player_target");
+    public void clearEntitySignData(LivingEntity holder, ItemStack stack) {
+        super.clearEntitySignData(holder, stack);
+        clearData(holder);
+    }
+
+    private static void clearData(LivingEntity holder) {
+        PENDING_EQUIP.remove(holder);
+        setEquipInitialized(holder, false);
+        PENDING_OVERDOSE_EXPIRY.removeIf(pending -> pending.holder() == holder);
+        ModAttachments.setAmeLoveAtCast(holder, 0);
+        ModAttachments.setAmeLoveLayers(holder, 0);
+        ModAttachments.setAmeLoveCap(holder, AME_LOVE_CAP_DEFAULT);
+        ModAttachments.setAmeLoveGainCdEnd(holder, 0L);
+        AmeLoveEffect.clear(holder);
+        ModEffectRemoval.remove(holder, ModEffects.AME_OVERDOSE);
+        clearModifiers(holder);
+    }
+
+    @Override
+    protected boolean activateForEntity(LivingEntity owner) {
+        if (owner == null || owner.level().isClientSide()) return false;
+        if (SignEquipCheck.findActiveSign(owner, this).isEmpty()) return false;
+        PENDING_EQUIP.remove(owner);
+        ensureInitialLove(owner);
+        int love = getLove(owner);
+        boolean activated = Tier1SignLogic.tryActivateAme(
+                love,
+                HEAL_PER_LOVE,
+                () -> PlayerEffectProtection.apply(owner, new MobEffectInstance(ModEffects.AME_OVERDOSE,
+                        AmeOverdoseEffect.DURATION_TICKS, 0, false, true, true)),
+                snapshot -> ModAttachments.setAmeLoveAtCast(owner, snapshot),
+                heal -> owner.heal((float) heal));
+        if (!activated) return false;
+        return SignEntitySkills.ok("ame", owner, AmeOverdoseEffect.DURATION_TICKS);
     }
 }

@@ -83,6 +83,12 @@ public class ModDataComponents {
                             .persistent(Codec.BOOL)
                             .networkSynchronized(ByteBufCodecs.BOOL));
 
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<String>> PADMAN_OWNER =
+            DATA_COMPONENTS.registerComponentType("padman_owner",
+                    builder -> builder
+                            .persistent(Codec.STRING)
+                            .networkSynchronized(ByteBufCodecs.STRING_UTF8));
+
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> JASMINE_ATK_BONUS =
             DATA_COMPONENTS.registerComponentType("jasmine_atk_bonus",
                     builder -> builder

@@ -37,10 +37,21 @@ public class PlayerLifecycleHandler {
     // 本清理必须晚于它们执行,否则同优先级顺序反转时被救回的玩家仍被按死亡清理(玻璃骰销毁、计数清空)
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onPlayerDeathClearEffects(LivingDeathEvent event) {
-        if (!(event.getEntity() instanceof Player player)) return;
-        if (player.level().isClientSide()) return;
+        net.minecraft.world.entity.LivingEntity dying = event.getEntity();
+        if (dying == null || dying.level().isClientSide()) return;
         // 不死图腾等取消死亡:不视为死亡,不执行任何清理
         if (event.isCanceled()) return;
+        // 上班族立牌:攻防/移动/必六状态写在立牌物品数据上,死亡掉落走 Curios handleDrops(不回调 onUnequip),
+        // 对玩家与非玩家同伴统一清零,防止掉落物携带 +4/+4、激活移速或必六状态。
+        com.merlinkitsune.starengine.item.CuriosCompat.getCuriosInventory(dying).ifPresent(handler -> {
+            var padman = handler.findFirstCurio(
+                    s -> s.is(com.merlinkitsune.astral_dice.item.ModItems.PADMAN_SIGN.get()));
+            if (padman.isPresent()) {
+                ModDataComponents.PADMAN_ATK_BONUS.set(padman.get().stack(), 0);
+                com.merlinkitsune.astral_dice.item.sign.PadmanSignItem.onWearerDeath(dying, padman.get().stack());
+            }
+        });
+        if (!(dying instanceof Player player)) return;
         if (player instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
             com.merlinkitsune.astral_dice.item.sign.HiroSignItem.captureDeath(serverPlayer);
         }
@@ -75,23 +86,7 @@ public class PlayerLifecycleHandler {
         // 效果牌伤害加成(忍者立牌 KomachiDamageBonus/调查员立牌 RinPages)死亡保留,不清除
         // 护法立牌:死亡**保留**"剑气"层数——本处不再主动清 MISAKI_SIGN_STACKS;
         // 层数留在立牌物品的数据组件上,卸下立牌时 {@code MisakiSignItem#clearSignData} 的清零语义保留。
-        com.merlinkitsune.starengine.item.CuriosCompat.getCuriosInventory(player).ifPresent(handler -> {
-            // 上班族立牌:攻防/移动累计值写在**立牌物品数据组件**上,
-            // 而死亡掉落走 Curios handleDrops(不回调 onUnequip),没有任何其它清理路径会归零它们
-            // (2026-09-15 P5 审计发现),故在这里清除(不受 KeepInventory 影响;与护法不同,后者死亡保留)。
-            //
-            // ⚠️ **扫地机立牌(jasmine)已按 2026-09-30 用户裁决移出本段**:其攻/防加成改为
-            // **死亡保留**(与忍者 komachi_damage_bonus / 调查员 rin_pages / 蛟龙 mamushi_awakening 同口径)——
-            // 加成写在立牌物品的数据组件上,死亡掉落与保留都由物品自身携带,
-            // 不需要暂存表;唯一的清零路径是 {@code JasmineSignItem#clearSignData}(真正卸下立牌时)。
-            var padman = handler.findFirstCurio(
-                    s -> s.is(com.merlinkitsune.astral_dice.item.ModItems.PADMAN_SIGN.get()));
-            if (padman.isPresent()) {
-                ModDataComponents.PADMAN_ATK_BONUS.set(padman.get().stack(), 0);
-                ModDataComponents.PADMAN_DEF_BONUS.set(padman.get().stack(), 0);
-                ModDataComponents.PADMAN_LAST_REFRESH.set(padman.get().stack(), 0L);
-            }
-        });
+        // 扫地机立牌(jasmine)攻/防加成死亡保留(2026-09-30 裁决);上班族立牌(padman)已于上方对所有死亡实体清零。
         player.removeEffect(ModEffects.DICE_BLESSING.get());
         // 风水师立牌「白泽赐福」(规格 §4.6②):与 DICE_BLESSING **同段**清理 —— 这里保住的是
         // 「移除 MobEffect」+「清零有真实读取方的附件」两类真实副作用:
@@ -131,9 +126,13 @@ public class PlayerLifecycleHandler {
     @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOWEST)
     public static void onPlayerCloneRestoreDeathPreserved(
             net.minecraftforge.event.entity.player.PlayerEvent.Clone event) {
-        if (!event.isWasDeath()) return;
         Player player = event.getEntity();
         if (player == null || player.level().isClientSide()) return;
+        com.merlinkitsune.astral_dice.item.sign.PadmanSignItem.copySessionOnClone(
+                event.getOriginal(), player, event.isWasDeath());
+        com.merlinkitsune.astral_dice.item.sign.AmeSignItem.copyEquipInitOnClone(
+                event.getOriginal(), player, event.isWasDeath());
+        if (!event.isWasDeath()) return;
         ChargeManager.restoreAfterDeath(player);
         com.merlinkitsune.astral_dice.component.DeathPreservedBonuses.restoreAfterDeath(player);
         com.merlinkitsune.astral_dice.item.chip.PerfectBranchChipItem.restoreAfterDeath(player);

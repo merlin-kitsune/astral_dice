@@ -94,6 +94,12 @@ public class AlanaSignItem extends BaseSignItem implements SignHooks.BlessingTri
     }
 
     @Override
+    protected int actorLockTicks(LivingEntity actor) {
+        var effect = actor.getEffect(ModEffects.ALANA_IRON_MAIDEN.get());
+        return effect == null ? 0 : Math.max(0, effect.getDuration());
+    }
+
+    @Override
     protected net.minecraft.world.InteractionResultHolder<ItemStack> handleUse(Level level, Player player,
                                                                               ItemStack stack) {
         if (!level.isClientSide) {
@@ -131,11 +137,15 @@ public class AlanaSignItem extends BaseSignItem implements SignHooks.BlessingTri
     }
 
     @Override
-    public void onUnequip(top.theillusivec4.curios.api.SlotContext slotContext, ItemStack newStack,
-                             ItemStack stack) {
-        if (slotContext.entity() instanceof Player player) {
-            clearBonus(player);
-        }
-        super.onUnequip(slotContext, newStack, stack);
+    public void clearEntitySignData(LivingEntity holder, ItemStack stack) {
+        super.clearEntitySignData(holder, stack);
+        com.merlinkitsune.starengine.event.ModEffectRemoval.remove(holder, ModEffects.ALANA_IRON_MAIDEN.get());
+        SignAttributeUtil.remove(holder, Attributes.ATTACK_DAMAGE, "alana_courage");
+    }
+
+    @Override
+    protected void clearSignData(Player player, ItemStack stack) {
+        super.clearSignData(player, stack);
+        clearBonus(player);
     }
 }

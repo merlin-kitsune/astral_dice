@@ -27,10 +27,16 @@ public final class SignEquipCheck {
     }
 
     public static boolean hasSign(LivingEntity player, Item signItem) {
-        if (player == null) return false;
+        if (player == null || signItem == null) return false;
         var curios = CuriosCompat.getCuriosInventory(player);
-        return curios.isPresent()
-                && curios.get().findFirstCurio(s -> s.is(signItem)).isPresent();
+        if (curios.isEmpty()) return false;
+        var standOpt = curios.get().getStacksHandler("stand");
+        if (standOpt.isEmpty()) return false;
+        var stacks = standOpt.get().getStacks();
+        for (int i = 0; i < stacks.getSlots(); i++) {
+            if (stacks.getStackInSlot(i).is(signItem)) return true;
+        }
+        return false;
     }
 
     /** 是否佩戴了 {@code signItem} 且已佩戴骰子(被动统计的前提)。 */
@@ -44,12 +50,62 @@ public final class SignEquipCheck {
 
     /** 装备中的可用立牌。骰子与立牌必须同时在对应饰品中。 */
     public static ItemStack findActiveSign(LivingEntity holder, Item signItem) {
+        if (signItem == null) return ItemStack.EMPTY;
+        return findActiveSign(holder, stack -> stack.is(signItem));
+    }
+
+    public static ItemStack findActiveSign(LivingEntity holder, java.util.function.Predicate<ItemStack> matches) {
+        if (holder == null || matches == null) return ItemStack.EMPTY;
         if (!CurioSlotUtil.hasDiceEquipped(holder) || !(holder instanceof Player)
                 && !com.merlinkitsune.astral_dice.target.PlayerLikeTargets.supports(holder,
                     com.merlinkitsune.astral_dice.target.PlayerLikeTargets.Capability.SIGNS)) return ItemStack.EMPTY;
-        return CuriosCompat.getCuriosInventory(holder)
-                .flatMap(inventory -> inventory.findFirstCurio(stack -> stack.is(signItem)))
-                .map(slot -> slot.stack())
-                .orElse(ItemStack.EMPTY);
+        var curios = CuriosCompat.getCuriosInventory(holder);
+        if (curios.isEmpty()) return ItemStack.EMPTY;
+        var standOpt = curios.get().getStacksHandler("stand");
+        if (standOpt.isEmpty()) return ItemStack.EMPTY;
+        var stacks = standOpt.get().getStacks();
+        for (int i = 0; i < stacks.getSlots(); i++) {
+            ItemStack s = stacks.getStackInSlot(i);
+            if (!s.isEmpty() && matches.test(s)) return s;
+        }
+        return ItemStack.EMPTY;
+    }
+
+    /** 检查非外观 {@code stand} 槽位中是否直接持有该精确物品栈引用。 */
+    public static boolean hasStandStack(LivingEntity holder, ItemStack target) {
+        if (holder == null || target == null || target.isEmpty()) return false;
+        var curios = CuriosCompat.getCuriosInventory(holder);
+        if (curios.isEmpty()) return false;
+        var standOpt = curios.get().getStacksHandler("stand");
+        if (standOpt.isEmpty()) return false;
+        var stacks = standOpt.get().getStacks();
+        for (int i = 0; i < stacks.getSlots(); i++) {
+            if (stacks.getStackInSlot(i) == target) return true;
+        }
+        return false;
+    }
+
+    /** 收集实体非外观 {@code stand} 槽中所有当前生效的立牌（需同时佩戴骰子，非玩家需支持 {@code SIGNS}）。 */
+    public static java.util.List<BaseSignItem> collectActiveSigns(LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide() || !CurioSlotUtil.hasDiceEquipped(holder)) {
+            return java.util.List.of();
+        }
+        if (!(holder instanceof Player) && !com.merlinkitsune.astral_dice.target.PlayerLikeTargets.supports(holder,
+                com.merlinkitsune.astral_dice.target.PlayerLikeTargets.Capability.SIGNS)) {
+            return java.util.List.of();
+        }
+        var curios = CuriosCompat.getCuriosInventory(holder);
+        if (curios.isEmpty()) return java.util.List.of();
+        var standOpt = curios.get().getStacksHandler("stand");
+        if (standOpt.isEmpty()) return java.util.List.of();
+        var stacks = standOpt.get().getStacks();
+        java.util.List<BaseSignItem> signs = new java.util.ArrayList<>(stacks.getSlots());
+        for (int i = 0; i < stacks.getSlots(); i++) {
+            ItemStack s = stacks.getStackInSlot(i);
+            if (!s.isEmpty() && s.getItem() instanceof BaseSignItem sign) {
+                signs.add(sign);
+            }
+        }
+        return signs;
     }
 }

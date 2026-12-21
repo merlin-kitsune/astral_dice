@@ -277,7 +277,7 @@ public class AlSignItem extends BaseSignItem {
                 AttributeModifier.Operation.ADD_VALUE);
     }
 
-    private static void clearStarlightAttributes(Player player) {
+    static void clearStarlightAttributes(Player player) {
         SignAttributeUtil.remove(player, Attributes.ATTACK_DAMAGE, ATTACK_KEY);
         SignAttributeUtil.remove(player, Attributes.ARMOR, ARMOR_KEY);
     }
@@ -291,13 +291,10 @@ public class AlSignItem extends BaseSignItem {
     }
 
     @Override
-    public void onUnequip(SlotContext slotContext, ItemStack newStack, ItemStack stack) {
-        if (slotContext.entity() instanceof Player player) {
-            clearStarlightAttributes(player);
-        }
-        super.onUnequip(slotContext, newStack, stack);
-    
-}
+    protected void clearSignData(Player player, ItemStack stack) {
+        super.clearSignData(player, stack);
+        clearStarlightAttributes(player);
+    }
     @Override
     protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
         return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.deny("al", owner, "needs_player_session");

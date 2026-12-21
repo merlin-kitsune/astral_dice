@@ -132,6 +132,15 @@ public class MisakiSignItem extends BaseSignItem implements SignStackCounters {
     }
 
     @Override
+    public void clearEntitySignData(LivingEntity holder, ItemStack stack) {
+        super.clearEntitySignData(holder, stack);
+        if (stack != null && !stack.isEmpty()) {
+            stack.set(ModDataComponents.MISAKI_SIGN_STACKS.get(), 0);
+        }
+        com.merlinkitsune.starengine.event.ModEffectRemoval.remove(holder, ModEffects.MISAKI_BURST);
+    }
+
+    @Override
     protected boolean isGateEffectActive(Player player) {
         return player.hasEffect(ModEffects.MISAKI_BURST);
     }
@@ -171,5 +180,11 @@ public class MisakiSignItem extends BaseSignItem implements SignStackCounters {
         ItemStack stand = SignEquipCheck.findActiveSign(owner, ModItems.MISAKI_SIGN.get());
         return !stand.isEmpty() && cast(level, owner, target, stand)
                 && SignEntitySkills.ok("misaki", owner, MisakiSkill.ACTIVE_DURATION_TICKS);
+    }
+
+    @Override
+    protected int actorLockTicks(LivingEntity actor) {
+        var effect = actor.getEffect(ModEffects.MISAKI_BURST);
+        return effect == null ? 0 : Math.max(0, effect.getDuration());
     }
 }

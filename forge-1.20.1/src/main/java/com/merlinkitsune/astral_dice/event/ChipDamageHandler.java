@@ -77,6 +77,9 @@ public final class ChipDamageHandler {
             if (com.merlinkitsune.astral_dice.combat.DiceCombatParticipants.isParticipant(entity)
                     && DamageRuleRegistry.allowsBuiltinReduction(event.getSource())) {
                 float cut = BattleChipItem.snakeReduction(entity);
+                if (WhetstoneChipItem.isLowHealth(entity) && WhetstoneChipItem.isEquipped(entity)) {
+                    cut += WhetstoneChipItem.DAMAGE_REDUCTION;
+                }
                 if (entity.hasEffect(ModEffects.HOLY_SWORD_GUARD.get())) cut += HOLY_SWORD_REDUCTION;
                 if (cut > 0.0F) event.setAmount(Math.max(0.0F, event.getAmount() - cut));
             }

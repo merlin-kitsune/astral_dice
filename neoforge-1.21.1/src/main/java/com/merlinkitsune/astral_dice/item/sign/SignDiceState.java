@@ -29,7 +29,16 @@ public final class SignDiceState {
             return;
         }
         if (!WITHOUT_DICE.add(player)) return;
+        suspendPlayerSkills(player);
+    }
 
+    public static void suspendStandSlot(Player player) {
+        if (player == null || player.level().isClientSide()) return;
+        suspendPlayerSkills(player);
+        BaseSignItem.refreshUpgradeAttributes(player, false);
+    }
+
+    private static void suspendPlayerSkills(Player player) {
         float oldMaximum = player.getMaxHealth();
         suspendSelfEffects(player);
         ModEffectRemoval.remove(player, ModEffects.HIRO_START_OVER);
@@ -53,6 +62,7 @@ public final class SignDiceState {
 
         // Cumulative counters remain attached to their original owner or stand.
         AlanaSignItem.refreshBonus(player);
+        AlSignItem.clearStarlightAttributes(player);
         DorothySignItem.refreshWarmthModifier(player);
         DorothySignItem.refreshAttackBonus(player);
         SouriSignManager.refreshDefense(player);
@@ -63,10 +73,12 @@ public final class SignDiceState {
         SignAttributeUtil.remove(player, Attributes.ARMOR, "fen_def_armor");
         SignAttributeUtil.remove(player, Attributes.ARMOR, "jasmine_def_armor");
         SignAttributeUtil.remove(player, Attributes.ARMOR, "padman_def_armor");
+        SignAttributeUtil.remove(player, Attributes.MOVEMENT_SPEED, "padman_active_speed");
         SignAttributeUtil.remove(player, Attributes.ARMOR, "papara_def_armor");
         SignAttributeUtil.remove(player, Attributes.ARMOR, "nancy_lu_def_armor");
         SignAttributeUtil.remove(player, Attributes.ARMOR, NardisSignItem.DEFENSE_ARMOR_KEY);
         KangelSignItem.refreshTeamDefense(player);
+        com.merlinkitsune.astral_dice.item.chip.AdrenalineChipItem.reconcileArmor(player);
         if (player.getMaxHealth() < oldMaximum && player.getHealth() > player.getMaxHealth()) {
             player.setHealth(player.getMaxHealth());
         }
@@ -78,6 +90,14 @@ public final class SignDiceState {
             CounterStateManager.reconcile(holder);
             SouriSignManager.suspend(holder);
             suspendSelfEffects(holder);
+            ModEffectRemoval.remove(holder, ModEffects.PAPARA_BITE);
+            ModEffectRemoval.remove(holder, ModEffects.HANNA_FLOAT);
+            ModEffectRemoval.remove(holder, ModEffects.AME_OVERDOSE);
+            AmeSignItem.clearModifiers(holder);
+            SignAttributeUtil.remove(holder, Attributes.ARMOR, "padman_def_armor");
+            SignAttributeUtil.remove(holder, Attributes.MOVEMENT_SPEED, "padman_active_speed");
+            SignAttributeUtil.remove(holder, Attributes.ARMOR, "papara_def_armor");
+            com.merlinkitsune.astral_dice.item.chip.AdrenalineChipItem.reconcileArmor(holder);
         }
     }
 

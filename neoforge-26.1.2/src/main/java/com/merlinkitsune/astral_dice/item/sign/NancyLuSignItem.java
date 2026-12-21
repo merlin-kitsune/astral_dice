@@ -174,11 +174,7 @@ public class NancyLuSignItem extends BaseSignItem implements SignHooks.BlessingE
     // === 被动 ===
 
     public static boolean isEquipped(Player player) {
-        // 总闸门(骰子装备和卸除调整):未佩戴骰子 ⇒ 本件功能一律不生效(数值保留)
-        if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
-        if (player == null) return false;
-        var curios = CuriosApi.getCuriosInventory(player);
-        return curios.isPresent() && curios.get().findFirstCurio(s -> s.is(ModItems.NANCY_LU_SIGN.get())).isPresent();
+        return SignEquipCheck.isEquipped(player, ModItems.NANCY_LU_SIGN.get());
     }
 
     // 是否处于完全隐身(绝对无法被生物索敌)状态

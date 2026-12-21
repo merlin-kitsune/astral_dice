@@ -120,12 +120,7 @@ public class RenSignItem extends BaseSignItem {
 
     /** 玩家是否佩戴游戏大师立牌(被动「鼠鼠救我」的佩戴判定) */
     public static boolean isEquipped(Player player) {
-        // 总闸门(骰子装备和卸除调整):未佩戴骰子 ⇒ 本件功能一律不生效(数值保留)
-        if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
-        if (player == null) return false;
-        var curios = CuriosApi.getCuriosInventory(player);
-        return curios.isPresent()
-                && curios.get().findFirstCurio(s -> s.is(ModItems.REN_SIGN.get())).isPresent();
+        return SignEquipCheck.isEquipped(player, ModItems.REN_SIGN.get());
     }
 
     @Override

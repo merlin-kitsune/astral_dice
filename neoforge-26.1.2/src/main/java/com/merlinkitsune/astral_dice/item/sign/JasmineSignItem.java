@@ -62,6 +62,18 @@ public class JasmineSignItem extends BaseSignItem implements SignStackCounters {
     }
 
     @Override
+    public void clearEntitySignData(net.minecraft.world.entity.LivingEntity holder, ItemStack stack) {
+        super.clearEntitySignData(holder, stack);
+        if (stack != null && !stack.isEmpty()) {
+            stack.set(ModDataComponents.JASMINE_ATK_BONUS.get(), 0);
+            stack.set(ModDataComponents.JASMINE_DEF_BONUS.get(), 0);
+        }
+        WALKING.remove(holder.getUUID());
+        com.merlinkitsune.starengine.event.ModEffectRemoval.remove(holder, ModEffects.JASMINE_SWEEP);
+        com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.setDefenseArmorBonus(holder, "jasmine_def_armor", 0);
+    }
+
+    @Override
     protected InteractionResult handleUse(Level level, Player player, ItemStack stack) {
         if (!level.isClientSide()) {
             // 主动:获得"清扫"效果 2 分钟(迅捷 + 护甲 -30%)
@@ -87,14 +99,16 @@ public class JasmineSignItem extends BaseSignItem implements SignStackCounters {
         return player.hasEffect(ModEffects.JASMINE_SWEEP);
     }
 
+    @Override
+    protected int actorLockTicks(net.minecraft.world.entity.LivingEntity actor) {
+        var effect = actor.getEffect(ModEffects.JASMINE_SWEEP);
+        return effect == null ? 0 : Math.max(0, effect.getDuration());
+    }
+
     // === 被动:加急加快联动(扫地机立牌被动追加) ===
 
     public static boolean isEquipped(Player player) {
-        // 总闸门(骰子装备和卸除调整):未佩戴骰子 ⇒ 本件功能一律不生效(数值保留)
-        if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
-        if (player == null) return false;
-        var curios = CuriosApi.getCuriosInventory(player);
-        return curios.isPresent() && curios.get().findFirstCurio(s -> s.is(ModItems.JASMINE_SIGN.get())).isPresent();
+        return SignEquipCheck.isEquipped(player, ModItems.JASMINE_SIGN.get());
     }
 
     // 使用「加急加快」效果牌后调用:立牌主动技能冷却立即减少最大冷却的 50%

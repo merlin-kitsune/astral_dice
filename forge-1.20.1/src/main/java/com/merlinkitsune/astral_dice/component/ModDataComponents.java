@@ -59,6 +59,9 @@ public class ModDataComponents {
     public static final ItemDataKey<Boolean> PADMAN_ACTIVE_SPEED =
             ItemDataKey.create("padman_active_speed", Codec.BOOL);
 
+    public static final ItemDataKey<String> PADMAN_OWNER =
+            ItemDataKey.create("padman_owner", Codec.STRING);
+
     public static final ItemDataKey<Integer> JASMINE_ATK_BONUS =
             ItemDataKey.create("jasmine_atk_bonus", Codec.INT);
 

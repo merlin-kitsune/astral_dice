@@ -46,18 +46,26 @@ public class PaparaSignItem extends BaseSignItem {
 
     @Override
     protected void onCurioTick(SlotContext slotContext, ItemStack stack) {
-        if (!(slotContext.entity() instanceof Player player)) return;
-        if (player.level().isClientSide()) return;
+        LivingEntity holder = slotContext.entity();
+        if (holder == null || holder.level().isClientSide()) return;
         // 被动:半血时防御力 +3 → 护甲 +6(动态判断,经 ARMOR 属性生效)
-        boolean active = player.getHealth() <= player.getMaxHealth() / 2.0f;
+        boolean active = holder.getHealth() <= holder.getMaxHealth() / 2.0f;
         com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.setDefenseArmorBonus(
-                player, "papara_def_armor", active ? SignSkillUpgrade.PAPARA_POWER.value(stack, 3) : 0);
+                holder, "papara_def_armor", active ? SignSkillUpgrade.PAPARA_POWER.value(stack, 3) : 0);
     }
 
     @Override
     protected void clearSignData(Player player, ItemStack stack) {
         super.clearSignData(player, stack);
         com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.setDefenseArmorBonus(player, "papara_def_armor", 0);
+    }
+
+    @Override
+    public void clearEntitySignData(LivingEntity holder, ItemStack stack) {
+        super.clearEntitySignData(holder, stack);
+        com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.setDefenseArmorBonus(holder, "papara_def_armor", 0);
+        com.merlinkitsune.starengine.event.ModEffectRemoval.remove(holder, ModEffects.PAPARA_BITE);
+        com.merlinkitsune.astral_dice.item.chip.AdrenalineChipItem.reconcileArmor(holder);
     }
 
     // 第二批「三态化」:主动施加 "汲取" 2:00 ⇒ 进入锁定(生效中)态;锁定结束才起主动技能冷却
@@ -76,54 +84,86 @@ public class PaparaSignItem extends BaseSignItem {
         return player.hasEffect(ModEffects.PAPARA_BITE);
     }
 
+    @Override
+    protected int actorLockTicks(LivingEntity actor) {
+        var effect = actor.getEffect(ModEffects.PAPARA_BITE);
+        return effect == null ? 0 : Math.max(0, effect.getDuration());
+    }
+
     private static final String HURT_HEAL_READY = "astral_dice:papara_hurt_heal_ready";
     private static final int HURT_HEAL_INTERVAL = 100;
-    private static final java.util.Map<LivingEntity, FatalBite> FATAL_BITES = new java.util.WeakHashMap<>();
-
-    private record FatalBite(DamageSource source, float damage, long tick) {}
+    private static final Tier1SignLogic.BiteTracker<LivingEntity, DamageSource> FATAL_BITES =
+            new Tier1SignLogic.BiteTracker<>();
 
     public static void onHealthDamage(LivingEntity victim, DamageSource source, float damage) {
-        if (victim instanceof Player player && player.isAlive() && hasBite(player)
-                && DiceCombatEvents.isHostileAttack(player, source)) {
-            long now = player.level().getGameTime();
-            var data = player.getPersistentData();
+        if (victim.isAlive() && hasBite(victim)
+                && DiceCombatEvents.isHostileAttack(victim, source)) {
+            long now = victim.level().getGameTime();
+            var data = victim.getPersistentData();
             if (now >= data.getLong(HURT_HEAL_READY)) {
                 data.putLong(HURT_HEAL_READY, now + HURT_HEAL_INTERVAL);
-                float before = player.getHealth();
-                player.heal(damage * 0.5F);
-                var biteRun = Attempt.find(player, "bite");
-                if (biteRun != null && player.getHealth() > before && source.getEntity() != null)
-                    biteRun.targets.add(source.getEntity().getUUID());
+                float before = victim.getHealth();
+                victim.heal(damage * 0.5F);
+                if (victim instanceof Player player) {
+                    var biteRun = Attempt.find(player, "bite");
+                    if (biteRun != null && player.getHealth() > before && source.getEntity() != null)
+                        biteRun.targets.add(source.getEntity().getUUID());
+                }
             }
         }
         if (victim.isDeadOrDying() && victim.getMaxHealth() >= 20.0F
-                && source.getEntity() instanceof Player killer && killer != victim && hasBite(killer)) {
-            FATAL_BITES.put(victim, new FatalBite(source, damage, victim.level().getGameTime()));
+                && source.getEntity() instanceof LivingEntity killer && killer != victim && hasBite(killer)) {
+            FATAL_BITES.record(victim, source, damage, victim.level().getGameTime());
         }
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onBiteKill(LivingDeathEvent event) {
         LivingEntity victim = event.getEntity();
-        FatalBite bite = FATAL_BITES.remove(victim);
-        if (bite != null && bite.source() == event.getSource() && bite.tick() == victim.level().getGameTime()
-                && bite.source().getEntity() instanceof Player killer && killer.isAlive() && hasBite(killer)) {
+        var bite = FATAL_BITES.consume(victim, event.getSource(), victim.level().getGameTime());
+        if (bite != null && bite.source().getEntity() instanceof LivingEntity killer && killer.isAlive() && hasBite(killer)) {
             float before = killer.getHealth();
             killer.heal(bite.damage() * 0.5F);
-            var biteRun = Attempt.find(killer, "bite");
-            if (biteRun != null && biteRun.targets.contains(victim.getUUID()) && killer.getHealth() > before)
-                Adv.award(killer, "h39");
+            if (killer instanceof Player player) {
+                var biteRun = Attempt.find(player, "bite");
+                if (biteRun != null && biteRun.targets.contains(victim.getUUID()) && player.getHealth() > before)
+                    Adv.award(player, "h39");
+            }
         }
     }
 
+    @SubscribeEvent
+    public static void onServerTickPost(net.neoforged.neoforge.event.tick.ServerTickEvent.Post event) {
+        FATAL_BITES.purgeTickEnd();
+    }
+
+    @SubscribeEvent
+    public static void onServerStopping(net.neoforged.neoforge.event.server.ServerStoppingEvent event) {
+        FATAL_BITES.clear();
+    }
+
     public static boolean hasBite(Player player) {
-        return SignEquipCheck.isEquipped(player, ModItems.PAPARA_SIGN.get())
-                && player.hasEffect(ModEffects.PAPARA_BITE);
+        return hasBite((LivingEntity) player);
+    }
+
+    public static boolean hasBite(LivingEntity holder) {
+        return SignEquipCheck.isEquipped(holder, ModItems.PAPARA_SIGN.get())
+                && holder.hasEffect(ModEffects.PAPARA_BITE);
+    }
+
+    public static boolean isBiteActiveForChips(LivingEntity holder) {
+        if (holder == null) return false;
+        return holder instanceof Player ? holder.hasEffect(ModEffects.PAPARA_BITE) : hasBite(holder);
     }
 
 
     @Override
-    protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
-        return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.deny("papara", owner, "needs_player_inventory");
+    protected boolean activateForEntity(LivingEntity owner) {
+        if (owner == null || owner.level().isClientSide()) return false;
+        if (SignEquipCheck.findActiveSign(owner, this).isEmpty()) return false;
+        if (!PlayerEffectProtection.apply(owner, new MobEffectInstance(ModEffects.PAPARA_BITE, 2400, 0, false, true, true))) {
+            return false;
+        }
+        return SignEntitySkills.ok("papara", owner, 2400);
     }
 }

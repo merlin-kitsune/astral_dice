@@ -175,12 +175,7 @@ public class ZhaoSignItem extends BaseSignItem implements SignHooks.DiceJudgment
 
     /** 玩家是否佩戴风水师立牌(被动"福祸相倚"/"完美帮手"/"心意相连"的佩戴判定) */
     public static boolean isEquipped(Player player) {
-        // 总闸门(骰子装备和卸除调整):未佩戴骰子 ⇒ 本件功能一律不生效(数值保留)
-        if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
-        if (player == null) return false;
-        var curios = CuriosApi.getCuriosInventory(player);
-        return curios.isPresent()
-                && curios.get().findFirstCurio(s -> s.is(ModItems.ZHAO_SIGN.get())).isPresent();
+        return SignEquipCheck.isEquipped(player, ModItems.ZHAO_SIGN.get());
     }
 
     // ══════════════════════════════════════════════════════════════════════════

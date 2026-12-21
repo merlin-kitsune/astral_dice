@@ -52,16 +52,19 @@ public abstract class BaseSignItem extends Item implements AstralCurioItem {
 
     @Override
     public void curioTick(SlotContext slotContext, ItemStack stack) {
-        if (slotContext.entity().level().isClientSide()) return;
-        // 总闸门:未佩戴骰子 ⇒ 立牌的一切持续被动都不生效(值保留在物品数据/附件上)
-        if (!CurioSlotUtil.hasDiceEquipped(slotContext.entity()) || !(slotContext.entity() instanceof Player)
-                && !com.merlinkitsune.astral_dice.target.PlayerLikeTargets.supports(slotContext.entity(),
-                    com.merlinkitsune.astral_dice.target.PlayerLikeTargets.Capability.SIGNS)) {
-            SignDiceState.suspendEntitySkills(slotContext.entity());
+        LivingEntity holder = slotContext.entity();
+        if (holder == null || holder.level().isClientSide()) return;
+        if (slotContext.cosmetic() || !"stand".equals(slotContext.identifier())) return;
+        SignCounterTransfer.trackEquipped(holder, stack);
+        // 总闸门:未佩戴骰子 / 槽位未激活 / 非玩家缺 SIGNS 能力 ⇒ 立牌的一切持续被动都不生效(值保留在物品数据/附件上)
+        if (SignEquipCheck.findActiveSign(holder, this) != stack) {
+            if (!(holder instanceof Player)) {
+                SignDiceState.suspendEntitySkills(holder);
+            }
             return;
         }
 
-        if (!(slotContext.entity() instanceof Player)) ActorSigns.reconcile(slotContext.entity(), this);
+        if (!(holder instanceof Player)) ActorSigns.reconcile(holder, this);
         onCurioTick(slotContext, stack);
     }
 
@@ -95,7 +98,10 @@ public abstract class BaseSignItem extends Item implements AstralCurioItem {
 
     public static boolean refreshUpgradeAttributes(Player player, boolean diceEquipped) {
         SignLevelSixEnchantments.refreshFireDuration(player);
-        ItemStack sign = diceEquipped ? equippedSignStack(player) : ItemStack.EMPTY;
+        ItemStack physicalSign = diceEquipped ? equippedSignStack(player) : ItemStack.EMPTY;
+        ItemStack sign = physicalSign.getItem() instanceof BaseSignItem baseSign
+                && SignEquipCheck.findActiveSign(player, baseSign) == physicalSign
+                ? physicalSign : ItemStack.EMPTY;
         SignLevelSixEnchantments.refreshRespiration(player, sign);
         PadmanSignItem.refreshUpgradeSpeed(player, sign);
         SignLevelUpgrade.StatBonuses bonuses = SignLevelUpgrade.passiveBonuses(sign);
@@ -146,6 +152,7 @@ public abstract class BaseSignItem extends Item implements AstralCurioItem {
             notifyActionBar(player, "msg.astral_dice.need_dice", net.minecraft.network.chat.Component.empty(), ChatFormatting.RED);
             return;
         }
+        if (SignEquipCheck.findActiveSign(player, sign) != stack) return;
         // A packet can equip and activate before Curios has ticked the slot.
         SignReequipCooldown.equipped(player, sign);
         SignDiceState.reconcile(player, true);
@@ -381,12 +388,8 @@ public abstract class BaseSignItem extends Item implements AstralCurioItem {
         return false;
     }
 
-    final int actorLockTicks(net.minecraft.world.entity.LivingEntity actor) {
-        var effect = this instanceof AlanaSignItem ? actor.getEffect(com.merlinkitsune.astral_dice.effect.ModEffects.ALANA_IRON_MAIDEN)
-                : this instanceof JasmineSignItem ? actor.getEffect(com.merlinkitsune.astral_dice.effect.ModEffects.JASMINE_SWEEP)
-                : this instanceof MisakiSignItem ? actor.getEffect(com.merlinkitsune.astral_dice.effect.ModEffects.MISAKI_BURST)
-                : null;
-        return effect == null ? 0 : Math.max(0, effect.getDuration());
+    protected int actorLockTicks(net.minecraft.world.entity.LivingEntity actor) {
+        return 0;
     }
 
     /** 立牌注册的原始冷却，未计入额外电池。 */
@@ -477,6 +480,10 @@ public abstract class BaseSignItem extends Item implements AstralCurioItem {
 
     @Override
     public void onEquip(SlotContext slotContext, ItemStack prevStack, ItemStack stack) {
+        if (slotContext.entity() != null && !slotContext.entity().level().isClientSide()
+                && "stand".equals(slotContext.identifier()) && !slotContext.cosmetic()) {
+            SignCounterTransfer.trackEquipped(slotContext.entity(), stack);
+        }
         if (slotContext.entity() instanceof Player player && "stand".equals(slotContext.identifier())
                 && !slotContext.cosmetic()) SignReequipCooldown.equipped(player, this);
     }
@@ -497,20 +504,42 @@ public abstract class BaseSignItem extends Item implements AstralCurioItem {
     public void onUnequip(SlotContext slotContext, ItemStack newStack, ItemStack stack) {
         if (!(slotContext.entity() instanceof Player player)) {
             if (!slotContext.entity().level().isClientSide() && "stand".equals(slotContext.identifier())
-                    && !slotContext.cosmetic() && CurioSlotUtil.isIntentionalUnequip(newStack, stack))
-                ActorSigns.removed(slotContext.entity(), this);
+                    && !slotContext.cosmetic()) {
+                if (CurioSlotUtil.isIntentionalUnequip(newStack, stack)) {
+                    SignCounterTransfer.untrack(stack);
+                    clearEntitySignData(slotContext.entity(), stack);
+                    ActorSigns.removed(slotContext.entity(), this);
+                } else if (Tier1SignLogic.reconcileSignAbsence(
+                        SignEquipCheck.isEquipped(slotContext.entity(), this),
+                        SignEquipCheck.hasSign(slotContext.entity(), this))
+                        == Tier1SignLogic.UnequipAction.SUSPEND_ONLY) {
+                    SignDiceState.suspendEntitySkills(slotContext.entity());
+                }
+            }
             return;
         }
         if (player.level().isClientSide()) return;
-        if (!CurioSlotUtil.isIntentionalUnequip(newStack, stack)) return;
-        if ("stand".equals(slotContext.identifier()) && !slotContext.cosmetic()) {
-            SignReequipCooldown.removed(player, this);
+        if (!"stand".equals(slotContext.identifier()) || slotContext.cosmetic()) return;
+        if (!CurioSlotUtil.isIntentionalUnequip(newStack, stack)) {
+            if (Tier1SignLogic.reconcileSignAbsence(
+                            SignEquipCheck.isEquipped(player, this),
+                            SignEquipCheck.hasSign(player, this))
+                    == Tier1SignLogic.UnequipAction.SUSPEND_ONLY) {
+                SignDiceState.suspendStandSlot(player);
+            }
+            return;
         }
+        SignCounterTransfer.untrack(stack);
+        SignReequipCooldown.removed(player, this);
         clearSignData(player, stack);
     }
 
     // 各立牌覆写以清除自身累计数据
     protected void clearSignData(Player player, ItemStack stack) {
+    }
+
+    // 非玩家宿主卸下立牌时的清理点（在 ActorSigns.removed 之前调用）
+    public void clearEntitySignData(LivingEntity holder, ItemStack stack) {
     }
 
     // === 战斗钩子(供事件系统统一分发;子类覆写以响应玩家级事件) ===

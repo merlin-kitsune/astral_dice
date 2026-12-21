@@ -3,6 +3,7 @@ package com.merlinkitsune.astral_dice.item.sign;
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
@@ -20,15 +21,25 @@ public final class SignAttributeUtil {
 
     public static void apply(Player player, Holder<Attribute> attribute, String key,
                              double amount, AttributeModifier.Operation operation) {
+        apply((LivingEntity) player, attribute, key, amount, operation);
+    }
+
+    public static void apply(LivingEntity player, Holder<Attribute> attribute, String key,
+                             double amount, AttributeModifier.Operation operation) {
         apply(player, attribute, key, amount, operation, false);
     }
 
     public static void applyPersistent(Player player, Holder<Attribute> attribute, String key,
                                        double amount, AttributeModifier.Operation operation) {
+        applyPersistent((LivingEntity) player, attribute, key, amount, operation);
+    }
+
+    public static void applyPersistent(LivingEntity player, Holder<Attribute> attribute, String key,
+                                       double amount, AttributeModifier.Operation operation) {
         apply(player, attribute, key, amount, operation, true);
     }
 
-    private static void apply(Player player, Holder<Attribute> attribute, String key,
+    private static void apply(LivingEntity player, Holder<Attribute> attribute, String key,
                               double amount, AttributeModifier.Operation operation, boolean persistent) {
         if (player == null || player.level().isClientSide()) return;
         AttributeInstance instance = player.getAttribute(attribute);
@@ -51,6 +62,10 @@ public final class SignAttributeUtil {
     }
 
     public static void remove(Player player, Holder<Attribute> attribute, String key) {
+        remove((LivingEntity) player, attribute, key);
+    }
+
+    public static void remove(LivingEntity player, Holder<Attribute> attribute, String key) {
         if (player == null) return;
         AttributeInstance instance = player.getAttribute(attribute);
         if (instance == null) return;

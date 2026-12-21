@@ -106,6 +106,10 @@ public class HannaSignItem extends BaseSignItem implements SignHooks.DiceRollRes
 
     /** 当前「人偶制作」层数(0..{@link #MAX_CRAFT}) */
     public static int getCraftLayers(Player holder) {
+        return getCraftLayers((LivingEntity) holder);
+    }
+
+    public static int getCraftLayers(LivingEntity holder) {
         if (holder == null) return 0;
         return ModAttachments.getHannaDollCraftLayers(holder);
     }
@@ -115,6 +119,10 @@ public class HannaSignItem extends BaseSignItem implements SignHooks.DiceRollRes
      * (层数真值写 0、镜像效果移除,同时挂上「人偶完成」状态)。
      */
     public static void setCraftLayers(Player holder, int value) {
+        setCraftLayers((LivingEntity) holder, value);
+    }
+
+    public static void setCraftLayers(LivingEntity holder, int value) {
         if (holder == null || holder.level().isClientSide()) return;
         if (value >= MAX_CRAFT) {
             ModAttachments.setHannaDollCraftLayers(holder, 0);
@@ -136,17 +144,29 @@ public class HannaSignItem extends BaseSignItem implements SignHooks.DiceRollRes
      * <p>已进入「人偶完成」时**空操作** —— 该状态是锁存态,计数器已失效(闸门在 {@link #setCraftLayers})。
      */
     public static void addCraftLayers(Player holder, int amount) {
+        addCraftLayers((LivingEntity) holder, amount);
+    }
+
+    public static void addCraftLayers(LivingEntity holder, int amount) {
         if (holder == null || amount == 0) return;
         setCraftLayers(holder, getCraftLayers(holder) + amount);
     }
 
     /** 是否已进入「人偶完成」状态 */
     public static boolean isComplete(Player holder) {
+        return isComplete((LivingEntity) holder);
+    }
+
+    public static boolean isComplete(LivingEntity holder) {
         return holder != null && ModAttachments.getHannaDollComplete(holder);
     }
 
     /** 写入「人偶完成」状态(同时增删其显示效果) */
     public static void setComplete(Player holder, boolean value) {
+        setComplete((LivingEntity) holder, value);
+    }
+
+    public static void setComplete(LivingEntity holder, boolean value) {
         if (holder == null || holder.level().isClientSide()) return;
         ModAttachments.setHannaDollComplete(holder, value);
         if (value) {
@@ -160,29 +180,31 @@ public class HannaSignItem extends BaseSignItem implements SignHooks.DiceRollRes
     }
 
     public static boolean isEquipped(Player player) {
-        // 总闸门(骰子装备和卸除调整):未佩戴骰子 ⇒ 本件功能一律不生效(数值保留)
-        if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
-        if (player == null) return false;
-        var curios = CuriosApi.getCuriosInventory(player);
-        return curios.isPresent()
-                && curios.get().findFirstCurio(s -> s.is(ModItems.HANNA_SIGN.get())).isPresent();
+        return isEquipped((LivingEntity) player);
+    }
+
+    public static boolean isEquipped(LivingEntity holder) {
+        return SignEquipCheck.isEquipped(holder, ModItems.HANNA_SIGN.get());
     }
 
     @Override
     protected void onCurioTick(top.theillusivec4.curios.api.SlotContext slotContext, ItemStack stack) {
-        if (!(slotContext.entity() instanceof Player player)) return;
-        if (player.level().isClientSide()) return;
-        if (EmaSignItem.beginTeammateEquip(player)) {
+        LivingEntity holder = slotContext.entity();
+        if (holder == null || holder.level().isClientSide()) return;
+        if (holder instanceof Player player && EmaSignItem.beginTeammateEquip(player)) {
             addCraftLayers(player, EmaSignItem.HANNA_INITIAL_LAYERS);
             TrialGoals.equip(player);
         }
         // 层数镜像每 tick 校正(死亡重生后附件与效果都丢了 ⇒ 这里只保证"佩戴中"的显示正确)
-        int layers = getCraftLayers(player);
-        if (HannaDollCraftEffect.getStacks(player) != layers) {
-            HannaDollCraftEffect.mirror(player, layers);
+        int layers = getCraftLayers(holder);
+        if (HannaDollCraftEffect.getStacks(holder) != layers) {
+            HannaDollCraftEffect.mirror(holder, layers);
         }
-        if (!isComplete(player) && HannaDollCompleteEffect.has(player)) {
-            ModEffectRemoval.remove(player, ModEffects.HANNA_DOLL_COMPLETE);
+        if (!isComplete(holder) && HannaDollCompleteEffect.has(holder)) {
+            ModEffectRemoval.remove(holder, ModEffects.HANNA_DOLL_COMPLETE);
+        }
+        if (!(holder instanceof Player)) {
+            tickPassing(holder);
         }
     }
 
@@ -197,6 +219,16 @@ public class HannaSignItem extends BaseSignItem implements SignHooks.DiceRollRes
         ModEffectRemoval.remove(player, ModEffects.HANNA_DOLL_COMPLETE);
     }
 
+    @Override
+    public void clearEntitySignData(LivingEntity holder, ItemStack stack) {
+        super.clearEntitySignData(holder, stack);
+        ModAttachments.setHannaDollCraftLayers(holder, 0);
+        ModAttachments.setHannaDollComplete(holder, false);
+        HannaDollCraftEffect.clear(holder);
+        ModEffectRemoval.remove(holder, ModEffects.HANNA_DOLL_COMPLETE);
+        ModEffectRemoval.remove(holder, ModEffects.HANNA_FLOAT);
+    }
+
     //  主动「漂浮魔法」
 
     @Override
@@ -207,6 +239,12 @@ public class HannaSignItem extends BaseSignItem implements SignHooks.DiceRollRes
     @Override
     protected boolean isGateEffectActive(Player player) {
         return player.hasEffect(ModEffects.HANNA_FLOAT);
+    }
+
+    @Override
+    protected int actorLockTicks(LivingEntity actor) {
+        var effect = actor.getEffect(ModEffects.HANNA_FLOAT);
+        return effect == null ? 0 : Math.max(0, effect.getDuration());
     }
 
     @Override
@@ -232,12 +270,18 @@ public class HannaSignItem extends BaseSignItem implements SignHooks.DiceRollRes
      * 同一次挥击命中多个目标会多次进入调用点,第二次起被冷却挡下(天然满足"一次结算一次判定")。
      */
     public static void onDiceRollResult(Player player, int dice) {
-        if (player == null || player.level().isClientSide()) return;
+        onDiceRollResult((LivingEntity) player, dice);
+    }
+
+    public static void onDiceRollResult(LivingEntity holder, int dice) {
+        if (holder == null || holder.level().isClientSide()) return;
         if (dice != 6) return;
-        if (!isEquipped(player)) return;
-        if (!tryUseRollCooldown(player)) return;
-        giveCoins(player, COIN_ON_SIX);
-        sendSignActionBar(player, "msg.astral_dice.hanna_dice_coin", COIN_ON_SIX);
+        if (!isEquipped(holder)) return;
+        if (!tryUseRollCooldown(holder)) return;
+        giveCoins(holder, COIN_ON_SIX);
+        if (holder instanceof Player player) {
+            sendSignActionBar(player, "msg.astral_dice.hanna_dice_coin", COIN_ON_SIX);
+        }
     }
 
     //  被动「幻想千金」+「挚友祝福」:路过判定
@@ -255,6 +299,10 @@ public class HannaSignItem extends BaseSignItem implements SignHooks.DiceRollRes
         return player.hasEffect(MobEffects.STRENGTH) && player.hasEffect(MobEffects.RESISTANCE);
     }
     public static void tickPassing(Player wearer) {
+        tickPassing((LivingEntity) wearer);
+    }
+
+    public static void tickPassing(LivingEntity wearer) {
         if (wearer == null || wearer.level().isClientSide()) return;
         if (!isEquipped(wearer)) return;
         long now = wearer.level().getGameTime();
@@ -277,10 +325,14 @@ public class HannaSignItem extends BaseSignItem implements SignHooks.DiceRollRes
                 SherrySignItem.addLayers(sherryWearer, 1);
                 if (blessed(sherryWearer)) {
                     blessed = sherryWearer;
-                    TrialGoals.blessed(sherryWearer, wearer, previous, BLESSING_BUFF_TICKS);
+                    if (wearer instanceof Player playerWearer) {
+                        TrialGoals.blessed(sherryWearer, playerWearer, previous, BLESSING_BUFF_TICKS);
+                    }
                 }
                 ModAttachments.setHannaBlessingCooldownEnd(wearer, now + PASSIVE_INTERVAL_TICKS);
-                sendSignActionBar(wearer, "msg.astral_dice.hanna_blessing");
+                if (wearer instanceof Player playerWearer) {
+                    sendSignActionBar(playerWearer, "msg.astral_dice.hanna_blessing");
+                }
             }
         }
 
@@ -291,7 +343,9 @@ public class HannaSignItem extends BaseSignItem implements SignHooks.DiceRollRes
                 boolean floating = HannaFloatEffect.has(wearer);
                 int transferred = floating ? COIN_ON_PASS_FLOAT : COIN_ON_PASS;
                 giveCoins(friend, transferred);
-                TrialGoals.pass(wearer, friend, blessed, floating);
+                if (wearer instanceof Player playerWearer) {
+                    TrialGoals.pass(playerWearer, friend, blessed, floating);
+                }
                 addCraftLayers(wearer, 1);
                 if (isComplete(wearer)) {
                     // 已完成:额外 迅捷 II (1:00) + 3 星币
@@ -299,27 +353,31 @@ public class HannaSignItem extends BaseSignItem implements SignHooks.DiceRollRes
                             COMPLETE_BUFF_TICKS, 1, false, true));
                     giveCoins(friend, COIN_ON_COMPLETE);
                     transferred += COIN_ON_COMPLETE;
-                    TrialGoals.doll(wearer, friend, floating);
+                    if (wearer instanceof Player playerWearer) {
+                        TrialGoals.doll(playerWearer, friend, floating);
+                    }
                 }
                 ModAttachments.setHannaPassCooldownEnd(wearer, now + PASSIVE_INTERVAL_TICKS);
-                // 一次路过算一次转账，包括人偶完成额外发放的星币。
-                TransferRewards.onTransfer(wearer, friend, transferred);
-                sendSignActionBar(wearer, "msg.astral_dice.hanna_pass");
+                if (wearer instanceof Player playerWearer) {
+                    // 一次路过算一次转账，包括人偶完成额外发放的星币。
+                    TransferRewards.onTransfer(playerWearer, friend, transferred);
+                    sendSignActionBar(playerWearer, "msg.astral_dice.hanna_pass");
+                }
             }
         }
     }
 
     /** 冷却是否可用(不可用 = 本被动仍在 1:00 间隔内) */
-    private static boolean tryUseRollCooldown(Player player) {
-        long now = player.level().getGameTime();
-        if (now < ModAttachments.getHannaFantasyCooldownEnd(player)) return false;
-        ModAttachments.setHannaFantasyCooldownEnd(player, now + PASSIVE_INTERVAL_TICKS);
+    private static boolean tryUseRollCooldown(LivingEntity holder) {
+        long now = holder.level().getGameTime();
+        if (now < ModAttachments.getHannaFantasyCooldownEnd(holder)) return false;
+        ModAttachments.setHannaFantasyCooldownEnd(holder, now + PASSIVE_INTERVAL_TICKS);
         return true;
     }
 
 
     /** 在候选里按「距离最近」取第一个满足条件的玩家(平局按 UUID 保证稳定,与门限同口径) */
-    private static Player nearest(List<Player> candidates, Player self, java.util.function.Predicate<Player> filter) {
+    private static Player nearest(List<Player> candidates, LivingEntity self, java.util.function.Predicate<Player> filter) {
         Player best = null;
         double bestDist = Double.MAX_VALUE;
         for (Player p : candidates) {
@@ -335,25 +393,30 @@ public class HannaSignItem extends BaseSignItem implements SignHooks.DiceRollRes
     }
 
     /** 服务器只对本人和同队玩家结算友方效果。 */
-    private static boolean isFriendly(Player self, Player other) {
+    private static boolean isFriendly(LivingEntity self, Player other) {
         return !other.isSpectator() && PartyRelations.isSameTeam(self, other);
     }
 
-    /** 该玩家是否在饰品槽里装着指定注册 id 的立牌(按 id 字符串匹配,与 sherry 同款) */
-    private static boolean wearsSign(Player player, String itemId) {
-        if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
-        var curios = CuriosApi.getCuriosInventory(player);
-        if (curios.isEmpty()) return false;
-        return curios.get().findFirstCurio(s -> {
+    /** 该实体是否在饰品槽里装着指定注册 id 的立牌(按 id 字符串匹配,与 sherry 同款) */
+    private static boolean wearsSign(LivingEntity holder, String itemId) {
+        if (SHERRY_SIGN_ID.equals(itemId)) {
+            return SignEquipCheck.isEquipped(holder, ModItems.SHERRY_SIGN.get());
+        }
+        return !com.merlinkitsune.astral_dice.platform.AstralDicePlatforms.get().findActiveSign(holder, s -> {
             var key = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(s.getItem());
             return key != null && itemId.equals(key.toString());
-        }).isPresent();
+        }).isEmpty();
     }
 
-    /** 走既有发币漏斗(物品栏放不下则落地,与枪匠/大侦探的星币发放同款) */
-    private static void giveCoins(Player player, int count) {
-        if (player == null || count <= 0) return;
-        ResourceConversion.giveItem(player, new ItemStack(ModItems.STAR_COIN.get(), count));
+    /** 走既有发币漏斗(玩家优先入钱包，非玩家交由类玩家处理并支持回退落地) */
+    private static void giveCoins(LivingEntity receiver, int count) {
+        if (receiver == null || count <= 0) return;
+        ItemStack coins = new ItemStack(ModItems.STAR_COIN.get(), count);
+        if (!com.merlinkitsune.astral_dice.target.PlayerLikeTargets.giveItem(receiver, coins)
+                && !coins.isEmpty()
+                && receiver.level() instanceof net.minecraft.server.level.ServerLevel serverLevel) {
+            receiver.spawnAtLocation(serverLevel, coins);
+        }
     }
 
     //  主动「魔女漂浮」的四条语义:掉落免疫 + 近战闪避 + 禁用末影珍珠
@@ -370,23 +433,40 @@ public class HannaSignItem extends BaseSignItem implements SignHooks.DiceRollRes
      * <p>近战判据 = 伤害源的**直接实体是生物本人**({@code getDirectEntity()}),因此弹射物、
      * 法术、AOE 与环境伤害都不算「近战攻击」,照常命中。
      */
+    static boolean canUseFloat(LivingEntity entity) {
+        if (entity == null) return false;
+        boolean isPlayer = entity instanceof Player;
+        boolean supportsSigns = isPlayer
+                || com.merlinkitsune.astral_dice.target.PlayerLikeTargets.supports(entity,
+                        com.merlinkitsune.astral_dice.target.PlayerLikeTargets.Capability.SIGNS);
+        boolean hasHannaSign = isPlayer || isEquipped(entity);
+        return Tier1SignLogic.canUseHannaFloat(
+                HannaFloatEffect.has(entity),
+                CurioSlotUtil.hasDiceEquipped(entity),
+                isPlayer,
+                supportsSigns,
+                hasHannaSign);
+    }
+
     @SubscribeEvent(priority = EventPriority.NORMAL)
     public static void onHannaFloatIncomingDamage(LivingIncomingDamageEvent event) {
-        if (!(event.getEntity() instanceof Player player)) return;
-        if (player.level().isClientSide()) return;
-        if (!HannaFloatEffect.has(player)) return;
+        LivingEntity entity = event.getEntity();
+        if (entity.level().isClientSide()) return;
+        if (!canUseFloat(entity)) return;
         DamageSource source = event.getSource();
         if (source.is(DamageTypes.FALL)) {
             event.setCanceled(true);
             return;
         }
         if (DiceCombatEvents.isInCounterChain()) return;
-        if (!(source.getDirectEntity() instanceof LivingEntity attacker) || attacker == player) return;
+        if (!(source.getDirectEntity() instanceof LivingEntity attacker) || attacker == entity) return;
         // 本闪避**有意不限定敌对** —— 文案即「任何对你的近战攻击都会被闪避」,
         // 队友 / 宠物 / 中立生物的近战同样会被闪避,此为**特性**,勿按「受击类闸门」顺手收紧。
         DiceCombatEvents.applyDodgeCancel(event);
-        Attempt.current(player, "floating").targets.add(attacker.getUUID());
-        sendSignActionBar(player, "msg.astral_dice.hanna_dodge");
+        if (entity instanceof Player player) {
+            Attempt.current(player, "floating").targets.add(attacker.getUUID());
+            sendSignActionBar(player, "msg.astral_dice.hanna_dodge");
+        }
     }
 
     /**
@@ -400,13 +480,28 @@ public class HannaSignItem extends BaseSignItem implements SignHooks.DiceRollRes
         if (!event.getItemStack().is(Items.ENDER_PEARL)) return;
         event.setCanceled(true);
         sendSignActionBarColored(player, net.minecraft.ChatFormatting.RED, "msg.astral_dice.hanna_no_pearl");
-    }    @Override
+    }
+
+    @Override
     public void handleDiceRollResult(Player player, int dice) {
         onDiceRollResult(player, dice);
     }
 
     @Override
-    protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
-        return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.deny("hanna", owner, "needs_player_card_channel");
+    public void handleDiceRollResult(LivingEntity actor, int dice) {
+        onDiceRollResult(actor, dice);
+    }
+
+    @Override
+    protected boolean activateForEntity(LivingEntity owner) {
+        if (owner == null || owner.level().isClientSide()) return false;
+        ItemStack stack = SignEquipCheck.findActiveSign(owner, this);
+        if (stack.isEmpty()) return false;
+        int duration = SignSkillUpgrade.HANNA_FLOAT_TICKS.value(stack, HannaFloatEffect.DURATION_TICKS);
+        if (!PlayerEffectProtection.apply(owner, new MobEffectInstance(ModEffects.HANNA_FLOAT,
+                duration, 0, false, true, true))) {
+            return false;
+        }
+        return SignEntitySkills.ok("hanna", owner, duration);
     }
 }

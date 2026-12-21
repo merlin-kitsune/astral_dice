@@ -4,6 +4,7 @@ import com.merlinkitsune.starengine.event.ModEffectRemoval;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 
 /**
@@ -41,26 +42,38 @@ public class AmeLoveEffect extends MobEffect {
 
     /** 当前「爱」层数镜像(目标层数 = {@code amplifier + 1};无效果为 0) */
     public static int getLayers(Player player) {
-        if (player == null) return 0;
-        MobEffectInstance instance = player.getEffect(ModEffects.AME_LOVE.get());
+        return getLayers((LivingEntity) player);
+    }
+
+    public static int getLayers(LivingEntity holder) {
+        if (holder == null) return 0;
+        MobEffectInstance instance = holder.getEffect(ModEffects.AME_LOVE.get());
         return instance != null ? instance.getAmplifier() + 1 : 0;
     }
 
     /** 把层数镜像为 HUD 图标(**等级 = 层数**);层数 0 ⇒ 移除。 */
     public static void mirror(Player player, int layers) {
-        if (player == null || player.level().isClientSide()) return;
-        int current = getLayers(player);
+        mirror((LivingEntity) player, layers);
+    }
+
+    public static void mirror(LivingEntity holder, int layers) {
+        if (holder == null || holder.level().isClientSide()) return;
+        int current = getLayers(holder);
         if (current == layers) return;
-        ModEffectRemoval.remove(player, ModEffects.AME_LOVE.get());
+        ModEffectRemoval.remove(holder, ModEffects.AME_LOVE.get());
         if (layers > 0) {
-            player.addEffect(new MobEffectInstance(ModEffects.AME_LOVE.get(),
+            holder.addEffect(new MobEffectInstance(ModEffects.AME_LOVE.get(),
                     DURATION_TICKS, layers - 1, false, false, true));
         }
     }
 
     /** 清空层数镜像(卸下立牌用;层数真值另由附件负责) */
     public static void clear(Player player) {
-        if (player == null || player.level().isClientSide()) return;
-        ModEffectRemoval.remove(player, ModEffects.AME_LOVE.get());
+        clear((LivingEntity) player);
+    }
+
+    public static void clear(LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide()) return;
+        ModEffectRemoval.remove(holder, ModEffects.AME_LOVE.get());
     }
 }

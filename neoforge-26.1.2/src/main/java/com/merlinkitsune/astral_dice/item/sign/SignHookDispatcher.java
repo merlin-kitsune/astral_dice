@@ -48,36 +48,25 @@ public final class SignHookDispatcher {
         return index < 0 ? SIGN_PRIORITY.size() : index;
     }
 
-    /** 仅在服务端分发给佩戴骰子的实体。 */
+    /** 仅在服务端分发给佩戴骰子且位于激活非外观 {@code stand} 槽位中的立牌。 */
     private static void forEachSign(LivingEntity player, Consumer<BaseSignItem> action) {
-        if (player == null || player.level().isClientSide() || !CurioSlotUtil.hasDiceEquipped(player)) return;
-        CuriosApi.getCuriosInventory(player).ifPresent(handler -> {
-            var results = handler.findCurios(s -> s.getItem() instanceof BaseSignItem);
-            List<BaseSignItem> signs = new ArrayList<>(results.size());
-            for (var result : results) {
-                if (result.stack().getItem() instanceof BaseSignItem sign) {
-                    signs.add(sign);
-                }
-            }
-            // 稳定排序:优先表内的立牌按表序前置,其余保持 Curios 槽位序
-            signs.sort(Comparator.comparingInt(SignHookDispatcher::priorityOf));
-            for (BaseSignItem sign : signs) {
-                action.accept(sign);
-            }
-        });
+        List<BaseSignItem> signs = SignEquipCheck.collectActiveSigns(player);
+        if (signs.isEmpty()) return;
+        // 稳定排序:优先表内的立牌按表序前置,其余保持 Curios 槽位序
+        signs.sort(Comparator.comparingInt(SignHookDispatcher::priorityOf));
+        for (BaseSignItem sign : signs) {
+            action.accept(sign);
+        }
     }
 
     public static void fireKillHooks(LivingEntity killer, LivingEntity killed) {
         forEachSign(killer, sign -> sign.onKillEntity(killer, killed));
     }
 
-    /** 玩家受击被动只响应敌对攻击，排除环境伤害和自伤。 */
+    /** 受击被动只响应敌对攻击，排除环境伤害、自伤与惩罚/附加伤害段。 */
     public static void fireHurtHooks(LivingEntity entity, DamageSource source, float amount) {
         if (entity == null || source == null || entity.level().isClientSide()) return;
-        boolean hostile = entity instanceof Player player
-                ? com.merlinkitsune.astral_dice.combat.DiceCombatEvents.isHostileAttack(player, source)
-                : source.getEntity() instanceof LivingEntity attacker && attacker != entity && attacker.isAlive();
-        if (!hostile) return;
+        if (!com.merlinkitsune.astral_dice.combat.DiceCombatEvents.isHostileAttack(entity, source)) return;
         forEachSign(entity, sign -> sign.onHurtEntity(entity, source, amount));
     }
 
@@ -128,9 +117,13 @@ public final class SignHookDispatcher {
 
     /** 骰点定稿（人偶师：骰点 6 ⇒ 1 星币）。 */
     public static void fireDiceRollResult(Player player, int dice) {
-        forEachSign(player, sign -> {
+        fireDiceRollResult((LivingEntity) player, dice);
+    }
+
+    public static void fireDiceRollResult(LivingEntity actor, int dice) {
+        forEachSign(actor, sign -> {
             if (sign instanceof SignHooks.DiceRollResult hook) {
-                hook.handleDiceRollResult(player, dice);
+                hook.handleDiceRollResult(actor, dice);
             }
         });
     }
@@ -169,17 +162,15 @@ public final class SignHookDispatcher {
     /** 实际扣除生命后的立牌反应。免伤或完全吸收的命中不进入这里。 */
     public static void fireHealthDamage(LivingEntity victim, DamageSource source, float damage) {
         if (victim.level().isClientSide() || damage <= 0.0F) return;
-        if (victim instanceof Player) {
-            var hit = DamageRuleRegistry.currentHit(source, victim);
-            if (hit != null && hit.actualHealthDamage() > 0.0F) {
-                AlanaSignItem.onHealthDamage(victim, hit.actualHealthDamage());
-            }
+        var hit = DamageRuleRegistry.currentHit(source, victim);
+        if (hit != null && hit.actualHealthDamage() > 0.0F) {
+            AlanaSignItem.onHealthDamage(victim, hit.actualHealthDamage());
         }
         HiroSignItem.onHealthDamage(victim, source);
         PaparaSignItem.onHealthDamage(victim, source, damage);
         KangelSignItem.onHealthDamage(victim, source);
-        if (victim instanceof Player player && AmeSignItem.isEquipped(player)) {
-            AmeSignItem.addLoveWithGate(player);
+        if (AmeSignItem.isEquipped(victim)) {
+            AmeSignItem.addLoveWithGate(victim);
         }
         com.merlinkitsune.astral_dice.combat.DiceCombatEvents.settleDescentFollowUp(victim, source);
     }

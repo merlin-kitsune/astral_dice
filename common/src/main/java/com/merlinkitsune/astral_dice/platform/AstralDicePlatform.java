@@ -71,6 +71,11 @@ public interface AstralDicePlatform {
     /** Finds the equipped stand that supplies a skill while the player has a die equipped. */
     ItemStack findActiveSign(Player player, Predicate<ItemStack> matches);
 
+    /** Finds the equipped stand that supplies a skill for a player or sign-capable registered actor. */
+    default ItemStack findActiveSign(LivingEntity holder, Predicate<ItemStack> matches) {
+        return holder instanceof Player player ? findActiveSign(player, matches) : ItemStack.EMPTY;
+    }
+
     /** 实体身上是否有"骰子祝福"效果。 */
     boolean hasDiceBlessing(LivingEntity entity);
 
