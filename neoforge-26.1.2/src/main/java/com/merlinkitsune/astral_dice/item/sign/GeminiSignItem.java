@@ -1,8 +1,10 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
 import com.merlinkitsune.astral_dice.effect.AiEffect;
+import com.merlinkitsune.astral_dice.effect.ModEffects;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -25,8 +27,22 @@ public final class GeminiSignItem extends BaseSignItem {
 
     @Override protected boolean isGateEffectActive(Player player) { return AiEffect.TWINS.has(player); }
 
+    @Override protected int actorLockTicks(LivingEntity actor) {
+        var effect = actor.getEffect(ModEffects.GEMINI_TWINS);
+        return effect == null ? 0 : Math.max(0, effect.getDuration());
+    }
+
+    @Override protected boolean activateForEntity(LivingEntity owner) {
+        return owner != null && !owner.level().isClientSide() && GeminiSkill.start(owner);
+    }
+
     @Override protected void clearSignData(Player player, ItemStack stack) {
         super.clearSignData(player, stack);
-        AiSignRuntime.unequip(player);
+        AiSignRuntime.unequipGemini(player);
+    }
+
+    @Override public void clearEntitySignData(LivingEntity holder, ItemStack stack) {
+        super.clearEntitySignData(holder, stack);
+        AiSignRuntime.unequipGemini(holder);
     }
 }

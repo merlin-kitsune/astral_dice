@@ -23,6 +23,10 @@ public final class ClaudeBanEffect extends MobEffect {
     }
 
     public static boolean applyBan(LivingEntity target, int ticks, Player source) {
+        return applyBan(target, ticks, (LivingEntity) source);
+    }
+
+    public static boolean applyBan(LivingEntity target, int ticks, LivingEntity source) {
         if (target.addEffect(new MobEffectInstance(ModEffects.CLAUDE_BAN.get(), ticks, 0, false, false, true), source)) {
             immobilize(target);
             target.hurtMarked = true;

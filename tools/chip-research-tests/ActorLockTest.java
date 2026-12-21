@@ -38,11 +38,13 @@ public final class ActorLockTest {
         verifyBatch1cContracts();
         verifyBatch2a1Contracts();
         verifyBatch2a2Contracts();
+        verifyBatch2bContracts();
         verifyTier1Behavior();
         verifyBatch1bBehavior();
         verifyBatch1cBehavior();
         verifyBatch2a2Behavior();
-        System.out.println("PASS entity sign effect locks, full ABI descriptors, Tier 1, Batch 1B, 1C, 2A-1 & 2A-2 lifecycle tests");
+        verifyBatch2bBehavior();
+        System.out.println("PASS entity sign effect locks, full ABI descriptors, Tier 1, Batch 1B, 1C, 2A-1, 2A-2 & 2B lifecycle tests");
     }
 
     private static boolean isNeoForgeRuntime() {
@@ -878,6 +880,215 @@ public final class ActorLockTest {
         var noCaster = Tier1SignLogic.selectUniqueAllyWallets(null, nullable);
         if (!noCaster.equals(java.util.List.of(allyB, allyC))) {
             throw new AssertionError("Null caster/entry wallet dedup failed: " + noCaster);
+        }
+    }
+
+    private static void verifyBatch2bContracts() {
+        try {
+            Class<?> living = net.minecraft.world.entity.LivingEntity.class;
+            Class<?> entity = net.minecraft.world.entity.Entity.class;
+            Class<?> player = net.minecraft.world.entity.player.Player.class;
+            Class<?> stack = net.minecraft.world.item.ItemStack.class;
+            Class<?> hit = com.merlinkitsune.astral_dice.damage.DamageRuleRegistry.Hit.class;
+            Class<?> dragonState = com.merlinkitsune.astral_dice.party.TokenLedger.Dragon.class;
+
+            for (Class<?> sign : new Class<?>[]{GeminiSignItem.class, DeepseekSignItem.class}) {
+                Method m = sign.getDeclaredMethod("actorLockTicks", living);
+                if (m.getReturnType() != int.class) {
+                    throw new AssertionError(sign.getSimpleName() + ".actorLockTicks return type mismatch");
+                }
+            }
+            for (Class<?> sign : new Class<?>[]{
+                    GptSignItem.class, GeminiSignItem.class, ClaudeSignItem.class, DeepseekSignItem.class}) {
+                Method clear = sign.getDeclaredMethod("clearEntitySignData", living, stack);
+                if (!Modifier.isPublic(clear.getModifiers()) || clear.getReturnType() != void.class) {
+                    throw new AssertionError(sign.getSimpleName() + ".clearEntitySignData must be public void");
+                }
+                if (!SignCounterTransfer.isDirectCleanupSign(sign)) {
+                    throw new AssertionError(sign.getSimpleName() + " must be in SignCounterTransfer.isDirectCleanupSign");
+                }
+                try {
+                    sign.getDeclaredMethod("onUnequip",
+                            top.theillusivec4.curios.api.SlotContext.class, stack, stack);
+                    throw new AssertionError(sign.getSimpleName() + " must not override onUnequip");
+                } catch (NoSuchMethodException expected) {
+                    // Expected: inherits BaseSignItem.onUnequip guard.
+                }
+            }
+            Method geminiActivate = GeminiSignItem.class.getDeclaredMethod("activateForEntity", living);
+            if (geminiActivate.getReturnType() != boolean.class) {
+                throw new AssertionError("GeminiSignItem.activateForEntity return type mismatch");
+            }
+
+            // TokenWallet, AiSignals, FriendlyHealing
+            Class<?> wallet = com.merlinkitsune.astral_dice.party.TokenWallet.class;
+            assertStaticMethod(wallet, "dragon", dragonState, living);
+            assertStaticMethod(wallet, "setDragon", void.class, living, dragonState);
+            assertStaticMethod(wallet, "now", long.class, living);
+            assertStaticMethod(wallet, "generation", long.class, living);
+            assertStaticMethod(wallet, "clock", long.class, living, String.class);
+            assertStaticMethod(wallet, "setClock", void.class, living, String.class, long.class);
+            assertStaticMethod(wallet, "creditActor", int.class, living, int.class);
+            assertStaticMethod(wallet, "canPayActor", boolean.class, living, boolean.class, int.class);
+            assertStaticMethod(wallet, "payActor", boolean.class, living, boolean.class, int.class);
+            assertStaticMethod(com.merlinkitsune.astral_dice.party.AiSignals.class, "show",
+                    void.class, living, living, int.class);
+            assertStaticMethod(com.merlinkitsune.astral_dice.item.FriendlyHealing.class, "healWithoutBadge",
+                    float.class, living, living, float.class);
+
+            // AiEffect & ClaudeBanEffect
+            assertInstanceMethod(com.merlinkitsune.astral_dice.effect.AiEffect.class, "grant",
+                    boolean.class, living, int.class, int.class, living);
+            assertInstanceMethod(com.merlinkitsune.astral_dice.effect.AiEffect.class, "setLevel",
+                    void.class, living, int.class);
+            assertStaticMethod(com.merlinkitsune.astral_dice.effect.AiEffect.class, "cleanse",
+                    boolean.class, living);
+            assertStaticMethod(com.merlinkitsune.astral_dice.effect.ClaudeBanEffect.class, "applyBan",
+                    boolean.class, living, int.class, living);
+
+            // AiSignRuntime & AiTargetSignItem
+            assertStaticMethod(AiSignRuntime.class, "get", AiSignRuntime.class, living);
+            assertStaticMethod(AiSignRuntime.class, "trackCompanion", void.class, living);
+            assertStaticMethod(AiSignRuntime.class, "untrackCompanion", void.class, living);
+            assertStaticMethod(AiSignRuntime.class, "resumeCompanion", void.class, living);
+            assertStaticMethod(AiSignRuntime.class, "meleeHit", void.class, living, living, boolean.class);
+            assertStaticMethod(AiSignRuntime.class, "unequip", void.class, living);
+            assertStaticMethod(AiSignRuntime.class, "unequipDeepseek", void.class, living);
+            assertStaticMethod(AiSignRuntime.class, "unequipClaude", void.class, living);
+            assertStaticMethod(AiSignRuntime.class, "unequipGpt", void.class, living);
+            assertStaticMethod(AiSignRuntime.class, "unequipGemini", void.class, living);
+            assertStaticMethod(AiTargetSignItem.class, "hostile", boolean.class, living, living);
+
+            // DragonSkill, GeminiSkill, Permissions, Outsourcing
+            assertStaticMethod(DragonSkill.class, "shownBonus", int.class, player);
+            assertStaticMethod(DragonSkill.class, "shownBonus", int.class, living);
+            assertStaticMethod(DragonSkill.class, "capture", DragonSkill.Play.class, entity);
+            assertStaticMethod(DragonSkill.class, "begin", DragonSkill.Play.class,
+                    living, String.class, boolean.class, boolean.class);
+            assertStaticMethod(DragonSkill.class, "end", void.class, living, DragonSkill.Play.class, boolean.class);
+            assertStaticMethod(DragonSkill.class, "newRound", void.class, player);
+            assertStaticMethod(DragonSkill.class, "newRound", void.class, living);
+            assertStaticMethod(GeminiSkill.class, "prepare", int.class, player, hit, int.class);
+            assertStaticMethod(GeminiSkill.class, "prepare", int.class, living, hit, int.class);
+            assertStaticMethod(Permissions.class, "permitted", boolean.class, living);
+            assertStaticMethod(Permissions.class, "usedAttack", void.class, living);
+            assertStaticMethod(Permissions.class, "tryHeal", boolean.class, living, living, float.class);
+            assertStaticMethod(Permissions.class, "plays", int.class, living);
+            assertStaticMethod(Permissions.class, "tryPlay", boolean.class,
+                    living, int.class, int.class, java.util.function.BooleanSupplier.class);
+            assertStaticMethod(Permissions.class, "appeal", int.class,
+                    living, int.class, java.util.function.IntSupplier.class, java.util.function.IntUnaryOperator.class, hit);
+            assertStaticMethod(Outsourcing.class, "usedCard", void.class, living);
+            assertStaticMethod(Outsourcing.class, "mealActor", void.class, living);
+
+            // Card round & Jasmine companion hooks
+            assertStaticMethod(com.merlinkitsune.astral_dice.item.card.ActorCardRound.class, "grantCycleBonus",
+                    boolean.class, living, int.class);
+            assertStaticMethod(com.merlinkitsune.astral_dice.item.card.ActorCardRound.class, "resetExpiredRound",
+                    void.class, living);
+            assertStaticMethod(com.merlinkitsune.astral_dice.item.card.BaseEffectCardItem.class, "isQuiverRefund",
+                    boolean.class, stack);
+            assertStaticMethod(JasmineSignItem.class, "isEquipped", boolean.class, player);
+            assertStaticMethod(JasmineSignItem.class, "isEquipped", boolean.class, living);
+            // Non-player DragonSkill.Play damage path in DamageEffectCardHandler
+            if (!isNeoForgeRuntime()) {
+                Method np = com.merlinkitsune.astral_dice.event.DamageEffectCardHandler.class.getDeclaredMethod(
+                        "nonPlayerDragonPlay", living, net.minecraft.world.damagesource.DamageSource.class);
+                if (!Modifier.isStatic(np.getModifiers()) || np.getReturnType() != DragonSkill.Play.class) {
+                    throw new AssertionError("Forge DamageEffectCardHandler.nonPlayerDragonPlay missing");
+                }
+            }
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("Batch 2B AI sign contract missing", e);
+        }
+    }
+
+    private static void verifyBatch2bBehavior() {
+        // 1. DeepSeek shared-wallet guard prevents solo owner+companion double payout.
+        UUID ownerA = UUID.randomUUID();
+        UUID ownerB = UUID.randomUUID();
+        if (!Outsourcing.sameWalletIds(ownerA, ownerA)
+                || Outsourcing.sameWalletIds(ownerA, ownerB)
+                || Outsourcing.sameWalletIds(null, ownerA)
+                || Outsourcing.sameWalletIds(ownerA, null)
+                || Outsourcing.sameWalletIds(null, null)) {
+            throw new AssertionError("Outsourcing.sameWalletIds logic broken");
+        }
+
+        // 2. Non-player walking distance: normal step, fractional carry, teleport cap (>2.5b), passenger, dim change.
+        double[] carry = {0.0};
+        if (Outsourcing.walkStepCm(0.3, 0.4, false, true, carry) != 50) {
+            throw new AssertionError("Normal horizontal step should yield 50 cm");
+        }
+        carry[0] = 0.0;
+        int c1 = Outsourcing.walkStepCm(0.004, 0.0, false, true, carry);
+        int c2 = Outsourcing.walkStepCm(0.004, 0.0, false, true, carry);
+        int c3 = Outsourcing.walkStepCm(0.004, 0.0, false, true, carry);
+        if (c1 != 0 || c2 != 0 || c3 != 1 || Math.abs(carry[0] - 0.2) > 1e-6) {
+            throw new AssertionError("Fractional cm carry accumulation broken: " + c1 + "," + c2 + "," + c3 + "," + carry[0]);
+        }
+        double savedCarry = carry[0];
+        if (Outsourcing.walkStepCm(2.6, 0.0, false, true, carry) != 0 || carry[0] != savedCarry) {
+            throw new AssertionError("Teleport spike (>2.5 blocks/tick) must be rejected without mutating carry");
+        }
+        carry[0] = 0.0;
+        if (Outsourcing.walkStepCm(2.5, 0.0, false, true, carry) != 250) {
+            throw new AssertionError("Exact 2.5 block boundary step should be accepted");
+        }
+        if (Outsourcing.walkStepCm(1.0, 0.0, true, true, carry) != 0
+                || Outsourcing.walkStepCm(1.0, 0.0, false, false, carry) != 0
+                || Outsourcing.walkStepCm(Double.NaN, 0.0, false, true, carry) != 0) {
+            throw new AssertionError("Passenger / cross-dim / NaN walk steps must return 0");
+        }
+
+        // 3. TokenLedger companion state isolation: companion clocks/dragon never expand team capacity or leak reads.
+        var ledger = new com.merlinkitsune.astral_dice.party.TokenLedger();
+        UUID maid = UUID.randomUUID();
+        var solo = com.merlinkitsune.astral_dice.party.TokenLedger.Group.solo(ownerA);
+        if (ledger.clock(maid, "meal") != 0L) {
+            throw new AssertionError("Unset companion clock must be 0");
+        }
+        ledger.setDragon(maid, new com.merlinkitsune.astral_dice.party.TokenLedger.Dragon(3, "berserk", "berserk", false));
+        ledger.setClock(maid, "pair", 1600L);
+        if (ledger.dragon(maid).scales() != 3 || ledger.clock(maid, "pair") != 1600L) {
+            throw new AssertionError("Companion dragon/clock storage broken");
+        }
+        // Owner not wearing AI sign -> solo capacity stays 0 despite companion having dragon/clock state!
+        var noSignBal = ledger.balance(solo, ownerA);
+        if (noSignBal.capacity() != 0 || noSignBal.available() != 0) {
+            throw new AssertionError("Companion state expanded owner Token capacity: " + noSignBal);
+        }
+        // Owner wears AI sign -> capacity is strictly 30 (never 60 for owner + companion).
+        ledger.equip(solo, ownerA, true);
+        var withSignBal = ledger.balance(solo, ownerA);
+        if (withSignBal.capacity() != com.merlinkitsune.astral_dice.party.TokenLedger.CAPACITY) {
+            throw new AssertionError("Owner capacity must remain 30 with companion state present: " + withSignBal);
+        }
+        // Clearing companion clock returns 0 cleanly.
+        ledger.setClock(maid, "pair", 0L);
+        if (ledger.clock(maid, "pair") != 0L) {
+            throw new AssertionError("Clearing companion clock failed");
+        }
+
+        // 4. Regression guards for Batch 2B review fixes:
+        //    - Unloaded/dimension-transferring GPT companion disconnects without wiping scales.
+        //    - Same-wallet DeepSeek shop offer requires active DeepSeek (teammate offers persist).
+        //    - DeepSeek teammate orders exempt from per-tick reconcileSignAbsence churn in ActorSigns.unlock.
+        if (!DragonSkill.shouldDisconnectOnlyOnTick(false) || DragonSkill.shouldDisconnectOnlyOnTick(true)) {
+            throw new AssertionError("DragonSkill.shouldDisconnectOnlyOnTick invariant broken");
+        }
+        if (!Outsourcing.offerNeedsActiveDeepseek(ownerA, ownerA)
+                || Outsourcing.offerNeedsActiveDeepseek(ownerA, ownerB)) {
+            throw new AssertionError("Outsourcing.offerNeedsActiveDeepseek invariant broken");
+        }
+        if (Outsourcing.canRecordCompanionOffer(0) || !Outsourcing.canRecordCompanionOffer(1)) {
+            throw new AssertionError("Outsourcing.canRecordCompanionOffer must require PASSIVE_COST budget");
+        }
+        if (ActorSigns.shouldReconcileAbsenceInUnlock(DeepseekSignItem.class, false)
+                || ActorSigns.shouldReconcileAbsenceInUnlock(KomachiSignItem.class, false)
+                || ActorSigns.shouldReconcileAbsenceInUnlock(GeminiSignItem.class, true)
+                || !ActorSigns.shouldReconcileAbsenceInUnlock(GeminiSignItem.class, false)) {
+            throw new AssertionError("ActorSigns.shouldReconcileAbsenceInUnlock invariant broken");
         }
     }
 

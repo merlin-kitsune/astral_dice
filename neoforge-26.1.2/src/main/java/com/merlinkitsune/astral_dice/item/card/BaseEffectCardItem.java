@@ -117,6 +117,11 @@ public abstract class BaseEffectCardItem extends Item {
      * <p><b>单一事实源</b>:电击手套(充能武装法伤扩散)与魔法箭袋(「第一张使用的效果牌」追踪)
      * 共用本判定 —— 任一处都不得自建清单。活体书页**计入**(它是一次命中法伤的打击牌)。
      */
+    public static boolean isQuiverRefund(ItemStack stack) {
+        return stack != null && !stack.isEmpty()
+                && stack.getOrDefault(com.merlinkitsune.astral_dice.component.ModDataComponents.QUIVER_REFUND.get(), false);
+    }
+
     public static boolean isDamageEffectCard(ItemStack cardStack) {
         if (cardStack == null || cardStack.isEmpty()) return false;
         return cardStack.is(ModItems.LIVING_PAGE.get())

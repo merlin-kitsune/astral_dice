@@ -108,7 +108,11 @@ public class JasmineSignItem extends BaseSignItem implements SignStackCounters {
     // === 被动:加急加快联动(扫地机立牌被动追加) ===
 
     public static boolean isEquipped(Player player) {
-        return SignEquipCheck.isEquipped(player, ModItems.JASMINE_SIGN.get());
+        return isEquipped((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static boolean isEquipped(net.minecraft.world.entity.LivingEntity holder) {
+        return SignEquipCheck.isEquipped(holder, ModItems.JASMINE_SIGN.get());
     }
 
     // 使用「加急加快」效果牌后调用:立牌主动技能冷却立即减少最大冷却的 50%

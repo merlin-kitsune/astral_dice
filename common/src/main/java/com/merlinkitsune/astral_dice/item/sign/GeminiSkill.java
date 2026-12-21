@@ -9,6 +9,7 @@ import com.merlinkitsune.astral_dice.effect.AiEffect;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.party.TokenWallet;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import java.util.HashMap;
 import java.util.Map;
@@ -30,24 +31,29 @@ public final class GeminiSkill {
             first = false;
         }
     }
-    private final Map<ServerPlayer, Stars> players = new HashMap<>();
+    private final Map<LivingEntity, Stars> actors = new HashMap<>();
 
-    private static Stars stars(ServerPlayer p) {
-        return get(p).twins.players.computeIfAbsent(p, ignored -> new Stars());
+    private static Stars stars(LivingEntity p) {
+        return get(p).twins.actors.computeIfAbsent(p, ignored -> new Stars());
     }
 
-    static boolean start(ServerPlayer p) {
+    boolean hasActive(LivingEntity actor) {
+        Stars s = actors.get(actor);
+        return s != null && s.until > 0;
+    }
+
+    static boolean start(LivingEntity p) {
         if (!active(p, ModItems.GEMINI_SIGN.get()) || !AiEffect.TWINS.grant(p, DURATION, 1, p)) return false;
         Stars s = stars(p);
         s.matches = 0;
         s.lastNatural = false;
         s.first = true;
         s.until = TokenWallet.now(p) + DURATION;
-        s.special = TokenWallet.pay(p, true, 0) ? EXTRA_RELAYS : 0;
+        s.special = TokenWallet.payActor(p, true, 0) ? EXTRA_RELAYS : 0;
         return true;
     }
 
-    static void relay(ServerPlayer p) {
+    static void relay(LivingEntity p) {
         if (!active(p, ModItems.GEMINI_SIGN.get())) return;
         Stars s = stars(p);
         s.relays = Math.min(RELAY_CAP, s.relays + 1);
@@ -55,7 +61,11 @@ public final class GeminiSkill {
 
     /** Compute before the final All-Out Attack multiplier. A proposed hit never consumes a relay. */
     public static int prepare(Player player, DamageRuleRegistry.Hit hit, int roll) {
-        if (!(player instanceof ServerPlayer p) || !hit.isDiceBattle() || hit.isCounter() || roll <= 0
+        return prepare((LivingEntity) player, hit, roll);
+    }
+
+    public static int prepare(LivingEntity p, DamageRuleRegistry.Hit hit, int roll) {
+        if (p == null || p.level().isClientSide() || !hit.isDiceBattle() || hit.isCounter() || roll <= 0
                 || !active(p, ModItems.GEMINI_SIGN.get())) return 0;
         Stars s = stars(p);
         long now = TokenWallet.now(p);
@@ -65,9 +75,9 @@ public final class GeminiSkill {
         AiRules.Pairing pair = AiRules.pair(roll, origin, s.shadow, s.origin, twins, s.first, bright,
                 s.relays > 0 || (twins && s.special > 0));
         int income = pair.natural() && TokenWallet.clock(p, "pair") <= now ? MATCH_REWARD : 0;
-        boolean boost = pair.natural() && TokenWallet.canPay(p, false, income);
+        boolean boost = pair.natural() && TokenWallet.canPayActor(p, false, income);
         hit.afterPairHit(() -> {
-            if (get(p).twins.players.get(p) != s || !active(p, ModItems.GEMINI_SIGN.get())) return;
+            if (get(p).twins.actors.get(p) != s || !active(p, ModItems.GEMINI_SIGN.get())) return;
             if (pair.relay()) {
                 if (twins && s.special > 0) s.special--;
                 else if (s.relays > 0) {
@@ -75,42 +85,44 @@ public final class GeminiSkill {
                     Outsourcing.relayUsed(p);
                 }
             }
-            boolean clean = !hit.goals().soup && hit.attackOrigin(-1) < 0 && !hit.goals().floor;
-            if (twins && !s.first && pair.natural() && clean && s.lastNatural && ++s.matches >= 2)
-                Adv.award(p, "h57");
-            s.lastNatural = clean;
-            hit.goals().mappedHit(p, roll, pair.natural());
+            if (p instanceof ServerPlayer sp) {
+                boolean clean = !hit.goals().soup && hit.attackOrigin(-1) < 0 && !hit.goals().floor;
+                if (twins && !s.first && pair.natural() && clean && s.lastNatural && ++s.matches >= 2)
+                    Adv.award(sp, "h57");
+                s.lastNatural = clean;
+                hit.goals().mappedHit(sp, roll, pair.natural());
+            }
             s.shadow = roll;
             s.origin = origin;
             s.first = false;
-            if (boost) TokenWallet.pay(p, false, income);
+            if (boost) TokenWallet.payActor(p, false, income);
             if (income > 0 && TokenWallet.clock(p, "pair") <= now) {
                 TokenWallet.setClock(p, "pair", now + REWARD_INTERVAL);
-                TokenWallet.credit(p, income);
+                TokenWallet.creditActor(p, income);
             }
         });
         return pair.attack(boost);
     }
 
-    public static void interruptSoup(net.minecraft.world.entity.LivingEntity entity) {
+    public static void interruptSoup(LivingEntity entity) {
         Attempt.take(entity, "soup");
     }
-    void clear(ServerPlayer p) {
-        if (players.remove(p) == null) return;
+    void clear(LivingEntity p) {
+        if (actors.remove(p) == null) return;
         interruptSoup(p);
         AiEffect.TWINS.clear(p);
-        SignActiveLockMachine.finishTimedSign(p, GeminiSignItem.SIGN_ID);
+        if (p instanceof ServerPlayer sp) SignActiveLockMachine.finishTimedSign(sp, GeminiSignItem.SIGN_ID);
     }
 
     void tick(long now) {
-        players.entrySet().removeIf(entry -> {
-            ServerPlayer p = entry.getKey();
+        actors.entrySet().removeIf(entry -> {
+            LivingEntity p = entry.getKey();
             Stars s = entry.getValue();
             boolean remove = !active(p, ModItems.GEMINI_SIGN.get());
             if (s.until != 0 && (remove || now >= s.until || !AiEffect.TWINS.has(p))) {
                 s.end();
                 AiEffect.TWINS.clear(p);
-                SignActiveLockMachine.finishTimedSign(p, GeminiSignItem.SIGN_ID);
+                if (p instanceof ServerPlayer sp) SignActiveLockMachine.finishTimedSign(sp, GeminiSignItem.SIGN_ID);
             }
             return remove;
         });

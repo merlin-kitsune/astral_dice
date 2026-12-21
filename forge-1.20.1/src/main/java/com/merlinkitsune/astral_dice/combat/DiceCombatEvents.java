@@ -1065,7 +1065,7 @@ public class DiceCombatEvents {
                 hasPadman, forced, guided,
                 () -> attacker instanceof Player player
                         ? rollCombatDie(player, die, hit::deferRollEffect, hit, null)
-                        : rollCombatDieFor(attacker, die, target, true, hit::deferRollEffect));
+                        : rollCombatDieFor(attacker, die, target, true, hit::deferRollEffect, hit));
         if (resolved.clearForceSix()) {
             hit.deferRollEffect(() -> ModDataComponents.PADMAN_FORCE_SIX.set(padman, false));
         }
@@ -1087,7 +1087,7 @@ public class DiceCombatEvents {
         if (defenderUsesEquipment) {
             if (defender instanceof Player user)
                 return rollCombatDie(user, die, rollEffects, null, attacker);
-            roll = rollCombatDieFor(defender, die, attacker, false, rollEffects);
+            return rollCombatDieFor(defender, die, attacker, false, rollEffects, null);
         } else {
             roll = rollDice(6);
         }
@@ -1192,6 +1192,7 @@ public class DiceCombatEvents {
             WeaponEnhancement enhancement = attackerEnh != null ? attackerEnh : WeaponEnhancement.EMPTY;
             attackContext = new DiceCombatContext(mob, target, null, mobRoll, attackerDie, enhancement,
                     false, false, enhancement.starLevel(), 0);
+            attackContext.appealBoost = hit.paidSix();
         }
         double fixed = DiceCombatModifiers.builtinAttackPower(attackContext,
                 DiceCombatModifiers.investigationAttackPower(mob, target));
@@ -1227,6 +1228,7 @@ public class DiceCombatEvents {
         double mobAttack = attackPoints + attackBonus + mobRoll;
         double defense;
         if (opposed) {
+            mobAttack += com.merlinkitsune.astral_dice.item.sign.GeminiSkill.prepare(mob, hit, mobRoll);
             mobAttack = finishDiceAttack(attackContext, statContext, mobAttack, 1.0);
             var defenseContext = attackContext != null ? attackContext : new DiceCombatContext(
                     mob, target, null, mobRoll, ItemStack.EMPTY, WeaponEnhancement.EMPTY, false, false, 0, 0);
@@ -1869,13 +1871,30 @@ public class DiceCombatEvents {
      * （内置诡异 / 绯红能力 + 第三方注册能力）。能力只能改骰点，不改结算。
      */
     private static int rollCombatDieFor(LivingEntity roller, ItemStack dieStack, LivingEntity opponent,
-                                        boolean attackerSide, Consumer<Runnable> rollEffects) {
-        int roll = rollDice(6);
-        int adjusted = DiceCombatAbilities.applyRoll(
-                new DiceCombatAbilities.RollContext(roller, dieStack, opponent, attackerSide, 6, roll, rollEffects));
-        if (BattleChipItem.equipped(roller, ModItems.PSYCHEDELIC_SEAFOOD_SOUP_CHIP))
-            return BattleChipItem.soupFace(adjusted);
-        return applyWeaknessRevealFloor(roller, adjusted);
+                                        boolean attackerSide, Consumer<Runnable> rollEffects,
+                                        DamageRuleRegistry.Hit attack) {
+        List<Runnable> deferred = new ArrayList<>(1);
+        int raw = DiceCombatAbilities.applyRoll(
+                new DiceCombatAbilities.RollContext(roller, dieStack, opponent, attackerSide, 6, rollDice(6), deferred::add));
+        boolean soup = BattleChipItem.equipped(roller, ModItems.PSYCHEDELIC_SEAFOOD_SOUP_CHIP);
+        int result;
+        if (soup) {
+            result = BattleChipItem.soupFace(raw);
+        } else {
+            result = com.merlinkitsune.astral_dice.item.sign.Permissions.appeal(roller, raw, () -> {
+                deferred.clear();
+                return DiceCombatAbilities.applyRoll(
+                        new DiceCombatAbilities.RollContext(roller, dieStack, opponent, attackerSide, 6, rollDice(6), deferred::add));
+            }, r -> {
+                int floored = applyWeaknessRevealFloor(roller, r);
+                return attackerSide ? floored
+                        : com.merlinkitsune.astral_dice.item.chip.SensorChipItem.reduceTargetDice(opponent, roller, floored);
+            }, attack);
+        }
+        if (result == 1 || raw != 1 || !dieStack.is(ModItems.CRIMSON_DICE.get())) {
+            for (Runnable effect : deferred) rollEffects.accept(effect);
+        }
+        return result;
     }
 
     public static boolean isFirearmItem(ItemStack stack) {

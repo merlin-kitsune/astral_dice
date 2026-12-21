@@ -136,13 +136,13 @@ public final class DamageRuleRegistry {
                 com.merlinkitsune.astral_dice.item.sign.MosesSignItem.confirmAttack(owner, target);
             }
             if (counter) com.merlinkitsune.astral_dice.combat.Counterattack.confirm(source);
-            if (counter || !(meleeAttacker instanceof net.minecraft.server.level.ServerPlayer p)) return;
+            if (counter || meleeAttacker == null || meleeAttacker.level().isClientSide()) return;
             if (pairHit != null) {
                 Runnable effect = pairHit;
                 pairHit = null;
                 effect.run();
             }
-            com.merlinkitsune.astral_dice.item.sign.AiSignRuntime.meleeHit(p, target, isDiceBattle() && attackRoll > 0);
+            com.merlinkitsune.astral_dice.item.sign.AiSignRuntime.meleeHit(meleeAttacker, target, isDiceBattle() && attackRoll > 0);
         }
 
         private int defenseRoll = -1;

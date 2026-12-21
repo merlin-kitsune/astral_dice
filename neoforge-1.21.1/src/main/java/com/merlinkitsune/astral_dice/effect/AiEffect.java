@@ -30,6 +30,9 @@ public enum AiEffect {
         if (has(entity)) PlayerEffectProtection.removeNow(entity, type.get());
     }
     public boolean grant(LivingEntity target, int ticks, int level, Player source) {
+        return grant(target, ticks, level, (LivingEntity) source);
+    }
+    public boolean grant(LivingEntity target, int ticks, int level, LivingEntity source) {
         var effect = new MobEffectInstance(type.get(), ticks, level - 1, false, false, true);
         if (this != RESTRICT || (target.getType() != EntityType.WITHER && target.getType() != EntityType.ENDER_DRAGON)) {
             return target.addEffect(effect, source);
@@ -46,12 +49,19 @@ public enum AiEffect {
         return effect == null ? 0 : effect.getAmplifier() + 1;
     }
     public void setLevel(Player player, int layers) {
-        if (level(player) == layers) return;
-        clear(player);
-        if (layers > 0) grant(player, -1, layers, player);
+        setLevel((LivingEntity) player, layers);
+    }
+    public void setLevel(LivingEntity entity, int layers) {
+        if (level(entity) == layers) return;
+        clear(entity);
+        if (layers > 0) grant(entity, -1, layers, entity);
     }
 
     public static boolean cleanse(Player target) {
+        return cleanse((LivingEntity) target);
+    }
+
+    public static boolean cleanse(LivingEntity target) {
         boolean changed = false;
         for (MobEffectInstance instance : List.copyOf(target.getActiveEffects())) {
             var effect = instance.getEffect();

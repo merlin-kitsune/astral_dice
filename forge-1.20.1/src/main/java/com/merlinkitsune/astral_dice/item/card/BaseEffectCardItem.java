@@ -103,6 +103,11 @@ public abstract class BaseEffectCardItem extends Item {
      *
      * <p><b>单一事实源</b>:魔法箭袋依此筛选可返还的伤害效果牌。活体书页**计入**(它是一次命中法伤的打击牌)。
      */
+    public static boolean isQuiverRefund(ItemStack stack) {
+        return stack != null && !stack.isEmpty()
+                && com.merlinkitsune.astral_dice.component.ModDataComponents.QUIVER_REFUND.getOrDefault(stack, false);
+    }
+
     public static boolean isDamageEffectCard(ItemStack cardStack) {
         if (cardStack == null || cardStack.isEmpty()) return false;
         return cardStack.is(ModItems.LIVING_PAGE.get())

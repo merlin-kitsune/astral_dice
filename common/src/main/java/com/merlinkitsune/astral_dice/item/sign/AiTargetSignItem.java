@@ -47,20 +47,37 @@ public abstract class AiTargetSignItem extends BaseSignItem {
     }
 
     protected static boolean ally(Player player, LivingEntity target) {
-        return target instanceof Player && (target == player || TeamTargets.isFriendly(player, target));
+        return ally((LivingEntity) player, target);
+    }
+
+    protected static boolean ally(LivingEntity caster, LivingEntity target) {
+        return (target instanceof Player || com.merlinkitsune.astral_dice.target.PlayerLikeTargets.isPlayerLike(target))
+                && (target == caster || TeamTargets.isFriendly(caster, target));
     }
 
     public static boolean hostile(Player caster, LivingEntity target) {
-        return caster.level() == target.level() && hostileAt(caster, target);
+        return hostile((LivingEntity) caster, target);
+    }
+
+    public static boolean hostile(LivingEntity caster, LivingEntity target) {
+        return caster != null && target != null && caster.level() == target.level() && hostileAt(caster, target);
     }
 
     static boolean hostileAt(Player caster, LivingEntity target) {
-        if (caster == target || !target.isAlive() || target.isSpectator()
+        return hostileAt((LivingEntity) caster, target);
+    }
+
+    static boolean hostileAt(LivingEntity caster, LivingEntity target) {
+        if (caster == null || target == null || caster == target || !target.isAlive() || target.isSpectator()
                 || TeamTargets.isFriendly(caster, target) || !TeamTargets.isHostileTo(caster, target)) return false;
-        if (target instanceof Player rival) return !rival.isCreative() && caster.canHarmPlayer(rival);
-        var ownerId = PartyRelations.principalId(target);
-        return ownerId == null || !(caster.level() instanceof ServerLevel)
-                || TeamTargets.mayHarmPrincipal(caster, target, ownerId);
+        if (caster instanceof Player playerCaster) {
+            if (target instanceof Player rival) return !rival.isCreative() && playerCaster.canHarmPlayer(rival);
+            var ownerId = PartyRelations.principalId(target);
+            return ownerId == null || !(caster.level() instanceof ServerLevel)
+                    || TeamTargets.mayHarmPrincipal(playerCaster, target, ownerId);
+        }
+        if (target instanceof Player rival && rival.isCreative()) return false;
+        return com.merlinkitsune.astral_dice.apiimpl.ActorTargets.mayDamage(caster, target);
     }
 
     protected abstract boolean eligible(Player player, LivingEntity target);

@@ -6,8 +6,8 @@ import com.merlinkitsune.astral_dice.audio.SoundPlayback;
 import com.merlinkitsune.astral_dice.combat.RadiusTargets;
 import com.merlinkitsune.astral_dice.damage.ModDamageTypes;
 import com.merlinkitsune.astral_dice.effect.AiEffect;
-import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.item.ModItems;
+import com.merlinkitsune.astral_dice.item.card.ActorCardRound;
 import com.merlinkitsune.astral_dice.item.card.EffectCardPeriod;
 import com.merlinkitsune.astral_dice.party.AiSignals;
 import com.merlinkitsune.astral_dice.party.TokenLedger.Dragon;
@@ -28,19 +28,23 @@ public final class DragonSkill {
     public static final int LIMIT = 3, RADIUS = 4, DELAY = 20, EXTRA_PLAYS = 1, REWARD = 2;
     public static final int EXHALE_LEAD_TICKS = 3;
     private final List<Breath> pending = new ArrayList<>();
-    private final Set<ServerPlayer> learning = new HashSet<>();
-    private final Map<ServerPlayer, Play> casting = new HashMap<>();
+    private final Set<LivingEntity> learning = new HashSet<>();
+    private final Map<LivingEntity, Play> casting = new HashMap<>();
 
     /** For card previews and the attribute screen only. Actual hits carry a pre-play snapshot. */
     public static int shownBonus(Player player) {
-        return player == null ? 0 : AiEffect.SCALES.level(player) * AiRules.SCALE_DAMAGE;
+        return shownBonus((LivingEntity) player);
+    }
+
+    public static int shownBonus(LivingEntity entity) {
+        return entity == null ? 0 : AiEffect.SCALES.level(entity) * AiRules.SCALE_DAMAGE;
     }
 
     public static int max(ItemStack stack) { return SignSkillUpgrade.GPT_MAX_SCALES.value(stack, LIMIT); }
     public static int radius(ItemStack stack) { return SignSkillUpgrade.GPT_BREATH_RADIUS.value(stack, RADIUS); }
 
     private static final class Breath {
-        final ServerPlayer player;
+        final LivingEntity actor;
         final ServerLevel world;
         final long impact;
         final int radius, direct, splash;
@@ -49,9 +53,9 @@ public final class DragonSkill {
         final boolean full;
         boolean exhaled;
 
-        Breath(ServerPlayer p, LivingEntity target, int radius, int spent, boolean paid, boolean full) {
+        Breath(LivingEntity p, LivingEntity target, int radius, int spent, boolean paid, boolean full) {
             this.full = full;
-            player = p;
+            actor = p;
             world = (ServerLevel) p.level();
             impact = TokenWallet.now(p) + DELAY;
             primary = target;
@@ -62,7 +66,7 @@ public final class DragonSkill {
         }
 
         boolean tick(long now) {
-            if (!active(player, ModItems.GPT_SIGN.get())) return true;
+            if (!active(actor, ModItems.GPT_SIGN.get())) return true;
             if (primary != null) {
                 if (primary.isAlive() && !primary.isRemoved() && primary.level() == world)
                     at = primary.position();
@@ -75,35 +79,36 @@ public final class DragonSkill {
             }
             if (now < impact) return false;
             var victims = RadiusTargets.find(world, LivingEntity.class, at, radius,
-                    t -> AiTargetSignItem.hostileAt(player, t));
+                    t -> AiTargetSignItem.hostileAt(actor, t));
             boolean struck = false;
             int others = 0;
             for (LivingEntity victim : victims) {
                 if (!victim.isAlive()) continue;
                 float before = victim.getHealth() + victim.getAbsorptionAmount();
-                ModDamageTypes.dragonStrike(world, player, victim, victim == primary ? direct : splash);
+                ModDamageTypes.dragonStrike(world, actor, victim, victim == primary ? direct : splash);
                 if (victim.getHealth() + victim.getAbsorptionAmount() < before) {
                     if (victim == primary) struck = true;
                     else others++;
                 }
             }
-            if (full && struck && others >= 2) Adv.award(player, "h04");
+            if (full && struck && others >= 2 && actor instanceof ServerPlayer sp) Adv.award(sp, "h04");
             return true;
         }
     }
 
-    static void cast(ServerPlayer p, LivingEntity target, ItemStack sign) {
+    static void cast(LivingEntity p, LivingEntity target, ItemStack sign) {
         var state = TokenWallet.dragon(p);
         int limit = max(sign);
         int spent = Math.min(limit, state.scales());
         boolean full = spent >= limit;
-        boolean paid = full && TokenWallet.pay(p, true, 0);
-        var allies = online(p).stream().filter(other -> p != other && live(other)
-                && together(p, other) && TokenWallet.isAiSign(BaseSignItem.equippedSignStack(other))
-                && CurioSlotUtil.hasDiceEquipped(other)).toList();
+        boolean paid = full && TokenWallet.payActor(p, true, 0);
+        var allies = activeAiAllies(p);
         int retain = AiRules.retain(spent, !allies.isEmpty(), Outsourcing.formal(p) || Permissions.permitted(p));
         save(p, new Dragon(retain, "", state.pending(), state.paidRound()));
-        if (full) EffectCardPeriod.grantCycleBonusPlays(p, EXTRA_PLAYS);
+        if (full) {
+            if (p instanceof ServerPlayer sp) EffectCardPeriod.grantCycleBonusPlays(sp, EXTRA_PLAYS);
+            else ActorCardRound.grantCycleBonus(p, EXTRA_PLAYS);
+        }
         get(p).dragons.pending.add(new Breath(p, target, radius(sign), spent, paid, full));
         AiSignals.show(p, target, radius(sign));
         SoundPlayback.playAt(p.level(), p.getX(), p.getY(), p.getZ(), SoundEvents.ENDER_DRAGON_GROWL, 0.35F, 1.35F);
@@ -116,17 +121,17 @@ public final class DragonSkill {
         }
     }
 
-    /** A successful play updates the player. Its damage sources retain the pre-play snapshot. */
+    /** A successful play updates the actor. Its damage sources retain the pre-play snapshot. */
     public static final class Play {
-        private final ServerPlayer player;
+        private final LivingEntity actor;
         private final String card;
         private final Dragon before;
         private final AiRules.Learning gain;
         private final boolean regular, earns;
         private boolean firstDamage, committed;
 
-        private Play(ServerPlayer user, String card, boolean regular, boolean damaging) {
-            player = user;
+        private Play(LivingEntity user, String card, boolean regular, boolean damaging) {
+            actor = user;
             this.card = card;
             this.regular = regular;
             before = TokenWallet.dragon(user);
@@ -139,8 +144,8 @@ public final class DragonSkill {
         private int promised() { return !committed && earns ? REWARD : 0; }
 
         private boolean canBoost() {
-            return !firstDamage && gain.canAddDamage() && active(player, ModItems.GPT_SIGN.get())
-                    && TokenWallet.canPay(player, false, promised());
+            return !firstDamage && gain.canAddDamage() && active(actor, ModItems.GPT_SIGN.get())
+                    && TokenWallet.canPayActor(actor, false, promised());
         }
 
         public int bonus() {
@@ -149,58 +154,63 @@ public final class DragonSkill {
 
         public void onDamage() {
             if (firstDamage) return;
-            if (canBoost()) TokenWallet.pay(player, false, promised());
+            if (canBoost()) TokenWallet.payActor(actor, false, promised());
             firstDamage = true;
         }
 
         private void complete() {
-            if (!active(player, ModItems.GPT_SIGN.get())) return;
+            if (!active(actor, ModItems.GPT_SIGN.get())) return;
             int after = gain.after();
-            if (gain.canAddScale() && TokenWallet.pay(player, false, promised())) after++;
+            if (gain.canAddScale() && TokenWallet.payActor(actor, false, promised())) after++;
             String pending = before.pending();
             if (regular && !before.paidRound()) pending = earns ? "" : card;
             committed = true;
-            save(player, new Dragon(after, card, pending, before.paidRound() || earns));
-            if (earns) TokenWallet.credit(player, REWARD);
+            save(actor, new Dragon(after, card, pending, before.paidRound() || earns));
+            if (earns) TokenWallet.creditActor(actor, REWARD);
         }
     }
 
     public static Play capture(Entity caster) {
-        return caster instanceof ServerPlayer p ? get(p).dragons.casting.get(p) : null;
+        return caster instanceof LivingEntity living && living.level() instanceof ServerLevel
+                ? get(living).dragons.casting.get(living) : null;
     }
 
-    static Play begin(ServerPlayer p, String card, boolean regular, boolean damaging) {
+    public static Play begin(LivingEntity p, String card, boolean regular, boolean damaging) {
         if (!active(p, ModItems.GPT_SIGN.get())) return null;
         var play = new Play(p, card, regular, damaging);
         get(p).dragons.casting.put(p, play);
         return play;
     }
 
-    static void end(ServerPlayer p, Play play, boolean success) {
+    public static void end(LivingEntity p, Play play, boolean success) {
         if (play == null) return;
         get(p).dragons.casting.remove(p, play);
         if (success) play.complete();
     }
 
     public static void newRound(Player player) {
-        if (!(player instanceof ServerPlayer p)) return;
-        Dragon d = TokenWallet.dragon(p);
-        if (d.paidRound()) TokenWallet.setDragon(p, new Dragon(d.scales(), d.previous(), d.pending(), false));
+        if (player instanceof ServerPlayer p) newRound((LivingEntity) p);
     }
 
-    private static void save(ServerPlayer p, Dragon d) {
+    public static void newRound(LivingEntity entity) {
+        if (entity == null || !(entity.level() instanceof ServerLevel)) return;
+        Dragon d = TokenWallet.dragon(entity);
+        if (d.paidRound()) TokenWallet.setDragon(entity, new Dragon(d.scales(), d.previous(), d.pending(), false));
+    }
+
+    private static void save(LivingEntity p, Dragon d) {
         TokenWallet.setDragon(p, d);
         get(p).dragons.learning.add(p);
         AiEffect.SCALES.setLevel(p, d.scales());
     }
 
-    static void restore(ServerPlayer p) {
+    static void restore(LivingEntity p) {
         Dragon d = TokenWallet.dragon(p);
         if (active(p, ModItems.GPT_SIGN.get()) && !d.equals(Dragon.EMPTY)) save(p, d);
         else AiEffect.SCALES.clear(p);
     }
 
-    void unequip(ServerPlayer p) {
+    void unequip(LivingEntity p) {
         disconnected(p);
         AiEffect.SCALES.clear(p);
         Dragon d = TokenWallet.dragon(p);
@@ -209,16 +219,21 @@ public final class DragonSkill {
             TokenWallet.setDragon(p, new Dragon(0, "", d.pending(), d.paidRound()));
     }
 
-    void disconnected(ServerPlayer p) {
+    void disconnected(LivingEntity p) {
         learning.remove(p);
         casting.remove(p);
-        pending.removeIf(b -> b.player == p);
+        pending.removeIf(b -> b.actor == p);
+    }
+
+    static boolean shouldDisconnectOnlyOnTick(boolean live) {
+        return !live;
     }
 
     void tick(long now) {
         if (!pending.isEmpty()) for (Breath b : List.copyOf(pending)) if (b.tick(now)) pending.remove(b);
-        if (!learning.isEmpty()) for (ServerPlayer p : List.copyOf(learning)) {
-            if (!active(p, ModItems.GPT_SIGN.get())) unequip(p);
+        if (!learning.isEmpty()) for (LivingEntity p : List.copyOf(learning)) {
+            if (shouldDisconnectOnlyOnTick(live(p))) disconnected(p);
+            else if (!active(p, ModItems.GPT_SIGN.get())) unequip(p);
             else if (now % 20 == 0) AiEffect.SCALES.setLevel(p, TokenWallet.dragon(p).scales());
         }
     }

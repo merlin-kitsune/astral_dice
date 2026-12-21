@@ -144,7 +144,11 @@ public final class SignCounterTransfer {
                 || ZhaoSignItem.class.isAssignableFrom(signClass)
                 || TeruSignItem.class.isAssignableFrom(signClass)
                 || MamushiSignItem.class.isAssignableFrom(signClass)
-                || KangelSignItem.class.isAssignableFrom(signClass);
+                || KangelSignItem.class.isAssignableFrom(signClass)
+                || GptSignItem.class.isAssignableFrom(signClass)
+                || GeminiSignItem.class.isAssignableFrom(signClass)
+                || ClaudeSignItem.class.isAssignableFrom(signClass)
+                || DeepseekSignItem.class.isAssignableFrom(signClass);
     }
 
     private static boolean isDirectCleanupSign(BaseSignItem sign) {
@@ -161,6 +165,7 @@ public final class SignCounterTransfer {
             if (stack.getItem() instanceof TeruSignItem) TeruSignItem.trackEntityCaster(wearer);
             if (stack.getItem() instanceof KangelSignItem) KangelSignItem.trackCompanion(wearer);
             if (stack.getItem() instanceof AmeSignItem) AmeSignItem.trackCompanion(wearer);
+            if (com.merlinkitsune.astral_dice.party.TokenWallet.isAiSign(stack)) AiSignRuntime.trackCompanion(wearer);
         }
     }
 

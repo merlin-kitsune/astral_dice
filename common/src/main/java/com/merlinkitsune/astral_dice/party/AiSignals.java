@@ -50,8 +50,11 @@ public final class AiSignals {
         PartyWire.sendAllowance(p, new Allowance(p.getUUID(), plays, until));
     }
     public static void show(ServerPlayer p, LivingEntity anchor, int radius) {
-        Breath packet = new Breath(anchor.getId(), anchor.position(), p.getEyePosition(), radius, p.level().getGameTime());
-        for (Player viewer : p.level().players()) {
+        show((LivingEntity) p, anchor, radius);
+    }
+    public static void show(LivingEntity caster, LivingEntity anchor, int radius) {
+        Breath packet = new Breath(anchor.getId(), anchor.position(), caster.getEyePosition(), radius, caster.level().getGameTime());
+        for (Player viewer : caster.level().players()) {
             if (viewer instanceof ServerPlayer client && viewer.distanceToSqr(anchor) <= 96 * 96)
                 PartyWire.sendBreath(client, packet);
         }

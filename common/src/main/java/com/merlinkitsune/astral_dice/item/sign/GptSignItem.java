@@ -23,6 +23,11 @@ public final class GptSignItem extends AiTargetSignItem {
 
     @Override protected void clearSignData(Player player, ItemStack stack) {
         super.clearSignData(player, stack);
-        AiSignRuntime.unequip(player);
+        AiSignRuntime.unequipGpt(player);
+    }
+
+    @Override public void clearEntitySignData(LivingEntity holder, ItemStack stack) {
+        super.clearEntitySignData(holder, stack);
+        AiSignRuntime.unequipGpt(holder);
     }
 }

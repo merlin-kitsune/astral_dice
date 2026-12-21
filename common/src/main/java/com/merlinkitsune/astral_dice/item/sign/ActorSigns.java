@@ -30,7 +30,8 @@ public final class ActorSigns {
             return new Ability(Aim.ENTITY, Optional.of(TargetType.ENEMY_OR_RIVAL), false, MisakiSkill.ACTIVE_RANGE);
         if (sign instanceof MosesSignItem || sign instanceof HaiqingSignItem
                 || sign instanceof NancyLuSignItem || sign instanceof HiroSignItem
-                || sign instanceof BonnieSignItem || sign instanceof MegasSignItem) {
+                || sign instanceof BonnieSignItem || sign instanceof MegasSignItem
+                || sign instanceof GptSignItem) {
             var skill = com.merlinkitsune.starengine.target.TargetSelectionRegistry.get(sign.selectorActionId());
             return skill == null ? null : new Ability(Aim.ENTITY, Optional.of(skill.targetType()), false, skill.radius());
         }
@@ -65,13 +66,24 @@ public final class ActorSigns {
             return skill == null ? null : new Ability(Aim.ENTITY, Optional.of(TargetType.PLAYER_OR_REGISTERED),
                     false, skill.radius());
         }
+        if (sign instanceof ClaudeSignItem) {
+            var skill = com.merlinkitsune.starengine.target.TargetSelectionRegistry.get(ClaudeSignItem.ACTION_ID);
+            return skill == null ? null : new Ability(Aim.ENTITY, Optional.of(TargetType.LIVING),
+                    true, skill.radius());
+        }
+        if (sign instanceof DeepseekSignItem) {
+            var skill = com.merlinkitsune.starengine.target.TargetSelectionRegistry.get(DeepseekSignItem.ACTION_ID);
+            return skill == null ? null : new Ability(Aim.ENTITY, Optional.of(TargetType.PLAYER_OR_REGISTERED),
+                    true, skill.radius());
+        }
         if (sign instanceof JasmineSignItem || sign instanceof AlanaSignItem || sign instanceof RinSignItem
                 || sign instanceof PadmanSignItem || sign instanceof PaparaSignItem
                 || sign instanceof HannaSignItem || sign instanceof AmeSignItem
                 || sign instanceof KomachiSignItem || sign instanceof FenSignItem
                 || sign instanceof PandamanSignItem || sign instanceof SherrySignItem
                 || sign instanceof LinglingSignItem || sign instanceof MimiSignItem
-                || sign instanceof MamushiSignItem || sign instanceof KangelSignItem)
+                || sign instanceof MamushiSignItem || sign instanceof KangelSignItem
+                || sign instanceof GeminiSignItem)
             return new Ability(Aim.SELF, Optional.empty(), true, 0);
         return null;
     }
@@ -166,6 +178,13 @@ public final class ActorSigns {
         return stored < 0 && effectTicks <= 0 ? now + (-stored - 1) : stored;
     }
 
+    static boolean shouldReconcileAbsenceInUnlock(Class<?> signClass, boolean targetLocked) {
+        return !targetLocked
+                && (signClass == null
+                        || (!KomachiSignItem.class.isAssignableFrom(signClass)
+                                && !DeepseekSignItem.class.isAssignableFrom(signClass)));
+    }
+
     private static boolean unlock(LivingEntity actor, BaseSignItem sign) {
         String id = key(sign);
         long stored = ModAttachments.actorDeadline(actor, id);
@@ -173,7 +192,7 @@ public final class ActorSigns {
         if (sign instanceof KomachiSignItem) KomachiSignItem.reconcileActorLock(actor);
         String signId = BuiltInRegistries.ITEM.getKey(sign).toString();
         boolean targetLocked = SignActiveTargetLocks.tracks(signId);
-        if (!(sign instanceof KomachiSignItem) && !targetLocked && sign.actorLockTicks(actor) > 0) {
+        if (shouldReconcileAbsenceInUnlock(sign.getClass(), targetLocked) && sign.actorLockTicks(actor) > 0) {
             var action = Tier1SignLogic.reconcileSignAbsence(
                     SignEquipCheck.isEquipped(actor, sign),
                     SignEquipCheck.hasSign(actor, sign));
@@ -207,7 +226,9 @@ public final class ActorSigns {
                 (BaseSignItem) ModItems.NANCY_LU_SIGN.get(),
                 (BaseSignItem) ModItems.LINGLING_SIGN.get(),
                 (BaseSignItem) ModItems.ZHAO_SIGN.get(),
-                (BaseSignItem) ModItems.TERU_SIGN.get());
+                (BaseSignItem) ModItems.TERU_SIGN.get(),
+                (BaseSignItem) ModItems.GEMINI_SIGN.get(),
+                (BaseSignItem) ModItems.DEEPSEEK_SIGN.get());
     }
 
     public static void resume(LivingEntity actor) {
@@ -241,6 +262,7 @@ public final class ActorSigns {
         if (com.merlinkitsune.astral_dice.item.RenShieldManager.isShielded(actor)) {
             com.merlinkitsune.astral_dice.item.RenShieldManager.trackEntity(actor);
         }
+        AiSignRuntime.resumeCompanion(actor);
         for (BaseSignItem sign : lockableSigns()) {
             if (ModAttachments.actorDeadline(actor, key(sign)) < 0) follow(actor, sign);
         }
@@ -257,6 +279,7 @@ public final class ActorSigns {
         if (sign instanceof LuluSignItem) SignControls.release(actor, "lulu_sign");
         if (sign instanceof PandamanSignItem) SignControls.release(actor, "pandaman_sign");
         if (sign instanceof HiroSignItem) SignControls.release(actor, "hiro_sign");
+        if (sign instanceof ClaudeSignItem) SignControls.release(actor, "claude_sign");
         unlock(actor, sign);
     }
 
@@ -323,6 +346,14 @@ public final class ActorSigns {
             return result(Reason.INVALID_TARGET);
         if (sign instanceof MegasSignItem && MegasSignItem.countHandCards(actor) < MegasSignItem.MIN_CARDS_TO_ACTIVATE)
             return result(Reason.LIMIT);
+        if (sign instanceof GptSignItem && !AiTargetSignItem.hostile(actor, other))
+            return result(Reason.INVALID_TARGET);
+        if (sign instanceof ClaudeSignItem && !ClaudeSignItem.eligible(actor, other))
+            return result(Reason.INVALID_TARGET);
+        if (sign instanceof DeepseekSignItem) {
+            if (Outsourcing.issued(actor)) return result(Reason.REJECTED);
+            if (!DeepseekSignItem.eligible(actor, other)) return result(Reason.INVALID_TARGET);
+        }
         if (sign instanceof ZhaoSignItem && SignActiveTargetLocks.hasOtherActiveCast(actor, ZhaoSignItem.SIGN_ID))
             return result(Reason.REJECTED);
         if (sign instanceof TeruSignItem && (SignActiveTargetLocks.hasOtherActiveCast(actor, TeruSignItem.SIGN_ID)
@@ -377,6 +408,10 @@ public final class ActorSigns {
             return MegasSignItem.performOrbitalBombardment(actor, other)
                     ? new Result(Reason.SCHEDULED, startCooldown(actor, sign), 0) : result(Reason.REJECTED);
         }
+        if (sign instanceof GptSignItem) {
+            DragonSkill.cast(actor, other, stack);
+            return new Result(Reason.SCHEDULED, startCooldown(actor, sign), 0);
+        }
         boolean applied;
         if (sign instanceof MisakiSignItem misaki) applied = misaki.activateAt(actor, other);
         else if (sign instanceof SouriSignItem souri)
@@ -401,6 +436,10 @@ public final class ActorSigns {
         }
         else if (sign instanceof NancyLuSignItem) applied = NancyLuSignItem.activateAt(actor, other);
         else if (sign instanceof DorothySignItem) applied = DorothySignItem.activateAt(actor, other);
+        else if (sign instanceof ClaudeSignItem) {
+            Permissions.cast(actor, other, stack);
+            applied = true;
+        } else if (sign instanceof DeepseekSignItem) applied = Outsourcing.startOrder(actor, other, stack);
         else applied = sign.activateForEntity(actor);
         return applied ? new Result(Reason.APPLIED, startCooldown(actor, sign), 0) : result(Reason.REJECTED);
     }

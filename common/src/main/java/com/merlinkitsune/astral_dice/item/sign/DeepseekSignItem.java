@@ -11,15 +11,23 @@ public final class DeepseekSignItem extends AiTargetSignItem {
     public static final int RANGE = 16;
 
     public DeepseekSignItem(Properties properties) {
-        super(properties, SIGN_ID, ACTION_ID, RANGE, TargetType.PLAYER, true);
+        super(properties, SIGN_ID, ACTION_ID, RANGE, TargetType.PLAYER_OR_REGISTERED, true);
     }
 
     @Override protected boolean eligible(Player player, LivingEntity target) {
-        return ally(player, target) && (!(target instanceof ServerPlayer recipient) || !Outsourcing.busy(recipient));
+        return eligible((LivingEntity) player, target);
+    }
+
+    static boolean eligible(LivingEntity caster, LivingEntity target) {
+        return ally(caster, target) && (target.level().isClientSide() || !Outsourcing.busy(target));
     }
 
     @Override protected boolean cast(ServerPlayer player, LivingEntity target, ItemStack stack) {
-        if (!(target instanceof ServerPlayer recipient) || !Outsourcing.start(player, recipient, stack)) return false;
+        boolean started = target instanceof ServerPlayer recipient
+                ? Outsourcing.start(player, recipient, stack)
+                : com.merlinkitsune.astral_dice.target.PlayerLikeTargets.isPlayerLike(target)
+                        && Outsourcing.startOrder(player, target, stack);
+        if (!started) return false;
         beginActiveLock(player, SIGN_ID, player.level().getGameTime() + Outsourcing.DURATION);
         return true;
     }
@@ -29,8 +37,17 @@ public final class DeepseekSignItem extends AiTargetSignItem {
                 : player.level().getGameTime() < com.merlinkitsune.astral_dice.component.ModAttachments.getSignActiveLockEnd(player);
     }
 
+    @Override protected int actorLockTicks(LivingEntity actor) {
+        return Outsourcing.remainingOrderTicks(actor);
+    }
+
     @Override protected void clearSignData(Player player, ItemStack stack) {
         super.clearSignData(player, stack);
-        AiSignRuntime.unequip(player);
+        AiSignRuntime.unequipDeepseek(player);
+    }
+
+    @Override public void clearEntitySignData(LivingEntity holder, ItemStack stack) {
+        super.clearEntitySignData(holder, stack);
+        AiSignRuntime.unequipDeepseek(holder);
     }
 }

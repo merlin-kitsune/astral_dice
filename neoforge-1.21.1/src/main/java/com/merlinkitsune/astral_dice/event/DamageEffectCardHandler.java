@@ -35,10 +35,20 @@ public class DamageEffectCardHandler {
         LivingEntity target = event.getEntity();
         DamageSource source = event.getSource();
         if (!ModDamageTypes.isMagicDamage(source) || event.getAmount() <= 0.0F
-                || target.level().isClientSide() || !(source.getEntity() instanceof Player player)) return;
+                || target.level().isClientSide()) return;
         DamageRuleRegistry.Hit hit = DamageRuleRegistry.currentHit(source, target);
-        if (DamageRuleRegistry.hitCategory(source, target) != DamageRuleRegistry.Category.MAGIC
-                || !DiceCombatEvents.isBlessingTarget(target, player)) return;
+        if (DamageRuleRegistry.hitCategory(source, target) != DamageRuleRegistry.Category.MAGIC) return;
+        if (!(source.getEntity() instanceof Player player)) {
+            if (!(source.getEntity() instanceof LivingEntity caster)
+                    || !DiceCombatEvents.isBlessingTarget(target, caster)) return;
+            var dragon = ModDamageTypes.dragon(source);
+            if (dragon == null) return;
+            int bonus = dragon.bonus();
+            if (bonus > 0) event.setAmount(event.getAmount() + bonus);
+            if (hit != null) hit.deferSpellHitEffects(dragon::onDamage);
+            return;
+        }
+        if (!DiceCombatEvents.isBlessingTarget(target, player)) return;
 
         SpellDamageContext ctx = new SpellDamageContext(player, target, event, source, source.getDirectEntity());
 

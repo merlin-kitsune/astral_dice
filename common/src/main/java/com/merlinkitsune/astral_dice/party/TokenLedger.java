@@ -118,12 +118,17 @@ public final class TokenLedger {
 
     public long generation(UUID user) { return account(user).generation; }
 
-    public long clock(UUID user, String key) { return account(user).clocks.getOrDefault(key, 0L); }
+    public long clock(UUID user, String key) {
+        Account a = accounts.get(user);
+        return a == null ? 0L : a.clocks.getOrDefault(key, 0L);
+    }
 
     public void setClock(UUID user, String key, long value) {
         if (clock(user, key) == value) return;
-        if (value == 0) account(user).clocks.remove(key);
-        else account(user).clocks.put(key, value);
+        if (value == 0) {
+            Account a = accounts.get(user);
+            if (a != null) a.clocks.remove(key);
+        } else account(user).clocks.put(key, value);
         dirty.run();
     }
 

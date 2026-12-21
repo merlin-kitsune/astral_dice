@@ -39,8 +39,8 @@ public final class TokenWallet {
         ledger.attach(() -> { persist.run(); changed = true; });
     }
 
-    private static TokenWallet of(ServerPlayer player) {
-        MinecraftServer server = ((ServerLevel) player.level()).getServer();
+    private static TokenWallet of(LivingEntity entity) {
+        MinecraftServer server = ((ServerLevel) entity.level()).getServer();
         if (!server.isSameThread()) throw new IllegalStateException("Token transactions require the server thread");
         return PartyStorage.get(server).manager.tokens;
     }
@@ -84,16 +84,32 @@ public final class TokenWallet {
     }
 
     public static TokenLedger.Dragon dragon(ServerPlayer player) {
-        return of(player).ledger.dragon(player.getUUID());
+        return dragon((LivingEntity) player);
+    }
+    public static TokenLedger.Dragon dragon(LivingEntity entity) {
+        return of(entity).ledger.dragon(entity.getUUID());
     }
     public static void setDragon(ServerPlayer player, TokenLedger.Dragon state) {
-        of(player).ledger.setDragon(player.getUUID(), state);
+        setDragon((LivingEntity) player, state);
     }
-    public static long now(ServerPlayer player) { return player.level().getGameTime(); }
+    public static void setDragon(LivingEntity entity, TokenLedger.Dragon state) {
+        of(entity).ledger.setDragon(entity.getUUID(), state);
+    }
+    public static long now(ServerPlayer player) { return now((LivingEntity) player); }
+    public static long now(LivingEntity entity) { return entity.level().getGameTime(); }
     public static long generation(ServerPlayer player) { return of(player).ledger.generation(player.getUUID()); }
-    public static long clock(ServerPlayer player, String key) { return of(player).ledger.clock(player.getUUID(), key); }
+    public static long generation(LivingEntity entity) {
+        if (entity instanceof ServerPlayer player) return generation(player);
+        ServerPlayer owner = ActorAuthority.owner(entity);
+        return owner == null ? -1L : of(owner).ledger.generation(owner.getUUID());
+    }
+    public static long clock(ServerPlayer player, String key) { return clock((LivingEntity) player, key); }
+    public static long clock(LivingEntity entity, String key) { return of(entity).ledger.clock(entity.getUUID(), key); }
     public static void setClock(ServerPlayer player, String key, long end) {
-        of(player).ledger.setClock(player.getUUID(), key, end);
+        setClock((LivingEntity) player, key, end);
+    }
+    public static void setClock(LivingEntity entity, String key, long end) {
+        of(entity).ledger.setClock(entity.getUUID(), key, end);
     }
 
     public static TokenLedger.Balance balance(ServerPlayer player) {
@@ -184,6 +200,21 @@ public final class TokenWallet {
         UUID id = owner.getUUID();
         return wallet.ledger.enhanceCompanion(wallet.refreshTeam(owner), id, kind == Enhancement.ACTIVE, now(owner),
                 effect, () -> wallet.group(id));
+    }
+
+    public static int creditActor(LivingEntity actor, int amount) {
+        if (actor instanceof ServerPlayer player) return credit(player, amount);
+        return creditCompanion(actor, amount);
+    }
+
+    public static boolean canPayActor(LivingEntity actor, boolean active, int guaranteed) {
+        if (actor instanceof ServerPlayer player) return canPay(player, active, guaranteed);
+        return canEnhanceCompanion(actor, active ? Enhancement.ACTIVE : Enhancement.PASSIVE);
+    }
+
+    public static boolean payActor(LivingEntity actor, boolean active, int guaranteed) {
+        if (actor instanceof ServerPlayer player) return pay(player, active, guaranteed);
+        return enhanceCompanion(actor, active ? Enhancement.ACTIVE : Enhancement.PASSIVE, () -> true);
     }
 
     public static boolean canPay(ServerPlayer player, boolean active, int guaranteed) {

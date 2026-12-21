@@ -32,7 +32,16 @@ public class DamageEffectCardHandler {
     public static float prepareMagicDamage(LivingEntity target, DamageSource source, float base) {
         if (!ModDamageTypes.isMagicDamage(source) || base <= 0.0F) return base;
         Player player = spellAttacker(target, source);
-        if (player == null) return base;
+        if (player == null) {
+            var dragon = nonPlayerDragonPlay(target, source);
+            if (dragon == null) return base;
+            int bonus = dragon.bonus();
+            if (ForgeMeleeSettlement.rememberSpellHit(target, source,
+                    event -> deferDragonHit(target, source, dragon)) && bonus > 0) {
+                return base + bonus;
+            }
+            return base;
+        }
 
         // The modifier sees the incoming amount without dispatching a second Forge event.
         SpellDamageContext context = new SpellDamageContext(player, target,
@@ -54,12 +63,36 @@ public class DamageEffectCardHandler {
         if (ForgeMeleeSettlement.dispatchPreparedSpellHit(event) || event.getAmount() <= 0.0F) return;
 
         Player player = spellAttacker(target, source);
-        if (player == null) return;
+        if (player == null) {
+            var dragon = nonPlayerDragonPlay(target, source);
+            if (dragon == null) return;
+            int bonus = dragon.bonus();
+            if (bonus > 0) event.setAmount(event.getAmount() + bonus);
+            deferDragonHit(target, source, dragon);
+            return;
+        }
         SpellDamageContext context = new SpellDamageContext(player, target, event, source, source.getDirectEntity());
         List<SpellDamageModifier> active = new ArrayList<>();
         double bonus = collectBonus(context, active);
         if (bonus > 0.0) event.setAmount((float) (event.getAmount() + bonus));
         finishSpellHit(context, active, bonus);
+    }
+
+    private static com.merlinkitsune.astral_dice.item.sign.DragonSkill.Play nonPlayerDragonPlay(
+            LivingEntity target, DamageSource source) {
+        if (source.getEntity() instanceof Player
+                || !(source.getEntity() instanceof LivingEntity caster)
+                || DamageRuleRegistry.hitCategory(source, target) != DamageRuleRegistry.Category.MAGIC
+                || !DiceCombatEvents.isBlessingTarget(target, caster)) return null;
+        return ModDamageTypes.dragon(source);
+    }
+
+    private static void deferDragonHit(LivingEntity target, DamageSource source,
+                                       com.merlinkitsune.astral_dice.item.sign.DragonSkill.Play dragon) {
+        DamageRuleRegistry.Hit hit = ForgeMeleeSettlement.damageHit(target, source);
+        if (hit != null) {
+            hit.deferSpellHitEffects(dragon::onDamage);
+        }
     }
 
     private static Player spellAttacker(LivingEntity target, DamageSource source) {

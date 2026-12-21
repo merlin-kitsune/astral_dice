@@ -227,12 +227,7 @@ public class KomachiSignItem extends BaseSignItem {
         tag.remove(ACTOR_LOCK_PLAYED);
         tag.remove(ACTOR_LOCK_GRACE);
         tag.remove(ACTOR_LOCK_LAST_TICK);
-        ModAttachments.setEffectCardBonusPlays(actor, 0);
-        ModAttachments.setEffectCardPlayCount(actor, 0);
-        ModAttachments.setEffectCardCooldownEnd(actor, 0L);
-        ModAttachments.setFuCardCycleBonus(actor, 0);
-        ModAttachments.setLivingPageCycleBonus(actor, 0);
-        ModAttachments.setRepulsionCycleBonus(actor, 0);
+        com.merlinkitsune.astral_dice.item.card.ActorCardRound.resetExpiredRound(actor);
     }
 
     public static void onActorCardCommitted(net.minecraft.world.entity.LivingEntity actor) {
@@ -259,11 +254,7 @@ public class KomachiSignItem extends BaseSignItem {
         long now = owner.level().getGameTime();
         long deadline = ModAttachments.getEffectCardCooldownEnd(owner);
         if (deadline > 0 && deadline <= now) {
-            ModAttachments.setEffectCardPlayCount(owner, 0);
-            ModAttachments.setEffectCardCooldownEnd(owner, 0L);
-            ModAttachments.setFuCardCycleBonus(owner, 0);
-            ModAttachments.setLivingPageCycleBonus(owner, 0);
-            ModAttachments.setRepulsionCycleBonus(owner, 0);
+            com.merlinkitsune.astral_dice.item.card.ActorCardRound.resetExpiredRound(owner);
         }
         ModAttachments.setEffectCardBonusPlays(owner, 1);
         var tag = owner.getPersistentData();

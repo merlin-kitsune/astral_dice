@@ -16,7 +16,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 
 /** Lazy expiry keeps a preview read-only. Only a successful play starts a new round. */
-final class ActorCardRound {
+public final class ActorCardRound {
     private ActorCardRound() {}
     private static final int CAP = AstralGameplayConstants.MAX_EFFECT_CARD_PLAYS;
 
@@ -34,10 +34,21 @@ final class ActorCardRound {
     }
 
     static CardCycle read(LivingEntity actor) {
+        return read(actor, com.merlinkitsune.astral_dice.item.sign.Permissions.plays(actor));
+    }
+
+    static int ordinary(LivingEntity actor) {
+        return read(actor, 0).maximum();
+    }
+
+    private static CardCycle read(LivingEntity actor, int permitPlays) {
         long now = actor.level().getGameTime();
         long deadline = ModAttachments.getEffectCardCooldownEnd(actor);
-        long fixed = EffectCardPeriod.fateExtraPlay(actor) ? 1 : 0;
-        long bonus = (long) ModAttachments.getFuCardCycleBonus(actor) + ModAttachments.getLivingPageCycleBonus(actor);
+        long fixed = (EffectCardPeriod.fateExtraPlay(actor) ? 1 : 0) + Math.max(0L, permitPlays);
+        if (keepsGrant(deadline, now)) {
+            fixed += ModAttachments.getFuCardCycleBonus(actor);
+        }
+        long bonus = ModAttachments.getLivingPageCycleBonus(actor);
         if (CurioSlotUtil.hasDiceEquipped(actor)) {
             if (PlayerLikeTargets.supports(actor, PlayerLikeTargets.Capability.SIGNS)) {
                 ItemStack sign = BaseSignItem.equippedSignStack(actor);
@@ -57,14 +68,34 @@ final class ActorCardRound {
         return view(ModAttachments.getEffectCardPlayCount(actor), deadline, now, fixed, bonus);
     }
 
+    public static void resetExpiredRound(LivingEntity actor) {
+        com.merlinkitsune.astral_dice.item.sign.DragonSkill.newRound(actor);
+        ModAttachments.setEffectCardCooldownEnd(actor, 0);
+        ModAttachments.setEffectCardPlayCount(actor, 0);
+        ModAttachments.setFuCardCycleBonus(actor, 0);
+        ModAttachments.setLivingPageCycleBonus(actor, 0);
+        ModAttachments.setRepulsionCycleBonus(actor, 0);
+        ModAttachments.setEffectCardBonusPlays(actor, 0);
+    }
+
+    public static boolean grantCycleBonus(LivingEntity actor, int plays) {
+        if (actor == null || plays <= 0) return false;
+        long now = actor.level().getGameTime();
+        long deadline = ModAttachments.getEffectCardCooldownEnd(actor);
+        if (deadline > 0 && now >= deadline) {
+            resetExpiredRound(actor);
+        }
+        int current = ModAttachments.getFuCardCycleBonus(actor);
+        if (current >= CAP) return false;
+        ModAttachments.setFuCardCycleBonus(actor, Math.min(CAP, current + plays));
+        return true;
+    }
+
     static long commit(LivingEntity actor, CardCycle before, BaseEffectCardItem card) {
         com.merlinkitsune.astral_dice.item.sign.ActorSigns.unlockKomachiIfExpired(actor);
-        if (before.remainingTicks() == 0) {
-            ModAttachments.setFuCardCycleBonus(actor, 0);
-            ModAttachments.setLivingPageCycleBonus(actor, 0);
-            ModAttachments.setRepulsionCycleBonus(actor, 0);
-            if (!keepsGrant(ModAttachments.getEffectCardCooldownEnd(actor), actor.level().getGameTime()))
-                ModAttachments.setEffectCardBonusPlays(actor, 0);
+        if (before.remainingTicks() == 0
+                && !keepsGrant(ModAttachments.getEffectCardCooldownEnd(actor), actor.level().getGameTime())) {
+            resetExpiredRound(actor);
         }
         if (card instanceof FuCardItem)
             ModAttachments.setFuCardCycleBonus(actor, Math.min(CAP, ModAttachments.getFuCardCycleBonus(actor) + 1));

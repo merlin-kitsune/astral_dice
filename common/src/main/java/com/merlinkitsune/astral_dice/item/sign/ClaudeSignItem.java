@@ -23,6 +23,10 @@ public final class ClaudeSignItem extends AiTargetSignItem {
     }
 
     @Override protected boolean eligible(Player caster, LivingEntity target) {
+        return eligible((LivingEntity) caster, target);
+    }
+
+    static boolean eligible(LivingEntity caster, LivingEntity target) {
         return ally(caster, target) || hostile(caster, target);
     }
 
@@ -33,6 +37,11 @@ public final class ClaudeSignItem extends AiTargetSignItem {
 
     @Override protected void clearSignData(Player player, ItemStack stack) {
         super.clearSignData(player, stack);
-        AiSignRuntime.unequip(player);
+        AiSignRuntime.unequipClaude(player);
+    }
+
+    @Override public void clearEntitySignData(LivingEntity holder, ItemStack stack) {
+        super.clearEntitySignData(holder, stack);
+        AiSignRuntime.unequipClaude(holder);
     }
 }

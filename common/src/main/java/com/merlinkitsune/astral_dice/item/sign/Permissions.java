@@ -10,6 +10,9 @@ import com.merlinkitsune.astral_dice.event.DiceKillLootHandler;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.party.TokenWallet;
 import com.merlinkitsune.astral_dice.party.AiSignals;
+import com.merlinkitsune.astral_dice.target.PlayerLikeTargets;
+import com.merlinkitsune.starengine.api.astral.CompanionResources.Enhancement;
+import com.merlinkitsune.starengine.api.party.PartyApi;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -28,13 +31,15 @@ public final class Permissions {
     private static final String PERMIT_KEY = "claude_permit";
 
     private static final class Cast {
-        final ServerPlayer source;
+        final LivingEntity source;
+        final UUID ownerId;
         final boolean direct;
         final long generation, ends;
         final int level, plays;
         boolean rewarded, paid;
-        Cast(ServerPlayer p, boolean direct) {
+        Cast(LivingEntity p, boolean direct) {
             this.source = p;
+            this.ownerId = p instanceof ServerPlayer ? null : PartyApi.companionOwner(p).orElse(null);
             this.direct = direct;
             generation = TokenWallet.generation(p);
             ends = TokenWallet.now(p) + LIFETIME;
@@ -49,12 +54,19 @@ public final class Permissions {
             long now = TokenWallet.now(source);
             if (TokenWallet.clock(source, "permit.reward") > now) return;
             TokenWallet.setClock(source, "permit.reward", now + ACTIVE_INTERVAL);
-            TokenWallet.credit(source, ACTIVE_REWARD);
+            TokenWallet.creditActor(source, ACTIVE_REWARD);
+        }
+
+        private boolean sameAuthority() {
+            if (source instanceof ServerPlayer) return generation == TokenWallet.generation(source);
+            return ownerId != null && generation >= 0
+                    && ownerId.equals(PartyApi.companionOwner(source).orElse(null))
+                    && generation == TokenWallet.generation(source);
         }
 
         boolean extra() {
             return direct && TokenWallet.now(source) < ends && (paid ||
-                    generation == TokenWallet.generation(source) && TokenWallet.canPay(source, true, 0));
+                    sameAuthority() && TokenWallet.canPayActor(source, true, 0));
         }
 
         boolean outranks(Cast other) {
@@ -66,9 +78,13 @@ public final class Permissions {
     }
 
     private final Map<ServerPlayer, AiSignals.Allowance> synced = new HashMap<>();
-    private final Map<ServerPlayer, List<Cast>> granted = new HashMap<>();
+    private final Map<LivingEntity, List<Cast>> granted = new HashMap<>();
 
-    static void cast(ServerPlayer p, LivingEntity anchor, ItemStack stack) {
+    boolean hasGrant(LivingEntity target) {
+        return granted.containsKey(target);
+    }
+
+    static void cast(LivingEntity p, LivingEntity anchor, ItemStack stack) {
         Cast cast = new Cast(p, true);
         int lifetime = ClaudeSignItem.banTicks(stack);
         var targets = new LinkedHashSet<LivingEntity>();
@@ -76,9 +92,9 @@ public final class Permissions {
         targets.addAll(RadiusTargets.find(p.level(), LivingEntity.class, anchor.position(),
                 ClaudeSignItem.BAN_RADIUS, e -> e.isAlive() && !e.isSpectator()));
         for (LivingEntity target : targets) {
-            if (target instanceof ServerPlayer friend && together(p, friend)) {
-                if (AiEffect.cleanse(friend)) cast.reward();
-                get(p).permits.grant(friend, cast);
+            if ((target instanceof ServerPlayer || PlayerLikeTargets.isPlayerLike(target)) && together(p, target)) {
+                if (AiEffect.cleanse(target)) cast.reward();
+                get(p).permits.grant(target, cast);
             } else if (AiTargetSignItem.hostile(p, target)) {
                 boolean restricted = target instanceof Player || DiceKillLootHandler.isBoss(target);
                 if (restricted ? AiEffect.RESTRICT.grant(target, lifetime, 1, p)
@@ -96,13 +112,13 @@ public final class Permissions {
                 ? damage * (100 - REDUCTION_PERCENT) / 100f : damage;
     }
 
-    static ServerPlayer link(ServerPlayer issuer, ServerPlayer recipient) {
-        ServerPlayer source = bestTeammate(issuer);
+    static LivingEntity link(LivingEntity issuer, LivingEntity recipient) {
+        LivingEntity source = bestTeammate(issuer);
         if (source != null) get(issuer).permits.grant(recipient, new Cast(source, false));
         return source != null && AiEffect.PERMIT.has(recipient) ? source : null;
     }
 
-    private void grant(ServerPlayer target, Cast next) {
+    private void grant(LivingEntity target, Cast next) {
         Cast previous = current(target);
         // Keep the expiry of each source independent. A linked refresh cannot extend paid plays.
         AiEffect.PERMIT.grant(target, LIFETIME, 1, next.source);
@@ -119,7 +135,8 @@ public final class Permissions {
         return now < grant.ends && live(grant.source);
     }
 
-    private static Cast current(ServerPlayer target) {
+    private static Cast current(LivingEntity target) {
+        if (target == null || target.level().isClientSide()) return null;
         List<Cast> list = get(target).permits.granted.get(target);
         if (list == null || !live(target) || !AiEffect.PERMIT.has(target)) return null;
         long now = TokenWallet.now(target);
@@ -130,9 +147,11 @@ public final class Permissions {
         return selected;
     }
 
-    public static boolean permitted(ServerPlayer p) { return current(p) != null; }
+    public static boolean permitted(ServerPlayer p) { return permitted((LivingEntity) p); }
+    public static boolean permitted(LivingEntity p) { return current(p) != null; }
 
-    public static void usedAttack(ServerPlayer p) {
+    public static void usedAttack(ServerPlayer p) { usedAttack((LivingEntity) p); }
+    public static void usedAttack(LivingEntity p) {
         Cast c = current(p);
         if (c != null && TokenWallet.now(p) < c.ends) c.reward();
     }
@@ -146,18 +165,30 @@ public final class Permissions {
         float restored = FriendlyHealing.heal(caster, target, normal + (cast != null ? HEAL : 0));
         if (cast != null && restored > normal && TokenWallet.now(cast.source) < cast.ends) {
             cast.reward();
-            return cast.source;
+            return cast.source instanceof ServerPlayer sp ? sp : null;
         }
         return null;
     }
 
-    public static int plays(ServerPlayer p) {
+    public static boolean tryHeal(LivingEntity caster, LivingEntity target, float normal) {
+        Cast cast = caster != null && !caster.level().isClientSide() ? current(caster) : null;
+        float before = target.getHealth();
+        boolean ok = FriendlyHealing.tryHeal(caster, target, normal + (cast != null ? HEAL : 0));
+        float restored = target.getHealth() - before;
+        if (cast != null && restored > normal && TokenWallet.now(cast.source) < cast.ends) {
+            cast.reward();
+        }
+        return ok;
+    }
+
+    public static int plays(ServerPlayer p) { return plays((LivingEntity) p); }
+    public static int plays(LivingEntity p) {
         Cast c = current(p);
         return c == null ? 0 : c.plays + (c.extra() ? BOOST_PLAYS : 0);
     }
 
     /** Count other allowances first, then the level-five play, then the paid one. */
-    static boolean tryPlay(ServerPlayer p, int played, int ordinary, BooleanSupplier apply) {
+    public static boolean tryPlay(LivingEntity p, int played, int ordinary, BooleanSupplier apply) {
         if (played >= 9) return false;
         if (played < ordinary) return apply.getAsBoolean();
         Cast c = current(p);
@@ -165,12 +196,19 @@ public final class Permissions {
         boolean extra = played >= ordinary + c.plays;
         if (extra && (played >= ordinary + c.plays + BOOST_PLAYS || !c.extra())) return false;
         boolean purchase = extra && !c.paid;
-        try (var hold = purchase ? TokenWallet.reserveActive(c.source) : null) {
+        if (purchase && !(c.source instanceof ServerPlayer)) {
+            boolean ok = TokenWallet.enhanceCompanion(c.source, Enhancement.ACTIVE, apply);
+            if (!ok) return false;
+            c.paid = true;
+            c.reward();
+            return true;
+        }
+        try (var hold = purchase ? TokenWallet.reserveActive((ServerPlayer) c.source) : null) {
             if (purchase && hold == null) return false;
             if (!apply.getAsBoolean()) return false;
             if (purchase) {
                 hold.commit();
-                TokenWallet.enhanced(c.source);
+                TokenWallet.enhanced((ServerPlayer) c.source);
                 c.paid = true;
             }
             c.reward();
@@ -178,7 +216,7 @@ public final class Permissions {
         }
     }
 
-    void unequip(ServerPlayer source) {
+    void unequip(LivingEntity source) {
         List<Cast> own = granted.get(source);
         if (own == null || !own.removeIf(c -> c.source == source)) return;
         if (own.isEmpty()) {
@@ -187,7 +225,7 @@ public final class Permissions {
         } else sync(source);
     }
 
-    private void removeSource(ServerPlayer source) {
+    private void removeSource(LivingEntity source) {
         granted.entrySet().removeIf(e -> {
             if (!e.getValue().removeIf(c -> c.source == source)) return false;
             if (e.getValue().isEmpty()) return clear(e.getKey());
@@ -199,16 +237,17 @@ public final class Permissions {
         removeSource(p);
         if (granted.remove(p) != null) clear(p);
     }
-    private void sync(ServerPlayer p) {
+    private void sync(LivingEntity entity) {
+        if (!(entity instanceof ServerPlayer p)) return;
         Cast grant = current(p);
         if (grant == null) return;
         var allowance = new AiSignals.Allowance(p.getUUID(), grant.plays + (grant.extra() ? BOOST_PLAYS : 0), grant.ends);
         if (!allowance.equals(synced.put(p, allowance))) AiSignals.sync(p, allowance.plays(), allowance.until());
     }
-    private boolean clear(ServerPlayer p) {
-        if (synced.remove(p) != null) AiSignals.sync(p, 0, 0);
-        DiceCombatModifiers.setAttackPowerBonus(p, PERMIT_KEY, 0);
-        AiEffect.PERMIT.clear(p);
+    private boolean clear(LivingEntity entity) {
+        if (entity instanceof ServerPlayer p && synced.remove(p) != null) AiSignals.sync(p, 0, 0);
+        DiceCombatModifiers.setAttackPowerBonus(entity, PERMIT_KEY, 0);
+        AiEffect.PERMIT.clear(entity);
         return true;
     }
     void tick(long now) {
@@ -222,31 +261,42 @@ public final class Permissions {
         });
     }
 
-    private static ServerPlayer bestTeammate(ServerPlayer beneficiary) {
-        return online(beneficiary).stream()
-                .filter(p -> together(p, beneficiary) && active(p, ModItems.CLAUDE_SIGN.get()))
-                .min(Comparator.comparingInt((ServerPlayer p) -> SignLevelUpgrade.level(BaseSignItem.equippedSignStack(p)))
-                        .reversed().thenComparing(ServerPlayer::getUUID)).orElse(null);
+    private static LivingEntity bestTeammate(LivingEntity beneficiary) {
+        List<LivingEntity> candidates = new ArrayList<>();
+        for (ServerPlayer p : online(beneficiary)) {
+            if (together(p, beneficiary) && active(p, ModItems.CLAUDE_SIGN.get())) candidates.add(p);
+        }
+        for (LivingEntity c : trackedCompanions(beneficiary)) {
+            if (together(c, beneficiary) && active(c, ModItems.CLAUDE_SIGN.get())) candidates.add(c);
+        }
+        return candidates.stream()
+                .min(Comparator.comparingInt((LivingEntity p) -> SignLevelUpgrade.level(BaseSignItem.equippedSignStack(p)))
+                        .reversed().thenComparing(LivingEntity::getUUID)).orElse(null);
     }
 
     /** Check the raw face before applying a floor. Forced rolls bypass this method entirely. */
     public static int appeal(Player roller, int raw, IntSupplier reroll, IntUnaryOperator normal,
                              com.merlinkitsune.astral_dice.damage.DamageRuleRegistry.Hit attack) {
-        if (raw != 1 || !(roller instanceof ServerPlayer p) || !live(p)) return normal.applyAsInt(raw);
+        return appeal((LivingEntity) roller, raw, reroll, normal, attack);
+    }
+
+    public static int appeal(LivingEntity p, int raw, IntSupplier reroll, IntUnaryOperator normal,
+                             com.merlinkitsune.astral_dice.damage.DamageRuleRegistry.Hit attack) {
+        if (raw != 1 || p == null || p.level().isClientSide() || !live(p)) return normal.applyAsInt(raw);
         long now = TokenWallet.now(p);
         if (TokenWallet.clock(p, "appeal.used") > now) return normal.applyAsInt(raw);
-        ServerPlayer source = bestTeammate(p);
+        LivingEntity source = bestTeammate(p);
         if (source == null) return normal.applyAsInt(raw);
         TokenWallet.setClock(p, "appeal.used", now + APPEAL_INTERVAL);
         int roll = normal.applyAsInt(AiRules.bright(reroll.getAsInt()));
         int earned = TokenWallet.clock(source, "appeal.reward") > now ? 0 : PASSIVE_REWARD;
-        if (roll == 4 && TokenWallet.pay(source, false, earned)) {
+        if (roll == 4 && TokenWallet.payActor(source, false, earned)) {
             if (attack != null) attack.markAttackOrigin(roll);
             roll = 6;
         }
         if (earned > 0) {
             TokenWallet.setClock(source, "appeal.reward", now + APPEAL_INTERVAL);
-            TokenWallet.credit(source, earned);
+            TokenWallet.creditActor(source, earned);
         }
         return roll;
     }

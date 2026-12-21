@@ -106,17 +106,45 @@ public final class ActorCards {
         if (!commit) return result(Reason.READY);
         var handler = PlayerLikeTargets.find(actor);
         if (handler == null || !handler.ownsStack(actor, stack) || stack.isEmpty()) return result(Reason.NOT_OWNED);
+        if (before.remainingTicks() == 0
+                && !ActorCardRound.keepsGrant(ModAttachments.getEffectCardCooldownEnd(actor), level.getGameTime())) {
+            ActorCardRound.resetExpiredRound(actor);
+        }
+        int ordinary = ActorCardRound.ordinary(actor);
         // Effects can kill the caster or put a gift in the newly freed slot. Reserve before either callback.
         ItemStack payment = stack.split(1);
+        boolean regular = !card.isExclusive() && !TemporaryCardUtil.isTemporary(payment)
+                && !BaseEffectCardItem.isQuiverRefund(payment);
+        boolean damaging = BaseEffectCardItem.isDamageEffectCard(payment);
+        BlockPos resolvedPlace = place;
+        Vec3 resolvedLanding = landing;
         boolean accepted = false;
+        Reason[] outcomeBox = {Reason.REJECTED};
         try {
-            Reason outcome = execute(card, level, actor, other, payment, place, landing);
-            accepted = outcome == Reason.APPLIED || outcome == Reason.SCHEDULED;
-            if (!accepted) return result(outcome);
+            var dragonPlay = com.merlinkitsune.astral_dice.item.sign.DragonSkill.begin(
+                    actor, card.cardTypeId(), regular, damaging);
+            try {
+                accepted = com.merlinkitsune.astral_dice.item.sign.Permissions.tryPlay(
+                        actor, before.played(), ordinary, () -> {
+                            Reason outcome = execute(card, level, actor, other, payment, resolvedPlace, resolvedLanding);
+                            outcomeBox[0] = outcome;
+                            return outcome == Reason.APPLIED || outcome == Reason.SCHEDULED;
+                        });
+            } finally {
+                com.merlinkitsune.astral_dice.item.sign.DragonSkill.end(actor, dragonPlay, accepted);
+            }
+            if (!accepted) return result(outcomeBox[0]);
             if (!stack.isEmpty() && card.isExclusive() && ExclusiveCardUtil.ownerOf(stack).isEmpty())
                 ExclusiveCardUtil.setActorOwner(stack, actor);
             long ticks = ActorCardRound.commit(actor, before, card);
-            return new Result(outcome, ticks, 1);
+            CardSettlement.after("ai effect card hooks", () -> {
+                com.merlinkitsune.astral_dice.item.sign.Outsourcing.usedCard(actor);
+                if (card instanceof HamburgerCardItem || card instanceof ChocolateCakeCardItem
+                        || card instanceof DonutCardItem || card instanceof LuxuryFeastCardItem) {
+                    com.merlinkitsune.astral_dice.item.sign.Outsourcing.mealActor(actor);
+                }
+            });
+            return new Result(outcomeBox[0], ticks, 1);
         } finally {
             try {
                 if (!accepted) refund(level, actor, handler, stack, payment);
@@ -208,7 +236,7 @@ public final class ActorCards {
     }
 
     static boolean heal(LivingEntity actor, LivingEntity target, float amount) {
-        return FriendlyHealing.tryHeal(actor, target, amount);
+        return com.merlinkitsune.astral_dice.item.sign.Permissions.tryHeal(actor, target, amount);
     }
 
     private static boolean feast(LivingEntity actor, LivingEntity center, boolean commit) {

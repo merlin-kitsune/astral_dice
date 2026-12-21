@@ -51,6 +51,10 @@ public final class FriendlyHealing {
 
     /** 外包结算保留施治者和挑战进度，不发放徽章奖励，也不占用治疗触发间隔。 */
     public static float healWithoutBadge(Player giver, LivingEntity target, float amount) {
+        return healWithoutBadge((LivingEntity) giver, target, amount);
+    }
+
+    public static float healWithoutBadge(LivingEntity giver, LivingEntity target, float amount) {
         return applyHealing(giver, target, amount, false);
     }
 

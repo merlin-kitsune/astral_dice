@@ -83,7 +83,7 @@ public class LuxuryFeastCardItem extends BaseEffectCardItem {
             try {
                 return target.hurt(ModDamageTypes.cardSpell(target.level(), user instanceof Player ? null : user),
                         amount + SignLevelSixUpgrade.effectCardDamageBonus(user)
-                                + (user instanceof Player player ? com.merlinkitsune.astral_dice.item.sign.DragonSkill.shownBonus(player) : 0));
+                                + com.merlinkitsune.astral_dice.item.sign.DragonSkill.shownBonus(user));
             } finally {
                 DiceCombatEvents.endAoe();
             }

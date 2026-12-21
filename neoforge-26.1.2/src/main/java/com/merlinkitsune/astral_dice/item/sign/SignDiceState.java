@@ -107,6 +107,7 @@ public final class SignDiceState {
             ModEffectRemoval.remove(holder, ModEffects.HIRO_STEALTH);
             ModEffectRemoval.remove(holder, ModEffects.NANCY_LU_HACK);
             LinglingSignManager.clearAll(holder);
+            AiSignRuntime.unequip(holder);
             SignActiveTargetLocks.endCastsOnDiceRemoval(holder);
             ZhaoSignItem.untrackCompanion(holder);
             TeruSignItem.untrackEntityCaster(holder);
