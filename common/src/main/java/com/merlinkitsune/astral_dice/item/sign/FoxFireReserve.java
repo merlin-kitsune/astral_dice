@@ -1,22 +1,22 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.LivingEntity;
 
 /** 降神仍在别人身上时，把卸牌时剩下的狐光留给原施法记录，不能在重新装备时取回。 */
 final class FoxFireReserve {
     private FoxFireReserve() {}
 
-    private static SignActiveTargetStorage storage(Player caster) {
+    private static SignActiveTargetStorage storage(LivingEntity caster) {
         return caster.level() instanceof ServerLevel level ? SignActiveTargetStorage.find(level.getServer()) : null;
     }
 
-    private static SignActiveTargetState.Cast current(SignActiveTargetStorage storage, Player caster) {
+    private static SignActiveTargetState.Cast current(SignActiveTargetStorage storage, LivingEntity caster) {
         var cast = storage == null ? null : storage.state.get(caster.getUUID());
         return cast != null && cast.active() && TeruSignItem.SIGN_ID.equals(cast.signId()) ? cast : null;
     }
 
-    static void detach(Player caster, int amount) {
+    static void detach(LivingEntity caster, int amount) {
         var storage = storage(caster);
         var cast = current(storage, caster);
         if (cast == null || cast.reserve() >= 0 || cast.target().equals(caster.getUUID())) return;
@@ -24,12 +24,12 @@ final class FoxFireReserve {
         storage.setDirty();
     }
 
-    static int layers(Player caster) {
+    static int layers(LivingEntity caster) {
         var cast = current(storage(caster), caster);
         return cast != null && cast.reserve() >= 0 ? cast.reserve() : TeruSignItem.getLayers(caster);
     }
 
-    static void adjust(Player caster, int delta) {
+    static void adjust(LivingEntity caster, int delta) {
         var storage = storage(caster);
         var cast = current(storage, caster);
         if (cast == null) return;

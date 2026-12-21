@@ -3,6 +3,7 @@ package com.merlinkitsune.astral_dice.item.sign;
 import com.merlinkitsune.astral_dice.advancement.Attempt;
 import com.merlinkitsune.astral_dice.advancement.Adv;
 
+import com.merlinkitsune.astral_dice.combat.TeamTargets;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.effect.DragonRoarBreakEffect;
 import com.merlinkitsune.astral_dice.effect.MamushiDragonEffect;
@@ -11,9 +12,12 @@ import com.merlinkitsune.starengine.event.EffectTimerGuard;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.card.DragonCardUtil;
 import com.merlinkitsune.astral_dice.item.card.RandomCardHandler;
+import com.merlinkitsune.astral_dice.target.PlayerLikeTargets;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -22,6 +26,7 @@ import top.theillusivec4.curios.api.SlotContext;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -134,49 +139,52 @@ public class MamushiSignItem extends BaseSignItem
 
     //  觉醒层数(附件真值)
 
-    /** 玩家是否佩戴蛟龙立牌(被动/真龙形态/撕咬加成的佩戴判定) */
+    /** 玩家或类玩家实体是否佩戴蛟龙立牌(被动/真龙形态/撕咬加成的佩戴判定) */
     public static boolean isEquipped(Player player) {
-        return SignEquipCheck.isEquipped(player, ModItems.MAMUSHI_SIGN.get());
+        return isEquipped((LivingEntity) player);
+    }
+
+    public static boolean isEquipped(LivingEntity holder) {
+        return SignEquipCheck.isEquipped(holder, ModItems.MAMUSHI_SIGN.get());
     }
 
     /** 当前觉醒层数(0 起,封顶 {@link #AWAKEN_MAX};缺省 0) */
     public static int getAwakening(Player player) {
-        if (player == null) return 0;
-        return ModAttachments.getMamushiAwakening(player);
+        return getAwakening((LivingEntity) player);
     }
 
-    /**
-     * 直接写入觉醒层数(仅钳制非负;**不**钳制 {@link #AWAKEN_MAX}、**不**触发形态转换)。
-     *
-     * <p>**加层请走** {@link #addAwakening}(它施加 {@link #AWAKEN_MAX} 封顶并处理进入真龙形态的转换);
-     * 本方法只服务"归零"(卸下立牌)与需要原样落库的旁路。
-     */
+    public static int getAwakening(LivingEntity holder) {
+        if (holder == null) return 0;
+        return ModAttachments.getMamushiAwakening(holder);
+    }
+
     public static void setAwakening(Player player, int value) {
-        if (player == null || player.level().isClientSide()) return;
-        ModAttachments.setMamushiAwakening(player, value);
+        setAwakening((LivingEntity) player, value);
+    }
+
+    public static void setAwakening(LivingEntity holder, int value) {
+        if (holder == null || holder.level().isClientSide()) return;
+        ModAttachments.setMamushiAwakening(holder, value);
     }
 
     /** 真龙形态判据(锁存态):{@code 佩戴立牌 && 觉醒 >= }{@link #AWAKEN_MAX} */
     public static boolean isDragonForm(Player player) {
-        return isEquipped(player) && getAwakening(player) >= AWAKEN_MAX;
+        return isDragonForm((LivingEntity) player);
     }
 
-    /**
-     * 被动「湖沼之王」的计数入口(由唯一发牌漏斗
-     * {@code VitaminPillChipItem#giveCard(giver, receiver, card)} 的成功入包分支调用)。
-     *
-     * <p>计入条件(规格 §2.1):发牌者**佩戴着**蛟龙立牌、且受益人是**其他角色**(自己给自己不计);
-     * 同一发牌事件内按受益人去重,单次封顶 {@link #AWAKEN_GRANT_CAP_PER_EVENT} 层;
-     * 加层后立即判 {@code >= }{@link #AWAKEN_MAX} 触发 {@link #transformToDragon}。
-     *
-     * @param giver    发牌者(携带蛟龙立牌者)
-     * @param receiver 实际收到牌的玩家
-     */
+    public static boolean isDragonForm(LivingEntity holder) {
+        return isEquipped(holder) && getAwakening(holder) >= AWAKEN_MAX;
+    }
+
     public static void onCardGivenToOther(Player giver, Player receiver) {
-        onCardGivenToOther(giver, (LivingEntity) receiver);
+        onCardGivenToOther((LivingEntity) giver, (LivingEntity) receiver);
     }
 
     public static void onCardGivenToOther(Player giver, LivingEntity receiver) {
+        onCardGivenToOther((LivingEntity) giver, receiver);
+    }
+
+    public static void onCardGivenToOther(LivingEntity giver, LivingEntity receiver) {
         if (giver == null || receiver == null) return;
         if (giver.level().isClientSide() || receiver.level().isClientSide()) return;
         if (giver == receiver) return;
@@ -190,26 +198,21 @@ public class MamushiSignItem extends BaseSignItem
         addAwakening(giver, 1);
     }
 
-    /**
-     * 加层并处理"首次进入真龙形态"的转换与提示(唯一的加层出口)。
-     *
-     * <p>层数**封顶** {@link #AWAKEN_MAX}(用户需求:撕咬的加层"受 8 层上限约束";无封顶会让
-     * tooltip 显示成 {@code 9/8} / {@code 12/8})。真龙形态本身是锁存态,故封顶不影响形态判定,
-     * 撕咬加成仍按 {@code min(觉醒, }{@link #BITE_BONUS_CAP}{@code )} 实时取值。
-     *
-     * <p><b>计数器失效</b>:真龙形态成立后「觉醒」**不再累计** —— 加层入口
-     * 直接早退,值恒为 {@link #AWAKEN_MAX};形态本身是锁存态(判据 {@code >= }{@link #AWAKEN_MAX}),
-     * 故计数器失效不影响形态判定。
-     */
     public static void addAwakening(Player player, int delta) {
-        if (player == null || delta <= 0) return;
+        addAwakening((LivingEntity) player, delta);
+    }
+
+    public static void addAwakening(LivingEntity holder, int delta) {
+        if (holder == null || delta <= 0) return;
         // 真龙形态是锁存态:形态成立即表示「觉醒」计数器**已失效** ⇒ 不再累计(值恒为 AWAKEN_MAX)。
-        if (isDragonForm(player)) return;
-        setAwakening(player, Math.min(getAwakening(player) + delta, AWAKEN_MAX));
+        if (isDragonForm(holder)) return;
+        setAwakening(holder, Math.min(getAwakening(holder) + delta, AWAKEN_MAX));
         // 走到这里此前必不在形态(上方已早退)⇒ 加层后达阈值即为「首次进入」
-        if (isDragonForm(player)) {
-            sendSignActionBar(player, "msg.astral_dice.mamushi_dragon_form");
-            transformToDragon(player);
+        if (isDragonForm(holder)) {
+            if (holder instanceof Player player) {
+                sendSignActionBar(player, "msg.astral_dice.mamushi_dragon_form");
+            }
+            transformToDragon(holder);
         }
     }
 
@@ -221,18 +224,14 @@ public class MamushiSignItem extends BaseSignItem
 
     //  真龙形态:牌转换(§2.3,幂等)
 
-    /**
-     * 转换为真龙形态(幂等):把玩家的撕咬全部转成龙之咆哮(背包/副手 + 骰子卡牌栏,
-     * 骰子侧费用溢出者丢弃、绑定保留 —— 实现在 {@link DragonCardUtil#convertBiteToRoar}),
-     * 并立即补上 {@link ModEffects#MAMUSHI_DRAGON} 效果。
-     *
-     * <p>调用点:① 觉醒首次达到 {@link #AWAKEN_MAX} 的加层路径({@link #addAwakening},同时发进入形态提示);
-     * ② 立牌 tick 的幂等保底(死亡重生/重登等旁路导致"形态成立却仍有撕咬")。本方法自身**不发**提示。
-     */
     public static void transformToDragon(Player player) {
-        if (player == null || player.level().isClientSide()) return;
-        DragonCardUtil.convertBiteToRoar(player);
-        MamushiDragonEffect.refresh(player);
+        transformToDragon((LivingEntity) player);
+    }
+
+    public static void transformToDragon(LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide()) return;
+        DragonCardUtil.convertBiteToRoar(holder);
+        MamushiDragonEffect.refresh(holder);
     }
 
     //  专属战斗牌:计数 / 持有判据 / 发放(纯工具在 item/card/DragonCardUtil)
@@ -242,53 +241,70 @@ public class MamushiSignItem extends BaseSignItem
         return DragonCardUtil.countEquippedType(player, typeId);
     }
 
-    /** D1 判据:玩家主物品栏 + 双手 + 骰子卡牌栏内是否**没有任何**本模组卡牌 */
+    public static int countEquippedType(LivingEntity holder, String typeId) {
+        return DragonCardUtil.countEquippedType(holder, typeId);
+    }
+
+    /** D1 判据:主物品栏 + 双手 + 骰子卡牌栏内是否持有本模组卡牌 */
     public static boolean hasAnyCard(Player player) {
         return DragonCardUtil.hasAnyCard(player);
     }
 
-    /**
-     * 发放 {@code count} 张专属战斗牌给获得者({@code roar} 为真取龙之咆哮,否则撕咬):
-     * {@code setOwner} 绑定获得者 + 走唯一发牌漏斗(发牌者 {@code giver} 透传 ⇒ 觉醒计数)。
-     */
+    public static boolean hasAnyCard(LivingEntity holder) {
+        return DragonCardUtil.hasAnyCard(holder);
+    }
+
     public static void giveExclusiveCard(Player giver, Player receiver, boolean roar, int count) {
+        DragonCardUtil.giveExclusiveCard(giver, receiver, roar, count);
+    }
+
+    public static void giveExclusiveCard(LivingEntity giver, LivingEntity receiver, boolean roar, int count) {
         DragonCardUtil.giveExclusiveCard(giver, receiver, roar, count);
     }
 
     //  撕咬(§2.6:赐福触发计层 + 锁存加成)
 
-    /**
-     * 骰神赐福触发时调用(挂点 = {@code combat/DiceCombatEvents} 的赐福触发块):
-     * 装备中的每张撕咬 **+1 层觉醒**(裁决 2;不受 {@link #AWAKEN_GRANT_CAP_PER_EVENT} 的被动封顶约束),
-     * 并置位撕咬加成锁存 {@code mamushi_bite_bonus_active}(耐久 1 ⇒ 必须锁存,否则同一击内即失效)。
-     *
-     * <p>加层后 7 层 + 撕咬 ⇒ 8 层 ⇒ 加层路径自然触发真龙形态转换,无需特判。
-     */
     public static void onDiceBlessingTriggered(Player player) {
-        if (player == null || player.level().isClientSide()) return;
-        if (!isEquipped(player)) return;
-        int bites = countEquippedType(player, DragonCardUtil.TYPE_BITE);
+        onDiceBlessingTriggered((LivingEntity) player);
+    }
+
+    public static void onDiceBlessingTriggered(LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide()) return;
+        if (!isEquipped(holder)) return;
+        int bites = countEquippedType(holder, DragonCardUtil.TYPE_BITE);
         if (bites <= 0) return;
-        setBiteBonusActive(player, true);
-        addAwakening(player, bites);
+        setBiteBonusActive(holder, true);
+        addAwakening(holder, bites);
     }
 
     /** 骰神赐福结束时调用(挂点 = {@code DiceCombatEvents} 的赐福结束块):清除撕咬加成锁存 */
     public static void onDiceBlessingEnded(Player player) {
-        if (player == null || player.level().isClientSide()) return;
-        setBiteBonusActive(player, false);
+        onDiceBlessingEnded((LivingEntity) player);
+    }
+
+    public static void onDiceBlessingEnded(LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide()) return;
+        setBiteBonusActive(holder, false);
     }
 
     /** 撕咬加成是否处于锁存态(真值 = 附件 {@code mamushi_bite_bonus_active});由骰战攻击修饰器读取 */
     public static boolean getBiteBonusActive(Player player) {
-        if (player == null) return false;
-        return ModAttachments.isMamushiBiteBonusActive(player);
+        return getBiteBonusActive((LivingEntity) player);
+    }
+
+    public static boolean getBiteBonusActive(LivingEntity holder) {
+        if (holder == null) return false;
+        return ModAttachments.isMamushiBiteBonusActive(holder);
     }
 
     /** 写入撕咬加成锁存位 */
     public static void setBiteBonusActive(Player player, boolean value) {
-        if (player == null || player.level().isClientSide()) return;
-        ModAttachments.setMamushiBiteBonusActive(player, value);
+        setBiteBonusActive((LivingEntity) player, value);
+    }
+
+    public static void setBiteBonusActive(LivingEntity holder, boolean value) {
+        if (holder == null || holder.level().isClientSide()) return;
+        ModAttachments.setMamushiBiteBonusActive(holder, value);
     }
 
     //  龙之咆哮(§2.7:命中施加 缓慢 III + 破防)
@@ -319,13 +335,28 @@ public class MamushiSignItem extends BaseSignItem
     }
 
     @Override
+    public void handleDiceBlessingTriggered(LivingEntity actor) {
+        onDiceBlessingTriggered(actor);
+    }
+
+    @Override
     public void handleDiceBlessingEnded(Player player) {
         onDiceBlessingEnded(player);
+    }
+
+    @Override
+    public void handleDiceBlessingEnded(LivingEntity actor) {
+        onDiceBlessingEnded(actor);
     }
 
     /** 龙之咆哮：原直调前的「攻击方骰子卡牌栏装备了 dragon_roar」闸门原样保留在此。 */
     @Override
     public void handleDragonRoar(Player attacker, LivingEntity victim) {
+        handleDragonRoar((LivingEntity) attacker, victim);
+    }
+
+    @Override
+    public void handleDragonRoar(LivingEntity attacker, LivingEntity victim) {
         if (attacker == null || attacker.level().isClientSide()) return;
         if (countEquippedType(attacker, DragonCardUtil.TYPE_DRAGON_ROAR) <= 0) return;
         applyRoarDebuff(victim);
@@ -333,103 +364,86 @@ public class MamushiSignItem extends BaseSignItem
 
     //  主动「连锁反应」(非选择器类:D5;锁定复用通用 beginActiveLock 机制)
 
-    /**
-     * 主动「连锁反应」(规格 §2.4,逐字实现):
-     * <ol>
-     *   <li>自身获得 1 张专属战斗牌:真龙形态 ⇒ 龙之咆哮,否则 ⇒ 撕咬;</li>
-     *   <li>其他目标各发 1 张随机牌({@code giver} 透传 ⇒ 按受益人计觉醒);目标原本没有任何本模组
-     *       卡牌时追加 1 张(D1);</li>
-     *   <li>目标集合 = 友方队友(无队伍 ⇒ 同维度其他玩家)按距离升序取最近
-     *       {@link #ACTIVE_MAX_TARGETS} 人;真龙形态取消 {@link #ACTIVE_RANGE} 范围限制(裁决 3);
-     *       集合为空(单机无其他玩家)**不算失败**;</li>
-     * </ol>
-     *
-     * <p>形态判定在**发放开始前**做一次(D6):本次发放过程中因给牌涨到 8 层不改变本次的牌种与目标集。
-     */
     @Override
     protected InteractionResultHolder<ItemStack> handleUse(Level level, Player player, ItemStack stack) {
         if (level.isClientSide) return InteractionResultHolder.success(stack);
+        activateChainReaction(player);
+        return InteractionResultHolder.success(stack);
+    }
+
+    private static void activateChainReaction(LivingEntity wearer) {
         // D6:形态与目标集在发放开始前判定一次
-        boolean dragon = isDragonForm(player);
+        boolean dragon = isDragonForm(wearer);
         // ① 自身 1 张专属战斗牌(自己给自己不计觉醒,由漏斗侧的 giver != receiver 判定)
-        giveExclusiveCard(player, player, dragon, 1);
+        giveExclusiveCard(wearer, wearer, dragon, 1);
         // ② 其他目标:每人 1 张随机牌;原先没有任何本模组卡牌者追加 1 张
-        //    目标集合见 collectActiveTargets(严格同维度 → 排除自己 → 仅同队玩家
-        //    → 距离 ≤ 12(真龙形态不限)→ 距离升序 → 32 人上限)
-        for (Player target : collectActiveTargets(player, dragon)) {
-            // D1:判据必须在**第一次发牌之前**求值 —— 否则第一张牌只要成功入包,
-            // 后判的 !hasAnyCard(target) 就必然为 false,追加的那张只剩"第一张掉地"时才命中。
+        for (LivingEntity target : collectActiveTargets(wearer, dragon)) {
             boolean hadNoCards = !hasAnyCard(target);
-            RandomCardHandler.giveCardTo(player, target, RandomCardHandler.CardCategory.ALL);
+            RandomCardHandler.giveCardTo(wearer, target, RandomCardHandler.CardCategory.ALL);
             if (hadNoCards) {
-                RandomCardHandler.giveCardTo(player, target, RandomCardHandler.CardCategory.ALL);
+                RandomCardHandler.giveCardTo(wearer, target, RandomCardHandler.CardCategory.ALL);
             }
             // 小心思：目标佩戴金鲤立牌时，本次主动发牌使其 +1 层金鳞
             if (SouriSignItem.isEquipped(target)) {
                 int scales = SouriSignManager.getGoldScales(target);
                 SouriSignManager.addGoldScale(target);
-                if (SouriSignManager.getGoldScales(target) > scales && Adv.teammates(player, target))
+                if (wearer instanceof Player player && target instanceof Player targetPlayer
+                        && SouriSignManager.getGoldScales(target) > scales && Adv.teammates(player, targetPlayer)) {
                     Attempt.current(player, "scales").targets.add(target.getUUID());
+                }
             }
         }
-        return InteractionResultHolder.success(stack);
     }
 
-    /** 同维度在线队友按距离及 UUID 排序，真龙形态只解除距离限制。 */
-    private static List<Player> collectActiveTargets(Player wearer, boolean dragon) {
-        List<Player> candidates = PartyRelations.collectTeamPlayers(wearer);
+    /** 同维度在线队友与已注册友方随从按距离及 UUID 排序，真龙形态只解除距离限制。 */
+    private static List<LivingEntity> collectActiveTargets(LivingEntity wearer, boolean dragon) {
+        LinkedHashMap<UUID, LivingEntity> candidates = new LinkedHashMap<>();
+        for (Player p : TeamTargets.collectTeamPlayers(wearer)) {
+            if (p != null && p != wearer && p.isAlive() && p.level() == wearer.level()) {
+                candidates.putIfAbsent(p.getUUID(), p);
+            }
+        }
+        if (wearer.level() instanceof ServerLevel serverLevel) {
+            for (Entity entity : serverLevel.getAllEntities()) {
+                if (entity instanceof LivingEntity living && !(living instanceof Player)
+                        && living != wearer && living.isAlive()
+                        && PlayerLikeTargets.isPlayerLike(living)
+                        && TeamTargets.isFriendly(wearer, living)) {
+                    candidates.putIfAbsent(living.getUUID(), living);
+                }
+            }
+        }
         double range = SignSkillUpgrade.MAMUSHI_MORTAL_RANGE.value(wearer, (int) ACTIVE_RANGE);
         double rangeSqr = range * range;
-        List<Player> sorted = candidates.stream()
-                .distinct()
-                .filter(p -> p != wearer && p.isAlive())                    // ② 排除自己
-                .filter(p -> p.level() == wearer.level())                   // ① 严格同维度
-                .filter(p -> dragon || p.distanceToSqr(wearer) <= rangeSqr) // ④ 距离过滤(真龙形态不限)
-                .sorted(Comparator.comparingDouble((Player p) -> p.distanceToSqr(wearer))  // ⑤ 距离升序
-                        .thenComparing((Player p) -> p.getUUID().toString()))              //   平局按 UUID
+        List<LivingEntity> sorted = candidates.values().stream()
+                .filter(e -> dragon || e.distanceToSqr(wearer) <= rangeSqr)
+                .sorted(Comparator.comparingDouble((LivingEntity e) -> e.distanceToSqr(wearer))
+                        .thenComparing((LivingEntity e) -> e.getUUID().toString()))
                 .toList();
-        return sorted.size() > ACTIVE_MAX_TARGETS                                  // ⑥ 截断(排序之后)
+        return sorted.size() > ACTIVE_MAX_TARGETS
                 ? new ArrayList<>(sorted.subList(0, ACTIVE_MAX_TARGETS))
                 : sorted;
     }
 
     //  立牌 tick(形态效果维护 + 锁存兜底 + 批次清理)
 
-    /**
-     * 立牌 tick(服务端;仅佩戴期间):
-     * <ol>
-     *   <li>真龙形态成立 ⇒ {@link MamushiDragonEffect#refresh}(每 tick 续期);不成立 ⇒ {@code remove}
-     *       (条件消失立刻摘下图标);</li>
-     *   <li>形态成立时每秒做一次幂等转换保底(死亡重生/重登等旁路可能留下撕咬);</li>
-     *   <li>兜底清锁存:已无骰神赐福却仍锁存撕咬加成 ⇒ 清(赐福结束钩子未覆盖的旁路,如死亡/重登);</li>
-     *   <li>惰性清理过旧的发牌批次。</li>
-     * </ol>
-     */
     @Override
     protected void onCurioTick(SlotContext slotContext, ItemStack stack) {
-        if (!(slotContext.entity() instanceof Player player)) return;
-        if (player.level().isClientSide()) return;
-        long now = player.level().getGameTime();
-        if (isDragonForm(player)) {
-            MamushiDragonEffect.refresh(player);
-            // 幂等保底:形态成立却仍有撕咬(旁路)⇒ 转换;每 20 tick 检查一次即可(转换本身幂等且廉价)
-            if (now % 20L == 0L) transformToDragon(player);
+        LivingEntity holder = slotContext.entity();
+        if (holder == null || holder.level().isClientSide()) return;
+        long now = holder.level().getGameTime();
+        if (isDragonForm(holder)) {
+            MamushiDragonEffect.refresh(holder);
+            if (now % 20L == 0L) transformToDragon(holder);
         } else {
-            MamushiDragonEffect.remove(player);
+            MamushiDragonEffect.remove(holder);
         }
-        if (!player.hasEffect(ModEffects.DICE_BLESSING) && getBiteBonusActive(player)) {
-            setBiteBonusActive(player, false);
+        if (!holder.hasEffect(ModEffects.DICE_BLESSING) && getBiteBonusActive(holder)) {
+            setBiteBonusActive(holder, false);
         }
         cleanupBatches(now);
     }
 
-    /**
-     * 卸下立牌(仅"玩家有意卸除"时到达,见 {@code BaseSignItem#onUnequip}):
-     * 觉醒归零(D4:只有卸下立牌才归零)、清撕咬加成锁存、移除真龙形态效果、清本人的发牌批次。
-     *
-     * <p>**有意不清** {@code sign_active_cooldown_end}:
-     * 冷却为玩家级,既有口径是"不随立牌装卸重置"(规格 §2.5)。
-     */
     @Override
     protected void clearSignData(Player player, ItemStack stack) {
         super.clearSignData(player, stack);
@@ -437,10 +451,23 @@ public class MamushiSignItem extends BaseSignItem
         setBiteBonusActive(player, false);
         MamushiDragonEffect.remove(player);
         GIVE_BATCH.remove(player.getUUID());
-    
-}
+    }
+
     @Override
-    protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
-        return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.deny("mamushi", owner, "needs_player_card_channel");
+    public void clearEntitySignData(LivingEntity holder, ItemStack stack) {
+        super.clearEntitySignData(holder, stack);
+        if (!holder.isDeadOrDying()) {
+            setAwakening(holder, 0);
+        }
+        setBiteBonusActive(holder, false);
+        MamushiDragonEffect.remove(holder);
+        GIVE_BATCH.remove(holder.getUUID());
+    }
+
+    @Override
+    protected boolean activateForEntity(LivingEntity owner) {
+        if (owner == null || owner.level().isClientSide() || !isEquipped(owner)) return false;
+        activateChainReaction(owner);
+        return SignEntitySkills.ok("mamushi", owner, 0);
     }
 }

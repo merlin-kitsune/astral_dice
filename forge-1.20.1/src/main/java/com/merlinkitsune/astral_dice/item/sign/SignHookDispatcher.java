@@ -93,9 +93,13 @@ public final class SignHookDispatcher {
 
     /** 骰神赐福触发（蛟龙：觉醒加层 / 锁存撕咬加成）。 */
     public static void fireDiceBlessingTriggered(Player player) {
-        forEachSign(player, sign -> {
+        fireDiceBlessingTriggered((LivingEntity) player);
+    }
+
+    public static void fireDiceBlessingTriggered(LivingEntity actor) {
+        forEachSign(actor, sign -> {
             if (sign instanceof SignHooks.BiteBlessingTrigger hook) {
-                hook.handleDiceBlessingTriggered(player);
+                hook.handleDiceBlessingTriggered(actor);
             }
         });
     }
@@ -115,9 +119,13 @@ public final class SignHookDispatcher {
 
     /** 骰点定稿（风水师：1 ⇒ 符卡-祸 / 6 ⇒ 符卡-福）。 */
     public static void fireDiceJudgmentRoll(Player player, int dice) {
-        forEachSign(player, sign -> {
+        fireDiceJudgmentRoll((LivingEntity) player, dice);
+    }
+
+    public static void fireDiceJudgmentRoll(LivingEntity actor, int dice) {
+        forEachSign(actor, sign -> {
             if (sign instanceof SignHooks.DiceJudgmentRoll hook) {
-                hook.handleDiceRollResult(player, dice);
+                hook.handleDiceRollResult(actor, dice);
             }
         });
     }
@@ -151,6 +159,10 @@ public final class SignHookDispatcher {
 
     /** 命中时施加龙之咆哮减益（蛟龙）。 */
     public static void fireDragonRoar(Player attacker, LivingEntity victim) {
+        fireDragonRoar((LivingEntity) attacker, victim);
+    }
+
+    public static void fireDragonRoar(LivingEntity attacker, LivingEntity victim) {
         forEachSign(attacker, sign -> {
             if (sign instanceof SignHooks.DragonRoar hook) {
                 hook.handleDragonRoar(attacker, victim);

@@ -860,18 +860,17 @@ public final class DiceCombatModifiers {
         // (见 item/sign/TeruSignItem#tickCasterSide):目标效果结束/死亡/登出 ⇒ 同 tick 归 0,不留残留。
         // 防御加成同源,但走真实护甲(setDefenseArmorBonus),不在攻击修饰器内。
         BUILTIN_ATTACK_MODIFIERS.add((ctx, ap) -> {
-            if (skipOnClient(ctx)) return ap;
-            return ap + (ctx.attacker instanceof Player __pg && CurioSlotUtil.hasDiceEquipped(__pg)
-                    ? ModAttachments.getTeruAtkBonusCache(__pg) : 0);
+            if (ctx.attacker == null || skipOnClient(ctx)) return ap;
+            return ap + (CurioSlotUtil.hasDiceEquipped(ctx.attacker)
+                    ? ModAttachments.getTeruAtkBonusCache(ctx.attacker) : 0);
         });
 
         // === 内置:蛟龙立牌(mamushi)「真龙形态」—— 觉醒 ≥ 8 层且佩戴立牌 ⇒ 攻击力 +5 ===
-        // 实时谓词:判据 = isEquipped(p) && getAwakening(p) >= AWAKEN_MAX,不落地任何状态
+        // 实时谓词:判据 = isEquipped(e) && getAwakening(e) >= AWAKEN_MAX,不落地任何状态
         // (卸下立牌/觉醒归零当刻立即失效)。
         BUILTIN_ATTACK_MODIFIERS.add((ctx, ap) -> {
-            if (skipOnClient(ctx)) return ap;
-            if (!(ctx.attacker instanceof Player __p1)
-                    || !com.merlinkitsune.astral_dice.item.sign.MamushiSignItem.isDragonForm(__p1)) return ap;
+            if (ctx.attacker == null || skipOnClient(ctx)) return ap;
+            if (!com.merlinkitsune.astral_dice.item.sign.MamushiSignItem.isDragonForm(ctx.attacker)) return ap;
             return ap + com.merlinkitsune.astral_dice.item.sign.MamushiSignItem.DRAGON_FORM_ATTACK_BONUS;
         });
 
@@ -879,11 +878,10 @@ public final class DiceCombatModifiers {
         // 锁存口径:触发赐福时有装备撕咬(bite_bonus_active)且此刻仍在骰神赐福内 ⇒ +min(觉醒, 4);
         // 层数变化立即体现、赐福结束即失效(清锁存在 onDiceBlessingExpired / 立牌 tick 兜底)。
         BUILTIN_ATTACK_MODIFIERS.add((ctx, ap) -> {
-            if (skipOnClient(ctx)) return ap;
-            if (!(ctx.attacker instanceof Player __p2)
-                    || !com.merlinkitsune.astral_dice.item.sign.MamushiSignItem.getBiteBonusActive(__p2)) return ap;
+            if (ctx.attacker == null || skipOnClient(ctx)) return ap;
+            if (!com.merlinkitsune.astral_dice.item.sign.MamushiSignItem.getBiteBonusActive(ctx.attacker)) return ap;
             if (!ctx.attacker.hasEffect(ModEffects.DICE_BLESSING.get())) return ap;
-            int awakening = com.merlinkitsune.astral_dice.item.sign.MamushiSignItem.getAwakening(__p2);
+            int awakening = com.merlinkitsune.astral_dice.item.sign.MamushiSignItem.getAwakening(ctx.attacker);
             return ap + Math.min(awakening, com.merlinkitsune.astral_dice.item.sign.MamushiSignItem.BITE_BONUS_CAP);
         });
 
@@ -950,10 +948,27 @@ public final class DiceCombatModifiers {
      * HUD 攻击力条要的是**不含武器**的版本 ⇒ 用 {@link #attackPowerDisplayOf}。
      */
     public static int attackPowerOf(LivingEntity entity) {
+        if (entity == null) return 0;
         if (entity instanceof Player player) return attackPowerOf(player);
         var attribute = diceAttackAttribute(entity, entity.getAttribute(Attributes.ATTACK_DAMAGE));
-        return (int) Math.max(0, Math.floor(com.merlinkitsune.starengine.combat.TargetBattleStats.baseAttack(entity)
-                + attribute.base() + attribute.astral() + attribute.statusBonus()));
+        double base = com.merlinkitsune.starengine.combat.TargetBattleStats.baseAttack(entity)
+                + attribute.base() + attribute.astral() + attribute.statusBonus();
+        if (CurioSlotUtil.hasDiceEquipped(entity)) {
+            ItemStack diceStack = equippedPowerDice(entity);
+            WeaponEnhancement enhancement = powerEnhancement(diceStack);
+            ItemStack misaki = SignEquipCheck.findActiveSign(entity, ModItems.MISAKI_SIGN.get());
+            int misakiStacks = misaki.isEmpty() ? 0 : ModDataComponents.MISAKI_SIGN_STACKS.getOrDefault(misaki, 0);
+            boolean misakiBurst = !misaki.isEmpty() && entity.hasEffect(ModEffects.MISAKI_BURST.get());
+            DiceCombatContext ctx = new DiceCombatContext(
+                    entity, entity, null, 0, diceStack, enhancement, false,
+                    misakiBurst, enhancement.starLevel(), misakiStacks);
+            ctx.displaySnapshot = entity.level().isClientSide();
+            base = builtinAttackPower(ctx, base);
+            for (AttackPowerModifier modifier : attackModifiers()) {
+                base = modifier.apply(ctx, base);
+            }
+        }
+        return (int) Math.max(0, Math.floor(base));
     }
 
     public static int defensePowerOf(LivingEntity entity) {
@@ -979,8 +994,8 @@ public final class DiceCombatModifiers {
                 playerBaseAttackDamage(player), true));
     }
 
-    private static ItemStack equippedPowerDice(Player player) {
-        var curios = CuriosCompat.getCuriosInventory(player);
+    private static ItemStack equippedPowerDice(LivingEntity holder) {
+        var curios = CuriosCompat.getCuriosInventory(holder);
         if (curios.isEmpty()) return ItemStack.EMPTY;
         return curios.get().findFirstCurio(com.merlinkitsune.astral_dice.item.dice.DiceCurioItem::isDiceItem)
                 .map(result -> result.stack()).orElse(ItemStack.EMPTY);

@@ -50,6 +50,16 @@ public final class ActorSigns {
             return skill == null ? null : new Ability(Aim.ENTITY, Optional.of(TargetType.PLAYER_OR_REGISTERED),
                     true, skill.radius());
         }
+        if (sign instanceof ZhaoSignItem) {
+            var skill = com.merlinkitsune.starengine.target.TargetSelectionRegistry.get(ZhaoSignItem.ACTION_ID);
+            return skill == null ? null : new Ability(Aim.ENTITY, Optional.of(TargetType.PLAYER_OR_REGISTERED),
+                    true, skill.radius());
+        }
+        if (sign instanceof TeruSignItem) {
+            var skill = com.merlinkitsune.starengine.target.TargetSelectionRegistry.get(TeruSignItem.ACTION_ID);
+            return skill == null ? null : new Ability(Aim.ENTITY, Optional.of(TargetType.PLAYER_OR_REGISTERED),
+                    false, skill.radius());
+        }
         if (sign instanceof DorothySignItem) {
             var skill = com.merlinkitsune.starengine.target.TargetSelectionRegistry.get(DorothySignItem.ACTION_ID);
             return skill == null ? null : new Ability(Aim.ENTITY, Optional.of(TargetType.PLAYER_OR_REGISTERED),
@@ -60,7 +70,8 @@ public final class ActorSigns {
                 || sign instanceof HannaSignItem || sign instanceof AmeSignItem
                 || sign instanceof KomachiSignItem || sign instanceof FenSignItem
                 || sign instanceof PandamanSignItem || sign instanceof SherrySignItem
-                || sign instanceof LinglingSignItem || sign instanceof MimiSignItem)
+                || sign instanceof LinglingSignItem || sign instanceof MimiSignItem
+                || sign instanceof MamushiSignItem || sign instanceof KangelSignItem)
             return new Ability(Aim.SELF, Optional.empty(), true, 0);
         return null;
     }
@@ -160,7 +171,9 @@ public final class ActorSigns {
         long stored = ModAttachments.actorDeadline(actor, id);
         if (stored >= 0) return true;
         if (sign instanceof KomachiSignItem) KomachiSignItem.reconcileActorLock(actor);
-        if (!(sign instanceof KomachiSignItem) && sign.actorLockTicks(actor) > 0) {
+        String signId = BuiltInRegistries.ITEM.getKey(sign).toString();
+        boolean targetLocked = SignActiveTargetLocks.tracks(signId);
+        if (!(sign instanceof KomachiSignItem) && !targetLocked && sign.actorLockTicks(actor) > 0) {
             var action = Tier1SignLogic.reconcileSignAbsence(
                     SignEquipCheck.isEquipped(actor, sign),
                     SignEquipCheck.hasSign(actor, sign));
@@ -170,7 +183,12 @@ public final class ActorSigns {
                 sign.clearEntitySignData(actor, ItemStack.EMPTY);
             }
         }
-        long deadline = afterEffect(stored, sign.actorLockTicks(actor), actor.level().getGameTime());
+        int lockTicks = sign.actorLockTicks(actor);
+        long now = actor.level().getGameTime();
+        long endTick = targetLocked && lockTicks <= 0
+                ? SignActiveTargetLocks.consumeEndTime(actor, signId, now)
+                : now;
+        long deadline = afterEffect(stored, lockTicks, endTick);
         if (deadline < 0) return false;
         actor.getPersistentData().putLong(id, deadline);
         return true;
@@ -187,7 +205,9 @@ public final class ActorSigns {
                 (BaseSignItem) ModItems.KOMACHI_SIGN.get(),
                 (BaseSignItem) ModItems.FEN_SIGN.get(),
                 (BaseSignItem) ModItems.NANCY_LU_SIGN.get(),
-                (BaseSignItem) ModItems.LINGLING_SIGN.get());
+                (BaseSignItem) ModItems.LINGLING_SIGN.get(),
+                (BaseSignItem) ModItems.ZHAO_SIGN.get(),
+                (BaseSignItem) ModItems.TERU_SIGN.get());
     }
 
     public static void resume(LivingEntity actor) {
@@ -195,6 +215,28 @@ public final class ActorSigns {
         if (actor instanceof net.minecraft.world.entity.player.Player || actor.level().isClientSide()) return;
         if (SherrySignItem.isEquipped(actor)) {
             SherrySignItem.trackCompanion(actor);
+        }
+        if (ZhaoSignItem.isEquipped(actor)) {
+            ZhaoSignItem.trackCompanion(actor);
+        }
+        if (TeruSignItem.isEquipped(actor) || ModAttachments.getTeruDescentTarget(actor).isPresent()
+                || ModAttachments.getTeruAtkBonusCache(actor) != 0) {
+            TeruSignItem.trackEntityCaster(actor);
+        }
+        if (KangelSignItem.wearsSignFor(actor)) {
+            KangelSignItem.trackCompanion(actor);
+        }
+        if (AmeSignItem.wearsSign(actor)) {
+            AmeSignItem.trackCompanion(actor);
+        }
+        if (ModAttachments.isZhaoBlessingActive(actor)) {
+            ZhaoSignItem.trackEntityBlessing(actor);
+        }
+        if (ModAttachments.getTeruDescentCaster(actor).isPresent()) {
+            TeruSignItem.trackEntityDescent(actor);
+        }
+        if (com.merlinkitsune.astral_dice.item.card.HuoCardItem.count(actor) > 0) {
+            com.merlinkitsune.astral_dice.item.card.HuoCardItem.trackEntity(actor);
         }
         if (com.merlinkitsune.astral_dice.item.RenShieldManager.isShielded(actor)) {
             com.merlinkitsune.astral_dice.item.RenShieldManager.trackEntity(actor);
@@ -281,6 +323,11 @@ public final class ActorSigns {
             return result(Reason.INVALID_TARGET);
         if (sign instanceof MegasSignItem && MegasSignItem.countHandCards(actor) < MegasSignItem.MIN_CARDS_TO_ACTIVATE)
             return result(Reason.LIMIT);
+        if (sign instanceof ZhaoSignItem && SignActiveTargetLocks.hasOtherActiveCast(actor, ZhaoSignItem.SIGN_ID))
+            return result(Reason.REJECTED);
+        if (sign instanceof TeruSignItem && (SignActiveTargetLocks.hasOtherActiveCast(actor, TeruSignItem.SIGN_ID)
+                || !TeruSignItem.canCastDescent(actor, other)))
+            return result(Reason.REJECTED);
         if (sign instanceof DorothySignItem) {
             if (other == actor || !com.merlinkitsune.astral_dice.target.PlayerLikeTargets.isPlayerLike(other)
                     || other.level() != actor.level())
@@ -341,6 +388,17 @@ public final class ActorSigns {
         else if (sign instanceof HaiqingSignItem) applied = HaiqingSignItem.applyWeakMark(actor, other);
         else if (sign instanceof BonnieSignItem) applied = BonnieSignItem.castUndercover(actor, other);
         else if (sign instanceof RenSignItem) applied = RenSignItem.activateAt(actor, other);
+        else if (sign instanceof ZhaoSignItem) {
+            if (ModItems.TERU_SIGN.get() instanceof BaseSignItem teru && ModAttachments.actorDeadline(actor, key(teru)) < 0) {
+                unlock(actor, teru);
+            }
+            applied = ZhaoSignItem.applyBlessing(actor, other);
+        } else if (sign instanceof TeruSignItem) {
+            if (ModItems.ZHAO_SIGN.get() instanceof BaseSignItem zhao && ModAttachments.actorDeadline(actor, key(zhao)) < 0) {
+                unlock(actor, zhao);
+            }
+            applied = TeruSignItem.castDescent(actor, other);
+        }
         else if (sign instanceof NancyLuSignItem) applied = NancyLuSignItem.activateAt(actor, other);
         else if (sign instanceof DorothySignItem) applied = DorothySignItem.activateAt(actor, other);
         else applied = sign.activateForEntity(actor);

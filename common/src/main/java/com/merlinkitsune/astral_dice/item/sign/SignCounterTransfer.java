@@ -140,7 +140,11 @@ public final class SignCounterTransfer {
                 || SykesSignItem.class.isAssignableFrom(signClass)
                 || BonnieSignItem.class.isAssignableFrom(signClass)
                 || MimiSignItem.class.isAssignableFrom(signClass)
-                || MegasSignItem.class.isAssignableFrom(signClass);
+                || MegasSignItem.class.isAssignableFrom(signClass)
+                || ZhaoSignItem.class.isAssignableFrom(signClass)
+                || TeruSignItem.class.isAssignableFrom(signClass)
+                || MamushiSignItem.class.isAssignableFrom(signClass)
+                || KangelSignItem.class.isAssignableFrom(signClass);
     }
 
     private static boolean isDirectCleanupSign(BaseSignItem sign) {
@@ -151,8 +155,12 @@ public final class SignCounterTransfer {
         if (wearer == null || wearer.level().isClientSide() || stack == null || stack.isEmpty()) return;
         if (!(stack.getItem() instanceof BaseSignItem)) return;
         TRACKED_WEARERS.put(stack, new WeakReference<>(wearer));
-        if (!(wearer instanceof Player) && stack.getItem() instanceof SherrySignItem) {
-            SherrySignItem.trackCompanion(wearer);
+        if (!(wearer instanceof Player)) {
+            if (stack.getItem() instanceof SherrySignItem) SherrySignItem.trackCompanion(wearer);
+            if (stack.getItem() instanceof ZhaoSignItem) ZhaoSignItem.trackCompanion(wearer);
+            if (stack.getItem() instanceof TeruSignItem) TeruSignItem.trackEntityCaster(wearer);
+            if (stack.getItem() instanceof KangelSignItem) KangelSignItem.trackCompanion(wearer);
+            if (stack.getItem() instanceof AmeSignItem) AmeSignItem.trackCompanion(wearer);
         }
     }
 
@@ -219,6 +227,9 @@ public final class SignCounterTransfer {
         }
         if (sign instanceof MimiSignItem) {
             com.merlinkitsune.astral_dice.item.dice.DiceCurioItem.refreshChipSlotCountForEntity(holder);
+        }
+        if (sign instanceof KangelSignItem || sign instanceof AmeSignItem) {
+            KangelSignItem.refreshTeamDefense(holder);
         }
     }
 

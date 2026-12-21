@@ -86,6 +86,7 @@ public final class ChipDamageHandler {
                         cut += SherrySignItem.getLayers(entity);
                     }
                     cut += SherrySignItem.guardianReductionFor(entity);
+                    cut += KangelSignItem.fanDamageReduction(entity, event.getSource());
                     if (entity.hasEffect(ModEffects.HOLY_SWORD_GUARD.get())) cut += HOLY_SWORD_REDUCTION;
                     if (cut > 0.0F) event.setAmount(Math.max(0.0F, event.getAmount() - cut));
                 }

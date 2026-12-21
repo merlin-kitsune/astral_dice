@@ -956,9 +956,22 @@ public class DiceCombatEvents {
         boolean opposed = hit.isDiceBattle();
         boolean defenderUsesEquipment = hit.defenderUsesEquipment();
         ItemStack equippedDefenderDie = opposed ? findEquippedDefenseDie(target, defenderUsesEquipment) : ItemStack.EMPTY;
+        boolean mobFenSplash = false;
+        if (opposed && hasAttackDie && !mob.level().isClientSide()
+                && !mob.hasEffect(ModEffects.DICE_BLESSING) && isBlessingTarget(target, mob)) {
+            if (mob.addEffect(new MobEffectInstance(ModEffects.DICE_BLESSING,
+                    AstralGameplayConstants.DICE_BLESSING_DURATION_TICKS, 0, false, false, true))) {
+                mobFenSplash = SignHookDispatcher.fireBlessingTriggered(mob);
+                SignHookDispatcher.fireDiceBlessingTriggered(mob);
+                attackerDie = equippedDie.copy();
+            }
+        }
         int mobRoll = opposed ? battleAttackRoll(hit, target, equippedDefenderDie) : 0;
         hit.commitRollEffects();
         if (opposed && hasAttackDie && !mob.level().isClientSide()) {
+            if (com.merlinkitsune.astral_dice.item.sign.ZhaoSignItem.tryClaimDiceJudgment(mob)) {
+                SignHookDispatcher.fireDiceJudgmentRoll(mob, hit.paidSix() ? 4 : mobRoll);
+            }
             SignHookDispatcher.fireDiceRollResult(mob, hit.paidSix() ? 4 : mobRoll);
             if (mobRoll == 6 && !hit.paidSix() && SignEquipCheck.isEquipped(mob, ModItems.HAIQING_SIGN.get())) {
                 com.merlinkitsune.astral_dice.item.sign.HaiqingSignItem.giveCoins(mob, 6);
@@ -1018,9 +1031,6 @@ public class DiceCombatEvents {
         double defense;
         if (opposed) {
             mobAttack = finishDiceAttack(attackContext, statContext, mobAttack, 1.0);
-            if (attackContext != null && attackerEnh != null && !attackerEnh.appliedStones().isEmpty()) {
-                consumeAttackCardDurabilityOnce(mob, equippedDie, attackerEnh, true);
-            }
             var defenseContext = attackContext != null ? attackContext : new DiceCombatContext(
                     mob, target, null, mobRoll, ItemStack.EMPTY, WeaponEnhancement.EMPTY, false, false, 0, 0);
             // 嵌套命中可能在攻击钩子中消耗防御牌。骰子已经选定，牌的耐久从实际栈读取。
@@ -1059,27 +1069,26 @@ public class DiceCombatEvents {
             return;
         }
         int g6ExtraSettled = settleExtraAttackDamage(mob, target, attackContext, statusBonus);
+        if (!mob.level().isClientSide()) {
+            SignHookDispatcher.fireDragonRoar(mob, target);
+        }
         // 防御牌耐久只在骰战中扣除。
         DefenseCards.wear(target, equippedDefenderDie);
-        // 骰战参与者同样触发骰神赐福,加在参与者**自己**身上;
-        //   触发条件与效果参数沿用玩家侧(带骰 && 未持有 && isBlessingTarget),但不跑玩家专属筹码/立牌/附件标记。
-        if (hasAttackDie && !mob.hasEffect(ModEffects.DICE_BLESSING) && isBlessingTarget(target, mob)) {
-            if (mob.addEffect(new MobEffectInstance(ModEffects.DICE_BLESSING,
-                    AstralGameplayConstants.DICE_BLESSING_DURATION_TICKS, 0, false, false, true))) {
-                boolean mobFenSplash = SignHookDispatcher.fireBlessingTriggered(mob);
-                if (mobFenSplash && !mob.level().isClientSide()) {
-                    SignHookDispatcher.fireSplashCost(mob);
-                    settleFenSplash(mob, target, finalDmg, false);
-                }
-            }
+        if (mobFenSplash && !mob.level().isClientSide()) {
+            SignHookDispatcher.fireSplashCost(mob);
+            settleFenSplash(mob, target, finalDmg, false);
+        }
+        if (!mob.level().isClientSide() && attackContext != null && attackerEnh != null && !attackerEnh.appliedStones().isEmpty()) {
+            consumeAttackCardDurabilityOnce(mob, equippedDie, attackerEnh, true);
         }
 
         float primaryDamage = finalDmg;
+        ItemStack resolvedAttackerDie = attackerDie;
         int starLevel = attackContext == null || attackContext.enhancement == null
                 ? 0 : attackContext.enhancement.starLevel();
         hit.deferHealthDamageEffects(landing -> {
             CombatResolutionListeners.fire(new CombatResolutionView(mob, target, primaryDamage, landing,
-                    g6ExtraSettled, attackerDie, starLevel));
+                    g6ExtraSettled, resolvedAttackerDie, starLevel));
         });
     }
 

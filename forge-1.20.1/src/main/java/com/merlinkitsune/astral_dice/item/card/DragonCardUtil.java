@@ -1,17 +1,27 @@
 package com.merlinkitsune.astral_dice.item.card;
 
+import com.merlinkitsune.astral_dice.apiimpl.ActorAuthority;
 import com.merlinkitsune.astral_dice.combat.CardRegistry;
 import com.merlinkitsune.astral_dice.component.AppliedStone;
 import com.merlinkitsune.astral_dice.component.ModDataComponents;
 import com.merlinkitsune.astral_dice.component.WeaponEnhancement;
+import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.chip.VitaminPillChipItem;
+import com.merlinkitsune.astral_dice.item.dice.DiceCurioItem;
+import com.merlinkitsune.astral_dice.target.PlayerLikeTargets;
+import net.minecraft.world.Containers;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -60,23 +70,43 @@ public final class DragonCardUtil {
      * ⚠️ 1.20.1 的 {@code Inventory#getContainerSize()} 含护甲与副手槽 ⇒ **不得**用它遍历。
      */
     public static boolean hasAnyCardInInventory(Player player) {
-        if (player == null) return false;
-        for (ItemStack s : player.getInventory().items) {
-            if (ModItems.isCardItem(s)) return true;
+        return hasAnyCardInInventory((LivingEntity) player);
+    }
+
+    public static boolean hasAnyCardInInventory(LivingEntity holder) {
+        if (holder == null) return false;
+        if (holder instanceof Player player) {
+            for (ItemStack s : player.getInventory().items) {
+                if (ModItems.isCardItem(s)) return true;
+            }
+            return false;
+        }
+        var handler = PlayerLikeTargets.find(holder);
+        if (handler == null) return false;
+        for (ItemStack s : handler.inventory(holder)) {
+            if (s != null && !s.isEmpty() && ModItems.isCardItem(s)) return true;
         }
         return false;
     }
 
     /** 玩家**双手**(主手 + 副手)里是否存在本模组的任意卡牌 */
     public static boolean hasAnyCardInHands(Player player) {
-        if (player == null) return false;
-        return ModItems.isCardItem(player.getMainHandItem())
-                || ModItems.isCardItem(player.getOffhandItem());
+        return hasAnyCardInHands((LivingEntity) player);
+    }
+
+    public static boolean hasAnyCardInHands(LivingEntity holder) {
+        if (holder == null) return false;
+        return ModItems.isCardItem(holder.getMainHandItem())
+                || ModItems.isCardItem(holder.getOffhandItem());
     }
 
     /** 玩家**骰子卡牌栏**已装配的卡牌张数(全部类型;专属牌同样计入)。{@code null} 项不计。 */
     public static int countEquippedCards(Player player) {
-        return equippedStones(player).size();
+        return countEquippedCards((LivingEntity) player);
+    }
+
+    public static int countEquippedCards(LivingEntity holder) {
+        return equippedStones(holder).size();
     }
 
     /**
@@ -87,9 +117,13 @@ public final class DragonCardUtil {
      * (背包里没装配的牌不算),与 {@code NardisSignItem#countStones} 的口径一致。
      */
     public static int countEquippedType(Player player, String typeId) {
+        return countEquippedType((LivingEntity) player, typeId);
+    }
+
+    public static int countEquippedType(LivingEntity holder, String typeId) {
         if (typeId == null) return 0;
         int count = 0;
-        for (AppliedStone stone : equippedStones(player)) {
+        for (AppliedStone stone : equippedStones(holder)) {
             if (stone != null && !stone.deferred() && typeId.equals(stone.type())) count++;
         }
         return count;
@@ -97,8 +131,14 @@ public final class DragonCardUtil {
 
     /** 玩家当前佩戴骰子的 {@code appliedStones}(无骰子 ⇒ 空表;过滤 null 项) */
     public static List<AppliedStone> equippedStones(Player player) {
-        if (player == null) return List.of();
-        ItemStack dice = TemporaryCardUtil.findEquippedDice(player);
+        return equippedStones((LivingEntity) player);
+    }
+
+    public static List<AppliedStone> equippedStones(LivingEntity holder) {
+        if (holder == null) return List.of();
+        ItemStack dice = holder instanceof Player player
+                ? TemporaryCardUtil.findEquippedDice(player)
+                : CurioSlotUtil.findFirstCurioMatching(holder, DiceCurioItem::isDiceItem);
         if (dice.isEmpty()) return List.of();
         WeaponEnhancement enh = ModDataComponents.WEAPON_ENHANCEMENT.getOrDefault(dice, WeaponEnhancement.EMPTY);
         List<AppliedStone> stones = enh.appliedStones();
@@ -130,12 +170,23 @@ public final class DragonCardUtil {
      * @param count    张数(≤ 0 时直接返回)
      */
     public static void giveExclusiveCard(Player giver, Player receiver, boolean roar, int count) {
+        giveExclusiveCard((LivingEntity) giver, (LivingEntity) receiver, roar, count);
+    }
+
+    public static void giveExclusiveCard(LivingEntity giver, LivingEntity receiver, boolean roar, int count) {
         if (receiver == null || count <= 0) return;
         if (receiver.level().isClientSide()) return;
         ItemStack stack = new ItemStack(roar ? ModItems.ATTACK_CARD_DRAGON_ROAR.get()
                 : ModItems.ATTACK_CARD_BITE.get(), count);
-        ExclusiveCardUtil.setOwner(stack, receiver);
-        VitaminPillChipItem.giveCard(giver, receiver, stack);
+        if (receiver instanceof Player receiverPlayer) {
+            ExclusiveCardUtil.setOwner(stack, receiverPlayer);
+            CardSettlement.give(giver, receiverPlayer, stack, false);
+        } else {
+            ExclusiveCardUtil.setActorOwner(stack, receiver);
+            if (!PlayerLikeTargets.giveCardFrom(giver, receiver, stack) && !stack.isEmpty()) {
+                Containers.dropItemStack(receiver.level(), receiver.getX(), receiver.getY(), receiver.getZ(), stack);
+            }
+        }
     }
 
     //  转换:撕咬 → 龙之咆哮(真龙形态)
@@ -155,63 +206,119 @@ public final class DragonCardUtil {
      * @return 实际转换的张数
      */
     public static int convertInventoryBites(Player player) {
-        if (player == null || player.level().isClientSide()) return 0;
-        int moved = 0;
-        List<ItemStack> items = player.getInventory().items;
-        for (int i = 0; i < items.size(); i++) {
-            ItemStack s = items.get(i);
-            if (s.isEmpty() || !s.is(ModItems.ATTACK_CARD_BITE.get())) continue;
-            moved += convertStackInPlace(player, items, i, s);
+        return convertInventoryBites((LivingEntity) player);
+    }
+
+    public static int convertInventoryBites(LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide()) return 0;
+        if (holder instanceof Player player) {
+            int moved = 0;
+            List<ItemStack> items = player.getInventory().items;
+            for (int i = 0; i < items.size(); i++) {
+                ItemStack s = items.get(i);
+                if (s.isEmpty() || !s.is(ModItems.ATTACK_CARD_BITE.get())) continue;
+                moved += convertStackInPlace(player, items, i, s);
+            }
+            List<ItemStack> offhand = player.getInventory().offhand;
+            for (int i = 0; i < offhand.size(); i++) {
+                ItemStack s = offhand.get(i);
+                if (s.isEmpty() || !s.is(ModItems.ATTACK_CARD_BITE.get())) continue;
+                moved += convertStackInPlace(player, offhand, i, s);
+            }
+            return moved;
         }
-        List<ItemStack> offhand = player.getInventory().offhand;
-        for (int i = 0; i < offhand.size(); i++) {
-            ItemStack s = offhand.get(i);
-            if (s.isEmpty() || !s.is(ModItems.ATTACK_CARD_BITE.get())) continue;
-            moved += convertStackInPlace(player, offhand, i, s);
+        int moved = 0;
+        ItemStack main = holder.getMainHandItem();
+        if (!main.isEmpty() && main.is(ModItems.ATTACK_CARD_BITE.get())) {
+            moved += main.getCount();
+            holder.setItemInHand(InteractionHand.MAIN_HAND, toRoarStack(main, holder));
+        }
+        ItemStack off = holder.getOffhandItem();
+        if (!off.isEmpty() && off.is(ModItems.ATTACK_CARD_BITE.get())) {
+            moved += off.getCount();
+            holder.setItemInHand(InteractionHand.OFF_HAND, toRoarStack(off, holder));
+        }
+        var handler = PlayerLikeTargets.find(holder);
+        if (handler == null) return moved;
+        List<ItemStack> convertedStacks = new ArrayList<>();
+        int bagMoved = 0;
+        Set<ItemStack> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        seen.add(main);
+        seen.add(off);
+        seen.add(holder.getMainHandItem());
+        seen.add(holder.getOffhandItem());
+        for (ItemStack s : handler.inventory(holder)) {
+            if (s == null || s.isEmpty() || !seen.add(s) || !s.is(ModItems.ATTACK_CARD_BITE.get())) continue;
+            int n = s.getCount();
+            convertedStacks.add(toRoarStack(s, holder));
+            s.shrink(n);
+            bagMoved += n;
+        }
+        if (bagMoved > 0) {
+            ActorAuthority.changed(handler, holder);
+            for (ItemStack roar : convertedStacks) {
+                if (!handler.giveCard(null, holder, roar) && !roar.isEmpty()) {
+                    Containers.dropItemStack(holder.level(), holder.getX(), holder.getY(), holder.getZ(), roar);
+                }
+            }
+            ActorAuthority.changed(handler, holder);
+            moved += bagMoved;
         }
         return moved;
+    }
+
+    private static ItemStack toRoarStack(ItemStack bite, LivingEntity converter) {
+        ItemStack converted = new ItemStack(ModItems.ATTACK_CARD_DRAGON_ROAR.get(), bite.getCount());
+        Optional<UUID> owner = ModDataComponents.OWNER_UUID.getOrDefault(bite, Optional.empty());
+        if (owner.isPresent()) {
+            ModDataComponents.OWNER_UUID.set(converted, owner);
+            String name = ModDataComponents.OWNER_NAME.get(bite);
+            if (name != null && !name.isEmpty()) {
+                ModDataComponents.OWNER_NAME.set(converted, name);
+            }
+        } else if (converter instanceof Player player) {
+            ExclusiveCardUtil.setOwner(converted, player);
+        } else if (converter != null) {
+            ExclusiveCardUtil.setActorOwner(converted, converter);
+        }
+        return converted;
     }
 
     // 单格就地替换:等张数的龙之咆哮 + 保留原 owner_uuid 绑定(原本无主 ⇒ **绑定到转换者**,
     // 与 1.21.1 的 `DragonCardUtil#toRoarStack` 的无主分支逐字同法;有主时原样保留、绝不改归属)
     private static int convertStackInPlace(Player converter, List<ItemStack> container, int index, ItemStack bite) {
         int count = bite.getCount();
-        ItemStack converted = new ItemStack(ModItems.ATTACK_CARD_DRAGON_ROAR.get(), count);
-        Optional<UUID> owner = ModDataComponents.OWNER_UUID.getOrDefault(bite, Optional.empty());
-        if (owner.isPresent()) {
-            ModDataComponents.OWNER_UUID.set(converted, owner);
-        } else if (converter != null) {
-            ExclusiveCardUtil.setOwner(converted, converter);
-        }
-        container.set(index, converted);
+        container.set(index, toRoarStack(bite, converter));
         return count;
     }
 
     /**
      * **骰子侧**转换:遍历骰子 {@code weapon_enhancement.appliedStones},对每个 {@code type == "bite"}
-     * 的装配项按装配顺序**逐个**转换 —— 费用由 {@link CardRegistry#cost(String, Player)} 重算
+     * 的装配项按装配顺序**逐个**转换 —— 费用由 {@link CardRegistry#equipmentCost(String, LivingEntity)} 重算
      * (撕咬 2 → 龙之咆哮 3),`runningCost + roarCost > maxCost` 的**那一项丢弃**
      * (从 {@code appliedStones} 移除),其余写回为 {@code dragon_roar}(规格 §2.3 第 2 条)。
-     *
-     * <p><b>算法与 1.21.1 线逐字同源(2026-09-28 修正)</b>:基准 = 当前 {@code usedCost}
-     * **减去全部撕咬的旧费用**(先整体扣除 ⇒ "被丢弃"的项不会重复计入),随后按装配顺序逐项累加
-     * 咆哮费用、**累加前先判超支**。这样"先到先得"成立,且留下的装配表**必然**不超预算
-     * (撕咬 2 → 龙之咆哮 3 是涨价,mixed 档位下前面几项放得下、后面的被挤掉)。
-     *
-     * <p>⚠️ <b>本方法原先不是这个算法</b>:旧写法"先按全部转换投影总占用,再从最后一张撕咬往前丢,
-     * 每丢一张只把投影减 1"会把**已被移出**装配表的撕咬旧费用又加回去(净 −1 而非 −3)⇒
-     * **多丢**卡牌 —— 实测 3 张撕咬在 {@code maxCost}=7 时只剩 1 张、{@code maxCost}=4 时一张都不剩,
-     * 与规格 §2.3「按装配顺序逐个转换」及 1.21.1 线(3/2/1)不符(1.20.1 实测 3/1/0)。
-     * 已按 1.21.1 的 {@code DragonCardUtil#convertEquipped} 改写为"基准扣除 + 逐项累加判超支"。
      *
      * <p>只有新转换的牌使用龙之咆哮的当前默认耐久。已经装入的龙之咆哮保留剩余次数。
      *
      * @return 实际转换(写回为龙之咆哮)的装配项数
      */
     public static int convertEquippedBites(Player player) {
-        if (player == null || player.level().isClientSide()) return 0;
-        ItemStack dice = TemporaryCardUtil.findEquippedDice(player);
-        if (dice.isEmpty()) return 0;
+        return convertEquippedBites((LivingEntity) player);
+    }
+
+    public static int convertEquippedBites(LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide()) return 0;
+        if (holder instanceof Player player) {
+            ItemStack dice = TemporaryCardUtil.findEquippedDice(player);
+            return dice.isEmpty() ? 0 : convertDiceStones(player, dice);
+        }
+        int[] converted = {0};
+        CurioSlotUtil.mutateFirstCurioMatching(holder, DiceCurioItem::isDiceItem,
+                dice -> converted[0] = convertDiceStones(holder, dice));
+        return converted[0];
+    }
+
+    private static int convertDiceStones(LivingEntity holder, ItemStack dice) {
         WeaponEnhancement enh = ModDataComponents.WEAPON_ENHANCEMENT.getOrDefault(dice, WeaponEnhancement.EMPTY);
         List<AppliedStone> stones = enh.appliedStones();
         if (stones == null || stones.isEmpty()) return 0;
@@ -221,10 +328,10 @@ public final class DragonCardUtil {
         }
         if (biteCount <= 0) return 0;
 
-        // 费用口径与 CardInventoryMenu#saveToDice / TemporaryCardUtil#purgeEquipped 同源:CardRegistry.cost(type, player)
-        int roarCost = CardRegistry.cost(TYPE_DRAGON_ROAR, player);
+        // 费用口径与 CardInventoryMenu#saveToDice / TemporaryCardUtil#purgeEquipped 同源:CardRegistry.equipmentCost
+        int roarCost = CardRegistry.equipmentCost(TYPE_DRAGON_ROAR, holder);
         int roarUses = CardRegistry.defaultUses(TYPE_DRAGON_ROAR);
-        int biteCost = CardRegistry.cost(TYPE_BITE, player);
+        int biteCost = CardRegistry.equipmentCost(TYPE_BITE, holder);
         boolean roarIsDefense = CardRegistry.isDefense(TYPE_DRAGON_ROAR);
         boolean biteIsDefense = CardRegistry.isDefense(TYPE_BITE);
         // 基准 = 当前值 − 全部撕咬的旧费用(逐个转换前先整体扣除,故"被丢弃"的项不会重复计入)

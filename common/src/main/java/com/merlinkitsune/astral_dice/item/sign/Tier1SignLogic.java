@@ -124,6 +124,27 @@ public final class Tier1SignLogic {
         return (int) Math.min(Integer.MAX_VALUE, Math.max(0L, remaining));
     }
 
+    /**
+     * Returns ally wallet UUIDs eligible for a secondary coin grant after deduplicating against
+     * the caster's own wallet principal (e.g. a companion sharing its owner's StarCoin wallet).
+     */
+    public static java.util.List<UUID> selectUniqueAllyWallets(UUID casterWallet, java.util.List<UUID> candidateWallets) {
+        java.util.Set<UUID> seen = new java.util.HashSet<>();
+        if (casterWallet != null) {
+            seen.add(casterWallet);
+        }
+        java.util.List<UUID> result = new java.util.ArrayList<>();
+        if (candidateWallets == null) {
+            return result;
+        }
+        for (UUID wallet : candidateWallets) {
+            if (wallet != null && seen.add(wallet)) {
+                result.add(wallet);
+            }
+        }
+        return result;
+    }
+
     public static final class BiteTracker<V, S> {
         public record Entry<S>(S source, float damage, long tick) {}
 

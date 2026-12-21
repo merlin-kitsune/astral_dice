@@ -1,5 +1,7 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
+import com.merlinkitsune.astral_dice.apiimpl.ActorTargets;
+import com.merlinkitsune.astral_dice.combat.TeamTargets;
 import com.merlinkitsune.astral_dice.network.ActionBars;
 import com.merlinkitsune.astral_dice.advancement.Attempt;
 
@@ -24,6 +26,8 @@ import com.merlinkitsune.starengine.api.target.TargetType;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.event.entity.living.LivingHealEvent;
@@ -33,9 +37,13 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import top.theillusivec4.curios.api.SlotContext;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Set;
+import java.util.WeakHashMap;
 import com.merlinkitsune.starengine.combat.PartyRelations;
 
 /**
@@ -115,21 +123,54 @@ public class ZhaoSignItem extends BaseSignItem implements SignHooks.DiceJudgment
      * 纯静态槽位、只在服务端主线程单次结算内有效、不持久化。
      * 同一 tick 内同一玩家的第二次判定视为同一次结算(不再发牌)。
      */
-    private static Player lastJudgedPlayer;
+    private static final Set<LivingEntity> ACTIVE_COMPANION_ZHAO =
+            Collections.newSetFromMap(new WeakHashMap<>());
+    private static final Set<LivingEntity> ACTIVE_ENTITY_BLESSINGS =
+            Collections.newSetFromMap(new WeakHashMap<>());
+
+    private static LivingEntity lastJudgedEntity;
     private static long lastJudgedTick = Long.MIN_VALUE;
 
     /**
-     * 「一次结算一次判定」的实例内占位(见 {@link #lastJudgedPlayer})。
+     * 「一次结算一次判定」的实例内占位。
      *
      * @return true = 本实例由本调用者判定(可以发牌);false = 同一结算已判定过(跳过,防重复发牌)
      */
     public static boolean tryClaimDiceJudgment(Player player) {
-        if (player == null) return false;
-        long now = player.level().getGameTime();
-        if (player == lastJudgedPlayer && now == lastJudgedTick) return false;
-        lastJudgedPlayer = player;
+        return tryClaimDiceJudgment((LivingEntity) player);
+    }
+
+    public static boolean tryClaimDiceJudgment(LivingEntity entity) {
+        if (entity == null) return false;
+        long now = entity.level().getGameTime();
+        if (entity == lastJudgedEntity && now == lastJudgedTick) return false;
+        lastJudgedEntity = entity;
         lastJudgedTick = now;
         return true;
+    }
+
+    public static void trackCompanion(LivingEntity holder) {
+        if (holder != null && !(holder instanceof Player) && !holder.level().isClientSide()) {
+            ACTIVE_COMPANION_ZHAO.add(holder);
+        }
+    }
+
+    public static void untrackCompanion(LivingEntity holder) {
+        if (holder != null) {
+            ACTIVE_COMPANION_ZHAO.remove(holder);
+        }
+    }
+
+    public static void trackEntityBlessing(LivingEntity target) {
+        if (target != null && !(target instanceof Player) && !target.level().isClientSide()) {
+            ACTIVE_ENTITY_BLESSINGS.add(target);
+        }
+    }
+
+    public static void untrackEntityBlessing(LivingEntity target) {
+        if (target != null) {
+            ACTIVE_ENTITY_BLESSINGS.remove(target);
+        }
     }
 
     /**
@@ -186,9 +227,44 @@ public class ZhaoSignItem extends BaseSignItem implements SignHooks.DiceJudgment
         return ACTION_ID;
     }
 
-    /** 玩家是否佩戴风水师立牌(被动"福祸相倚"/"完美帮手"/"心意相连"的佩戴判定) */
+    /** 玩家或类玩家实体是否佩戴风水师立牌(被动"福祸相倚"/"完美帮手"/"心意相连"的佩戴判定) */
     public static boolean isEquipped(Player player) {
-        return SignEquipCheck.isEquipped(player, ModItems.ZHAO_SIGN.get());
+        return isEquipped((LivingEntity) player);
+    }
+
+    public static boolean isEquipped(LivingEntity holder) {
+        return SignEquipCheck.isEquipped(holder, ModItems.ZHAO_SIGN.get());
+    }
+
+    @Override
+    protected int actorLockTicks(LivingEntity actor) {
+        return SignActiveTargetLocks.actorLockTicks(actor, SIGN_ID);
+    }
+
+    @Override
+    public void onEquip(SlotContext slotContext, ItemStack prevStack, ItemStack stack) {
+        super.onEquip(slotContext, prevStack, stack);
+        LivingEntity holder = slotContext.entity();
+        if (holder == null || holder.level().isClientSide() || holder instanceof Player
+                || slotContext.cosmetic() || !"stand".equals(slotContext.identifier())) return;
+        if (isEquipped(holder)) {
+            trackCompanion(holder);
+        }
+    }
+
+    @Override
+    protected void onCurioTick(SlotContext slotContext, ItemStack stack) {
+        LivingEntity holder = slotContext.entity();
+        if (holder == null || holder.level().isClientSide() || holder instanceof Player) return;
+        if (isEquipped(holder)) {
+            trackCompanion(holder);
+        }
+    }
+
+    @Override
+    public void clearEntitySignData(LivingEntity holder, ItemStack stack) {
+        super.clearEntitySignData(holder, stack);
+        untrackCompanion(holder);
     }
 
     // ══════════════════════════════════════════════════════════════════════════
@@ -201,9 +277,16 @@ public class ZhaoSignItem extends BaseSignItem implements SignHooks.DiceJudgment
      * @return 是否成功(目标必须是玩家或注册生物)
      */
     public static boolean applyBlessing(ServerPlayer caster, LivingEntity target) {
+        return applyBlessing((LivingEntity) caster, target);
+    }
+
+    public static boolean applyBlessing(LivingEntity caster, LivingEntity target) {
         if (caster == null || target == null || !isEquipped(caster)) return false;
         if (caster.level().isClientSide()) return false;
-        if (!SelectorTargets.matches(TargetType.PLAYER_OR_REGISTERED, caster, target, true)) return false;
+        boolean validTarget = caster instanceof ServerPlayer serverCaster
+                ? SelectorTargets.matches(TargetType.PLAYER_OR_REGISTERED, serverCaster, target, true)
+                : ActorTargets.matches(TargetType.PLAYER_OR_REGISTERED, caster, target, true);
+        if (!validTarget) return false;
         LivingEntity receiver = target;
 
         // ① 状态机初始化:
@@ -214,7 +297,16 @@ public class ZhaoSignItem extends BaseSignItem implements SignHooks.DiceJudgment
         // 新一轮赐福:溢出治疗加成从 0 起算(避免上一轮的残留被继承)
         clearOverflowBonus(receiver);
         // ② 施加「白泽赐福」(时长 = 未启动占位值;首次攻击时由状态机改写为 2400)
+        // 若目标免疫效果被拦下,立即回滚状态且不发放符卡/不补大当家充能
         ZhaoBlessingEffect.apply(receiver);
+        boolean active = ZhaoBlessingEffect.has(receiver);
+        if (!active) {
+            clearBlessingState(receiver);
+            return false;
+        }
+        if (!(receiver instanceof Player)) {
+            trackEntityBlessing(receiver);
+        }
         // ③ 完美帮手:目标装备大当家立牌 ⇒ 养精蓄锐**直接全满**(5 层)。
         //    复用既有附件计数(ModAttachments#FEN_RECHARGE),不新建效果。
         if (FenSignItem.isEquipped(receiver)) {
@@ -223,10 +315,14 @@ public class ZhaoSignItem extends BaseSignItem implements SignHooks.DiceJudgment
         // ④ 施法者:1 张符卡-福 + 自身全部符卡-祸 → 符卡-福
         FuCardItem.give(caster, caster, SignSkillUpgrade.ZHAO_CAST_FU_CARDS.value(caster, 1));
         int converted = HuoCardItem.convertAllToFu(caster);
-        if (converted > 0 && caster == receiver) Attempt.begin(caster, "curse");
-        ActionBars.notice(caster, "msg.astral_dice.zhao_blessing_applied",
-                target.getDisplayName(), converted);
-        startTargetActiveCooldown(caster, receiver, SIGN_ID, ZhaoBlessingEffect.has(receiver));
+        if (caster instanceof ServerPlayer serverCaster) {
+            if (converted > 0 && serverCaster == receiver) Attempt.begin(serverCaster, "curse");
+            ActionBars.notice(serverCaster, "msg.astral_dice.zhao_blessing_applied",
+                    target.getDisplayName(), converted);
+            startTargetActiveCooldown(serverCaster, receiver, SIGN_ID, true);
+        } else {
+            SignActiveTargetLocks.begin(caster, receiver, SIGN_ID);
+        }
         return true;
     }
 
@@ -318,10 +414,31 @@ public class ZhaoSignItem extends BaseSignItem implements SignHooks.DiceJudgment
 
     /** 溢出治疗加成的**唯一回收动作**(整数部分 + 余数累加器一并归零;幂等) */
     private static void clearBlessingState(LivingEntity receiver) {
+        untrackEntityBlessing(receiver);
         SignActiveTargetLocks.endEffect(receiver, SIGN_ID);
         clearOverflowBonus(receiver);
         ModAttachments.setZhaoBlessingTimerStarted(receiver, false);
         ModAttachments.setZhaoBlessingActive(receiver, false);
+    }
+
+    @SubscribeEvent
+    public static void onServerTick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) return;
+        var server = event.getServer();
+        if (!ACTIVE_ENTITY_BLESSINGS.isEmpty()) {
+            for (LivingEntity target : List.copyOf(ACTIVE_ENTITY_BLESSINGS)) {
+                if (target == null || target.isRemoved() || !target.isAlive() || target.level().isClientSide()) {
+                    ACTIVE_ENTITY_BLESSINGS.remove(target);
+                    continue;
+                }
+                if (target.level().getServer() != server) continue;
+                tickBlessing(target);
+                if (!ModAttachments.isZhaoBlessingActive(target)) {
+                    ACTIVE_ENTITY_BLESSINGS.remove(target);
+                }
+            }
+        }
+        HuoCardItem.tickTrackedEntities(server);
     }
 
     @SubscribeEvent
@@ -336,8 +453,15 @@ public class ZhaoSignItem extends BaseSignItem implements SignHooks.DiceJudgment
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onBlessingTargetDeath(LivingDeathEvent event) {
         LivingEntity receiver = event.getEntity();
-        if (!receiver.level().isClientSide() && ModAttachments.isZhaoBlessingActive(receiver)) {
+        if (receiver.level().isClientSide()) return;
+        if (ModAttachments.isZhaoBlessingActive(receiver)) {
             endBlessing(receiver);
+        }
+        if (!(receiver instanceof Player)) {
+            ModAttachments.setHuoCardNextDamageTick(receiver, 0L);
+            MisfortuneEffect.clear(receiver);
+            HuoCardItem.untrackEntity(receiver);
+            untrackCompanion(receiver);
         }
     }
 
@@ -443,18 +567,22 @@ public class ZhaoSignItem extends BaseSignItem implements SignHooks.DiceJudgment
      * @return 本次发放的卡牌类型("huo"/"fu"/null)
      */
     public static String onDiceRollResult(Player player, int dice) {
-        if (player == null || player.level().isClientSide()) return null;
-        if (!isEquipped(player)) return null;
+        return onDiceRollResult((LivingEntity) player, dice);
+    }
+
+    public static String onDiceRollResult(LivingEntity holder, int dice) {
+        if (holder == null || holder.level().isClientSide()) return null;
+        if (!isEquipped(holder)) return null;
         if (dice == 1) {
-            HuoCardItem.give(player, player, 1);
+            HuoCardItem.give(holder, holder, 1);
             // 厄运层数立即跟上(每 20 tick 的镜像也会兜底;计时器仍只由 HuoCardItem#tick 起算)
-            HuoCardItem.refreshCurseState(player);
-            notifyDiceGift(player, "msg.astral_dice.zhao_dice_huo");
+            HuoCardItem.refreshCurseState(holder);
+            if (holder instanceof Player player) notifyDiceGift(player, "msg.astral_dice.zhao_dice_huo");
             return "huo";
         }
         if (dice == 6) {
-            FuCardItem.give(player, player, 1);
-            notifyDiceGift(player, "msg.astral_dice.zhao_dice_fu");
+            FuCardItem.give(holder, holder, 1);
+            if (holder instanceof Player player) notifyDiceGift(player, "msg.astral_dice.zhao_dice_fu");
             return "fu";
         }
         return null;
@@ -467,6 +595,11 @@ public class ZhaoSignItem extends BaseSignItem implements SignHooks.DiceJudgment
         return onDiceRollResult(player, dice);
     }
 
+    @Override
+    public String handleDiceRollResult(LivingEntity actor, int dice) {
+        return onDiceRollResult(actor, dice);
+    }
+
     private static void notifyDiceGift(Player player, String langKey) {
         if (!(player instanceof ServerPlayer serverPlayer)) return;
         ActionBars.notice(serverPlayer, langKey);
@@ -477,9 +610,8 @@ public class ZhaoSignItem extends BaseSignItem implements SignHooks.DiceJudgment
     // ══════════════════════════════════════════════════════════════════════════
 
     /**
-     * 「心意相连」:大当家立牌使用主动技能时,**同队**中装备风水师立牌的玩家各获得 1 张符卡-福。
+     * 「心意相连」:大当家立牌使用主动技能时,**同队**中装备风水师立牌的玩家与随从各获得 1 张符卡-福。
      *
-     * 未组队时不生效。
      * @return 实际收到符卡-福的队友数量(自己不在发放集合内:立牌栏只有一个槽位,佩戴大当家者不可能同时佩戴风水师)
      */
     public static int onAllyActiveSkill(Player fenOwner) {
@@ -489,13 +621,24 @@ public class ZhaoSignItem extends BaseSignItem implements SignHooks.DiceJudgment
     public static int onAllyActiveSkill(LivingEntity fenOwner) {
         if (fenOwner == null || fenOwner.level().isClientSide()) return 0;
         int granted = 0;
-        for (Player other : com.merlinkitsune.astral_dice.combat.TeamTargets.collectTeamPlayers(fenOwner)) {
+        for (Player other : TeamTargets.collectTeamPlayers(fenOwner)) {
             if (other == null || other == fenOwner) continue;
             if (!isEquipped(other)) continue;
             FuCardItem.give(other, other, 1);
             if (other instanceof ServerPlayer serverOther) {
                 ActionBars.notice(serverOther, "msg.astral_dice.xinyi_linked_granted");
             }
+            granted++;
+        }
+        for (LivingEntity companion : List.copyOf(ACTIVE_COMPANION_ZHAO)) {
+            if (companion == null || companion.isRemoved() || !companion.isAlive() || companion.level().isClientSide()) {
+                ACTIVE_COMPANION_ZHAO.remove(companion);
+                continue;
+            }
+            if (companion == fenOwner) continue;
+            if (!isEquipped(companion)) continue;
+            if (!TeamTargets.isFriendly(fenOwner, companion)) continue;
+            FuCardItem.give(companion, companion, 1);
             granted++;
         }
         return granted;

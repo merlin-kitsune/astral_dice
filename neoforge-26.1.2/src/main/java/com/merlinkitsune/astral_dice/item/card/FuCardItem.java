@@ -90,15 +90,31 @@ public class FuCardItem extends BaseEffectCardItem {
      * 在发放那一刻就已成立。
      */
     public static void give(Player receiver, Player owner, int count) {
+        give((LivingEntity) receiver, (LivingEntity) owner, count);
+    }
+
+    public static void give(LivingEntity receiver, LivingEntity owner, int count) {
         if (receiver == null || owner == null || count <= 0) return;
         if (receiver.level().isClientSide()) return;
         ItemStack stack = new ItemStack(ModItems.FU_CARD.get(), count);
-        ExclusiveCardUtil.setOwner(stack, owner);
-        VitaminPillChipItem.giveCard(receiver, stack);
+        if (owner instanceof Player ownerPlayer) {
+            ExclusiveCardUtil.setOwner(stack, ownerPlayer);
+        } else {
+            ExclusiveCardUtil.setActorOwner(stack, owner);
+        }
+        if (receiver instanceof Player receiverPlayer) {
+            VitaminPillChipItem.giveCard(receiverPlayer, stack);
+        } else {
+            CardSettlement.giveOrDrop(receiver, stack);
+        }
     }
 
     /** 发放 1 张已绑定获得者的符卡-福(便捷重载) */
     public static void give(Player receiver, Player owner) {
+        give((LivingEntity) receiver, (LivingEntity) owner, 1);
+    }
+
+    public static void give(LivingEntity receiver, LivingEntity owner) {
         give(receiver, owner, 1);
     }
 

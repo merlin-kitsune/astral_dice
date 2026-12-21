@@ -2242,11 +2242,19 @@ public class ModAttachments {
                     .build());
 
     public static long getHuoCardNextDamageTick(net.minecraft.world.entity.player.Player player) {
-        return player.getData(HUO_CARD_NEXT_DAMAGE_TICK.get());
+        return getHuoCardNextDamageTick((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static long getHuoCardNextDamageTick(net.minecraft.world.entity.LivingEntity entity) {
+        return entity.getData(HUO_CARD_NEXT_DAMAGE_TICK.get());
     }
 
     public static void setHuoCardNextDamageTick(net.minecraft.world.entity.player.Player player, long value) {
-        player.setData(HUO_CARD_NEXT_DAMAGE_TICK.get(), Math.max(0L, value));
+        setHuoCardNextDamageTick((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setHuoCardNextDamageTick(net.minecraft.world.entity.LivingEntity entity, long value) {
+        entity.setData(HUO_CARD_NEXT_DAMAGE_TICK.get(), Math.max(0L, value));
     }
 
     //  教主立牌(teru):主动「降神」+ 被动「狐光」
@@ -2414,11 +2422,19 @@ public class ModAttachments {
                     .build());
 
     public static int getTeruHuguangLayers(net.minecraft.world.entity.player.Player player) {
-        return player.getData(TERU_HUGUANG_LAYERS.get());
+        return getTeruHuguangLayers((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static int getTeruHuguangLayers(net.minecraft.world.entity.LivingEntity entity) {
+        return entity.getData(TERU_HUGUANG_LAYERS.get());
     }
 
     public static void setTeruHuguangLayers(net.minecraft.world.entity.player.Player player, int value) {
-        player.setData(TERU_HUGUANG_LAYERS.get(), Math.max(0, value));
+        setTeruHuguangLayers((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setTeruHuguangLayers(net.minecraft.world.entity.LivingEntity entity, int value) {
+        entity.setData(TERU_HUGUANG_LAYERS.get(), Math.max(0, value));
     }
 
     /**
@@ -2434,11 +2450,19 @@ public class ModAttachments {
                     .build());
 
     public static Optional<UUID> getTeruDescentTarget(net.minecraft.world.entity.player.Player player) {
-        return player.getData(TERU_DESCENT_TARGET.get());
+        return getTeruDescentTarget((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static Optional<UUID> getTeruDescentTarget(net.minecraft.world.entity.LivingEntity entity) {
+        return entity.getData(TERU_DESCENT_TARGET.get());
     }
 
     public static void setTeruDescentTarget(net.minecraft.world.entity.player.Player player, Optional<UUID> value) {
-        player.setData(TERU_DESCENT_TARGET.get(), value);
+        setTeruDescentTarget((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setTeruDescentTarget(net.minecraft.world.entity.LivingEntity entity, Optional<UUID> value) {
+        entity.setData(TERU_DESCENT_TARGET.get(), value);
     }
 
     /**
@@ -2453,11 +2477,19 @@ public class ModAttachments {
                     .build());
 
     public static int getTeruAtkBonusCache(net.minecraft.world.entity.player.Player player) {
-        return player.getData(TERU_ATK_BONUS_CACHE.get());
+        return getTeruAtkBonusCache((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static int getTeruAtkBonusCache(net.minecraft.world.entity.LivingEntity entity) {
+        return entity.getData(TERU_ATK_BONUS_CACHE.get());
     }
 
     public static void setTeruAtkBonusCache(net.minecraft.world.entity.player.Player player, int value) {
-        player.setData(TERU_ATK_BONUS_CACHE.get(), Math.max(0, value));
+        setTeruAtkBonusCache((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setTeruAtkBonusCache(net.minecraft.world.entity.LivingEntity entity, int value) {
+        entity.setData(TERU_ATK_BONUS_CACHE.get(), Math.max(0, value));
     }
 
     /**
@@ -2478,11 +2510,19 @@ public class ModAttachments {
                     .build());
 
     public static String getTeruEquipWatermark(net.minecraft.world.entity.player.Player player) {
-        return player.getData(TERU_EQUIP_WATERMARK.get());
+        return getTeruEquipWatermark((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static String getTeruEquipWatermark(net.minecraft.world.entity.LivingEntity entity) {
+        return entity.getData(TERU_EQUIP_WATERMARK.get());
     }
 
     public static void setTeruEquipWatermark(net.minecraft.world.entity.player.Player player, String value) {
-        player.setData(TERU_EQUIP_WATERMARK.get(), value == null ? "" : value);
+        setTeruEquipWatermark((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setTeruEquipWatermark(net.minecraft.world.entity.LivingEntity entity, String value) {
+        entity.setData(TERU_EQUIP_WATERMARK.get(), value == null ? "" : value);
     }
 
     //  蛟龙立牌(mamushi)「湖沼之王 / 真龙形态」
@@ -2522,21 +2562,37 @@ public class ModAttachments {
 
     /** 觉醒层数(缺省 0;不设上限:D4「不消耗、不回落,继续累加」) */
     public static int getMamushiAwakening(net.minecraft.world.entity.player.Player player) {
-        return player.getData(MAMUSHI_AWAKENING.get());
+        return getMamushiAwakening((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static int getMamushiAwakening(net.minecraft.world.entity.LivingEntity entity) {
+        return entity.getData(MAMUSHI_AWAKENING.get());
     }
 
     /** 写入觉醒层数(仅钳制非负;上限由读取方语义决定,见 {@link #MAMUSHI_AWAKENING}) */
     public static void setMamushiAwakening(net.minecraft.world.entity.player.Player player, int value) {
-        player.setData(MAMUSHI_AWAKENING.get(), Math.max(0, value));
+        setMamushiAwakening((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setMamushiAwakening(net.minecraft.world.entity.LivingEntity entity, int value) {
+        entity.setData(MAMUSHI_AWAKENING.get(), Math.max(0, value));
     }
 
     /** 撕咬加成是否处于锁存态(见 {@link #MAMUSHI_BITE_BONUS_ACTIVE}) */
     public static boolean isMamushiBiteBonusActive(net.minecraft.world.entity.player.Player player) {
-        return player.getData(MAMUSHI_BITE_BONUS_ACTIVE.get());
+        return isMamushiBiteBonusActive((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static boolean isMamushiBiteBonusActive(net.minecraft.world.entity.LivingEntity entity) {
+        return entity.getData(MAMUSHI_BITE_BONUS_ACTIVE.get());
     }
 
     public static void setMamushiBiteBonusActive(net.minecraft.world.entity.player.Player player, boolean value) {
-        player.setData(MAMUSHI_BITE_BONUS_ACTIVE.get(), value);
+        setMamushiBiteBonusActive((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setMamushiBiteBonusActive(net.minecraft.world.entity.LivingEntity entity, boolean value) {
+        entity.setData(MAMUSHI_BITE_BONUS_ACTIVE.get(), value);
     }
 
     /**
@@ -2790,11 +2846,19 @@ public class ModAttachments {
                     .build());
 
     public static int getKangelFanCount(net.minecraft.world.entity.player.Player player) {
-        return player.getData(KANGEL_FAN_COUNT.get());
+        return getKangelFanCount((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static int getKangelFanCount(net.minecraft.world.entity.LivingEntity entity) {
+        return entity.getData(KANGEL_FAN_COUNT.get());
     }
 
     public static void setKangelFanCount(net.minecraft.world.entity.player.Player player, int value) {
-        player.setData(KANGEL_FAN_COUNT.get(), Math.max(0, value));
+        setKangelFanCount((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setKangelFanCount(net.minecraft.world.entity.LivingEntity entity, int value) {
+        entity.setData(KANGEL_FAN_COUNT.get(), Math.max(0, value));
     }
 
     /**
@@ -2812,11 +2876,19 @@ public class ModAttachments {
                     .build());
 
     public static String getKangelFanTargets(net.minecraft.world.entity.player.Player player) {
-        return player.getData(KANGEL_FAN_TARGETS.get());
+        return getKangelFanTargets((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static String getKangelFanTargets(net.minecraft.world.entity.LivingEntity entity) {
+        return entity.getData(KANGEL_FAN_TARGETS.get());
     }
 
     public static void setKangelFanTargets(net.minecraft.world.entity.player.Player player, String value) {
-        player.setData(KANGEL_FAN_TARGETS.get(), value == null ? "" : value);
+        setKangelFanTargets((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setKangelFanTargets(net.minecraft.world.entity.LivingEntity entity, String value) {
+        entity.setData(KANGEL_FAN_TARGETS.get(), value == null ? "" : value);
     }
 
     /**

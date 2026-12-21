@@ -4,6 +4,7 @@ import com.merlinkitsune.starengine.event.ModEffectRemoval;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 
 /**
@@ -44,25 +45,37 @@ public class KangelFanIndicatorEffect extends MobEffect {
 
     /** 当前指示器层数(= 粉丝数镜像;无效果为 0) */
     public static int getCount(Player player) {
-        if (player == null) return 0;
-        MobEffectInstance instance = player.getEffect(ModEffects.KANGEL_FAN_INDICATOR);
+        return getCount((LivingEntity) player);
+    }
+
+    public static int getCount(LivingEntity holder) {
+        if (holder == null) return 0;
+        MobEffectInstance instance = holder.getEffect(ModEffects.KANGEL_FAN_INDICATOR);
         return instance != null ? instance.getAmplifier() + 1 : 0;
     }
 
     /** 把粉丝数镜像为 HUD 指示器(**等级 = 粉丝数**,即 {@code amplifier = count - 1})。 */
     public static void mirrorCount(Player player, int count) {
-        if (player == null || player.level().isClientSide()) return;
-        if (getCount(player) == count) return;
-        ModEffectRemoval.remove(player, ModEffects.KANGEL_FAN_INDICATOR);
+        mirrorCount((LivingEntity) player, count);
+    }
+
+    public static void mirrorCount(LivingEntity holder, int count) {
+        if (holder == null || holder.level().isClientSide()) return;
+        if (getCount(holder) == count) return;
+        ModEffectRemoval.remove(holder, ModEffects.KANGEL_FAN_INDICATOR);
         if (count > 0) {
-            player.addEffect(new MobEffectInstance(ModEffects.KANGEL_FAN_INDICATOR,
+            holder.addEffect(new MobEffectInstance(ModEffects.KANGEL_FAN_INDICATOR,
                     DURATION_TICKS, count - 1, false, false, true));
         }
     }
 
     /** 移除指示器(卸下立牌或粉丝数归 0 时)。⚠️ 只动指示器,**不得**顺带移除目标标记。 */
     public static void clear(Player player) {
-        if (player == null || player.level().isClientSide()) return;
-        ModEffectRemoval.remove(player, ModEffects.KANGEL_FAN_INDICATOR);
+        clear((LivingEntity) player);
+    }
+
+    public static void clear(LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide()) return;
+        ModEffectRemoval.remove(holder, ModEffects.KANGEL_FAN_INDICATOR);
     }
 }

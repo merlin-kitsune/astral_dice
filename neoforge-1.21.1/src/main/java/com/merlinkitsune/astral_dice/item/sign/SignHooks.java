@@ -36,6 +36,12 @@ public final class SignHooks {
     /** 骰神赐福触发（蛟龙立牌「觉醒 +1 层 / 锁存撕咬加成」）。 */
     public interface BiteBlessingTrigger {
         void handleDiceBlessingTriggered(Player player);
+
+        default void handleDiceBlessingTriggered(LivingEntity actor) {
+            if (actor instanceof Player player) {
+                handleDiceBlessingTriggered(player);
+            }
+        }
     }
 
     /** 骰神赐福结束（骇客 / 蛟龙）。 */
@@ -52,6 +58,10 @@ public final class SignHooks {
     /** 骰点定稿（风水师「福祸相倚」，返回发放的卡牌类型）。 */
     public interface DiceJudgmentRoll {
         String handleDiceRollResult(Player player, int dice);
+
+        default String handleDiceRollResult(LivingEntity actor, int dice) {
+            return actor instanceof Player player ? handleDiceRollResult(player, dice) : null;
+        }
     }
 
     /** 骰点定稿（人偶师「幻想千金」）。 */
@@ -73,6 +83,12 @@ public final class SignHooks {
     /** 命中时施加龙之咆哮减益（蛟龙）。 */
     public interface DragonRoar {
         void handleDragonRoar(Player attacker, LivingEntity victim);
+
+        default void handleDragonRoar(LivingEntity attacker, LivingEntity victim) {
+            if (attacker instanceof Player player) {
+                handleDragonRoar(player, victim);
+            }
+        }
     }
 
     /** 扣除非门控立牌主动的实际代价（大当家「战斗爽·溅射」）。 */

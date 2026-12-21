@@ -8,21 +8,29 @@ import com.merlinkitsune.astral_dice.advancement.Attempt;
 
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.astral_dice.combat.DiceCombatModifiers;
+import com.merlinkitsune.astral_dice.combat.TeamTargets;
 import com.merlinkitsune.starengine.combat.PartyRelations;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.effect.KangelFanEffect;
 import com.merlinkitsune.astral_dice.effect.KangelFanIndicatorEffect;
 import com.merlinkitsune.astral_dice.item.ModItems;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import top.theillusivec4.curios.api.SlotContext;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.WeakHashMap;
 
 /**
  * 超天酱立牌(kangel,奇特)。
@@ -79,6 +87,21 @@ public class KangelSignItem extends BaseSignItem {
     /** 「一心同体」防御修饰器重挂/撤销的节流间隔(tick;瞬态修饰器不跨死亡/重登 ⇒ 幂等重挂) */
     public static final int LINK_REFRESH_INTERVAL_TICKS = 20;
 
+    private static final Set<LivingEntity> ACTIVE_COMPANION_KANGEL =
+            Collections.newSetFromMap(new WeakHashMap<>());
+
+    public static void trackCompanion(LivingEntity holder) {
+        if (holder != null && !(holder instanceof Player) && !holder.level().isClientSide()) {
+            ACTIVE_COMPANION_KANGEL.add(holder);
+        }
+    }
+
+    public static void untrackCompanion(LivingEntity holder) {
+        if (holder != null) {
+            ACTIVE_COMPANION_KANGEL.remove(holder);
+        }
+    }
+
     public KangelSignItem(Properties properties) {
         super(properties);
     }
@@ -87,12 +110,20 @@ public class KangelSignItem extends BaseSignItem {
 
     /** 当前粉丝数(0..{@link #MAX_FANS}) */
     public static int getFanCount(Player holder) {
+        return getFanCount((LivingEntity) holder);
+    }
+
+    public static int getFanCount(LivingEntity holder) {
         if (holder == null) return 0;
         return ModAttachments.getKangelFanCount(holder);
     }
 
     /** 直接写入粉丝数(夹逼到 0..MAX;同时刷新 HUD 指示器) */
     public static void setFanCount(Player holder, int value) {
+        setFanCount((LivingEntity) holder, value);
+    }
+
+    public static void setFanCount(LivingEntity holder, int value) {
         if (holder == null || holder.level().isClientSide()) return;
         int clamped = Math.max(0, Math.min(MAX_FANS, value));
         ModAttachments.setKangelFanCount(holder, clamped);
@@ -101,18 +132,26 @@ public class KangelSignItem extends BaseSignItem {
 
     /** 粉丝数增减(夹逼;同时刷新 HUD 指示器) */
     public static void addFans(Player holder, int amount) {
+        addFans((LivingEntity) holder, amount);
+    }
+
+    public static void addFans(LivingEntity holder, int amount) {
         if (holder == null || amount == 0) return;
         setFanCount(holder, getFanCount(holder) + amount);
     }
 
     /** 清空「已登记目标」记录(卸下立牌时,与粉丝数同寿命) */
     public static void clearFanTargets(Player player) {
-        if (player == null) return;
-        ModAttachments.setKangelFanTargets(player, "");
+        clearFanTargets((LivingEntity) player);
     }
 
-    private static List<String> readFanTargets(Player player) {
-        String raw = ModAttachments.getKangelFanTargets(player);
+    public static void clearFanTargets(LivingEntity holder) {
+        if (holder == null) return;
+        ModAttachments.setKangelFanTargets(holder, "");
+    }
+
+    private static List<String> readFanTargets(LivingEntity holder) {
+        String raw = ModAttachments.getKangelFanTargets(holder);
         if (raw == null || raw.isEmpty()) return new ArrayList<>();
         return new ArrayList<>(Arrays.asList(raw.split(",")));
     }
@@ -121,76 +160,97 @@ public class KangelSignItem extends BaseSignItem {
      * 登记「该目标已提供过 1 个粉丝」;返回 {@code true} = **本次是新目标**(调用方据此 +1),
      * {@code false} = 该目标已登记过(不再发放)。记录超 {@link #MAX_TRACKED_TARGETS} 时按最旧淘汰。
      */
-    private static boolean markFanTarget(Player player, LivingEntity target) {
+    private static boolean markFanTarget(LivingEntity holder, LivingEntity target) {
         String uuid = target.getUUID().toString();
-        List<String> granted = readFanTargets(player);
+        List<String> granted = readFanTargets(holder);
         if (granted.contains(uuid)) return false;
         granted.add(uuid);
         while (granted.size() > MAX_TRACKED_TARGETS) {
             granted.remove(0);
         }
-        ModAttachments.setKangelFanTargets(player, String.join(",", granted));
+        ModAttachments.setKangelFanTargets(holder, String.join(",", granted));
         return true;
     }
 
     /** 玩家是否佩戴超天酱立牌(功能闸门:需已佩戴骰子) */
     public static boolean isEquipped(Player player) {
-        return SignEquipCheck.isEquipped(player, ModItems.KANGEL_SIGN.get());
+        return isEquipped((LivingEntity) player);
+    }
+
+    public static boolean isEquipped(LivingEntity holder) {
+        return SignEquipCheck.isEquipped(holder, ModItems.KANGEL_SIGN.get());
     }
 
     /** 供联动使用的超天酱立牌生效判定。 */
     public static boolean wearsSignFor(Player player) {
-        return !findActiveSign(player).isEmpty();
+        return wearsSignFor((LivingEntity) player);
     }
 
-    private static ItemStack findActiveSign(Player player) {
-        return SignEquipCheck.findActiveSign(player, ModItems.KANGEL_SIGN.get());
+    public static boolean wearsSignFor(LivingEntity holder) {
+        return !findActiveSign(holder).isEmpty();
+    }
+
+    private static ItemStack findActiveSign(LivingEntity holder) {
+        return SignEquipCheck.findActiveSign(holder, ModItems.KANGEL_SIGN.get());
     }
 
     /**
-     * 触发者队内是否存在**超天酱立牌佩戴者**(「一心同体」前提:须先有队伍;无队伍一律 false)。
-     *
-     * <p>立牌槽唯一 ⇒ 地雷女佩戴者不可能同时戴着超天酱立牌,故无需自判。
+     * 触发者队内是否存在**超天酱立牌佩戴者**(含已注册友方随从)。
      */
     public static boolean hasTeamKangelWearer(Player player) {
-        if (player == null) return false;
-        if (!PartyRelations.hasTeam(player)) return false;
-        for (Player ally : PartyRelations.collectTeamPlayers(player)) {
-            if (wearsSignFor(ally)) return true;
+        return hasTeamKangelWearer((LivingEntity) player);
+    }
+
+    public static boolean hasTeamKangelWearer(LivingEntity holder) {
+        if (holder == null) return false;
+        for (Player ally : TeamTargets.collectTeamPlayers(holder)) {
+            if (ally != null && ally != holder && wearsSignFor(ally)) return true;
+        }
+        for (LivingEntity companion : List.copyOf(ACTIVE_COMPANION_KANGEL)) {
+            if (companion == null || companion.isRemoved() || !companion.isAlive() || companion.level().isClientSide()) {
+                ACTIVE_COMPANION_KANGEL.remove(companion);
+                continue;
+            }
+            if (companion == holder) continue;
+            if (wearsSignFor(companion) && TeamTargets.isFriendly(holder, companion)) return true;
         }
         return false;
     }
 
     /**
-     * 本玩家队内是否存在**地雷女立牌佩戴者**(超天酱侧自维护「一心同体」防御的判据;
-     * 同样须先有队伍,同样无需自判 —— 立牌槽唯一)。
+     * 本宿主队内是否存在**地雷女立牌佩戴者**(超天酱侧自维护「一心同体」防御的判据)。
      */
-    private static boolean hasTeamAmeWearer(Player player) {
-        if (player == null) return false;
-        if (!PartyRelations.hasTeam(player)) return false;
-        for (Player ally : PartyRelations.collectTeamPlayers(player)) {
-            if (AmeSignItem.wearsSign(ally)) return true;
+    private static boolean hasTeamAmeWearer(LivingEntity holder) {
+        return hasTeamAmeWearer(holder, null);
+    }
+
+    private static boolean hasTeamAmeWearer(LivingEntity holder, LivingEntity excludedAme) {
+        if (holder == null) return false;
+        for (LivingEntity ameWearer : AmeSignItem.collectAmeWearersLiving(holder)) {
+            if (ameWearer != holder && ameWearer != excludedAme) return true;
         }
         return false;
     }
 
     /**
-     * 一次施加应计入的**全部**超天酱佩戴者:
-     * <ul>
-     *   <li>触发者是超天酱佩戴者 ⇒ 加上她自己;</li>
-     *   <li>触发者**有队伍** ⇒ 再加上队内**全部**超天酱佩戴者 —— 照冻结规格 §3.2:
-     *       「**任何一次施加**(含一心同体由地雷女触发的)使触发者队内每个超天酱佩戴者各 +1」
-     *       (旧 javadoc 曾写成「队内须有地雷女佩戴者」的前提,与代码不符,2026-10-16 修正)。</li>
-     * </ul>
-     * 无队伍 ⇒ 只有她自己的那一份(照 sherry 挚友守护的 hasTeam 口径)。
+     * 一次施加应计入的**全部**超天酱佩戴者(含本人、在线队友与已注册友方随从)。
      */
-    private static List<Player> wearersFor(Player triggerer) {
-        List<Player> wearers = new ArrayList<>();
+    private static List<LivingEntity> wearersFor(LivingEntity triggerer) {
+        List<LivingEntity> wearers = new ArrayList<>();
+        if (triggerer == null) return wearers;
         if (wearsSignFor(triggerer)) wearers.add(triggerer);
-        if (!PartyRelations.hasTeam(triggerer)) return wearers;
-        for (Player ally : PartyRelations.collectTeamPlayers(triggerer)) {
-            if (ally == triggerer) continue;
-            if (wearsSignFor(ally)) wearers.add(ally);
+        for (Player ally : TeamTargets.collectTeamPlayers(triggerer)) {
+            if (ally != null && ally != triggerer && wearsSignFor(ally)) wearers.add(ally);
+        }
+        for (LivingEntity companion : List.copyOf(ACTIVE_COMPANION_KANGEL)) {
+            if (companion == null || companion.isRemoved() || !companion.isAlive() || companion.level().isClientSide()) {
+                ACTIVE_COMPANION_KANGEL.remove(companion);
+                continue;
+            }
+            if (companion == triggerer) continue;
+            if (wearsSignFor(companion) && TeamTargets.isFriendly(triggerer, companion)) {
+                wearers.add(companion);
+            }
         }
         return wearers;
     }
@@ -198,30 +258,32 @@ public class KangelSignItem extends BaseSignItem {
     /**
      * 「小天使请安」+「一心同体」的**唯一施加入口**:给 {@code victim} 挂上「粉丝」标记,
      * 并使触发者队内每个超天酱佩戴者各 +1 粉丝(各自去重、各自不超 {@link #MAX_FANS})。
-     *
-     * <p>**一心同体**:地雷女佩戴者侧的施加(她近战命中 / 她被敌对攻击,规格 §3.3)同样走此入口 ——
-     * 由 {@code AmeSignItem} 在确认「队内存在超天酱佩戴者」({@link #hasTeamKangelWearer})后调用。
-     *
-     * @param applier         本次触发的来源玩家(是否超天酱佩戴者决定「她自己那一份」)
-     * @param victim          被施加「粉丝」的目标(**必须是触发者的敌对目标**)
-     * @param markEffect      是否给目标挂「粉丝」标记(近战命中/受击两条入口都为 true;
-     *                        计数在达到上限后不再增长,但标记照挂)
      */
     public static void applyFanTo(Player applier, LivingEntity victim, boolean markEffect) {
+        applyFanTo((LivingEntity) applier, victim, markEffect, null);
+    }
+
+    public static void applyFanTo(LivingEntity applier, LivingEntity victim, boolean markEffect) {
         applyFanTo(applier, victim, markEffect, null);
     }
 
     static void applyFanTo(Player applier, LivingEntity victim, boolean markEffect, DamageRuleRegistry.Hit hit) {
+        applyFanTo((LivingEntity) applier, victim, markEffect, hit);
+    }
+
+    static void applyFanTo(LivingEntity applier, LivingEntity victim, boolean markEffect, DamageRuleRegistry.Hit hit) {
         if (applier == null || victim == null) return;
         if (applier.level().isClientSide()) return;
         // 目标标记走 kangel_fan(= 「是否粉丝」的唯一真值);佩戴者的计数指示器是另一个 id,不在此处施加
         if (markEffect) KangelFanEffect.applyMark(victim);
-        for (Player wearer : wearersFor(applier)) {
+        for (LivingEntity wearer : wearersFor(applier)) {
             if (getFanCount(wearer) >= MAX_FANS) continue;
             if (markFanTarget(wearer, victim)) {
                 addFans(wearer, 1);
-                if (hit != null && hit.meleeAttacker() == applier && getFanCount(wearer) == 9)
-                    hit.goals().ninth(wearer);
+                if (wearer instanceof Player wearerPlayer && hit != null
+                        && hit.meleeAttacker() == applier && getFanCount(wearerPlayer) == 9) {
+                    hit.goals().ninth(wearerPlayer);
+                }
             }
         }
     }
@@ -244,10 +306,18 @@ public class KangelSignItem extends BaseSignItem {
             player.setHealth(player.getMaxHealth());
             if (qualified && player.getHealth() >= player.getMaxHealth()) Adv.award(player, "h24");
         }
-        // ③ 粉丝数 ≥ 9 ⇒ 友方玩家各得 3 星币(在线队友)
+        // ③ 粉丝数 ≥ 9 ⇒ 友方玩家各得 3 星币(在线队友，按钱包主体去重)
         int granted = 0;
         if (fans >= FAN_ALLY_GRANT) {
-            for (Player ally : alliesFor(player)) {
+            List<Player> allies = alliesFor(player);
+            List<UUID> candidateWallets = new ArrayList<>(allies.size());
+            for (Player ally : allies) {
+                if (ally != null) candidateWallets.add(ally.getUUID());
+            }
+            Set<UUID> eligibleWallets = new HashSet<>(
+                    Tier1SignLogic.selectUniqueAllyWallets(player.getUUID(), candidateWallets));
+            for (Player ally : allies) {
+                if (ally == null || !eligibleWallets.remove(ally.getUUID())) continue;
                 giveCoins(ally, ALLY_COINS);
                 var ninth = Attempt.find(player, "ninth");
                 if (ninth != null && ally.getUUID().equals(ninth.source)) Adv.pair(player, ally, "h13");
@@ -281,24 +351,32 @@ public class KangelSignItem extends BaseSignItem {
 
     public static void onHealthDamage(LivingEntity victim, DamageSource source) {
         if (!(source.getEntity() instanceof LivingEntity attacker) || attacker == victim) return;
-        if (attacker instanceof Player player && wearsSignFor(player)
-                && (source.is(net.minecraft.world.damagesource.DamageTypes.PLAYER_ATTACK)
-                    || source.getDirectEntity() instanceof net.minecraft.world.entity.projectile.Projectile)) {
-            applyOwnFan(player, victim);
+        if (wearsSignFor(attacker) && isDirectOrProjectileHit(attacker, source)) {
+            applyOwnFan(attacker, victim);
         }
-        if (victim instanceof Player player && wearsSignFor(player)) {
-            applyOwnFan(player, attacker);
-            if (com.merlinkitsune.astral_dice.combat.DiceCombatEvents.isHostileAttack(player, source)) {
-                for (Player ameWearer : AmeSignItem.collectAmeWearers(player)) {
+        if (wearsSignFor(victim)) {
+            applyOwnFan(victim, attacker);
+            if (com.merlinkitsune.astral_dice.combat.DiceCombatEvents.isHostileAttack(victim, source)) {
+                for (LivingEntity ameWearer : AmeSignItem.collectAmeWearersLiving(victim)) {
                     int previousLove = AmeSignItem.getLove(ameWearer);
                     AmeSignItem.addLoveWithGate(ameWearer);
-                    SocialGoals.injured(player, ameWearer, attacker, previousLove);
+                    if (victim instanceof Player victimPlayer && ameWearer instanceof Player amePlayer) {
+                        SocialGoals.injured(victimPlayer, amePlayer, attacker, previousLove);
+                    }
                 }
             }
         }
     }
 
-    private static void applyOwnFan(Player wearer, LivingEntity target) {
+    private static boolean isDirectOrProjectileHit(LivingEntity attacker, DamageSource source) {
+        if (source.getDirectEntity() instanceof net.minecraft.world.entity.projectile.Projectile) return true;
+        if (attacker instanceof Player) {
+            return source.is(net.minecraft.world.damagesource.DamageTypes.PLAYER_ATTACK);
+        }
+        return source.getDirectEntity() == attacker && DamageRuleRegistry.isMelee(source);
+    }
+
+    private static void applyOwnFan(LivingEntity wearer, LivingEntity target) {
         KangelFanEffect.applyMark(target);
         if (getFanCount(wearer) < MAX_FANS && markFanTarget(wearer, target)) {
             addFans(wearer, 1);
@@ -308,72 +386,131 @@ public class KangelSignItem extends BaseSignItem {
 
     /** 伤害减免判据:目标带有「粉丝」,且受伤方是超天酱佩戴者本人 / 「一心同体」的地雷女佩戴者 */
     public static int fanDamageReduction(Player victim, DamageSource source) {
+        return fanDamageReduction((LivingEntity) victim, source);
+    }
+
+    public static int fanDamageReduction(LivingEntity victim, DamageSource source) {
         if (victim == null || source == null || victim.level().isClientSide()
                 || !(source.getEntity() instanceof LivingEntity attacker) || !KangelFanEffect.has(attacker)) return 0;
         ItemStack worn = findActiveSign(victim);
         if (!worn.isEmpty()) return SignSkillUpgrade.KANGEL_FAN_REDUCTION.value(worn, 1);
-        if (!AmeSignItem.wearsSign(victim) || !PartyRelations.hasTeam(victim)) return 0;
+        if (!AmeSignItem.wearsSign(victim)) return 0;
 
         int reduction = 0;
-        for (Player teammate : PartyRelations.collectTeamPlayers(victim)) {
+        for (Player teammate : TeamTargets.collectTeamPlayers(victim)) {
+            if (teammate == null || teammate == victim) continue;
             ItemStack teammateSign = findActiveSign(teammate);
             if (!teammateSign.isEmpty()) {
                 reduction = Math.max(reduction, SignSkillUpgrade.KANGEL_FAN_REDUCTION.value(teammateSign, 1));
+            }
+        }
+        for (LivingEntity companion : List.copyOf(ACTIVE_COMPANION_KANGEL)) {
+            if (companion == null || companion.isRemoved() || !companion.isAlive() || companion.level().isClientSide()) {
+                ACTIVE_COMPANION_KANGEL.remove(companion);
+                continue;
+            }
+            if (companion == victim || !TeamTargets.isFriendly(victim, companion)) continue;
+            ItemStack companionSign = findActiveSign(companion);
+            if (!companionSign.isEmpty()) {
+                reduction = Math.max(reduction, SignSkillUpgrade.KANGEL_FAN_REDUCTION.value(companionSign, 1));
             }
         }
         return reduction;
     }
 
     public static boolean fanMitigationActive(Player victimPlayer, DamageSource source) {
-        return fanDamageReduction(victimPlayer, source) > 0;
+        return fanMitigationActive((LivingEntity) victimPlayer, source);
+    }
+
+    public static boolean fanMitigationActive(LivingEntity victim, DamageSource source) {
+        return fanDamageReduction(victim, source) > 0;
     }
 
     /**
-     * 该玩家是否受「小天使请安」减伤保护 —— **恰好**规格 §3.2/§3.3 的两个主体:
-     * <ul>
-     *   <li>超天酱立牌佩戴者本人(任意带「粉丝」的目标打她都 −1);</li>
-     *   <li>「一心同体」下的**地雷女立牌佩戴者**,且其队内确实存在超天酱佩戴者。</li>
-     * </ul>
-     * 其他普通队友**不**享有本被动(2026-10-16 收窄:此前「自己戴 ame」或「同队有任一佩戴者」
-     * 都放行,导致没有超天酱的队伍里地雷女也吃减伤,超出规格口径)。
+     * 该宿主是否受「小天使请安」减伤保护(超天酱本人 / 一心同体地雷女)。
      */
     public static boolean wearsFanPassive(Player victimPlayer) {
-        if (victimPlayer == null) return false;
-        if (wearsSignFor(victimPlayer)) return true;   // 超天酱佩戴者本人(任意粉丝目标打她都 -1)
-        // 一心同体:地雷女佩戴者受其队内超天酱佩戴者的「小天使请安」保护
-        return AmeSignItem.wearsSign(victimPlayer) && hasTeamKangelWearer(victimPlayer);
+        return wearsFanPassive((LivingEntity) victimPlayer);
     }
 
-    //  每 tick 维护
+    public static boolean wearsFanPassive(LivingEntity victim) {
+        if (victim == null) return false;
+        if (wearsSignFor(victim)) return true;
+        return AmeSignItem.wearsSign(victim) && hasTeamKangelWearer(victim);
+    }
+
+    //  装备 / 每 tick 维护
 
     @Override
-    protected void onCurioTick(top.theillusivec4.curios.api.SlotContext slotContext, ItemStack stack) {
-        if (!(slotContext.entity() instanceof Player player)) return;
-        if (player.level().isClientSide()) return;
-        // 指示器每 tick 校正(死亡重生后效果实例被清空,而粉丝数附件(带 copyOnDeath)仍在)
-        int fans = getFanCount(player);
-        if (KangelFanIndicatorEffect.getCount(player) != fans) {
-            KangelFanIndicatorEffect.mirrorCount(player, fans);
+    public void onEquip(SlotContext slotContext, ItemStack prevStack, ItemStack stack) {
+        super.onEquip(slotContext, prevStack, stack);
+        LivingEntity holder = slotContext.entity();
+        if (holder == null || holder.level().isClientSide()
+                || slotContext.cosmetic() || !"stand".equals(slotContext.identifier())) return;
+        if (!(holder instanceof Player) && wearsSignFor(holder)) {
+            trackCompanion(holder);
+        }
+        refreshTeamDefense(holder);
+    }
+
+    @Override
+    protected void onCurioTick(SlotContext slotContext, ItemStack stack) {
+        LivingEntity holder = slotContext.entity();
+        if (holder == null || holder.level().isClientSide()) return;
+        if (!(holder instanceof Player) && wearsSignFor(holder)) {
+            trackCompanion(holder);
+        }
+        // 指示器每 tick 校正(死亡重生后效果实例被清空,而粉丝数附件仍在)
+        int fans = getFanCount(holder);
+        if (KangelFanIndicatorEffect.getCount(holder) != fans) {
+            KangelFanIndicatorEffect.mirrorCount(holder, fans);
         }
         // 「一心同体」防御的自维护(节流 20t):队内存在地雷女佩戴者 ⇒ 自挂 6 点基础防御,否则幂等移除
-        // (瞬态属性修饰器不跨死亡/重登 ⇒ 按队伍真值重挂,自带重生/登录/换队伍自愈)
-        if (player.level().getGameTime() % LINK_REFRESH_INTERVAL_TICKS != 0) return;
-        refreshLinkedDefense(player);
+        if (holder.level().getGameTime() % LINK_REFRESH_INTERVAL_TICKS != 0) return;
+        refreshLinkedDefense(holder);
     }
 
     static void refreshTeamDefense(Player changed) {
-        refreshLinkedDefense(changed);
-        if (!SignEquipCheck.hasSign(changed, ModItems.AME_SIGN.get()) || !PartyRelations.hasTeam(changed)) return;
-        for (Player teammate : PartyRelations.collectTeamPlayers(changed)) {
-            if (teammate != changed && SignEquipCheck.hasSign(teammate, ModItems.KANGEL_SIGN.get())) {
-                refreshLinkedDefense(teammate);
+        refreshTeamDefense((LivingEntity) changed, null);
+    }
+
+    static void refreshTeamDefense(LivingEntity changed) {
+        refreshTeamDefense(changed, null);
+    }
+
+    static void refreshTeamDefenseExcludingAme(LivingEntity removedAme) {
+        refreshTeamDefense(removedAme, removedAme);
+    }
+
+    private static void refreshTeamDefense(LivingEntity changed, LivingEntity excludedAme) {
+        if (changed == null || changed.level().isClientSide()) return;
+        if (changed != excludedAme) {
+            refreshLinkedDefense(changed, excludedAme);
+        }
+        for (Player teammate : TeamTargets.collectTeamPlayers(changed)) {
+            if (teammate != null && teammate != changed
+                    && SignEquipCheck.hasSign(teammate, ModItems.KANGEL_SIGN.get())) {
+                refreshLinkedDefense(teammate, excludedAme);
+            }
+        }
+        for (LivingEntity companion : List.copyOf(ACTIVE_COMPANION_KANGEL)) {
+            if (companion == null || companion.isRemoved() || !companion.isAlive() || companion.level().isClientSide()) {
+                ACTIVE_COMPANION_KANGEL.remove(companion);
+                continue;
+            }
+            if (companion != changed && TeamTargets.isFriendly(changed, companion)) {
+                refreshLinkedDefense(companion, excludedAme);
             }
         }
     }
 
-    private static void refreshLinkedDefense(Player player) {
-        boolean link = wearsSignFor(player) && hasTeamAmeWearer(player);
-        DiceCombatModifiers.setDefenseArmorBonus(player, KANGEL_LINK_DEFENSE_KEY,
+    private static void refreshLinkedDefense(LivingEntity holder) {
+        refreshLinkedDefense(holder, null);
+    }
+
+    private static void refreshLinkedDefense(LivingEntity holder, LivingEntity excludedAme) {
+        boolean link = wearsSignFor(holder) && hasTeamAmeWearer(holder, excludedAme);
+        DiceCombatModifiers.setDefenseArmorBonus(holder, KANGEL_LINK_DEFENSE_KEY,
                 link ? KANGEL_LINK_DEFENSE : 0);
     }
 
@@ -389,10 +526,56 @@ public class KangelSignItem extends BaseSignItem {
         KangelFanIndicatorEffect.clear(player);
         // 「一心同体」防御随佩戴结束一并撤销(key 归属本立牌;0 = 移除,幂等)
         DiceCombatModifiers.setDefenseArmorBonus(player, KANGEL_LINK_DEFENSE_KEY, 0);
-    
-}
+    }
+
     @Override
-    protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
-        return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.deny("kangel", owner, "needs_player_team");
+    public void clearEntitySignData(LivingEntity holder, ItemStack stack) {
+        super.clearEntitySignData(holder, stack);
+        if (holder == null) return;
+        untrackCompanion(holder);
+        if (!holder.isDeadOrDying()) {
+            ModAttachments.setKangelFanCount(holder, 0);
+            clearFanTargets(holder);
+        }
+        KangelFanIndicatorEffect.clear(holder);
+        DiceCombatModifiers.setDefenseArmorBonus(holder, KANGEL_LINK_DEFENSE_KEY, 0);
+    }
+
+    @Override
+    protected boolean activateForEntity(LivingEntity owner) {
+        if (owner == null || owner.level().isClientSide() || !wearsSignFor(owner)) return false;
+        int fans = getFanCount(owner);
+        int coins = Math.min(1 + fans, MAX_FANS);
+        ServerPlayer walletOwner = com.merlinkitsune.astral_dice.apiimpl.ActorAuthority.owner(owner);
+        UUID casterWallet = PartyRelations.principalId(owner);
+        if (casterWallet == null && walletOwner != null) {
+            casterWallet = walletOwner.getUUID();
+        }
+        if (walletOwner != null) {
+            com.merlinkitsune.astral_dice.resource.ResourceConversion.giveStarCoins(walletOwner, coins);
+        }
+        if (fans >= FAN_FULL_HEAL) {
+            owner.setHealth(owner.getMaxHealth());
+        }
+        if (fans >= FAN_ALLY_GRANT) {
+            List<Player> allies = TeamTargets.collectTeamPlayers(owner);
+            List<UUID> candidateWallets = new ArrayList<>(allies.size());
+            for (Player ally : allies) {
+                if (ally != null) {
+                    UUID principal = PartyRelations.principalId(ally);
+                    candidateWallets.add(principal != null ? principal : ally.getUUID());
+                }
+            }
+            Set<UUID> eligibleWallets = new HashSet<>(
+                    Tier1SignLogic.selectUniqueAllyWallets(casterWallet, candidateWallets));
+            for (Player ally : allies) {
+                if (ally == null) continue;
+                UUID principal = PartyRelations.principalId(ally);
+                UUID walletKey = principal != null ? principal : ally.getUUID();
+                if (!eligibleWallets.remove(walletKey)) continue;
+                giveCoins(ally, ALLY_COINS);
+            }
+        }
+        return SignEntitySkills.ok("kangel", owner, 0);
     }
 }

@@ -1622,11 +1622,19 @@ public class ModAttachments {
             register(AttachedDataKey.builder("mamushi_bite_bonus_active", Codec.BOOL, () -> false).build());
 
     public static int getMamushiAwakening(net.minecraft.world.entity.player.Player player) {
-        return MAMUSHI_AWAKENING.get(player);
+        return getMamushiAwakening((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static int getMamushiAwakening(net.minecraft.world.entity.LivingEntity entity) {
+        return MAMUSHI_AWAKENING.get(entity);
     }
 
     public static void setMamushiAwakening(net.minecraft.world.entity.player.Player player, int value) {
-        MAMUSHI_AWAKENING.set(player, Math.max(0, value));
+        setMamushiAwakening((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setMamushiAwakening(net.minecraft.world.entity.LivingEntity entity, int value) {
+        MAMUSHI_AWAKENING.set(entity, Math.max(0, value));
     }
 
     /**
@@ -1675,11 +1683,19 @@ public class ModAttachments {
     }
 
     public static boolean getMamushiBiteBonusActive(net.minecraft.world.entity.player.Player player) {
-        return MAMUSHI_BITE_BONUS_ACTIVE.get(player);
+        return getMamushiBiteBonusActive((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static boolean getMamushiBiteBonusActive(net.minecraft.world.entity.LivingEntity entity) {
+        return MAMUSHI_BITE_BONUS_ACTIVE.get(entity);
     }
 
     public static void setMamushiBiteBonusActive(net.minecraft.world.entity.player.Player player, boolean value) {
-        MAMUSHI_BITE_BONUS_ACTIVE.set(player, value);
+        setMamushiBiteBonusActive((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setMamushiBiteBonusActive(net.minecraft.world.entity.LivingEntity entity, boolean value) {
+        MAMUSHI_BITE_BONUS_ACTIVE.set(entity, value);
     }
 
     /**
@@ -2244,11 +2260,19 @@ public class ModAttachments {
             register(AttachedDataKey.builder("huo_card_next_damage_tick", Codec.LONG, () -> 0L).build());
 
     public static long getHuoCardNextDamageTick(net.minecraft.world.entity.player.Player player) {
-        return HUO_CARD_NEXT_DAMAGE_TICK.get(player);
+        return getHuoCardNextDamageTick((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static long getHuoCardNextDamageTick(net.minecraft.world.entity.LivingEntity entity) {
+        return HUO_CARD_NEXT_DAMAGE_TICK.get(entity);
     }
 
     public static void setHuoCardNextDamageTick(net.minecraft.world.entity.player.Player player, long value) {
-        HUO_CARD_NEXT_DAMAGE_TICK.set(player, Math.max(0L, value));
+        setHuoCardNextDamageTick((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setHuoCardNextDamageTick(net.minecraft.world.entity.LivingEntity entity, long value) {
+        HUO_CARD_NEXT_DAMAGE_TICK.set(entity, Math.max(0L, value));
     }
 
     /**
@@ -2463,11 +2487,19 @@ public class ModAttachments {
             register(AttachedDataKey.builder("teru_huguang_layers", Codec.INT, () -> 0).build());
 
     public static int getTeruHuguangLayers(net.minecraft.world.entity.player.Player player) {
-        return TERU_HUGUANG_LAYERS.get(player);
+        return getTeruHuguangLayers((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static int getTeruHuguangLayers(net.minecraft.world.entity.LivingEntity entity) {
+        return TERU_HUGUANG_LAYERS.get(entity);
     }
 
     public static void setTeruHuguangLayers(net.minecraft.world.entity.player.Player player, int value) {
-        TERU_HUGUANG_LAYERS.set(player, Math.max(0, value));
+        setTeruHuguangLayers((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setTeruHuguangLayers(net.minecraft.world.entity.LivingEntity entity, int value) {
+        TERU_HUGUANG_LAYERS.set(entity, Math.max(0, value));
     }
 
     /** 施法者当前降神目标，跨死亡保留。旧存档缺少指针时仍可从在线玩家恢复。 */
@@ -2476,11 +2508,19 @@ public class ModAttachments {
                     UUIDUtil.CODEC.optionalFieldOf("id").codec(), Optional::empty).build());
 
     public static Optional<UUID> getTeruDescentTarget(net.minecraft.world.entity.player.Player player) {
-        return TERU_DESCENT_TARGET.get(player);
+        return getTeruDescentTarget((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static Optional<UUID> getTeruDescentTarget(net.minecraft.world.entity.LivingEntity entity) {
+        return TERU_DESCENT_TARGET.get(entity);
     }
 
     public static void setTeruDescentTarget(net.minecraft.world.entity.player.Player player, Optional<UUID> value) {
-        TERU_DESCENT_TARGET.set(player, value);
+        setTeruDescentTarget((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setTeruDescentTarget(net.minecraft.world.entity.LivingEntity entity, Optional<UUID> value) {
+        TERU_DESCENT_TARGET.set(entity, value);
     }
 
     /** 施法者侧攻击力加成**镜像缓存**(每 tick 由目标记录派生写入;攻击修饰器唯一读取方) */
@@ -2488,11 +2528,19 @@ public class ModAttachments {
             register(AttachedDataKey.builder("teru_atk_bonus_cache", Codec.INT, () -> 0).build());
 
     public static int getTeruAtkBonusCache(net.minecraft.world.entity.player.Player player) {
-        return TERU_ATK_BONUS_CACHE.get(player);
+        return getTeruAtkBonusCache((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static int getTeruAtkBonusCache(net.minecraft.world.entity.LivingEntity entity) {
+        return TERU_ATK_BONUS_CACHE.get(entity);
     }
 
     public static void setTeruAtkBonusCache(net.minecraft.world.entity.player.Player player, int value) {
-        TERU_ATK_BONUS_CACHE.set(player, Math.max(0, value));
+        setTeruAtkBonusCache((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setTeruAtkBonusCache(net.minecraft.world.entity.LivingEntity entity, int value) {
+        TERU_ATK_BONUS_CACHE.set(entity, Math.max(0, value));
     }
 
     /**
@@ -2507,11 +2555,19 @@ public class ModAttachments {
             register(AttachedDataKey.builder("teru_equip_watermark", Codec.STRING, () -> "").build());
 
     public static String getTeruEquipWatermark(net.minecraft.world.entity.player.Player player) {
-        return TERU_EQUIP_WATERMARK.get(player);
+        return getTeruEquipWatermark((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static String getTeruEquipWatermark(net.minecraft.world.entity.LivingEntity entity) {
+        return TERU_EQUIP_WATERMARK.get(entity);
     }
 
     public static void setTeruEquipWatermark(net.minecraft.world.entity.player.Player player, String value) {
-        TERU_EQUIP_WATERMARK.set(player, value == null ? "" : value);
+        setTeruEquipWatermark((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setTeruEquipWatermark(net.minecraft.world.entity.LivingEntity entity, String value) {
+        TERU_EQUIP_WATERMARK.set(entity, value == null ? "" : value);
     }
 
     //  超天酱立牌(kangel)+ 地雷女立牌(ame)(2026-10-16 冻结规格)
@@ -2543,11 +2599,19 @@ public class ModAttachments {
             register(AttachedDataKey.builder("kangel_fan_count", Codec.INT, () -> 0).sync().build());
 
     public static int getKangelFanCount(net.minecraft.world.entity.player.Player player) {
-        return KANGEL_FAN_COUNT.get(player);
+        return getKangelFanCount((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static int getKangelFanCount(net.minecraft.world.entity.LivingEntity entity) {
+        return KANGEL_FAN_COUNT.get(entity);
     }
 
     public static void setKangelFanCount(net.minecraft.world.entity.player.Player player, int value) {
-        KANGEL_FAN_COUNT.set(player, Math.max(0, value));
+        setKangelFanCount((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setKangelFanCount(net.minecraft.world.entity.LivingEntity entity, int value) {
+        KANGEL_FAN_COUNT.set(entity, Math.max(0, value));
     }
 
     /**
@@ -2563,11 +2627,19 @@ public class ModAttachments {
             register(AttachedDataKey.builder("kangel_fan_targets", Codec.STRING, () -> "").build());
 
     public static String getKangelFanTargets(net.minecraft.world.entity.player.Player player) {
-        return KANGEL_FAN_TARGETS.get(player);
+        return getKangelFanTargets((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static String getKangelFanTargets(net.minecraft.world.entity.LivingEntity entity) {
+        return KANGEL_FAN_TARGETS.get(entity);
     }
 
     public static void setKangelFanTargets(net.minecraft.world.entity.player.Player player, String value) {
-        KANGEL_FAN_TARGETS.set(player, value == null ? "" : value);
+        setKangelFanTargets((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setKangelFanTargets(net.minecraft.world.entity.LivingEntity entity, String value) {
+        KANGEL_FAN_TARGETS.set(entity, value == null ? "" : value);
     }
 
     /**

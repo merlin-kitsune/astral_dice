@@ -37,10 +37,12 @@ public final class ActorLockTest {
         verifyBatch1bContracts();
         verifyBatch1cContracts();
         verifyBatch2a1Contracts();
+        verifyBatch2a2Contracts();
         verifyTier1Behavior();
         verifyBatch1bBehavior();
         verifyBatch1cBehavior();
-        System.out.println("PASS entity sign effect locks, full ABI descriptors, Tier 1, Batch 1B, 1C & 2A-1 lifecycle tests");
+        verifyBatch2a2Behavior();
+        System.out.println("PASS entity sign effect locks, full ABI descriptors, Tier 1, Batch 1B, 1C, 2A-1 & 2A-2 lifecycle tests");
     }
 
     private static boolean isNeoForgeRuntime() {
@@ -672,6 +674,210 @@ public final class ActorLockTest {
             assertStaticMethod(orbital, "schedule", void.class, living, living, int.class, float.class, boolean.class);
         } catch (ReflectiveOperationException e) {
             throw new AssertionError("Batch 2A-1 entity sign contract missing", e);
+        }
+    }
+
+    private static void verifyBatch2a2Contracts() {
+        try {
+            Class<?> living = net.minecraft.world.entity.LivingEntity.class;
+            Class<?> player = net.minecraft.world.entity.player.Player.class;
+            Class<?> stack = net.minecraft.world.item.ItemStack.class;
+            Class<?> damageSource = net.minecraft.world.damagesource.DamageSource.class;
+
+            for (Class<?> sign : new Class<?>[]{ZhaoSignItem.class, TeruSignItem.class}) {
+                Method m = sign.getDeclaredMethod("actorLockTicks", living);
+                if (m.getReturnType() != int.class) {
+                    throw new AssertionError(sign.getSimpleName() + ".actorLockTicks return type mismatch");
+                }
+            }
+            for (Class<?> sign : new Class<?>[]{
+                    ZhaoSignItem.class, TeruSignItem.class, MamushiSignItem.class, KangelSignItem.class}) {
+                Method clear = sign.getDeclaredMethod("clearEntitySignData", living, stack);
+                if (!Modifier.isPublic(clear.getModifiers()) || clear.getReturnType() != void.class) {
+                    throw new AssertionError(sign.getSimpleName() + ".clearEntitySignData must be public void");
+                }
+                if (!SignCounterTransfer.isDirectCleanupSign(sign)) {
+                    throw new AssertionError(sign.getSimpleName() + " must be in SignCounterTransfer.isDirectCleanupSign");
+                }
+                try {
+                    sign.getDeclaredMethod("onUnequip",
+                            top.theillusivec4.curios.api.SlotContext.class, stack, stack);
+                    throw new AssertionError(sign.getSimpleName() + " must not override onUnequip");
+                } catch (NoSuchMethodException expected) {
+                    // Expected: inherits BaseSignItem.onUnequip guard.
+                }
+            }
+            for (Class<?> sign : new Class<?>[]{MamushiSignItem.class, KangelSignItem.class}) {
+                Method m = sign.getDeclaredMethod("activateForEntity", living);
+                if (m.getReturnType() != boolean.class) {
+                    throw new AssertionError(sign.getSimpleName() + ".activateForEntity return type mismatch");
+                }
+            }
+
+            // Zhao & Fu/Huo cards
+            assertStaticMethod(ZhaoSignItem.class, "isEquipped", boolean.class, player);
+            assertStaticMethod(ZhaoSignItem.class, "isEquipped", boolean.class, living);
+            assertStaticMethod(ZhaoSignItem.class, "tryClaimDiceJudgment", boolean.class, player);
+            assertStaticMethod(ZhaoSignItem.class, "tryClaimDiceJudgment", boolean.class, living);
+            assertStaticMethod(ZhaoSignItem.class, "applyBlessing", boolean.class, living, living);
+            assertStaticMethod(ZhaoSignItem.class, "onDiceRollResult", String.class, player, int.class);
+            assertStaticMethod(ZhaoSignItem.class, "onDiceRollResult", String.class, living, int.class);
+            assertStaticMethod(ZhaoSignItem.class, "onAllyActiveSkill", int.class, player);
+            assertStaticMethod(ZhaoSignItem.class, "onAllyActiveSkill", int.class, living);
+            assertStaticMethod(ZhaoSignItem.class, "trackCompanion", void.class, living);
+            assertStaticMethod(ZhaoSignItem.class, "untrackCompanion", void.class, living);
+            assertStaticMethod(com.merlinkitsune.astral_dice.item.card.FuCardItem.class, "give",
+                    void.class, living, living, int.class);
+            assertStaticMethod(com.merlinkitsune.astral_dice.item.card.FuCardItem.class, "give",
+                    void.class, living, living);
+            assertStaticMethod(com.merlinkitsune.astral_dice.item.card.HuoCardItem.class, "count",
+                    int.class, living);
+            assertStaticMethod(com.merlinkitsune.astral_dice.item.card.HuoCardItem.class, "removeAll",
+                    int.class, living);
+            assertStaticMethod(com.merlinkitsune.astral_dice.item.card.HuoCardItem.class, "convertAllToFu",
+                    int.class, living);
+            assertStaticMethod(com.merlinkitsune.astral_dice.item.card.HuoCardItem.class, "give",
+                    void.class, living, living, int.class);
+            assertStaticMethod(com.merlinkitsune.astral_dice.item.card.HuoCardItem.class, "refreshCurseState",
+                    void.class, living);
+
+            // Teru & Huguang
+            assertStaticMethod(TeruSignItem.class, "isEquipped", boolean.class, player);
+            assertStaticMethod(TeruSignItem.class, "isEquipped", boolean.class, living);
+            assertStaticMethod(TeruSignItem.class, "getLayers", int.class, player);
+            assertStaticMethod(TeruSignItem.class, "getLayers", int.class, living);
+            assertStaticMethod(TeruSignItem.class, "setLayers", void.class, player, int.class);
+            assertStaticMethod(TeruSignItem.class, "setLayers", void.class, living, int.class);
+            assertStaticMethod(TeruSignItem.class, "addLayers", void.class, player, int.class);
+            assertStaticMethod(TeruSignItem.class, "addLayers", void.class, living, int.class);
+            assertStaticMethod(TeruSignItem.class, "canCastDescent", boolean.class, living, living);
+            assertStaticMethod(TeruSignItem.class, "castDescent", boolean.class, living, living);
+            Method descentCaster = TeruSignItem.class.getDeclaredMethod("descentCasterOf", living);
+            if (!Modifier.isStatic(descentCaster.getModifiers()) || descentCaster.getReturnType() != living) {
+                throw new AssertionError("TeruSignItem.descentCasterOf must return LivingEntity");
+            }
+            assertStaticMethod(TeruSignItem.class, "onAttackCardGained", void.class, player, stack);
+            assertStaticMethod(TeruSignItem.class, "onAttackCardGained", void.class, living, stack);
+            assertStaticMethod(TeruSignItem.class, "onAttackCardCount", void.class, player, int.class);
+            assertStaticMethod(TeruSignItem.class, "onAttackCardCount", void.class, living, int.class);
+            assertStaticMethod(TeruSignItem.class, "onAttackCardsEquipped", void.class, player, java.util.Map.class);
+            assertStaticMethod(TeruSignItem.class, "onAttackCardsEquipped", void.class, living, java.util.Map.class);
+            assertStaticMethod(TeruSignItem.class, "trackEntityCaster", void.class, living);
+            assertStaticMethod(TeruSignItem.class, "untrackEntityCaster", void.class, living);
+
+            // Mamushi
+            assertStaticMethod(MamushiSignItem.class, "isEquipped", boolean.class, player);
+            assertStaticMethod(MamushiSignItem.class, "isEquipped", boolean.class, living);
+            assertStaticMethod(MamushiSignItem.class, "getAwakening", int.class, player);
+            assertStaticMethod(MamushiSignItem.class, "getAwakening", int.class, living);
+            assertStaticMethod(MamushiSignItem.class, "setAwakening", void.class, player, int.class);
+            assertStaticMethod(MamushiSignItem.class, "setAwakening", void.class, living, int.class);
+            assertStaticMethod(MamushiSignItem.class, "isDragonForm", boolean.class, player);
+            assertStaticMethod(MamushiSignItem.class, "isDragonForm", boolean.class, living);
+            assertStaticMethod(MamushiSignItem.class, "getBiteBonusActive", boolean.class, player);
+            assertStaticMethod(MamushiSignItem.class, "getBiteBonusActive", boolean.class, living);
+            assertStaticMethod(MamushiSignItem.class, "setBiteBonusActive", void.class, player, boolean.class);
+            assertStaticMethod(MamushiSignItem.class, "setBiteBonusActive", void.class, living, boolean.class);
+            assertStaticMethod(MamushiSignItem.class, "onCardGivenToOther", void.class, player, player);
+            assertStaticMethod(MamushiSignItem.class, "onCardGivenToOther", void.class, player, living);
+            assertStaticMethod(MamushiSignItem.class, "onCardGivenToOther", void.class, living, living);
+
+            // Kangel & Ame linkage
+            assertStaticMethod(KangelSignItem.class, "isEquipped", boolean.class, player);
+            assertStaticMethod(KangelSignItem.class, "isEquipped", boolean.class, living);
+            assertStaticMethod(KangelSignItem.class, "wearsSignFor", boolean.class, player);
+            assertStaticMethod(KangelSignItem.class, "wearsSignFor", boolean.class, living);
+            assertStaticMethod(KangelSignItem.class, "getFanCount", int.class, player);
+            assertStaticMethod(KangelSignItem.class, "getFanCount", int.class, living);
+            assertStaticMethod(KangelSignItem.class, "setFanCount", void.class, player, int.class);
+            assertStaticMethod(KangelSignItem.class, "setFanCount", void.class, living, int.class);
+            assertStaticMethod(KangelSignItem.class, "addFans", void.class, player, int.class);
+            assertStaticMethod(KangelSignItem.class, "addFans", void.class, living, int.class);
+            assertStaticMethod(KangelSignItem.class, "clearFanTargets", void.class, player);
+            assertStaticMethod(KangelSignItem.class, "clearFanTargets", void.class, living);
+            assertStaticMethod(KangelSignItem.class, "hasTeamKangelWearer", boolean.class, player);
+            assertStaticMethod(KangelSignItem.class, "hasTeamKangelWearer", boolean.class, living);
+            assertStaticMethod(KangelSignItem.class, "applyFanTo", void.class, player, living, boolean.class);
+            assertStaticMethod(KangelSignItem.class, "applyFanTo", void.class, living, living, boolean.class);
+            assertStaticMethod(KangelSignItem.class, "fanDamageReduction", int.class, player, damageSource);
+            assertStaticMethod(KangelSignItem.class, "fanDamageReduction", int.class, living, damageSource);
+            assertStaticMethod(KangelSignItem.class, "fanMitigationActive", boolean.class, player, damageSource);
+            assertStaticMethod(KangelSignItem.class, "fanMitigationActive", boolean.class, living, damageSource);
+            assertStaticMethod(KangelSignItem.class, "wearsFanPassive", boolean.class, player);
+            assertStaticMethod(KangelSignItem.class, "wearsFanPassive", boolean.class, living);
+            assertStaticMethod(KangelSignItem.class, "trackCompanion", void.class, living);
+            assertStaticMethod(KangelSignItem.class, "untrackCompanion", void.class, living);
+            assertStaticMethod(AmeSignItem.class, "collectAmeWearersLiving", java.util.List.class, living);
+            assertStaticMethod(AmeSignItem.class, "trackCompanion", void.class, living);
+            assertStaticMethod(AmeSignItem.class, "untrackCompanion", void.class, living);
+            Method excludeAme = KangelSignItem.class.getDeclaredMethod("refreshTeamDefenseExcludingAme", living);
+            if (!Modifier.isStatic(excludeAme.getModifiers()) || excludeAme.getReturnType() != void.class) {
+                throw new AssertionError("KangelSignItem.refreshTeamDefenseExcludingAme signature mismatch");
+            }
+            Method otherCast = SignActiveTargetLocks.class.getDeclaredMethod("hasOtherActiveCast", living, String.class);
+            if (!Modifier.isStatic(otherCast.getModifiers()) || otherCast.getReturnType() != boolean.class) {
+                throw new AssertionError("SignActiveTargetLocks.hasOtherActiveCast signature mismatch");
+            }
+
+            // Hooks & effects
+            assertStaticMethod(SignHookDispatcher.class, "fireDiceBlessingTriggered", void.class, player);
+            assertStaticMethod(SignHookDispatcher.class, "fireDiceBlessingTriggered", void.class, living);
+            assertStaticMethod(SignHookDispatcher.class, "fireDiceJudgmentRoll", void.class, player, int.class);
+            assertStaticMethod(SignHookDispatcher.class, "fireDiceJudgmentRoll", void.class, living, int.class);
+            assertStaticMethod(SignHookDispatcher.class, "fireDragonRoar", void.class, player, living);
+            assertStaticMethod(SignHookDispatcher.class, "fireDragonRoar", void.class, living, living);
+            assertStaticMethod(com.merlinkitsune.astral_dice.effect.HuguangEffect.class, "mirror",
+                    void.class, living, int.class);
+            assertStaticMethod(com.merlinkitsune.astral_dice.effect.HuguangEffect.class, "clear",
+                    void.class, living);
+            assertStaticMethod(com.merlinkitsune.astral_dice.effect.MamushiDragonEffect.class, "apply",
+                    void.class, living);
+            assertStaticMethod(com.merlinkitsune.astral_dice.effect.MamushiDragonEffect.class, "refresh",
+                    void.class, living);
+            assertStaticMethod(com.merlinkitsune.astral_dice.effect.MamushiDragonEffect.class, "remove",
+                    void.class, living);
+            assertStaticMethod(com.merlinkitsune.astral_dice.effect.KangelFanIndicatorEffect.class, "mirrorCount",
+                    void.class, living, int.class);
+            assertStaticMethod(com.merlinkitsune.astral_dice.effect.KangelFanIndicatorEffect.class, "clear",
+                    void.class, living);
+            assertStaticMethod(com.merlinkitsune.astral_dice.effect.MisfortuneEffect.class, "mirror",
+                    void.class, living, int.class);
+            assertStaticMethod(com.merlinkitsune.astral_dice.effect.MisfortuneEffect.class, "clear",
+                    void.class, living);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("Batch 2A-2 entity sign contract missing", e);
+        }
+    }
+
+    private static void verifyBatch2a2Behavior() {
+        UUID owner = UUID.randomUUID();
+        UUID allyB = UUID.randomUUID();
+        UUID allyC = UUID.randomUUID();
+
+        // Companion sharing owner's StarCoin wallet: owner receives caster coins once and is excluded from ally +3 payout.
+        var party = Tier1SignLogic.selectUniqueAllyWallets(owner, java.util.List.of(owner, allyB, allyC));
+        if (!party.equals(java.util.List.of(allyB, allyC))) {
+            throw new AssertionError("Shared-wallet owner was not excluded from ally payout: " + party);
+        }
+        // Solo companion + owner: no duplicate ally payout to owner.
+        var solo = Tier1SignLogic.selectUniqueAllyWallets(owner, java.util.List.of(owner));
+        if (!solo.isEmpty()) {
+            throw new AssertionError("Solo companion+owner triggered duplicate ally payout: " + solo);
+        }
+        // Duplicate ally entries collapse to one payout per wallet principal.
+        var dedup = Tier1SignLogic.selectUniqueAllyWallets(owner, java.util.List.of(allyB, allyB, owner, allyC, allyB));
+        if (!dedup.equals(java.util.List.of(allyB, allyC))) {
+            throw new AssertionError("Duplicate ally wallets were not deduplicated: " + dedup);
+        }
+        // Null-safe handling when caster wallet is absent or list has null entries.
+        var nullable = new java.util.ArrayList<UUID>();
+        nullable.add(allyB);
+        nullable.add(null);
+        nullable.add(allyC);
+        nullable.add(allyB);
+        var noCaster = Tier1SignLogic.selectUniqueAllyWallets(null, nullable);
+        if (!noCaster.equals(java.util.List.of(allyB, allyC))) {
+            throw new AssertionError("Null caster/entry wallet dedup failed: " + noCaster);
         }
     }
 

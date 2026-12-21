@@ -44,12 +44,22 @@ public final class SignActiveTargetLocks {
     }
 
     static void begin(Player caster, LivingEntity target, String signId) {
-        var storage = SignActiveTargetStorage.get(serverOf(caster));
+        begin((LivingEntity) caster, target, signId);
+    }
+
+    static void begin(LivingEntity caster, LivingEntity target, String signId) {
+        var server = serverOf(caster);
+        if (server == null) return;
+        var storage = SignActiveTargetStorage.get(server);
         storage.state.begin(caster.getUUID(), target.getUUID(), signId, caster.level().getGameTime());
         storage.setDirty();
     }
 
     static boolean isActive(Player caster, String signId) {
+        return isActive((LivingEntity) caster, signId);
+    }
+
+    static boolean isActive(LivingEntity caster, String signId) {
         var server = serverOf(caster);
         if (server == null) return false;
         var cast = SignActiveTargetStorage.get(server).state.get(caster.getUUID());
@@ -57,20 +67,61 @@ public final class SignActiveTargetLocks {
 
         LivingEntity target = findTarget(caster, cast.target());
         // 区块卸载时状态随实体保存，效果仍由目标的计时器决定。
-        return target == null || (target.isAlive() && hasEffect(target, signId));
+        return target == null || (target.isAlive() && hasEffect(target, signId) && isTargetEffectEnabled(target, signId));
+    }
+
+    static int actorLockTicks(LivingEntity caster, String signId) {
+        var server = serverOf(caster);
+        if (server == null) return 0;
+        var storage = SignActiveTargetStorage.find(server);
+        if (storage == null) return 0;
+        var cast = storage.state.get(caster.getUUID());
+        if (cast == null || !cast.signId().equals(signId) || !cast.active()) return 0;
+        LivingEntity target = findTarget(caster, cast.target());
+        if (target == null) return 1;
+        if (!target.isAlive() || !isTargetEffectEnabled(target, signId)) return 0;
+        MobEffectInstance effect = targetEffect(target, signId);
+        if (effect == null) return 0;
+        if (effect.isInfiniteDuration()) return 1;
+        return Math.max(0, effect.getDuration());
+    }
+
+    static UUID activeTargetId(LivingEntity caster, String signId) {
+        var server = serverOf(caster);
+        if (server == null) return null;
+        var storage = SignActiveTargetStorage.find(server);
+        if (storage == null) return null;
+        var cast = storage.state.get(caster.getUUID());
+        return cast != null && cast.active() && cast.signId().equals(signId) ? cast.target() : null;
+    }
+
+    static boolean hasOtherActiveCast(LivingEntity caster, String signId) {
+        var server = serverOf(caster);
+        if (server == null) return false;
+        var storage = SignActiveTargetStorage.find(server);
+        if (storage == null) return false;
+        var cast = storage.state.get(caster.getUUID());
+        return cast != null && cast.active() && !cast.signId().equals(signId) && isActive(caster, cast.signId());
     }
 
     static long consumeEndTime(Player caster, String signId, long now) {
-        var storage = SignActiveTargetStorage.find(serverOf(caster));
+        return consumeEndTime((LivingEntity) caster, signId, now);
+    }
+
+    static long consumeEndTime(LivingEntity caster, String signId, long now) {
+        var server = serverOf(caster);
+        if (server == null) return now;
+        var storage = SignActiveTargetStorage.find(server);
         if (storage == null) return now;
+        var existing = storage.state.get(caster.getUUID());
+        if (existing == null || !existing.signId().equals(signId)) return now;
         var cast = storage.state.remove(caster.getUUID());
-        if (cast == null) return now;
         storage.setDirty();
         if (cast.active()) {
             LivingEntity target = findTarget(caster, cast.target());
             if (target != null) clearCompletedEffect(target, cast.signId());
         }
-        return cast.signId().equals(signId) && !cast.active() ? Math.min(cast.endedAt(), now) : now;
+        return !cast.active() ? Math.min(cast.endedAt(), now) : now;
     }
 
     /** 仅结束该目标上的这类效果，每个施法者分别结算自己的冷却。 */
@@ -107,6 +158,10 @@ public final class SignActiveTargetLocks {
     }
 
     static boolean ownsActiveCast(Player caster, LivingEntity target, String signId) {
+        return ownsActiveCast((LivingEntity) caster, target, signId);
+    }
+
+    static boolean ownsActiveCast(LivingEntity caster, LivingEntity target, String signId) {
         var storage = SignActiveTargetStorage.find(serverOf(caster));
         if (storage == null) return false;
         var cast = storage.state.get(caster.getUUID());
@@ -122,12 +177,14 @@ public final class SignActiveTargetLocks {
         UUID casterId = storage.state.activeCaster(target.getUUID(), signId);
         if (casterId == null) return false;
         if (!casterId.equals(target.getUUID())) return true;
-        Player caster = server.getPlayerList().getPlayer(casterId);
-        // An offline caster with a saved cast retains the existing target lifecycle.
-        return caster == null || CurioSlotUtil.hasDiceEquipped(caster);
+        return CurioSlotUtil.hasDiceEquipped(target);
     }
 
     static void endCastsOnDiceRemoval(Player caster) {
+        endCastsOnDiceRemoval((LivingEntity) caster);
+    }
+
+    static void endCastsOnDiceRemoval(LivingEntity caster) {
         var storage = SignActiveTargetStorage.find(serverOf(caster));
         if (storage == null) return;
         var cast = storage.state.get(caster.getUUID());
@@ -147,13 +204,17 @@ public final class SignActiveTargetLocks {
         }
     }
 
-    private static boolean hasEffect(LivingEntity target, String signId) {
-        MobEffectInstance effect = switch (signId) {
+    private static MobEffectInstance targetEffect(LivingEntity target, String signId) {
+        return switch (signId) {
             case ZhaoSignItem.SIGN_ID -> target.getEffect(ModEffects.ZHAO_BLESSING.get());
             case TeruSignItem.SIGN_ID -> target.getEffect(ModEffects.TERU_DESCENT.get());
             case JILL -> target.getEffect(ModEffects.JILL_MIXED.get());
             default -> null;
         };
+    }
+
+    private static boolean hasEffect(LivingEntity target, String signId) {
+        MobEffectInstance effect = targetEffect(target, signId);
         return effect != null && (effect.isInfiniteDuration() || effect.getDuration() > 0);
     }
 
@@ -247,11 +308,19 @@ public final class SignActiveTargetLocks {
         SignControls.loaded(target);
         if (target instanceof Player) return;
         // An unloaded target's effect is saved with the entity. Its cast can end while the entity is absent.
-        if (target.hasEffect(ModEffects.ZHAO_BLESSING.get()) && !hasActiveCast(target, ZhaoSignItem.SIGN_ID)) {
-            ZhaoSignItem.endBlessing(target);
+        if (target.hasEffect(ModEffects.ZHAO_BLESSING.get())) {
+            if (!hasActiveCast(target, ZhaoSignItem.SIGN_ID)) {
+                ZhaoSignItem.endBlessing(target);
+            } else {
+                ZhaoSignItem.trackEntityBlessing(target);
+            }
         }
-        if (target.hasEffect(ModEffects.TERU_DESCENT.get()) && !hasActiveCast(target, TeruSignItem.SIGN_ID)) {
-            TeruSignItem.endDescent(target);
+        if (target.hasEffect(ModEffects.TERU_DESCENT.get())) {
+            if (!hasActiveCast(target, TeruSignItem.SIGN_ID)) {
+                TeruSignItem.endDescent(target);
+            } else {
+                TeruSignItem.trackEntityDescent(target);
+            }
         }
     }
 

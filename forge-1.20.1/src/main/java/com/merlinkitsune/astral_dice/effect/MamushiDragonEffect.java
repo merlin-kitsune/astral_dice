@@ -4,6 +4,7 @@ import com.merlinkitsune.starengine.event.ModEffectRemoval;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 
 /**
@@ -43,45 +44,51 @@ public class MamushiDragonEffect extends MobEffect {
 
     /** 是否已获得「真龙形态」(唯一可见判据:效果实例是否存在) */
     public static boolean has(Player player) {
-        return player != null && player.hasEffect(ModEffects.MAMUSHI_DRAGON.get());
+        return has((LivingEntity) player);
+    }
+
+    public static boolean has(LivingEntity holder) {
+        return holder != null && holder.hasEffect(ModEffects.MAMUSHI_DRAGON.get());
     }
 
     /** 施加无限时长的「真龙形态」(已存在时不重复施加) */
     public static void apply(Player player) {
-        if (player == null || player.level().isClientSide()) return;
-        if (player.hasEffect(ModEffects.MAMUSHI_DRAGON.get())) return;
-        player.addEffect(new MobEffectInstance(ModEffects.MAMUSHI_DRAGON.get(),
+        apply((LivingEntity) player);
+    }
+
+    public static void apply(LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide()) return;
+        if (holder.hasEffect(ModEffects.MAMUSHI_DRAGON.get())) return;
+        holder.addEffect(new MobEffectInstance(ModEffects.MAMUSHI_DRAGON.get(),
                 DURATION_TICKS, 0, false, false, true));
     }
 
-    /**
-     * 立牌 tick 的**续期/补齐**(幂等):效果缺失则重新施加;时长意外变短(外力改写 / 旧存档)则补回常驻值。
-     *
-     * <p>本效果时长是常驻值,故"续期"在正常路径上是空操作 —— 真正常用的是第一分支
-     * (与层数判据自检配对:仍处于真龙形态而效果没了 ⇒ 立刻补回,不给"状态与可见载体不一致"留窗口)。
-     *
-     * <p>施加走原版 {@code addEffect}:已存在时其内部 {@code MobEffectInstance#update} 只在
-     * "新时长严格更长且放大器相同"时改写剩余时长 —— 本效果时长恒为 {@link MobEffectInstance#INFINITE_DURATION},
-     * 因此刷新不会把已有的更长值改短(不会与外部施加打架)。
-     */
     public static void refresh(Player player) {
-        if (player == null || player.level().isClientSide()) return;
-        MobEffectInstance existing = player.getEffect(ModEffects.MAMUSHI_DRAGON.get());
+        refresh((LivingEntity) player);
+    }
+
+    public static void refresh(LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide()) return;
+        MobEffectInstance existing = holder.getEffect(ModEffects.MAMUSHI_DRAGON.get());
         if (existing == null) {
-            apply(player);
+            apply(holder);
             return;
         }
         // 无限时长不随 tick 递减，故判据是"当前实例不是无限时长"
         // （兼容旧存档里曾被改写成有限时长的实例）
         if (!existing.isInfiniteDuration()) {
-            player.addEffect(new MobEffectInstance(ModEffects.MAMUSHI_DRAGON.get(),
+            holder.addEffect(new MobEffectInstance(ModEffects.MAMUSHI_DRAGON.get(),
                     DURATION_TICKS, 0, false, false, true));
         }
     }
 
     /** 移除「真龙形态」(走本模组统一移除通道,保证 {@code MobEffectEvent.Remove} 的既有回收逻辑照常触发) */
     public static void remove(Player player) {
-        if (player == null || player.level().isClientSide()) return;
-        ModEffectRemoval.remove(player, ModEffects.MAMUSHI_DRAGON.get());
+        remove((LivingEntity) player);
+    }
+
+    public static void remove(LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide()) return;
+        ModEffectRemoval.remove(holder, ModEffects.MAMUSHI_DRAGON.get());
     }
 }

@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.item.card;
 
+import com.merlinkitsune.astral_dice.apiimpl.ActorAuthority;
 import com.merlinkitsune.astral_dice.item.sign.SignLevelSixUpgrade;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.combat.DamageNumberAggregator;
@@ -7,7 +8,10 @@ import com.merlinkitsune.astral_dice.combat.DiceCombatEvents;
 import com.merlinkitsune.astral_dice.damage.ModDamageTypes;
 import com.merlinkitsune.astral_dice.effect.MisfortuneEffect;
 import com.merlinkitsune.astral_dice.item.ModItems;
+import com.merlinkitsune.astral_dice.target.PlayerLikeTargets;
 import com.merlinkitsune.starengine.api.target.TargetType;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
@@ -15,6 +19,12 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Set;
+import java.util.WeakHashMap;
 
 /**
  * 「符卡-祸」(风水师立牌 zhao 的专属伤害效果牌)。
@@ -141,6 +151,37 @@ public class HuoCardItem extends BaseEffectCardItem {
      * <p>⚠️ 副手必须**单独**读一次:{@code Inventory#getContainerSize()} 在 1.20.1 含护甲与副手槽,
      * 用它遍历会重复计数/误计护甲,故本方法只遍历 {@code items} + 单独读一次副手。
      */
+    private static final Set<LivingEntity> ACTIVE_ENTITY_HUO_HOLDERS =
+            Collections.newSetFromMap(new WeakHashMap<>());
+
+    public static void trackEntity(LivingEntity entity) {
+        if (entity != null && !(entity instanceof Player) && !entity.level().isClientSide()) {
+            ACTIVE_ENTITY_HUO_HOLDERS.add(entity);
+        }
+    }
+
+    public static void untrackEntity(LivingEntity entity) {
+        if (entity != null) {
+            ACTIVE_ENTITY_HUO_HOLDERS.remove(entity);
+        }
+    }
+
+    public static void tickTrackedEntities(MinecraftServer server) {
+        if (server == null || ACTIVE_ENTITY_HUO_HOLDERS.isEmpty()) return;
+        for (LivingEntity holder : List.copyOf(ACTIVE_ENTITY_HUO_HOLDERS)) {
+            if (holder == null || holder.isRemoved() || !holder.isAlive() || holder.level().isClientSide()) {
+                ACTIVE_ENTITY_HUO_HOLDERS.remove(holder);
+                continue;
+            }
+            if (holder.level().getServer() != server) continue;
+            if (holder.tickCount % 20 != 0) continue;
+            tick(holder);
+            if (count(holder) <= 0) {
+                ACTIVE_ENTITY_HUO_HOLDERS.remove(holder);
+            }
+        }
+    }
+
     public static int count(Player player) {
         if (player == null) return 0;
         int total = 0;
@@ -150,6 +191,26 @@ public class HuoCardItem extends BaseEffectCardItem {
         // 副手:2026-09-19 用户裁决「副手持有也要加厄运层数」⇒ 单独计入(不遍历 getContainerSize)
         ItemStack off = player.getOffhandItem();
         if (!off.isEmpty() && off.is(ModItems.HUO_CARD.get())) total += off.getCount();
+        return total;
+    }
+
+    public static int count(LivingEntity holder) {
+        if (holder == null) return 0;
+        if (holder instanceof Player player) return count(player);
+        int total = 0;
+        Set<ItemStack> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        ItemStack main = holder.getMainHandItem();
+        if (!main.isEmpty() && seen.add(main) && main.is(ModItems.HUO_CARD.get())) total += main.getCount();
+        ItemStack off = holder.getOffhandItem();
+        if (!off.isEmpty() && seen.add(off) && off.is(ModItems.HUO_CARD.get())) total += off.getCount();
+        var handler = PlayerLikeTargets.find(holder);
+        if (handler != null) {
+            for (ItemStack s : handler.inventory(holder)) {
+                if (s != null && !s.isEmpty() && seen.add(s) && s.is(ModItems.HUO_CARD.get())) {
+                    total += s.getCount();
+                }
+            }
+        }
         return total;
     }
 
@@ -178,17 +239,57 @@ public class HuoCardItem extends BaseEffectCardItem {
         return removed;
     }
 
+    public static int removeAll(LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide()) return 0;
+        if (holder instanceof Player player) return removeAll(player);
+        int removed = 0;
+        ItemStack main = holder.getMainHandItem();
+        if (!main.isEmpty() && main.is(ModItems.HUO_CARD.get())) {
+            removed += main.getCount();
+            holder.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        }
+        ItemStack off = holder.getOffhandItem();
+        if (!off.isEmpty() && off.is(ModItems.HUO_CARD.get())) {
+            removed += off.getCount();
+            holder.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+        }
+        var handler = PlayerLikeTargets.find(holder);
+        if (handler != null) {
+            int bagRemoved = 0;
+            Set<ItemStack> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+            seen.add(main);
+            seen.add(off);
+            seen.add(holder.getMainHandItem());
+            seen.add(holder.getOffhandItem());
+            for (ItemStack s : handler.inventory(holder)) {
+                if (s == null || s.isEmpty() || !seen.add(s) || !s.is(ModItems.HUO_CARD.get())) continue;
+                int n = s.getCount();
+                s.shrink(n);
+                bagRemoved += n;
+            }
+            if (bagRemoved > 0) {
+                ActorAuthority.changed(handler, holder);
+                removed += bagRemoved;
+            }
+        }
+        return removed;
+    }
+
     /**
      * 把玩家的全部符卡-祸转换为等量的符卡-福(风水师立牌主动「白泽赐福」的施法者侧效果)。
      *
      * @return 实际转换的张数(0 = 一张符卡-祸都没有)
      */
     public static int convertAllToFu(Player player) {
-        if (player == null || player.level().isClientSide()) return 0;
-        int moved = removeAll(player);
+        return convertAllToFu((LivingEntity) player);
+    }
+
+    public static int convertAllToFu(LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide()) return 0;
+        int moved = removeAll(holder);
         if (moved <= 0) return 0;
-        FuCardItem.give(player, player, moved);
-        refreshCurseState(player);
+        FuCardItem.give(holder, holder, moved);
+        refreshCurseState(holder);
         return moved;
     }
 
@@ -199,74 +300,91 @@ public class HuoCardItem extends BaseEffectCardItem {
      * 背包满则掉落、不丢弃不销毁)。**不触碰「厄运」计时器** —— 发牌只改张数,计时器与结算分离。
      */
     public static void give(Player receiver, Player owner, int count) {
+        give((LivingEntity) receiver, (LivingEntity) owner, count);
+    }
+
+    public static void give(LivingEntity receiver, LivingEntity owner, int count) {
         if (receiver == null || owner == null || count <= 0) return;
         if (receiver.level().isClientSide()) return;
         ItemStack stack = new ItemStack(ModItems.HUO_CARD.get(), count);
-        ExclusiveCardUtil.setOwner(stack, owner);
-        com.merlinkitsune.astral_dice.item.chip.VitaminPillChipItem.giveCard(receiver, stack);
+        if (owner instanceof Player ownerPlayer) {
+            ExclusiveCardUtil.setOwner(stack, ownerPlayer);
+        } else {
+            ExclusiveCardUtil.setActorOwner(stack, owner);
+        }
+        if (receiver instanceof Player receiverPlayer) {
+            com.merlinkitsune.astral_dice.item.chip.VitaminPillChipItem.giveCard(receiverPlayer, stack);
+        } else {
+            CardSettlement.giveOrDrop(receiver, stack);
+            trackEntity(receiver);
+        }
     }
 
     /** 发放 1 张已绑定获得者的符卡-祸(便捷重载) */
     public static void give(Player receiver, Player owner) {
+        give((LivingEntity) receiver, (LivingEntity) owner, 1);
+    }
+
+    public static void give(LivingEntity receiver, LivingEntity owner) {
         give(receiver, owner, 1);
     }
 
     /** 立即把「厄运」层数镜像成当前张数(不做结算、不动计时器) */
     public static void refreshCurseState(Player player) {
-        if (player == null || player.level().isClientSide()) return;
-        int count = count(player);
-        if (count <= 0) {
-            MisfortuneEffect.clear(player);
-            return;
-        }
-        MisfortuneEffect.mirror(player, count);
+        refreshCurseState((LivingEntity) player);
     }
 
-    /**
-     * 每 20 tick 驱动(由 {@code event/PlayerTickEvents#onPlayerTick} 调用):
-     * ① 到期则按**当前张数**结算一次周期伤害;② 把「厄运」层数镜像成当前张数。
-     *
-     * <p><b>计时器与结算分离</b>的证据就是本方法里的三处写法:计时器只在
-     * 「张数 0 → &gt;0 且当前未起算」时写一次({@code next = now + 2:00}),
-     * 之后**只做 {@code next += 2:00} 的推进**,不因为张数变化重新起算(张数在 &gt;0 区间内
-     * 从 1 变 5、从 5 变 2 都不改写计时器)。张数归 0 = 整段清除(§9.2):既无厄运效果、也无周期伤害,
-     * 计时器一并归 0(下一次持有时重新起算),故本方法对所有分支的写入点都可枚举。
-     *
-     * <p><b>追赶上限</b>:玩家离线/卡顿导致到期刻已过去很久时,只补结算**一次**并把计时器
-     * 重定到 {@code now + 2:00}(不按离线时长累加伤害,避免登录即被秒)。
-     */
+    public static void refreshCurseState(LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide()) return;
+        int count = count(holder);
+        if (count <= 0) {
+            MisfortuneEffect.clear(holder);
+            return;
+        }
+        MisfortuneEffect.mirror(holder, count);
+        if (!(holder instanceof Player)) {
+            trackEntity(holder);
+        }
+    }
+
     public static void tick(Player player) {
-        if (player == null || player.level().isClientSide()) return;
-        int count = count(player);
-        long now = player.level().getGameTime();
-        long next = ModAttachments.getHuoCardNextDamageTick(player);
+        tick((LivingEntity) player);
+    }
+
+    public static void tick(LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide()) return;
+        int count = count(holder);
+        long now = holder.level().getGameTime();
+        long next = ModAttachments.getHuoCardNextDamageTick(holder);
         if (count <= 0) {
             // N=0:既无该效果、也无周期伤害;计时器一并归 0(下一次持有时重新起算)
-            MisfortuneEffect.clear(player);
+            MisfortuneEffect.clear(holder);
             if (next != 0L) {
-                ModAttachments.setHuoCardNextDamageTick(player, 0L);
+                ModAttachments.setHuoCardNextDamageTick(holder, 0L);
             }
             return;
         }
         if (next <= 0) {
             // 首次持有:起算一次(此后只由结算推进)
-            ModAttachments.setHuoCardNextDamageTick(player, now + CURSE_PERIOD_TICKS);
+            ModAttachments.setHuoCardNextDamageTick(holder, now + CURSE_PERIOD_TICKS);
         } else if (now >= next) {
             // 结算:伤害 = 结算时刻当前张数
-            applyCurseDamage(player, count);
+            applyCurseDamage(holder, count);
             long advanced = next + CURSE_PERIOD_TICKS;
             if (advanced <= now) advanced = now + CURSE_PERIOD_TICKS;
-            ModAttachments.setHuoCardNextDamageTick(player, advanced);
+            ModAttachments.setHuoCardNextDamageTick(holder, advanced);
         }
-        MisfortuneEffect.mirror(player, count);
+        MisfortuneEffect.mirror(holder, count);
     }
 
     /** 按当前持有的符卡-祸张数结算一次厄运自伤。 */
-    private static void applyCurseDamage(Player player, int amount) {
+    private static void applyCurseDamage(LivingEntity holder, int amount) {
         if (amount <= 0) return;
-        player.hurt(ModDamageTypes.selfDamage(player.level(), null), (float) amount);
-        // 命中音效：周期伤害同样按 < / >= 阈值分档（在持有者位置播放）
-        playHitSound(player.level(), player, amount);
+        if (holder.level() instanceof ServerLevel serverLevel) {
+            holder.hurtServer(serverLevel, ModDamageTypes.selfDamage(serverLevel, null), (float) amount);
+            // 命中音效：周期伤害同样按 < / >= 阈值分档（在持有者位置播放）
+            playHitSound(serverLevel, holder, amount);
+        }
     }
 
     /** 「重击」分档阈值（与活体书页的 {@code LIVING_PAGE_BIG_HIT_THRESHOLD} 同值）。 */

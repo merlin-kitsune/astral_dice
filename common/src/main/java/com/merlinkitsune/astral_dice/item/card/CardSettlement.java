@@ -93,8 +93,12 @@ public final class CardSettlement {
     /** The handler has accepted the entire card. Never retry after calling a passive. */
     public static void receivedByActor(LivingEntity giver, LivingEntity receiver, ItemStack delivered) {
         if (receiver == null || receiver.level().isClientSide() || delivered == null || delivered.isEmpty()) return;
+        if (!(receiver instanceof Player) && delivered.is(ModItems.HUO_CARD.get())) {
+            HuoCardItem.trackEntity(receiver);
+        }
         boolean report = reports(false, giver != null && giver != receiver, CardGivenHooks.isFullAudienceEvent());
-        received(giver, receiver, report ? delivered : ItemStack.EMPTY, delivered.getCount(), false);
+        boolean attack = TeruSignItem.isAttackCard(delivered);
+        received(giver, receiver, report ? delivered : ItemStack.EMPTY, delivered.getCount(), attack);
     }
 
     private static void received(LivingEntity giver, LivingEntity receiver, ItemStack delivered, int inserted, boolean attack) {
@@ -102,7 +106,6 @@ public final class CardSettlement {
             after("delivery copy", () -> CardGivenHooks.fireDelivered(giver, receiver, delivered));
         if (receiver instanceof Player player) {
             after("acquisition", () -> VitaminPillChipItem.onCardGained(player, inserted));
-            if (attack) after("attack card count", () -> TeruSignItem.onAttackCardCount(player, inserted));
         } else {
             after("actor acquisition", () -> {
                 BattleChipItem.onCardGained(receiver, inserted);
@@ -110,8 +113,9 @@ public final class CardSettlement {
                     MaidHealing.add(receiver, VitaminPillChipItem.HEALING_POINTS_PER_CARD * inserted);
             });
         }
-        if (giver instanceof Player player)
-            after("card recipient", () -> MamushiSignItem.onCardGivenToOther(player, receiver));
+        if (attack) after("attack card count", () -> TeruSignItem.onAttackCardCount(receiver, inserted));
+        if (giver != null)
+            after("card recipient", () -> MamushiSignItem.onCardGivenToOther(giver, receiver));
         if (giver != null && giver != receiver) after("delivery", () -> CardGivenHooks.fire(giver, receiver));
     }
 

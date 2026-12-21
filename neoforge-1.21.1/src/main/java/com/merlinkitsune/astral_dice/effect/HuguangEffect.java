@@ -4,6 +4,7 @@ import com.merlinkitsune.starengine.event.ModEffectRemoval;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 
 /**
@@ -38,8 +39,12 @@ public class HuguangEffect extends MobEffect {
 
     /** 当前**图标**层数(无效果为 0;饱和度见 {@link #MAX_ICON_LAYERS}) */
     public static int getStacks(Player player) {
-        if (player == null) return 0;
-        MobEffectInstance instance = player.getEffect(ModEffects.TERU_HUGUANG);
+        return getStacks((LivingEntity) player);
+    }
+
+    public static int getStacks(LivingEntity holder) {
+        if (holder == null) return 0;
+        MobEffectInstance instance = holder.getEffect(ModEffects.TERU_HUGUANG);
         return instance != null ? instance.getAmplifier() + 1 : 0;
     }
 
@@ -51,12 +56,16 @@ public class HuguangEffect extends MobEffect {
      * 因此**降层必须"先移除再施加"**(低层实例直接 addEffect 会被塞进 hiddenEffect,可见层数永不下降)。
      */
     public static void mirror(Player player, int count) {
-        if (player == null || player.level().isClientSide()) return;
+        mirror((LivingEntity) player, count);
+    }
+
+    public static void mirror(LivingEntity holder, int count) {
+        if (holder == null || holder.level().isClientSide()) return;
         int wanted = Math.max(0, Math.min(count, MAX_ICON_LAYERS));
-        if (getStacks(player) == wanted) return;
-        clearFully(player);
+        if (getStacks(holder) == wanted) return;
+        clearFully(holder);
         if (wanted > 0) {
-            player.addEffect(new MobEffectInstance(ModEffects.TERU_HUGUANG,
+            holder.addEffect(new MobEffectInstance(ModEffects.TERU_HUGUANG,
                     DURATION_TICKS, wanted - 1, false, false, true));
         }
     }
@@ -65,15 +74,19 @@ public class HuguangEffect extends MobEffect {
      * 清到**真的没有实例**为止(防御残留 / 隐藏层链):单次 removeEffect 成功后仍可能有实例被顶回可见层,
      * 故循环到 {@code hasEffect} 为假(上限 8 轮,纯防御性,正常路径 1 轮即结束)。
      */
-    private static void clearFully(Player player) {
-        for (int guard = 0; guard < 8 && player.hasEffect(ModEffects.TERU_HUGUANG); guard++) {
-            ModEffectRemoval.remove(player, ModEffects.TERU_HUGUANG);
+    private static void clearFully(LivingEntity holder) {
+        for (int guard = 0; guard < 8 && holder.hasEffect(ModEffects.TERU_HUGUANG); guard++) {
+            ModEffectRemoval.remove(holder, ModEffects.TERU_HUGUANG);
         }
     }
 
     /** 清空「狐光」效果实例(层数真值另由附件负责;测试脚手架/异常收敛用) */
     public static void clear(Player player) {
-        if (player == null || player.level().isClientSide()) return;
-        ModEffectRemoval.remove(player, ModEffects.TERU_HUGUANG);
+        clear((LivingEntity) player);
+    }
+
+    public static void clear(LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide()) return;
+        ModEffectRemoval.remove(holder, ModEffects.TERU_HUGUANG);
     }
 }

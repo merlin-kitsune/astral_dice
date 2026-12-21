@@ -140,8 +140,8 @@ public final class DiceCardLoadout {
         DiceLoadoutAccess.setEnhancement(dice,
                 new WeaponEnhancement(usedAttack, maxCost, usedDefense, maxCost, enh.starLevel(), List.copyOf(stones)));
 
-        if (owner instanceof Player player) {
-            notifyAttackCardsEquipped(player, stones);
+        if (owner != null) {
+            notifyAttackCardsEquipped(owner, stones);
         }
         return true;
     }
@@ -202,11 +202,16 @@ public final class DiceCardLoadout {
 
     /** 教主立牌「狐光」的装备计层，历史水位去重由立牌自身负责。 */
     public static void notifyAttackCardsEquipped(Player player, List<AppliedStone> stones) {
+        notifyAttackCardsEquipped((LivingEntity) player, stones);
+    }
+
+    public static void notifyAttackCardsEquipped(LivingEntity holder, List<AppliedStone> stones) {
+        if (holder == null || stones == null || stones.isEmpty()) return;
         Map<String, Integer> equipped = new LinkedHashMap<>();
         for (AppliedStone stone : stones) {
             if (stone == null || stone.type() == null || CardRegistry.isDefense(stone.type())) continue;
             equipped.merge(stone.type(), 1, Integer::sum);
         }
-        TeruSignItem.onAttackCardsEquipped(player, equipped);
+        TeruSignItem.onAttackCardsEquipped(holder, equipped);
     }
 }

@@ -107,6 +107,18 @@ public final class SignDiceState {
             ModEffectRemoval.remove(holder, ModEffects.HIRO_STEALTH.get());
             ModEffectRemoval.remove(holder, ModEffects.NANCY_LU_HACK.get());
             LinglingSignManager.clearAll(holder);
+            SignActiveTargetLocks.endCastsOnDiceRemoval(holder);
+            ZhaoSignItem.untrackCompanion(holder);
+            TeruSignItem.untrackEntityCaster(holder);
+            com.merlinkitsune.astral_dice.component.ModAttachments.setTeruAtkBonusCache(holder, 0);
+            com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.setDefenseArmorBonus(
+                    holder, TeruSignItem.DEF_ARMOR_KEY, 0);
+            com.merlinkitsune.astral_dice.effect.HuguangEffect.clear(holder);
+            com.merlinkitsune.astral_dice.effect.MamushiDragonEffect.remove(holder);
+            MamushiSignItem.setBiteBonusActive(holder, false);
+            com.merlinkitsune.astral_dice.effect.KangelFanIndicatorEffect.clear(holder);
+            KangelSignItem.untrackCompanion(holder);
+            AmeSignItem.untrackCompanion(holder);
             DorothySignItem.refreshWarmthModifier(holder);
             DorothySignItem.refreshAttackBonus(holder);
             Z3000SignItem.refreshAttackBonus(holder);
@@ -118,6 +130,7 @@ public final class SignDiceState {
             SignAttributeUtil.remove(holder, Attributes.MOVEMENT_SPEED, "padman_active_speed");
             SignAttributeUtil.remove(holder, Attributes.ARMOR, "papara_def_armor");
             SignAttributeUtil.remove(holder, Attributes.ARMOR, "nancy_lu_def_armor");
+            KangelSignItem.refreshTeamDefense(holder);
             com.merlinkitsune.astral_dice.item.chip.AdrenalineChipItem.reconcileArmor(holder);
             if (holder.getMaxHealth() < oldMaximum && holder.getHealth() > holder.getMaxHealth()) {
                 holder.setHealth(holder.getMaxHealth());

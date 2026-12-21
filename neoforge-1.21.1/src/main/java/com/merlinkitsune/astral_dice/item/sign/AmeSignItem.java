@@ -9,6 +9,8 @@ import com.merlinkitsune.astral_dice.advancement.Attempt;
 import com.google.common.collect.MapMaker;
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.astral_dice.combat.DiceCombatModifiers;
+import com.merlinkitsune.astral_dice.combat.TeamTargets;
+import com.merlinkitsune.astral_dice.damage.ModDamageTypes;
 import com.merlinkitsune.starengine.combat.PartyRelations;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.effect.AmeLoveEffect;
@@ -274,6 +276,20 @@ public class AmeSignItem extends BaseSignItem {
     private static final String EQUIP_INIT_KEY = "astral_dice:ame_equip_initialized";
     private static final java.util.Set<LivingEntity> PENDING_EQUIP =
             java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    private static final java.util.Set<LivingEntity> ACTIVE_COMPANION_AME =
+            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+
+    public static void trackCompanion(LivingEntity holder) {
+        if (holder != null && !(holder instanceof Player) && !holder.level().isClientSide()) {
+            ACTIVE_COMPANION_AME.add(holder);
+        }
+    }
+
+    public static void untrackCompanion(LivingEntity holder) {
+        if (holder != null) {
+            ACTIVE_COMPANION_AME.remove(holder);
+        }
+    }
 
     private static boolean isEquipInitialized(LivingEntity holder) {
         return holder != null && holder.getPersistentData().getBoolean(EQUIP_INIT_KEY);
@@ -410,34 +426,36 @@ public class AmeSignItem extends BaseSignItem {
      */
     @Override
     protected void onHurt(Player player, DamageSource source, float amount) {
-        if (player.level().isClientSide() || !isEquipped(player)) return;
+        onHurtEntity(player, source, amount);
+    }
+
+    @Override
+    protected void onHurtEntity(LivingEntity entity, DamageSource source, float amount) {
+        if (entity == null || entity.level().isClientSide() || !isEquipped(entity)) return;
         // 一心同体:被敌对攻击 ⇒ 攻击者也上「粉丝」(isHostileAttack 闸门已由 fireHurtHooks 统一过)
-        if (KangelSignItem.hasTeamKangelWearer(player)
-                && source.getEntity() instanceof LivingEntity attacker && attacker != player) {
-            KangelSignItem.applyFanTo(player, attacker, true);
+        if (KangelSignItem.hasTeamKangelWearer(entity)
+                && source.getEntity() instanceof LivingEntity attacker && attacker != entity) {
+            KangelSignItem.applyFanTo(entity, attacker, true);
         }
     }
 
     /**
      * 「一心同体」施加入口(近战侧,规格 §3.3):地雷女佩戴者**近战直接命中**敌对目标、
      * 且队内存在超天酱佩戴者 ⇒ 目标被施加「粉丝」,队内每个超天酱佩戴者各 +1 粉丝。
-     *
-     * <p>判据照 {@code KangelSignItem#onAttackHostile} 同款:服务端、{@code getDirectEntity()}
-     * 是玩家本人的近战(弹射物/法术/AOE 不算)、非自伤、目标须为该玩家的敌对目标
-     * ({@link PartyRelations#isHostileTo});额外要求自己佩戴地雷女立牌({@link #wearsSign})
-     * 且队内存在超天酱佩戴者({@link KangelSignItem#hasTeamKangelWearer})。
-     * 施加统一走 kangel 侧的唯一入口 {@link KangelSignItem#applyFanTo}。
      */
     @SubscribeEvent(priority = EventPriority.NORMAL)
     public static void onAttackHostile(LivingDamageEvent.Pre event) {
         LivingEntity victim = event.getEntity();
         if (victim.level().isClientSide()) return;
-        if (!(event.getSource().getDirectEntity() instanceof Player attacker)) return;
+        DamageSource source = event.getSource();
+        if (source.is(ModDamageTypes.EXTRA_DAMAGE) || source.is(ModDamageTypes.UNREDUCIBLE_DAMAGE)
+                || source.is(ModDamageTypes.CARD_COST)) return;
+        if (!(source.getDirectEntity() instanceof LivingEntity attacker)) return;
         if (attacker == victim) return;
         if (!wearsSign(attacker)) return;
         if (!KangelSignItem.hasTeamKangelWearer(attacker)) return;
-        if (!PartyRelations.isHostileTo(attacker, victim)) return;
-        KangelSignItem.applyFanTo(attacker, victim, true, DamageRuleRegistry.currentHit(event.getSource(), victim));
+        if (!TeamTargets.isHostileTo(attacker, victim)) return;
+        KangelSignItem.applyFanTo(attacker, victim, true, DamageRuleRegistry.currentHit(source, victim));
     }
 
     /** 队内全部地雷女佩戴者(无队伍时只有触发者自己那一份;照 {@code collectTeamPlayers} 口径) */
@@ -448,6 +466,26 @@ public class AmeSignItem extends BaseSignItem {
         for (Player ally : PartyRelations.collectTeamPlayers(triggerer)) {
             if (ally == triggerer) continue;
             if (wearsSign(ally)) wearers.add(ally);
+        }
+        return wearers;
+    }
+
+    public static List<LivingEntity> collectAmeWearersLiving(LivingEntity triggerer) {
+        List<LivingEntity> wearers = new ArrayList<>();
+        if (triggerer == null) return wearers;
+        if (wearsSign(triggerer)) wearers.add(triggerer);
+        for (Player ally : TeamTargets.collectTeamPlayers(triggerer)) {
+            if (ally != null && ally != triggerer && wearsSign(ally)) wearers.add(ally);
+        }
+        for (LivingEntity companion : List.copyOf(ACTIVE_COMPANION_AME)) {
+            if (companion == null || companion.isRemoved() || !companion.isAlive() || companion.level().isClientSide()) {
+                ACTIVE_COMPANION_AME.remove(companion);
+                continue;
+            }
+            if (companion == triggerer) continue;
+            if (wearsSign(companion) && TeamTargets.isFriendly(triggerer, companion)) {
+                wearers.add(companion);
+            }
         }
         return wearers;
     }
@@ -476,7 +514,9 @@ public class AmeSignItem extends BaseSignItem {
         boolean sameItem = prevStack != null && !prevStack.isEmpty() && prevStack.is(this);
         if (Tier1SignLogic.isSameItemRefresh(sameItem)) {
             if (isEquipped(holder)) {
+                if (!(holder instanceof Player)) trackCompanion(holder);
                 syncActiveState(holder);
+                KangelSignItem.refreshTeamDefense(holder);
             }
             return;
         }
@@ -484,8 +524,10 @@ public class AmeSignItem extends BaseSignItem {
             PENDING_EQUIP.add(holder);
             return;
         }
+        if (!(holder instanceof Player)) trackCompanion(holder);
         ensureInitialLove(holder);
         syncActiveState(holder);
+        KangelSignItem.refreshTeamDefense(holder);
     }
 
     /**
@@ -499,6 +541,13 @@ public class AmeSignItem extends BaseSignItem {
     protected void onCurioTick(SlotContext slotContext, ItemStack stack) {
         LivingEntity holder = slotContext.entity();
         if (holder == null || holder.level().isClientSide()) return;
+        if (!(holder instanceof Player) && isEquipped(holder)) {
+            boolean newlyTracked = !ACTIVE_COMPANION_AME.contains(holder);
+            trackCompanion(holder);
+            if (newlyTracked) {
+                KangelSignItem.refreshTeamDefense(holder);
+            }
+        }
         if (PENDING_EQUIP.remove(holder) || !isEquipInitialized(holder)) {
             ensureInitialLove(holder);
         }
@@ -517,23 +566,29 @@ public class AmeSignItem extends BaseSignItem {
         super.clearSignData(player, stack);
         Attempt.take(player, "fan");
         Attempt.take(player, "love");
-        clearData(player);
+        clearData(player, false);
+        KangelSignItem.refreshTeamDefenseExcludingAme(player);
     }
 
     @Override
     public void clearEntitySignData(LivingEntity holder, ItemStack stack) {
         super.clearEntitySignData(holder, stack);
-        clearData(holder);
+        if (holder == null) return;
+        clearData(holder, holder.isDeadOrDying());
+        KangelSignItem.refreshTeamDefenseExcludingAme(holder);
     }
 
-    private static void clearData(LivingEntity holder) {
+    private static void clearData(LivingEntity holder, boolean preserveCounters) {
+        untrackCompanion(holder);
         PENDING_EQUIP.remove(holder);
-        setEquipInitialized(holder, false);
         PENDING_OVERDOSE_EXPIRY.removeIf(pending -> pending.holder() == holder);
         ModAttachments.setAmeLoveAtCast(holder, 0);
-        ModAttachments.setAmeLoveLayers(holder, 0);
-        ModAttachments.setAmeLoveCap(holder, AME_LOVE_CAP_DEFAULT);
-        ModAttachments.setAmeLoveGainCdEnd(holder, 0L);
+        if (!preserveCounters) {
+            setEquipInitialized(holder, false);
+            ModAttachments.setAmeLoveLayers(holder, 0);
+            ModAttachments.setAmeLoveCap(holder, AME_LOVE_CAP_DEFAULT);
+            ModAttachments.setAmeLoveGainCdEnd(holder, 0L);
+        }
         AmeLoveEffect.clear(holder);
         ModEffectRemoval.remove(holder, ModEffects.AME_OVERDOSE);
         clearModifiers(holder);
