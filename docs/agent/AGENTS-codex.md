@@ -4,7 +4,7 @@
 
 ## 工作树与改动范围
 
-- Codex 按用户下达的任务开发、翻新和验证 Astral Dice，并参与车万女仆附属 `tlmdice` 的 `dev-next` 开发。Astral Dice、StarEngine、`tlmdice` 与 KubeJS 附属分别确认分支、改动和提交范围。操作前用 `git -C <绝对路径> status --short -uall` 核实工作树。附属的工程契约见其根 `AGENTS.md`，Codex 按当前用户授权执行。
+- Codex 按用户下达的任务开发、翻新和验证 Astral Dice，并在车万女仆附属 `tlmdice` 的 `main` 分支开展日常开发。Astral Dice、StarEngine、`tlmdice` 与 KubeJS 附属分别确认分支、改动和提交范围。操作前用 `git -C <绝对路径> status --short -uall` 核实工作树。附属的工程契约见其根 `AGENTS.md`，Codex 按当前用户授权执行。
 - 遇到他人改动先记录冲突并等用户裁决。允许保留既有改动继续时，只编辑和暂存获准的路径。写文件、提交或运行 Gradle 前检查 `D:/MCProject/.agent-locks/`（`kimi.lock` / `dsh.lock` / `gemini.lock` 及未知锁），持有自己的 `codex.lock`，记录 `PID`、`TIME`、`TASK`，收尾清理本轮锁。
 - Windows 命令优先走 Git Bash。禁止使用 Windows PowerShell 5.1（`powershell.exe`）；确需通过 `pwsh`（PowerShell 7+）启动 Git Bash 时按 `--noprofile --norc -c` 入口执行。文本写入用 UTF-8 无 BOM，编辑时保留文件换行。用户明确下达实机测试后，先检查根规则列出的端口和其他实机任务，再按测试台流程执行。
 
@@ -14,7 +14,7 @@
 |---|---|
 | Astral Dice | 三个加载器子项目分别提供 `AstralDiceMod`、注册与客户端入口。各线 Gradle 都编译 `common/src/main/java`，平台差异收在本线适配类。三条线入口先安装 `AstralDicePlatforms`，再向 StarEngine 的 `AstralDiceApi` 安装 `AstralDiceServiceImpl`。 |
 | StarEngine | 开发线对应 D:/MCProject/starengine_next（next），主线对应 D:/MCProject/starengine（main）。三线共享 `common/src/main/java`，各自编译平台实现和对应的 vendored GeckoLib。对外 Astral 契约位于 `com.merlinkitsune.starengine.api.astral`，通用骰战、伤害钩子、钱包和目标选择在库侧。Astral Dice 通过 `mavenLocal` 按平台消费外置库。 |
-| 车万女仆附属 `tlmdice` | `D:/MCProject/touhou_little_maid_astraldice-next` 的 `dev-next` 分支。Forge 1.20.1 和 NeoForge 1.21.1 各有 `TLMDice` 入口和 TLM 扫描的 `TlmdiceMaidExtension`。`MaidDiceEquipment` 从女仆的 Curios `dice` 槽取骰，`AstraGate` 通过 StarEngine 的公开 `AstralDiceApi` 接入骰战和类玩家能力。联动变更需核对两线实现和附属锁定的 Astral Dice、StarEngine 版本。 |
+| 车万女仆附属 `tlmdice` | 日常使用 `D:/MCProject/touhou_little_maid_astraldice` 的 `main` 分支。保留 `dev-next` 和独立工作树，遵守附属根 `AGENTS.md` 第 8.1 节。Forge 1.20.1 和 NeoForge 1.21.1 各有 `TLMDice` 入口和 TLM 扫描的 `TlmdiceMaidExtension`。`MaidDiceEquipment` 从女仆的 Curios `dice` 槽取骰，`AstraGate` 通过 StarEngine 的公开 `AstralDiceApi` 接入骰战和类玩家能力。联动变更需核对两线实现和附属锁定的 Astral Dice、StarEngine 版本。 |
 | Astral Dice KubeJS | `D:/MCProject/astral_dice_kubejs`。当前仅含 Forge 1.20.1 和 NeoForge 1.21.1，插件注册脚本全局 `AstralDice`，重载时清理脚本注册的钩子。附属直接编译依赖 StarEngine 公开 API。变更时同步核对 `AstralDiceBinding` 调用、编译依赖与两线运行时版本范围，禁止回退到旧包名和反射。 |
 
 Astral Dice 和 StarEngine 的开发、构建和验收覆盖 Forge 1.20.1、NeoForge 1.21.1 和 NeoForge 26.1.2。FFAPI（Forgified Fabric API）专用于 NeoForge 兼容，战利品注入和重载需保留两条 NeoForge 线的对照。
