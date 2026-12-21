@@ -135,8 +135,8 @@ public class AlanaSignItem extends BaseSignItem implements SignHooks.BlessingTri
         ItemStack sign = SignEquipCheck.findActiveSign(owner, this);
         if (sign.isEmpty()) return false;
         int duration = SignSkillUpgrade.ALANA_ACTIVE_TICKS.value(sign, IRON_MAIDEN_TICKS);
-        owner.addEffect(new net.minecraft.world.effect.MobEffectInstance(
-                com.merlinkitsune.astral_dice.effect.ModEffects.ALANA_IRON_MAIDEN, duration, 0, false, true, true));
+        if (!owner.addEffect(new net.minecraft.world.effect.MobEffectInstance(
+                com.merlinkitsune.astral_dice.effect.ModEffects.ALANA_IRON_MAIDEN, duration, 0, false, true, true))) return false;
         org.slf4j.LoggerFactory.getLogger(AlanaSignItem.class).info(
                 "AP_SIGN_ACTIVE_ENTITY: sign=alana:owner={}:duration={}",
                 owner.getName().getString(), duration);

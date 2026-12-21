@@ -1,13 +1,11 @@
 package com.merlinkitsune.astral_dice.item.chip;
 
 import com.merlinkitsune.astral_dice.shop.ChipResearch;
-import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.resource.ResourceConversion;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.SlotContext;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.StarLightManager;
@@ -30,15 +28,13 @@ public class BankCardUnlimitedChipItem extends BaseChipItem {
 
     // 玩家是否佩戴本筹码
     public static boolean isEquipped(net.minecraft.world.entity.LivingEntity player) {
-        // 总闸门(骰子装备和卸除调整):未佩戴骰子 ⇒ 本件功能一律不生效(数值保留)
-        if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
-        if (player == null) return false;
-        var curios = CuriosApi.getCuriosInventory(player);
-        return curios.isPresent() && curios.get().findFirstCurio(s -> s.is(ModItems.BANK_CARD_UNLIMITED.get())).isPresent();
+        return CompanionChips.equipped(player, ModItems.BANK_CARD_UNLIMITED.get());
     }
 
     @Override
     public void onEquip(SlotContext slotContext, ItemStack prevStack, ItemStack stack) {
+        super.onEquip(slotContext, prevStack, stack);
+        if (!(slotContext.entity() instanceof Player)) return;
         if (ChipResearch.locked(slotContext.entity(), stack)) return;
         if (!(slotContext.entity() instanceof Player player)) return;
         if (player.level().isClientSide()) return;

@@ -1,9 +1,7 @@
 package com.merlinkitsune.astral_dice.item.chip;
 
-import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import net.minecraft.world.entity.player.Player;
-import top.theillusivec4.curios.api.CuriosApi;
 
 /**
  * 书签筹码:使伤害效果牌伤害加成 +{@link #DAMAGE_BONUS}。
@@ -21,14 +19,15 @@ public class BookmarkChipItem extends BaseChipItem {
     }
 
     public static boolean isEquipped(net.minecraft.world.entity.LivingEntity player) {
-        if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
-        if (player == null) return false;
-        var curios = CuriosApi.getCuriosInventory(player);
-        return curios.isPresent() && curios.get().findFirstCurio(s -> s.is(ModItems.BOOKMARK_CHIP.get())).isPresent();
+        return CompanionChips.equipped(player, ModItems.BOOKMARK_CHIP.get());
     }
 
     /** 装备时提供 {@link #DAMAGE_BONUS},未装备时为 0。 */
     public static int damageBonus(Player player) {
+        return damageBonus((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static int damageBonus(net.minecraft.world.entity.LivingEntity player) {
         return isEquipped(player) ? DAMAGE_BONUS : 0;
     }
 }

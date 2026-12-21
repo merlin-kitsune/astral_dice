@@ -2,7 +2,6 @@ package com.merlinkitsune.astral_dice.item.chip;
 
 import com.google.common.collect.HashMultimap;
 import com.google.common.collect.Multimap;
-import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.ai.attributes.Attribute;
@@ -11,7 +10,6 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import com.merlinkitsune.astral_dice.item.ChargeManager;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import net.minecraft.world.entity.player.Player;
-import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.SlotContext;
 import net.minecraft.world.item.ItemStack;
 
@@ -72,10 +70,7 @@ public class PerpetualMotionChipItem extends BaseChipItem {
     }
 
     public static boolean isEquipped(net.minecraft.world.entity.LivingEntity player) {
-        if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
-        if (player == null) return false;
-        var curios = CuriosApi.getCuriosInventory(player);
-        return curios.isPresent() && curios.get().findFirstCurio(s -> s.is(ModItems.PERPETUAL_MOTION.get())).isPresent();
+        return CompanionChips.equipped(player, ModItems.PERPETUAL_MOTION.get());
     }
 
     /** 触发骰神赐福时调用:佩戴永动机且当前充能不足 {@link #CHARGE_TARGET} 点时,补充至该值 */

@@ -19,7 +19,7 @@ import java.util.WeakHashMap;
 public class FriendshipBadgeChipItem extends BaseChipItem {
     public static final int HEALING_POINTS = 2;
     private static final long HEAL_INTERVAL = 20;
-    private static final Map<Player, Map<UUID, Long>> LAST_HEAL = new WeakHashMap<>();
+    private static final Map<LivingEntity, Map<UUID, Long>> LAST_HEAL = new WeakHashMap<>();
 
     public FriendshipBadgeChipItem(Properties properties) {
         super(properties);
@@ -31,7 +31,7 @@ public class FriendshipBadgeChipItem extends BaseChipItem {
                 stack -> stack.is(ModItems.FRIENDSHIP_BADGE.get()) && !ChipResearch.locked(holder, stack));
     }
 
-    private static boolean eligible(Player giver, LivingEntity target) {
+    private static boolean eligible(LivingEntity giver, LivingEntity target) {
         return giver != null && target != null && !giver.getUUID().equals(target.getUUID())
                 && !giver.level().isClientSide() && !target.level().isClientSide()
                 && giver.isAlive() && !giver.isSpectator() && target.isAlive() && !target.isSpectator()
@@ -41,6 +41,14 @@ public class FriendshipBadgeChipItem extends BaseChipItem {
 
     /** 同一治疗者对同一目标的混合治疗、赠层和药水回调沿用 1 秒去重。 */
     public static void onHealApplied(Player healer, LivingEntity target) {
+        onHealApplied((LivingEntity) healer, target);
+    }
+
+    public static void onHealApplied(LivingEntity healer, LivingEntity target) {
+        if (healer == null) return;
+        if (!(healer instanceof Player)
+                && !com.merlinkitsune.astral_dice.target.PlayerLikeTargets.supports(healer,
+                com.merlinkitsune.astral_dice.target.PlayerLikeTargets.Capability.CHIPS)) return;
         if (!eligible(healer, target)) return;
         long now = healer.level().getGameTime();
         var recent = LAST_HEAL.computeIfAbsent(healer, ignored -> new HashMap<>());
@@ -48,16 +56,16 @@ public class FriendshipBadgeChipItem extends BaseChipItem {
         if (recent.putIfAbsent(target.getUUID(), now) == null) reward(healer, target);
     }
 
-    static void reward(Player giver, LivingEntity target) {
+    static void reward(LivingEntity giver, LivingEntity target) {
         FriendlyHealing.addPersonal(giver, HEALING_POINTS);
         FriendlyHealing.addPersonal(target, HEALING_POINTS);
     }
 
     public static void onHealingEffect(Entity source, LivingEntity target) {
         // 治疗失效只拦截回血，仍可转账或单独赠送治愈层数。
-        if (target instanceof Player patient && EventEffects.isHealBlocked(patient)) return;
+        if (target == null || EventEffects.isHealBlocked(target)) return;
         if (source instanceof Projectile projectile) source = projectile.getOwner();
         else if (source instanceof AreaEffectCloud cloud) source = cloud.getOwner();
-        if (source instanceof Player player) onHealApplied(player, target);
+        if (source instanceof LivingEntity healer) onHealApplied(healer, target);
     }
 }

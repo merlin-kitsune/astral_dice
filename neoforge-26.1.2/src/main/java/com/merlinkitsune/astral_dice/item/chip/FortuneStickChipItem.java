@@ -4,7 +4,6 @@ import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.starengine.combat.PartyRelations;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
-import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.StarLightManager;
 import net.minecraft.server.level.ServerLevel;
@@ -15,7 +14,6 @@ import net.minecraft.world.entity.player.Player;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
-import top.theillusivec4.curios.api.CuriosApi;
 
 /**
  * 财运签筹码(史诗 / 星光)。
@@ -62,11 +60,7 @@ public class FortuneStickChipItem extends BaseChipItem {
 
     /** 玩家是否佩戴本筹码(总闸门:未佩戴骰子 ⇒ 本件功能一律不生效)。 */
     public static boolean isEquipped(net.minecraft.world.entity.LivingEntity player) {
-        if (player == null) return false;
-        if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
-        var curios = CuriosApi.getCuriosInventory(player);
-        return curios.isPresent()
-                && curios.get().findFirstCurio(s -> s.is(ModItems.FORTUNE_STICK_CHIP.get())).isPresent();
+        return CompanionChips.equipped(player, ModItems.FORTUNE_STICK_CHIP.get());
     }
 
     /** 骰神赐福期间击杀第一个**怪物**({@code Monster} 类)⇒ 触发一次(每赐福周期一次)。 */

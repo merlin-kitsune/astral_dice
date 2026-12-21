@@ -24,16 +24,17 @@ public final class ChipEquip {
 
     /** 该实体是否装备了指定筹码（按物品比较）。 */
     public static boolean isEquipped(LivingEntity entity, Supplier<? extends Item> item) {
-        if (entity == null || item == null) return false;
-        Item target = item.get();
-        if (target == null) return false;
-        for (ItemStack stack : equippedChips(entity)) {
-            if (stack.is(target)) return true;
-        }
-        return false;
+        return entity != null && item != null && active(entity, item.get());
     }
 
-    /** 该实体当前装备的全部筹码栈（只读快照，用于加成遍历）。 */
+    static boolean active(LivingEntity entity, Item target) {
+        return target != null && CuriosApi.getCuriosInventory(entity)
+                .flatMap(handler -> handler.findFirstCurio(stack -> stack.is(target) && CompanionChips.usable(entity, stack)))
+                .isPresent();
+    }
+
+    /** 该实体当前装备的全部筹码栈（物理清单，包含暂时停用的装备）。 */
+    // Physical ownership also includes temporarily suspended equipment (shop duplicate checks).
     public static List<ItemStack> equippedChips(LivingEntity entity) {
         if (entity == null) return List.of();
         List<ItemStack> result = new ArrayList<>();

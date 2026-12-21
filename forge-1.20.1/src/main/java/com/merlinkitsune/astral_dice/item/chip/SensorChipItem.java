@@ -1,12 +1,10 @@
 package com.merlinkitsune.astral_dice.item.chip;
 
-import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.item.MarkManager;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import com.merlinkitsune.starengine.item.CuriosCompat;
 
 /**
  * 感测装置筹码(稀有 / 标记)。
@@ -33,11 +31,7 @@ public class SensorChipItem extends BaseChipItem {
 
     /** 玩家是否佩戴本筹码(总闸门:未佩戴骰子 ⇒ 本件功能一律不生效)。 */
     public static boolean isEquipped(net.minecraft.world.entity.LivingEntity player) {
-        if (player == null) return false;
-        if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
-        var curios = CuriosCompat.getCuriosInventory(player);
-        return curios.isPresent()
-                && curios.get().findFirstCurio(s -> s.is(ModItems.SENSOR_CHIP.get())).isPresent();
+        return CompanionChips.equipped(player, ModItems.SENSOR_CHIP.get());
     }
 
     /**
@@ -49,6 +43,10 @@ public class SensorChipItem extends BaseChipItem {
      * @return 扣减后的骰点
      */
     public static int reduceTargetDice(Player attacker, LivingEntity target, int targetDice) {
+        return reduceTargetDice((LivingEntity) attacker, target, targetDice);
+    }
+
+    public static int reduceTargetDice(LivingEntity attacker, LivingEntity target, int targetDice) {
         if (targetDice <= 0) return targetDice;
         if (attacker == null || target == null) return targetDice;
         if (!isEquipped(attacker)) return targetDice;
@@ -65,6 +63,10 @@ public class SensorChipItem extends BaseChipItem {
      *               同样记在发射者头上,与枪匠"破绽闪避"的判定口径一致)
      */
     public static void onDodgeSuccess(Player victim, DamageSource source) {
+        onDodgeSuccess((LivingEntity) victim, source);
+    }
+
+    public static void onDodgeSuccess(LivingEntity victim, DamageSource source) {
         if (victim == null || source == null) return;
         if (victim.level().isClientSide()) return;
         if (!isEquipped(victim)) return;

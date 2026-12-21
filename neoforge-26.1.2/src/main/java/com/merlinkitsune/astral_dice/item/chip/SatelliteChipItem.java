@@ -6,7 +6,6 @@ import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.card.RandomCardHandler;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.SlotContext;
 
 /**
@@ -38,10 +37,7 @@ public class SatelliteChipItem extends BaseChipItem {
     }
 
     public static boolean isEquipped(net.minecraft.world.entity.LivingEntity player) {
-        if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
-        if (player == null) return false;
-        var curios = CuriosApi.getCuriosInventory(player);
-        return curios.isPresent() && curios.get().findFirstCurio(s -> s.is(ModItems.SATELLITE_CHIP.get())).isPresent();
+        return CompanionChips.equipped(player, ModItems.SATELLITE_CHIP.get());
     }
 
     @Override

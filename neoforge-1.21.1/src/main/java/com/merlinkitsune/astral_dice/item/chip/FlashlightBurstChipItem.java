@@ -2,12 +2,10 @@ package com.merlinkitsune.astral_dice.item.chip;
 
 import com.merlinkitsune.starengine.combat.PartyRelations;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
-import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.StarLightManager;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import top.theillusivec4.curios.api.CuriosApi;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -60,11 +58,7 @@ public class FlashlightBurstChipItem extends BaseChipItem {
 
     /** 玩家是否佩戴本筹码(总闸门:未佩戴骰子 ⇒ 本件功能一律不生效,与 {@code FlashlightChipItem} 同款)。 */
     public static boolean isEquipped(net.minecraft.world.entity.LivingEntity player) {
-        if (player == null) return false;
-        if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
-        var curios = CuriosApi.getCuriosInventory(player);
-        return curios.isPresent()
-                && curios.get().findFirstCurio(s -> s.is(ModItems.FLASHLIGHT_BURST_CHIP.get())).isPresent();
+        return CompanionChips.equipped(player, ModItems.FLASHLIGHT_BURST_CHIP.get());
     }
 
     /**

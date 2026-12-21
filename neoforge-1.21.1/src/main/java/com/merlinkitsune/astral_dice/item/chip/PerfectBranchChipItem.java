@@ -8,7 +8,6 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.SlotContext;
 
 import java.util.Map;
@@ -30,10 +29,7 @@ public class PerfectBranchChipItem extends BaseChipItem {
     }
 
     public static boolean isEquipped(LivingEntity entity) {
-        if (entity == null) return false;
-        if (!CurioSlotUtil.hasDiceEquipped(entity)) return false;
-        var curios = CuriosApi.getCuriosInventory(entity);
-        return curios.isPresent() && curios.get().findFirstCurio(s -> s.is(ModItems.PERFECT_BRANCH_CHIP.get())).isPresent();
+        return CompanionChips.equipped(entity, ModItems.PERFECT_BRANCH_CHIP.get());
     }
 
     public static int getLayers(Player player) {

@@ -1,10 +1,8 @@
 package com.merlinkitsune.astral_dice.item.chip;
 
-import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.starengine.api.combat.HostileTargets;
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.astral_dice.item.ChargeManager;
-import com.merlinkitsune.starengine.item.CuriosCompat;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -40,10 +38,7 @@ public class ElectricSwordChipItem extends BaseChipItem {
     }
 
     public static boolean isEquipped(net.minecraft.world.entity.LivingEntity player) {
-        if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
-        if (player == null) return false;
-        var curios = CuriosCompat.getCuriosInventory(player);
-        return curios.isPresent() && curios.get().findFirstCurio(s -> s.is(ModItems.ELECTRIC_SWORD.get())).isPresent();
+        return CompanionChips.equipped(player, ModItems.ELECTRIC_SWORD.get());
     }
 
     /** 当前充能提供的攻击力加成(向下取整:每 4 点 +1) */

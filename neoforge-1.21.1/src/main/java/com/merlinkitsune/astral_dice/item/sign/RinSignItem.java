@@ -36,6 +36,10 @@ public class RinSignItem extends BaseSignItem {
      * 判定入口统一在 {@code SpellDamageRegistry},禁止在别处直接读原附件值做加成或显示加成。
      */
     public static boolean isEquipped(Player player) {
+        return isEquipped((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static boolean isEquipped(net.minecraft.world.entity.LivingEntity player) {
         return SignEquipCheck.isEquipped(player, ModItems.RIN_SIGN.get());
     }
 
@@ -69,6 +73,20 @@ public class RinSignItem extends BaseSignItem {
 }
     @Override
     protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
-        return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.deny("rin", owner, "needs_player_inventory");
+        var handler = com.merlinkitsune.astral_dice.target.PlayerLikeTargets.find(owner);
+        if (handler == null) return false;
+        int count = 2;
+        for (var stack : handler.inventory(owner)) {
+            if (stack != null && stack.is(ModItems.LIVING_PAGE.get())) {
+                count = 1;
+                break;
+            }
+        }
+        ItemStack pages = LivingPageItem.createFor(owner);
+        pages.setCount(count);
+        if (!com.merlinkitsune.astral_dice.target.PlayerLikeTargets.giveCard(null, owner, pages)) return false;
+        PlayerEffectProtection.apply(owner, new MobEffectInstance(ModEffects.RIN_PAGE_RANGE,
+                RinPageRangeEffect.DURATION_TICKS, 0, false, false, true));
+        return true;
     }
 }

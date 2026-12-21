@@ -1,7 +1,5 @@
 package com.merlinkitsune.astral_dice.item.chip;
 
-import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
-import com.merlinkitsune.starengine.item.CuriosCompat;
 import com.merlinkitsune.astral_dice.item.FriendlyHealing;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import net.minecraft.server.level.ServerLevel;
@@ -22,10 +20,7 @@ public class BigBowlStewChipItem extends BaseChipItem {
     }
 
     public static boolean isEquipped(net.minecraft.world.entity.LivingEntity player) {
-        if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
-        if (player == null) return false;
-        var curios = CuriosCompat.getCuriosInventory(player);
-        return curios.isPresent() && curios.get().findFirstCurio(s -> s.is(ModItems.BIG_BOWL_STEW_CHIP.get())).isPresent();
+        return CompanionChips.equipped(player, ModItems.BIG_BOWL_STEW_CHIP.get());
     }
 
     public static void onBlessingEnd(Player player) {

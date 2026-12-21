@@ -54,11 +54,14 @@ public abstract class BaseSignItem extends Item implements AstralCurioItem {
     public void curioTick(SlotContext slotContext, ItemStack stack) {
         if (slotContext.entity().level().isClientSide()) return;
         // 总闸门:未佩戴骰子 ⇒ 立牌的一切持续被动都不生效(值保留在物品数据/附件上)
-        if (!CurioSlotUtil.hasDiceEquipped(slotContext.entity())) {
+        if (!CurioSlotUtil.hasDiceEquipped(slotContext.entity()) || !(slotContext.entity() instanceof Player)
+                && !com.merlinkitsune.astral_dice.target.PlayerLikeTargets.supports(slotContext.entity(),
+                    com.merlinkitsune.astral_dice.target.PlayerLikeTargets.Capability.SIGNS)) {
             SignDiceState.suspendEntitySkills(slotContext.entity());
             return;
         }
 
+        if (!(slotContext.entity() instanceof Player)) ActorSigns.reconcile(slotContext.entity(), this);
         onCurioTick(slotContext, stack);
     }
 
@@ -119,6 +122,10 @@ public abstract class BaseSignItem extends Item implements AstralCurioItem {
     }
 
     public static ItemStack equippedSignStack(Player player) {
+        return equippedSignStack((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static ItemStack equippedSignStack(net.minecraft.world.entity.LivingEntity player) {
         var curios = CuriosApi.getCuriosInventory(player);
         if (curios.isEmpty()) return ItemStack.EMPTY;
         var handlerOpt = curios.get().getStacksHandler("stand");
@@ -381,6 +388,14 @@ public abstract class BaseSignItem extends Item implements AstralCurioItem {
         return false;
     }
 
+    final int actorLockTicks(net.minecraft.world.entity.LivingEntity actor) {
+        var effect = this instanceof AlanaSignItem ? actor.getEffect(com.merlinkitsune.astral_dice.effect.ModEffects.ALANA_IRON_MAIDEN)
+                : this instanceof JasmineSignItem ? actor.getEffect(com.merlinkitsune.astral_dice.effect.ModEffects.JASMINE_SWEEP)
+                : this instanceof MisakiSignItem ? actor.getEffect(com.merlinkitsune.astral_dice.effect.ModEffects.MISAKI_BURST)
+                : null;
+        return effect == null ? 0 : Math.max(0, effect.getDuration());
+    }
+
     /** 立牌注册的原始冷却，未计入额外电池。 */
     final int registeredActiveCooldownTicks() {
         var id = BuiltInRegistries.ITEM.getKey(this);
@@ -496,7 +511,12 @@ public abstract class BaseSignItem extends Item implements AstralCurioItem {
     // GUI 移出的真实栈由容器转移路径处理，onUnequip 仍负责饰品后端的卸下清理。
     @Override
     public void onUnequip(SlotContext slotContext, ItemStack newStack, ItemStack stack) {
-        if (!(slotContext.entity() instanceof Player player)) return;
+        if (!(slotContext.entity() instanceof Player player)) {
+            if (!slotContext.entity().level().isClientSide() && "stand".equals(slotContext.identifier())
+                    && !slotContext.cosmetic() && CurioSlotUtil.isIntentionalUnequip(newStack, stack))
+                ActorSigns.removed(slotContext.entity(), this);
+            return;
+        }
         if (player.level().isClientSide()) return;
         if (!CurioSlotUtil.isIntentionalUnequip(newStack, stack)) return;
         if ("stand".equals(slotContext.identifier()) && !slotContext.cosmetic()) {
@@ -555,17 +575,12 @@ public abstract class BaseSignItem extends Item implements AstralCurioItem {
         }
     }
 
-    /**
-     * 供附属模组触发的主动技能入口（非玩家 owner）。
-     *
-     * <p>玩家请走既有的 {@code performSkillForCurio} 管線。非玩家默认下放到
-     * {@link #activateForEntity}，未覆写时只打 WARN 并返回 {@code false} ——
-     * 需要支持类玩家生物主动的立牌应覆写 {@code activateForEntity}。
-     */
+    /** 非玩家无目标入口。核对当前立牌，复用公开动作的装备、目标与冷却校验。 */
     public boolean activateFor(net.minecraft.world.entity.LivingEntity owner) {
         if (owner == null || owner.level().isClientSide() || owner instanceof Player) return false;
-        if (SignEquipCheck.findActiveSign(owner, this).isEmpty()) return false;
-        return activateForEntity(owner);
+        ItemStack stand = SignEquipCheck.findActiveSign(owner, this);
+        return !stand.isEmpty() && com.merlinkitsune.astral_dice.apiimpl.EntityActionService.INSTANCE
+                .legacySign(owner, stand);
     }
 
     /** 非玩家 owner 的主动实现（默认不支持）。 */

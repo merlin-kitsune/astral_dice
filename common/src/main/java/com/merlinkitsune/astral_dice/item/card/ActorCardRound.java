@@ -1,0 +1,88 @@
+package com.merlinkitsune.astral_dice.item.card;
+
+import com.merlinkitsune.astral_dice.component.AstralGameplayConstants;
+import com.merlinkitsune.astral_dice.component.ModAttachments;
+import com.merlinkitsune.astral_dice.item.ChargeManager;
+import com.merlinkitsune.astral_dice.item.sign.SignEquipCheck;
+import com.merlinkitsune.astral_dice.target.PlayerLikeTargets;
+import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
+import com.merlinkitsune.astral_dice.item.ModItems;
+import com.merlinkitsune.astral_dice.item.chip.BattleChipItem;
+import com.merlinkitsune.astral_dice.item.chip.InfiniteGridChipItem;
+import com.merlinkitsune.astral_dice.item.sign.BaseSignItem;
+import com.merlinkitsune.astral_dice.item.sign.SignSkillUpgrade;
+import com.merlinkitsune.starengine.api.astral.EntityActions.CardCycle;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
+
+/** Lazy expiry keeps a preview read-only. Only a successful play starts a new round. */
+final class ActorCardRound {
+    private ActorCardRound() {}
+    private static final int CAP = AstralGameplayConstants.MAX_EFFECT_CARD_PLAYS;
+
+    static CardCycle view(int played, long deadline, long now, long fixed, long temporary) {
+        boolean active = deadline > now;
+        int maximum = (int) Math.min(CAP, EffectCardPeriod.BASE_PLAYS + Math.max(0L, fixed)
+                + (active ? Math.max(0L, temporary) : 0L));
+        return new CardCycle(active ? Math.max(0, played) : 0, maximum, active ? deadline - now : 0);
+    }
+
+    // A one-shot grant may precede the first play. Only an expired, non-zero
+    // deadline belongs to a previous round. Accumulated card bonuses are separate.
+    static boolean keepsGrant(long deadline, long now) {
+        return deadline == 0 || deadline > now;
+    }
+
+    static CardCycle read(LivingEntity actor) {
+        long now = actor.level().getGameTime();
+        long deadline = ModAttachments.getEffectCardCooldownEnd(actor);
+        long fixed = EffectCardPeriod.fateExtraPlay(actor) ? 1 : 0;
+        long bonus = (long) ModAttachments.getFuCardCycleBonus(actor) + ModAttachments.getLivingPageCycleBonus(actor);
+        if (CurioSlotUtil.hasDiceEquipped(actor)) {
+            if (PlayerLikeTargets.supports(actor, PlayerLikeTargets.Capability.SIGNS)) {
+                ItemStack sign = BaseSignItem.equippedSignStack(actor);
+                if (keepsGrant(deadline, now)) fixed += ModAttachments.getEffectCardBonusPlays(actor);
+                fixed += SignSkillUpgrade.KOMACHI_EXTRA_PLAYS.value(sign, 0);
+                if (sign.is(ModItems.LINGLING_SIGN.get())) bonus += ModAttachments.getRepulsionCycleBonus(actor);
+            }
+            if (PlayerLikeTargets.supports(actor, PlayerLikeTargets.Capability.CHIPS)) {
+                if (BattleChipItem.equipped(actor, ModItems.BIG_BACKPACK_CHIP)) fixed++;
+                if (BattleChipItem.equipped(actor, ModItems.NINJA_STAR_CHIP)) fixed++;
+                if (InfiniteGridChipItem.isEquipped(actor)) fixed++;
+                if (BattleChipItem.equipped(actor, ModItems.ANCIENT_STAFF_CHIP)) fixed += BattleChipItem.STAFF_PLAYS;
+            }
+        }
+        return view(ModAttachments.getEffectCardPlayCount(actor), deadline, now, fixed, bonus);
+    }
+
+    static long commit(LivingEntity actor, CardCycle before, BaseEffectCardItem card) {
+        if (before.remainingTicks() == 0) {
+            ModAttachments.setFuCardCycleBonus(actor, 0);
+            ModAttachments.setLivingPageCycleBonus(actor, 0);
+            ModAttachments.setRepulsionCycleBonus(actor, 0);
+            if (!keepsGrant(ModAttachments.getEffectCardCooldownEnd(actor), actor.level().getGameTime()))
+                ModAttachments.setEffectCardBonusPlays(actor, 0);
+        }
+        if (card instanceof FuCardItem)
+            ModAttachments.setFuCardCycleBonus(actor, Math.min(CAP, ModAttachments.getFuCardCycleBonus(actor) + 1));
+        if (card instanceof RepulsionCardItem) {
+            ItemStack sign = SignEquipCheck.findActiveSign(actor, ModItems.LINGLING_SIGN.get());
+            int plays = SignSkillUpgrade.LINGLING_REPULSION_PLAYS.value(sign, 0);
+            if (plays > 0)
+                ModAttachments.setRepulsionCycleBonus(actor, Math.min(CAP, ModAttachments.getRepulsionCycleBonus(actor) + plays));
+        }
+        ModAttachments.setEffectCardPlayCount(actor, before.played() + 1);
+        long ticks = ChargeManager.effectCardCooldownTicks(actor, EffectCardPeriod.COOLDOWN_SECONDS * 20L);
+        ModAttachments.setEffectCardCooldownEnd(actor, actor.level().getGameTime() + ticks);
+        // The dessert flag grants the same round bonus as EffectCardPeriod.grantCycleBonusPlays.
+        // This earned bonus survives gear changes. EffectCardBonusPlays is a different effect.
+        CardSettlement.after("effect card chips", () -> BattleChipItem.onCommittedPlay(actor,
+                card instanceof ChocolateCakeCardItem, () -> {
+                    int value = ModAttachments.getFuCardCycleBonus(actor);
+                    if (value >= CAP) return false;
+                    ModAttachments.setFuCardCycleBonus(actor, Math.min(CAP, value + BattleChipItem.FLAG_PLAYS));
+                    return true;
+                }));
+        return ticks;
+    }
+}

@@ -92,7 +92,8 @@ public final class DiceCardLoadout {
         return equipInternal(dice, card, owner, false);
     }
 
-    private static boolean equipInternal(ItemStack dice, ItemStack card, Player owner, boolean simulate) {
+    /** The caller verifies live inventory and takes exactly one card on commit. */
+    public static boolean equipInternal(ItemStack dice, ItemStack card, LivingEntity owner, boolean simulate) {
         if (dice == null || dice.isEmpty() || card == null || card.isEmpty()) return false;
         if (!DiceCurioItem.isDiceItem(dice)) return false;
         if (owner != null && owner.level().isClientSide()) return false;
@@ -117,7 +118,7 @@ public final class DiceCardLoadout {
         int perSide = slots / 2;
         if (defense ? defenseCards >= perSide : attackCards >= perSide) return false;
 
-        int cost = costOf(type, owner);
+        int cost = CardRegistry.equipmentCost(type, owner);
         int maxCost = AstralGameplayConstants.cardCostForStar(DiceCurioItem.configStarLevel(dice));
         if (defense) {
             if (enh.usedDefenseCost() + cost > maxCost) return false;
@@ -139,8 +140,8 @@ public final class DiceCardLoadout {
         DiceLoadoutAccess.setEnhancement(dice,
                 new WeaponEnhancement(usedAttack, maxCost, usedDefense, maxCost, enh.starLevel(), List.copyOf(stones)));
 
-        if (owner != null) {
-            notifyAttackCardsEquipped(owner, stones);
+        if (owner instanceof Player player) {
+            notifyAttackCardsEquipped(player, stones);
         }
         return true;
     }
@@ -187,13 +188,12 @@ public final class DiceCardLoadout {
         return returned;
     }
 
-    /** 费用:有玩家时走折扣判定，无主宿主按基础费用。 */
-    private static int costOf(String type, Player owner) {
-        return CardRegistry.cost(type, owner);
+    /** 从新装入的物品读取耐久和归属，并应用实际佩戴者的赐福规则。 */
+    public static AppliedStone createEquippedCard(Player owner, ItemStack stack, String type) {
+        return createEquippedCard((LivingEntity) owner, stack, type);
     }
 
-    /** 从新装入的物品读取耐久和归属，并应用当前骰神赐福的装配规则。 */
-    public static AppliedStone createEquippedCard(Player owner, ItemStack stack, String type) {
+    private static AppliedStone createEquippedCard(LivingEntity owner, ItemStack stack, String type) {
         AppliedStone card = DiceLoadoutAccess.readCard(stack, type, TemporaryCardUtil.isTemporary(stack),
                 TemporaryCardUtil.ownerKeyOf(stack));
         var platform = AstralDicePlatforms.get();

@@ -1,0 +1,169 @@
+package com.merlinkitsune.astral_dice.item.sign;
+
+import com.merlinkitsune.astral_dice.component.ModAttachments;
+import com.merlinkitsune.astral_dice.item.chip.ExtraBatteryChipItem;
+import com.merlinkitsune.astral_dice.item.chip.BattleChipItem;
+import com.merlinkitsune.astral_dice.item.card.CardSettlement;
+import com.merlinkitsune.astral_dice.event.EventCardService;
+import com.merlinkitsune.astral_dice.item.ModItems;
+import com.merlinkitsune.astral_dice.target.PlayerLikeTargets;
+import net.minecraft.server.level.ServerLevel;
+import com.merlinkitsune.starengine.api.astral.EntityActions.Ability;
+import com.merlinkitsune.starengine.api.astral.EntityActions.Aim;
+import com.merlinkitsune.starengine.api.astral.EntityActions.Reason;
+import com.merlinkitsune.starengine.api.astral.EntityActions.Result;
+import com.merlinkitsune.starengine.api.astral.EntityActions.Target;
+import com.merlinkitsune.starengine.api.target.TargetType;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
+
+import java.util.Optional;
+
+import static com.merlinkitsune.astral_dice.apiimpl.EntityActionService.result;
+
+/** Explicit allowlist. A player-only selector, an animation or a log is never a successful entity cast. */
+public final class ActorSigns {
+    private ActorSigns() {}
+
+    public static Ability describe(BaseSignItem sign) {
+        if (sign instanceof MisakiSignItem)
+            return new Ability(Aim.ENTITY, Optional.of(TargetType.ENEMY_OR_RIVAL), false, MisakiSkill.ACTIVE_RANGE);
+        if (sign instanceof MosesSignItem) {
+            var skill = com.merlinkitsune.starengine.target.TargetSelectionRegistry.get(sign.selectorActionId());
+            return skill == null ? null : new Ability(Aim.ENTITY, Optional.of(skill.targetType()), false, skill.radius());
+        }
+        if (sign instanceof SouriSignItem)
+            return new Ability(Aim.BLOCK, Optional.empty(), false, SouriSignItem.PLACE_RANGE);
+        if (sign instanceof LuluSignItem) {
+            var skill = com.merlinkitsune.starengine.target.TargetSelectionRegistry.get(LuluSignItem.ACTION_ID);
+            return skill == null ? null : new Ability(Aim.ENTITY, Optional.of(TargetType.PLAYER_OR_REGISTERED),
+                    true, skill.radius());
+        }
+        if (sign instanceof JasmineSignItem || sign instanceof AlanaSignItem || sign instanceof RinSignItem)
+            return new Ability(Aim.SELF, Optional.empty(), true, 0);
+        return null;
+    }
+
+    private static String key(BaseSignItem sign) {
+        return "astral_dice:active_until/" + BuiltInRegistries.ITEM.getKey(sign);
+    }
+
+    // A negative value stores the cooldown duration while an actual effect is still locking the skill.
+    // Do not run down a cooldown during unloaded ticks in which the effect itself does not advance.
+    static long duration(long stored, int effectTicks, long now) {
+        return stored < 0 ? -stored - 1 + Math.max(0, effectTicks) : Math.max(0, stored - now);
+    }
+
+    public static long remaining(LivingEntity actor, BaseSignItem sign) {
+        return duration(ModAttachments.actorDeadline(actor, key(sign)), sign.actorLockTicks(actor), actor.level().getGameTime());
+    }
+
+    public static long startCooldown(LivingEntity actor, BaseSignItem sign) {
+        long base = sign.registeredActiveCooldownTicks();
+        long cooldown = ExtraBatteryChipItem.applySignActiveCooldownReduction(actor, base);
+        actor.getPersistentData().putLong(key(sign) + "/base", base);
+        actor.getPersistentData().putLong(key(sign) + "/maximum", cooldown);
+        int effect = sign.actorLockTicks(actor);
+        if (effect > 0) {
+            actor.getPersistentData().putLong(key(sign), -(cooldown + 1));
+            follow(actor, sign);
+        } else {
+            actor.getPersistentData().putLong(key(sign), actor.level().getGameTime() + cooldown);
+        }
+        CardSettlement.after("active sign chips", () -> BattleChipItem.onSkill(actor));
+        return cooldown + effect;
+    }
+
+    private static void follow(LivingEntity actor, BaseSignItem sign) {
+        var id = actor.getUUID();
+        EventCardService.schedule((ServerLevel) actor.level(), 1, level -> {
+            if (level.getEntity(id) instanceof LivingEntity current && current.isAlive()
+                    && !unlock(current, sign)) follow(current, sign);
+        });
+    }
+
+    // A revival can preserve the original instance without a join event. Keep previews read-only.
+    static void reconcile(LivingEntity actor, BaseSignItem sign) {
+        if (actor.tickCount % 20 == 0 && (sign instanceof AlanaSignItem
+                || sign instanceof JasmineSignItem || sign instanceof MisakiSignItem)) unlock(actor, sign);
+    }
+
+    private static boolean unlock(LivingEntity actor, BaseSignItem sign) {
+        long stored = ModAttachments.actorDeadline(actor, key(sign));
+        if (stored >= 0) return true;
+        if (sign.actorLockTicks(actor) > 0) return false;
+        actor.getPersistentData().putLong(key(sign), actor.level().getGameTime() + (-stored - 1));
+        return true;
+    }
+
+    public static void resume(LivingEntity actor) {
+        if (!PlayerLikeTargets.isPlayerLike(actor)) return;
+        for (var item : java.util.List.of(ModItems.ALANA_SIGN.get(), ModItems.JASMINE_SIGN.get(), ModItems.MISAKI_SIGN.get())) {
+            BaseSignItem sign = (BaseSignItem) item;
+            if (ModAttachments.actorDeadline(actor, key(sign)) < 0) follow(actor, sign);
+        }
+    }
+
+    static void removed(LivingEntity actor, BaseSignItem sign) {
+        if (sign instanceof MosesSignItem) {
+            SignControls.release(actor, "moses_sign");
+            com.merlinkitsune.astral_dice.combat.DiceCombatEvents.cancelWeaknessRevealDecay(actor);
+            com.merlinkitsune.astral_dice.effect.WeaknessRevealEffect.removeAll(actor);
+        }
+        if (sign instanceof SouriSignItem) SouriSignManager.clearAll(actor);
+        if (sign instanceof FannySignItem) com.merlinkitsune.astral_dice.event.GlobalEventService.cancel(actor);
+        if (sign instanceof LuluSignItem) SignControls.release(actor, "lulu_sign");
+        if (sign instanceof JasmineSignItem || sign instanceof AlanaSignItem || sign instanceof MisakiSignItem)
+            SignDiceState.suspendEntitySkills(actor);
+        unlock(actor, sign);
+    }
+
+    static long reduced(long stored, long reduction, long now) {
+        if (reduction <= 0) return stored;
+        // -1 represents zero pending cooldown. The effect itself must still run to completion.
+        if (stored < 0) return -1 - Math.max(0, (-1 - stored) - reduction);
+        return stored > now ? Math.max(now, stored - reduction) : stored;
+    }
+
+    public static void applyFate(LivingEntity actor) {
+        if (BaseSignItem.equippedSignStack(actor).getItem() instanceof BaseSignItem sign
+                && SignEquipCheck.isEquipped(actor, sign)) reduce(actor, sign, "/base");
+    }
+
+    public static void expressDelivery(LivingEntity actor) {
+        if (ModItems.JASMINE_SIGN.get() instanceof BaseSignItem sign && SignEquipCheck.isEquipped(actor, sign))
+            reduce(actor, sign, "/maximum");
+    }
+
+    private static void reduce(LivingEntity actor, BaseSignItem sign, String basis) {
+        String id = key(sign);
+        long stored = ModAttachments.actorDeadline(actor, id);
+        if (stored == 0) return;
+        long maximum = ModAttachments.actorDeadline(actor, id + basis);
+        if (maximum <= 0) maximum = sign.registeredActiveCooldownTicks();
+        long next = reduced(stored, maximum / 2, actor.level().getGameTime());
+        if (stored != next) actor.getPersistentData().putLong(id, next);
+    }
+
+    public static Result run(LivingEntity actor, ItemStack stack, Target target, boolean commit) {
+        BaseSignItem sign = (BaseSignItem) stack.getItem();
+        long left = remaining(actor, sign);
+        if (left > 0) return new Result(Reason.COOLDOWN, left, 0);
+        LivingEntity other = target.entity() == null ? actor : target.entity();
+        if (sign instanceof LuluSignItem && !com.merlinkitsune.astral_dice.item.FriendlyHealing.canReceive(other))
+            return result(Reason.INVALID_TARGET);
+        if (sign instanceof MosesSignItem && !MosesSignItem.canApplyBroken(actor, other))
+            return result(Reason.INVALID_TARGET);
+        if (sign.actorLockTicks(actor) > 0) return result(Reason.REJECTED);
+        if (!commit) return result(Reason.READY);
+        boolean applied;
+        if (sign instanceof MisakiSignItem misaki) applied = misaki.activateAt(actor, other);
+        else if (sign instanceof SouriSignItem souri)
+            applied = souri.placeDrink(actor, target.block().relative(target.face()));
+        else if (sign instanceof MosesSignItem) applied = MosesSignItem.applyBroken(actor, other);
+        else if (sign instanceof LuluSignItem) applied = LuluSignItem.assist(actor, other);
+        else applied = sign.activateForEntity(actor);
+        return applied ? new Result(Reason.APPLIED, startCooldown(actor, sign), 0) : result(Reason.REJECTED);
+    }
+}

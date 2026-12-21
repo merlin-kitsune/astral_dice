@@ -161,9 +161,9 @@ public final class SignActiveTargetLocks {
         return entity.level() instanceof ServerLevel level ? level.getServer() : null;
     }
 
-    static LivingEntity findTarget(Player caster, UUID targetId) {
+    static LivingEntity findTarget(LivingEntity caster, UUID targetId) {
         if (caster.getUUID().equals(targetId)) return caster;
-        var server = serverOf(caster);
+        var server = ((ServerLevel) caster.level()).getServer();
         var player = server.getPlayerList().getPlayer(targetId);
         if (player != null) return player;
         if (caster.level() instanceof ServerLevel current && current.getEntity(targetId) instanceof LivingEntity living) {

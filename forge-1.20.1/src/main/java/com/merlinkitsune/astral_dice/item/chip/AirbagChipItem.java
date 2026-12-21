@@ -1,8 +1,6 @@
 package com.merlinkitsune.astral_dice.item.chip;
 
 import com.merlinkitsune.astral_dice.network.ActionBars;
-import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
-import com.merlinkitsune.starengine.item.CuriosCompat;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.effect.ProtectionFeedback;
 import com.merlinkitsune.astral_dice.item.ChargeManager;
@@ -39,11 +37,7 @@ public class AirbagChipItem extends BaseChipItem {
     }
 
     public static boolean isEquipped(net.minecraft.world.entity.LivingEntity player) {
-        if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
-        if (player == null) return false;
-        var curios = CuriosCompat.getCuriosInventory(player);
-        return curios.isPresent()
-                && curios.get().findFirstCurio(s -> s.is(ModItems.AIRBAG_CHIP.get())).isPresent();
+        return CompanionChips.equipped(player, ModItems.AIRBAG_CHIP.get());
     }
 
     /** 是否处于触发冷却中 */

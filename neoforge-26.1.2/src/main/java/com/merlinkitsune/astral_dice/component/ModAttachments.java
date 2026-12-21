@@ -145,10 +145,18 @@ public class ModAttachments {
                     .build());
 
     public static int getEffectCardBonusPlays(net.minecraft.world.entity.player.Player player) {
-        return player.getData(EFFECT_CARD_BONUS_PLAYS.get());
+        return getEffectCardBonusPlays((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static int getEffectCardBonusPlays(net.minecraft.world.entity.LivingEntity player) {
+        return player.hasData(EFFECT_CARD_BONUS_PLAYS.get()) ? player.getData(EFFECT_CARD_BONUS_PLAYS.get()) : 0;
     }
 
     public static void setEffectCardBonusPlays(net.minecraft.world.entity.player.Player player, int value) {
+        setEffectCardBonusPlays((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setEffectCardBonusPlays(net.minecraft.world.entity.LivingEntity player, int value) {
         player.setData(EFFECT_CARD_BONUS_PLAYS.get(), Math.max(0, value));
     }
 
@@ -162,11 +170,19 @@ public class ModAttachments {
                     .build());
 
     public static int getLivingPageCycleBonus(net.minecraft.world.entity.player.Player player) {
-        return player.getData(LIVING_PAGE_CYCLE_BONUS.get());
+        return getLivingPageCycleBonus((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static int getLivingPageCycleBonus(net.minecraft.world.entity.LivingEntity player) {
+        return player.hasData(LIVING_PAGE_CYCLE_BONUS.get()) ? player.getData(LIVING_PAGE_CYCLE_BONUS.get()) : 0;
     }
 
     // 计数器只增不减(归零由周期清理负责),此处仅钳制非负
     public static void setLivingPageCycleBonus(net.minecraft.world.entity.player.Player player, int value) {
+        setLivingPageCycleBonus((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setLivingPageCycleBonus(net.minecraft.world.entity.LivingEntity player, int value) {
         player.setData(LIVING_PAGE_CYCLE_BONUS.get(), Math.max(0, value));
     }
 
@@ -191,10 +207,18 @@ public class ModAttachments {
                     .build());
 
     public static int getRepulsionCycleBonus(net.minecraft.world.entity.player.Player player) {
-        return player.getData(REPULSION_CYCLE_BONUS.get());
+        return getRepulsionCycleBonus((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static int getRepulsionCycleBonus(net.minecraft.world.entity.LivingEntity player) {
+        return player.hasData(REPULSION_CYCLE_BONUS.get()) ? player.getData(REPULSION_CYCLE_BONUS.get()) : 0;
     }
 
     public static void setRepulsionCycleBonus(net.minecraft.world.entity.player.Player player, int count) {
+        setRepulsionCycleBonus((net.minecraft.world.entity.LivingEntity) player, count);
+    }
+
+    public static void setRepulsionCycleBonus(net.minecraft.world.entity.LivingEntity player, int count) {
         player.setData(REPULSION_CYCLE_BONUS.get(), count);
     }
 
@@ -251,10 +275,18 @@ public class ModAttachments {
 
 
     public static int getFuCardCycleBonus(net.minecraft.world.entity.player.Player player) {
-        return player.getData(FU_CARD_CYCLE_BONUS.get());
+        return getFuCardCycleBonus((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static int getFuCardCycleBonus(net.minecraft.world.entity.LivingEntity player) {
+        return player.hasData(FU_CARD_CYCLE_BONUS.get()) ? player.getData(FU_CARD_CYCLE_BONUS.get()) : 0;
     }
 
     public static void setFuCardCycleBonus(net.minecraft.world.entity.player.Player player, int value) {
+        setFuCardCycleBonus((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setFuCardCycleBonus(net.minecraft.world.entity.LivingEntity player, int value) {
         player.setData(FU_CARD_CYCLE_BONUS.get(), Math.max(0, value));
     }
 
@@ -437,7 +469,11 @@ public class ModAttachments {
     }
 
     public static int getKomachiDamageBonus(net.minecraft.world.entity.player.Player player) {
-        return player.getData(KOMACHI_DAMAGE_BONUS.get());
+        return getKomachiDamageBonus((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static int getKomachiDamageBonus(net.minecraft.world.entity.LivingEntity player) {
+        return player.hasData(KOMACHI_DAMAGE_BONUS.get()) ? player.getData(KOMACHI_DAMAGE_BONUS.get()) : 0;
     }
 
     public static void setKomachiDamageBonus(net.minecraft.world.entity.player.Player player, int value) {
@@ -451,10 +487,18 @@ public class ModAttachments {
                     .build());
 
     public static long getFateActiveUntil(net.minecraft.world.entity.player.Player player) {
-        return player.getData(FATE_ACTIVE_UNTIL.get());
+        return getFateActiveUntil((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static long getFateActiveUntil(net.minecraft.world.entity.LivingEntity player) {
+        return player.hasData(FATE_ACTIVE_UNTIL.get()) ? player.getData(FATE_ACTIVE_UNTIL.get()) : 0L;
     }
 
     public static void setFateActiveUntil(net.minecraft.world.entity.player.Player player, long value) {
+        setFateActiveUntil((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setFateActiveUntil(net.minecraft.world.entity.LivingEntity player, long value) {
         player.setData(FATE_ACTIVE_UNTIL.get(), value);
     }
 
@@ -550,7 +594,7 @@ public class ModAttachments {
                     .build());
 
     public static Optional<UUID> getMosesBrokenSource(net.minecraft.world.entity.LivingEntity entity) {
-        return entity.getData(MOSES_BROKEN_SOURCE.get());
+        return entity.hasData(MOSES_BROKEN_SOURCE.get()) ? entity.getData(MOSES_BROKEN_SOURCE.get()) : Optional.empty();
     }
 
     public static void setMosesBrokenSource(net.minecraft.world.entity.LivingEntity entity, Optional<UUID> value) {
@@ -1004,26 +1048,50 @@ public class ModAttachments {
 
     // 效果牌出牌周期计时相关
     public static int getEffectCardPlayCount(net.minecraft.world.entity.player.Player player) {
-        return player.getData(EFFECT_CARD_PLAY_COUNT.get());
+        return getEffectCardPlayCount((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static int getEffectCardPlayCount(net.minecraft.world.entity.LivingEntity player) {
+        return player.hasData(EFFECT_CARD_PLAY_COUNT.get()) ? player.getData(EFFECT_CARD_PLAY_COUNT.get()) : 0;
     }
 
     public static void setEffectCardPlayCount(net.minecraft.world.entity.player.Player player, int value) {
+        setEffectCardPlayCount((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setEffectCardPlayCount(net.minecraft.world.entity.LivingEntity player, int value) {
         player.setData(EFFECT_CARD_PLAY_COUNT.get(), value);
     }
 
     public static long getEffectCardCooldownEnd(net.minecraft.world.entity.player.Player player) {
-        return player.getData(EFFECT_CARD_COOLDOWN_END.get());
+        return getEffectCardCooldownEnd((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static long getEffectCardCooldownEnd(net.minecraft.world.entity.LivingEntity player) {
+        return player.hasData(EFFECT_CARD_COOLDOWN_END.get()) ? player.getData(EFFECT_CARD_COOLDOWN_END.get()) : 0L;
     }
 
     public static void setEffectCardCooldownEnd(net.minecraft.world.entity.player.Player player, long value) {
+        setEffectCardCooldownEnd((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setEffectCardCooldownEnd(net.minecraft.world.entity.LivingEntity player, long value) {
         player.setData(EFFECT_CARD_COOLDOWN_END.get(), value);
     }
 
     public static int getRinPages(net.minecraft.world.entity.player.Player player) {
-        return player.getData(RIN_PAGES.get());
+        return getRinPages((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static int getRinPages(net.minecraft.world.entity.LivingEntity player) {
+        return player.hasData(RIN_PAGES.get()) ? player.getData(RIN_PAGES.get()) : 0;
     }
 
     public static void setRinPages(net.minecraft.world.entity.player.Player player, int value) {
+        setRinPages((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setRinPages(net.minecraft.world.entity.LivingEntity player, int value) {
         player.setData(RIN_PAGES.get(), value);
     }
 
@@ -1374,10 +1442,18 @@ public class ModAttachments {
                     .build());
 
     public static long getFightPoisonWithPoisonRegenAt(net.minecraft.world.entity.player.Player player) {
-        return player.getData(FIGHT_POISON_WITH_POISON_REGEN_AT.get());
+        return getFightPoisonWithPoisonRegenAt((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static long getFightPoisonWithPoisonRegenAt(net.minecraft.world.entity.LivingEntity player) {
+        return player.hasData(FIGHT_POISON_WITH_POISON_REGEN_AT.get()) ? player.getData(FIGHT_POISON_WITH_POISON_REGEN_AT.get()) : 0L;
     }
 
     public static void setFightPoisonWithPoisonRegenAt(net.minecraft.world.entity.player.Player player, long value) {
+        setFightPoisonWithPoisonRegenAt((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setFightPoisonWithPoisonRegenAt(net.minecraft.world.entity.LivingEntity player, long value) {
         player.setData(FIGHT_POISON_WITH_POISON_REGEN_AT.get(), value);
     }
 
@@ -1647,34 +1723,66 @@ public class ModAttachments {
     }
 
     public static int getRenCounterCharges(net.minecraft.world.entity.player.Player player) {
-        return player.getData(REN_COUNTER_CHARGES.get());
+        return getRenCounterCharges((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static int getRenCounterCharges(net.minecraft.world.entity.LivingEntity player) {
+        return player.hasData(REN_COUNTER_CHARGES.get()) ? player.getData(REN_COUNTER_CHARGES.get()) : 0;
     }
 
     public static void setRenCounterCharges(net.minecraft.world.entity.player.Player player, int value) {
+        setRenCounterCharges((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setRenCounterCharges(net.minecraft.world.entity.LivingEntity player, int value) {
         player.setData(REN_COUNTER_CHARGES.get(), Math.max(0, value));
     }
 
     public static int getFeatherAttack(net.minecraft.world.entity.player.Player player) {
-        return player.getData(FEATHER_ATTACK.get());
+        return getFeatherAttack((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static int getFeatherAttack(net.minecraft.world.entity.LivingEntity player) {
+        return player.hasData(FEATHER_ATTACK.get()) ? player.getData(FEATHER_ATTACK.get()) : 0;
     }
 
     public static void setFeatherAttack(net.minecraft.world.entity.player.Player player, int value) {
+        setFeatherAttack((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setFeatherAttack(net.minecraft.world.entity.LivingEntity player, int value) {
         player.setData(FEATHER_ATTACK.get(), Math.max(0, value));
     }
 
     public static int getSnakeStacks(net.minecraft.world.entity.player.Player player) {
-        return player.getData(SNAKE_STACKS.get());
+        return getSnakeStacks((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static int getSnakeStacks(net.minecraft.world.entity.LivingEntity player) {
+        return player.hasData(SNAKE_STACKS.get()) ? player.getData(SNAKE_STACKS.get()) : 0;
     }
 
     public static void setSnakeStacks(net.minecraft.world.entity.player.Player player, int value) {
+        setSnakeStacks((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setSnakeStacks(net.minecraft.world.entity.LivingEntity player, int value) {
         player.setData(SNAKE_STACKS.get(), Math.max(0, value));
     }
 
     public static int getSpentCounterExtras(net.minecraft.world.entity.player.Player player) {
-        return player.getData(SPENT_COUNTER_EXTRAS.get());
+        return getSpentCounterExtras((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static int getSpentCounterExtras(net.minecraft.world.entity.LivingEntity player) {
+        return player.hasData(SPENT_COUNTER_EXTRAS.get()) ? player.getData(SPENT_COUNTER_EXTRAS.get()) : 0;
     }
 
     public static void setSpentCounterExtras(net.minecraft.world.entity.player.Player player, int value) {
+        setSpentCounterExtras((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setSpentCounterExtras(net.minecraft.world.entity.LivingEntity player, int value) {
         player.setData(SPENT_COUNTER_EXTRAS.get(), Math.max(0, value));
     }
 
@@ -2177,10 +2285,18 @@ public class ModAttachments {
     }
 
     public static int getSouriGoldScales(net.minecraft.world.entity.player.Player player) {
-        return player.getData(SOURI_GOLD_SCALES.get());
+        return getSouriGoldScales((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static int getSouriGoldScales(net.minecraft.world.entity.LivingEntity player) {
+        return player.hasData(SOURI_GOLD_SCALES.get()) ? player.getData(SOURI_GOLD_SCALES.get()) : 0;
     }
 
     public static void setSouriGoldScales(net.minecraft.world.entity.player.Player player, int value) {
+        setSouriGoldScales((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setSouriGoldScales(net.minecraft.world.entity.LivingEntity player, int value) {
         player.setData(SOURI_GOLD_SCALES.get(), Math.max(0, value));
     }
 
@@ -2909,4 +3025,8 @@ public class ModAttachments {
         player.setData(Z3000_LAST_COOLDOWN_REDUCTION.get(), value);
     }
 
+    /** Read one actor-local deadline with the current platform's NBT API. */
+    public static long actorDeadline(net.minecraft.world.entity.LivingEntity actor, String key) {
+        return actor.getPersistentData().getLongOr(key, 0L);
+    }
 }

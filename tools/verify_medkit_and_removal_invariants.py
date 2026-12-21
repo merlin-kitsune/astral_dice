@@ -213,19 +213,26 @@ def main():
     atm = os.path.join(chip_dir, "AtmChipItem.java")
     run(*check_method(atm, "reward", must_have=("grant(sender);", "grant(recipient);"),
                       must_not_have=("isSameTeam", "isEquipped", "else"), label="ATM-transfer"))
-    run(*check_method(atm, "grant", must_have=("StarLightManager.add(player, TRANSFER_STARLIGHT)",
-                                               "new ItemStack(ModItems.STAR_COIN.get(), TRANSFER_COINS)"),
+    run(*check_method(atm, "grant", must_have=(
+        'int light = com.merlinkitsune.astral_dice.apiimpl.PackParameters.value("chip", "atm_chip", "starlight", TRANSFER_STARLIGHT)',
+        'int coins = com.merlinkitsune.astral_dice.apiimpl.PackParameters.value("chip", "atm_chip", "coins", TRANSFER_COINS)',
+        "if (light > 0) StarLightManager.add(player, light)",
+        "if (coins > 0) ResourceConversion.giveItem(player, new ItemStack(ModItems.STAR_COIN.get(), coins))"),
                       must_not_have=("onTransfer(",), label="ATM-reward"))
     run(*check_method(friendly, "giveLayers", must_have=("FriendshipBadgeChipItem.onHealApplied(",),
                       label="M1-layer-only"))
+    run(*check_method(friendly, "notifyGiver", must_have=("badge.run()", "CardSettlement.after("),
+                      label="M1-giver-passive"))
     run(*check_method(friendly, "heal", must_have=("applyHealing(giver, target, amount, true)",),
                       label="M1-heal-with-badge"))
     run(*check_method(friendly, "healWithoutBadge", must_have=("applyHealing(giver, target, amount, false)",),
                       label="M1-order-no-badge"))
     run(*check_method(friendly, "applyHealing",
                       must_have=("target.heal(amount)", "WitherChallenge.healed(giver, target, before)",
-                                 "notifyBadge &&", "restored > 0", "FriendshipBadgeChipItem.onHealingEffect("),
+                                 "notifyBadge && accepted(", "FriendshipBadgeChipItem.onHealingEffect("),
                       label="M1-canceled-heal"))
+    run(*check_method(friendly, "accepted", must_have=("amount > 0", "restored > 0 || before >= maximum"),
+                      label="M1-full-or-restored"))
     run(*check_method(badge, "onHealingEffect", must_have=("EventEffects.isHealBlocked(",),
                       label="M1-healing-block"))
     run(*check_method(badge, "eligible", must_have=("!giver.getUUID().equals(target.getUUID())",
@@ -281,17 +288,18 @@ def main():
             line + " 史莱姆首次受击立即生效，随后间隔 300 tick")
         menu = os.path.join(base, "shop", "CardShopMenu.java")
         transfer = strip_comments(method_body(read(menu), "handleTransfer") or "")
-        reward = "TransferRewards.onTransfer(owner, target)"
+        reward = "TransferRewards.onTransfer(owner, target, amount)"
         failed = re.search(r"if\s*\(!StarEngineEconomy\.transfer\([^;]+?\)\s*\{[^}]*return;\s*\}", transfer)
-        run(failed is not None and transfer.count(reward) == 1 and transfer.index(reward) >= failed.end()
+        run(failed is not None and transfer.count("TransferRewards.onTransfer(") == 1 and reward in transfer and transfer.index(reward) >= failed.end()
             and "AtmChipItem." not in transfer and "ATM_TRANSFER_" not in transfer,
             line + " 转账失败必须在发放转账奖励前返回，成功后只通知一次")
         hanna = strip_comments(read(os.path.join(base, "item", "sign", "HannaSignItem.java")))
         passing = method_body(hanna, "tickPassing") or ""
-        notify = "TransferRewards.onTransfer(wearer, friend)"
+        notify = "TransferRewards.onTransfer(wearer, friend, transferred)"
         run(hanna.count("TransferRewards.onTransfer(") == 1 and notify in passing
-            and 0 <= passing.find("giveCoins(friend, floating") < passing.find("giveCoins(friend, COIN_ON_COMPLETE)")
-            < passing.find("setHannaPassCooldownEnd(") < passing.index(notify),
+            and 0 <= passing.find("int transferred = floating ? COIN_ON_PASS_FLOAT : COIN_ON_PASS")
+            < passing.find("giveCoins(friend, transferred)") < passing.find("giveCoins(friend, COIN_ON_COMPLETE)")
+            < passing.find("transferred += COIN_ON_COMPLETE") < passing.find("setHannaPassCooldownEnd(") < passing.index(notify),
             line + " 人偶师路过基础和额外发币合计只触发一次转账奖励，掷 6 自领不通知")
         run(*check_method(healing, "replenishAfterDeath",
                           must_have=("grantEquippedMedkits(player, false)", "grantAbyssReagentBase(player)"),

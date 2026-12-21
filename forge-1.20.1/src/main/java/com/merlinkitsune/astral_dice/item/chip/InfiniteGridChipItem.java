@@ -2,12 +2,10 @@ package com.merlinkitsune.astral_dice.item.chip;
 
 import com.merlinkitsune.starengine.combat.PartyRelations;
 import com.merlinkitsune.astral_dice.effect.ChargeEffect;
-import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
-import com.merlinkitsune.starengine.item.CuriosCompat;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -48,11 +46,7 @@ public class InfiniteGridChipItem extends BaseChipItem {
 
     /** 玩家是否佩戴本筹码(总闸门:未佩戴骰子 ⇒ 本件功能一律不生效)。 */
     public static boolean isEquipped(net.minecraft.world.entity.LivingEntity player) {
-        if (player == null) return false;
-        if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
-        var curios = CuriosCompat.getCuriosInventory(player);
-        return curios.isPresent()
-                && curios.get().findFirstCurio(s -> s.is(ModItems.INFINITE_GRID_CHIP.get())).isPresent();
+        return CompanionChips.equipped(player, ModItems.INFINITE_GRID_CHIP.get());
     }
 
     /**

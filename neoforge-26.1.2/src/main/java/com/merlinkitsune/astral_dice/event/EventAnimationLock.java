@@ -60,6 +60,7 @@ public final class EventAnimationLock {
         if (ticks <= 0) return;
         long until = player.level().getGameTime() + ticks;
         ANIM_UNTIL.put(player.getUUID(), until);
+        GlobalEventService.animationBegan(player);
         LOGGER.info("AP_EVENT_ANIM: begin:{}:{}", player.getGameProfile().name(), until);
     }
 

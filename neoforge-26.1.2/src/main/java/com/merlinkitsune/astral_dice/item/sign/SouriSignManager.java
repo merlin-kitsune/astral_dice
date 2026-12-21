@@ -13,6 +13,7 @@ import com.merlinkitsune.astral_dice.effect.ModEffects;
 import com.merlinkitsune.astral_dice.effect.SouriGoldScaleEffect;
 import com.merlinkitsune.astral_dice.entity.SouriDrinkEntity;
 import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
+import com.merlinkitsune.starengine.event.ModEffectRemoval;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
@@ -66,12 +67,12 @@ public final class SouriSignManager {
 
     //  金鳞 / 金鲤化龙
 
-    public static int getGoldScales(Player player) {
+    public static int getGoldScales(LivingEntity player) {
         if (player == null) return 0;
         return Math.min(GOLD_SCALE_MAX, ModAttachments.getSouriGoldScales(player));
     }
 
-    public static boolean hasDragon(Player player) {
+    public static boolean hasDragon(LivingEntity player) {
         return player != null && player.hasEffect(ModEffects.SOURI_DRAGON);
     }
 
@@ -81,7 +82,7 @@ public final class SouriSignManager {
      *
      * <p>每次增减后立刻重挂防御力修饰符（固定 id ⇒ 幂等），并刷新 HUD 镜像效果。
      */
-    public static void addGoldScale(Player player) {
+    public static void addGoldScale(LivingEntity player) {
         if (player == null || player.level().isClientSide() || !player.isAlive()) return;
         int scales = getGoldScales(player);
         if (scales >= GOLD_SCALE_MAX) return;
@@ -95,13 +96,13 @@ public final class SouriSignManager {
     }
 
     /** 重挂防御力（每层金鳞 +{@link #DEFENSE_PER_SCALE}），层数 0 时自动摘除修饰符。 */
-    public static void refreshDefense(Player player) {
+    public static void refreshDefense(LivingEntity player) {
         if (player == null || player.level().isClientSide()) return;
         DiceCombatModifiers.setDefenseArmorBonus(player, DEFENSE_KEY, SouriSignItem.isEquipped(player) ? getGoldScales(player) * DEFENSE_PER_SCALE : 0);
     }
 
     /** 把附件层数镜像到 HUD 效果（amplifier = 层数 - 1；层数 0 时摘除图标）。 */
-    public static void refreshGoldScaleHud(Player player) {
+    public static void refreshGoldScaleHud(LivingEntity player) {
         if (player == null || player.level().isClientSide()) return;
         // 金鲤化龙后隐藏「金鳞」图标：层数真值仍在附件里，防御/攻击收益照旧生效。
         if (hasDragon(player)) {
@@ -129,7 +130,7 @@ public final class SouriSignManager {
     }
 
     /** 授予「金鲤化龙」锁存态，并把本人场上未拾取的葫芦饮全部转为仙酿。 */
-    public static void grantDragon(Player player) {
+    public static void grantDragon(LivingEntity player) {
         if (player == null || player.level().isClientSide()) return;
         if (!player.hasEffect(ModEffects.SOURI_DRAGON)) {
             PlayerEffectProtection.apply(player, new MobEffectInstance(
@@ -146,7 +147,7 @@ public final class SouriSignManager {
     }
 
     /** 把场上所有未拾取的【葫芦饮】就地转为【仙酿】（用户文案：场上未拾取的葫芦饮转换）；返回转换数量。 */
-    public static int convertFieldGourds(Player trigger) {
+    public static int convertFieldGourds(LivingEntity trigger) {
         if (trigger == null || trigger.level().isClientSide()) return 0;
         var server = trigger.level().getServer();
         if (server == null) return 0;
@@ -161,18 +162,26 @@ public final class SouriSignManager {
         }
         for (SouriDrinkEntity drink : doomed) {
             drink.setVariant(SouriDrinkEntity.Variant.BREW);
-            if (trigger.getUUID().equals(drink.getOwnerUUID()) && getGoldScales(trigger) >= GOLD_SCALE_MAX)
-                Attempt.current(trigger, "brew").targets.add(drink.getUUID());
+            if (trigger instanceof Player source && source.getUUID().equals(drink.getOwnerUUID())
+                    && getGoldScales(source) >= GOLD_SCALE_MAX)
+                Attempt.current(source, "brew").targets.add(drink.getUUID());
         }
         return doomed.size();
     }
 
+    /** Losing the die suspends the bonus but keeps the wearer's earned scales. */
+    static void suspend(LivingEntity holder) {
+        if (getGoldScales(holder) > 0) DiceCombatModifiers.setDefenseArmorBonus(holder, DEFENSE_KEY, 0);
+        if (holder.hasEffect(ModEffects.SOURI_GOLD_SCALE)) ModEffectRemoval.remove(holder, ModEffects.SOURI_GOLD_SCALE);
+        if (holder.hasEffect(ModEffects.SOURI_DRAGON)) ModEffectRemoval.remove(holder, ModEffects.SOURI_DRAGON);
+    }
+
     /** 卸下立牌 / 立牌离身：清空本立牌的全部状态与属性修饰符（幂等）。 */
-    public static void clearAll(Player player) {
+    public static void clearAll(LivingEntity player) {
         if (player == null || player.level().isClientSide()) return;
         // 死亡掉落不算「主动卸下」：金鳞层数与化龙状态保持不丢失（用户 2026-11-10 裁决）。
         if (player.isDeadOrDying()) return;
-        ModAttachments.setSouriAwakening(player, 0);
+        if (player instanceof Player wearer) ModAttachments.setSouriAwakening(wearer, 0);
         ModAttachments.setSouriGoldScales(player, 0);
         DiceCombatModifiers.setDefenseArmorBonus(player, DEFENSE_KEY, 0);
         if (player.hasEffect(ModEffects.SOURI_GOLD_SCALE)) {
@@ -184,7 +193,7 @@ public final class SouriSignManager {
     }
 
     /** 每 20t 的自愈：死亡/重登/外部清除后按附件真值把防御与 HUD 重新挂上。 */
-    public static void resync(Player player) {
+    public static void resync(LivingEntity player) {
         if (player == null || player.level().isClientSide()) return;
         if (getGoldScales(player) >= GOLD_SCALE_MAX && !hasDragon(player)) {
             PlayerEffectProtection.apply(player, new MobEffectInstance(
@@ -233,6 +242,15 @@ public final class SouriSignManager {
             ServerPlayer owner = server == null ? null : server.getPlayerList().getPlayer(ownerId);
             if (owner != null && SouriSignItem.isEquipped(owner)) {
                 CounterStateManager.grant(owner, 1);
+            } else if (owner == null && server != null) {
+                for (var world : server.getAllLevels()) {
+                    if (world.getEntity(ownerId) instanceof net.minecraft.world.entity.LivingEntity actor
+                            && com.merlinkitsune.astral_dice.apiimpl.ActorAuthority.registered(actor)
+                            && SignEquipCheck.isEquipped(actor, ModItems.SOURI_SIGN.get())) {
+                        CounterStateManager.grantEntity(actor, 1);
+                        break;
+                    }
+                }
             }
         }
 

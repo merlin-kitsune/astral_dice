@@ -157,7 +157,11 @@ public class MisakiSignItem extends BaseSignItem implements SignStackCounters {
         if (!(owner.level() instanceof ServerLevel level) || !(owner instanceof Mob mob)) {
             return SignEntitySkills.deny("misaki", owner, "no_combat_target");
         }
-        LivingEntity target = mob.getTarget();
+        return activateAt(owner, mob.getTarget());
+    }
+
+    boolean activateAt(LivingEntity owner, LivingEntity target) {
+        if (!(owner.level() instanceof ServerLevel level)) return false;
         if (!validTarget(owner, target) || owner.distanceToSqr(target) > MisakiSkill.ACTIVE_RANGE * MisakiSkill.ACTIVE_RANGE
                 || (owner instanceof OwnableEntity ownable && ownable.getOwner() instanceof Player player
                     && !TeamTargets.isHostileTo(player, target))) {

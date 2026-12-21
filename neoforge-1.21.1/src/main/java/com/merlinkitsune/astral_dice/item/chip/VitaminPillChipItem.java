@@ -1,6 +1,6 @@
 package com.merlinkitsune.astral_dice.item.chip;
 
-import com.merlinkitsune.astral_dice.item.sign.CardGivenHooks;
+import com.merlinkitsune.astral_dice.item.card.CardSettlement;
 import net.minecraft.world.item.ItemStack;
 import top.theillusivec4.curios.api.CuriosApi;
 import com.merlinkitsune.astral_dice.item.HealingManager;
@@ -62,41 +62,8 @@ public class VitaminPillChipItem extends BaseChipItem {
         return inventory.getFreeSlot() < 0 && (card.isDamaged() || inventory.getSlotWithRemainingSpace(card) < 0);
     }
 
-    private static void giveCard(Player giver, Player player, ItemStack card, boolean copied) {
-        if (player == null || player.level().isClientSide()) return;
-        if (card == null || card.isEmpty()) return;
-        boolean reportDelivery = !copied && ((giver != null && giver != player) || CardGivenHooks.isFullAudienceEvent());
-        boolean creativeOverflow = wouldDiscardCreativeCard(player, card);
-        if (copied && creativeOverflow) {
-            player.drop(card, false);
-            return;
-        }
-        ItemStack delivered = reportDelivery && !creativeOverflow ? card.copy() : ItemStack.EMPTY;
-        int amount = card.getCount();
-        // 教主立牌「狐光」:经本模组发牌漏斗**成功入包**的攻击牌 +1 层/张(掉落不计)。
-        // ⚠️ 必须在 add(...) 之前判定/取数:add 会把传入栈清空;且拾取路径**刻意不挂钩**(防刷,见 TeruSignItem)。
-        boolean attackCard = com.merlinkitsune.astral_dice.item.sign.TeruSignItem.isAttackCard(card);
-        if (!player.getInventory().add(card)) {
-            player.drop(card, false);
-        } else {
-            int inserted = amount - card.getCount();
-            if (!delivered.isEmpty() && inserted > 0) {
-                delivered.setCount(inserted);
-                CardGivenHooks.fireDelivered(giver, player, delivered);
-            }
-            if (!creativeOverflow) onCardGained(player, inserted);
-            if (attackCard) {
-                com.merlinkitsune.astral_dice.item.sign.TeruSignItem.onAttackCardCount(player, amount);
-            }
-            // 蛟龙立牌被动「湖沼之王」:佩戴者使其他角色获得卡牌时累计觉醒层数(自己给自己不计)。
-            if (giver != null) {
-                com.merlinkitsune.astral_dice.item.sign.MamushiSignItem.onCardGivenToOther(giver, player);
-                // 少主立牌被动「双赢」A 面:佩戴者使**其他**角色获得卡牌 ⇒ 双方各 +1 星光
-                // (2026-11-08 用户裁决:主动发卡 /「你有我有」/ 一切走本漏斗的发牌都算)
-                // 2026-11-09（C）：改走中立钩子（非玩家发牌方也会进钩子并留 AP_CARD_GIVEN 锚点）
-                com.merlinkitsune.astral_dice.item.sign.CardGivenHooks.fire(giver, player);
-            }
-        }
+    private static void giveCard(Player giver, Player receiver, ItemStack card, boolean copied) {
+        CardSettlement.give(giver, receiver, card, copied);
     }
 
     /**

@@ -2,7 +2,6 @@ package com.merlinkitsune.astral_dice.item.chip;
 
 import com.merlinkitsune.astral_dice.network.ActionBars;
 import com.merlinkitsune.astral_dice.AstralDiceMod;
-import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.effect.ProtectionFeedback;
 import com.merlinkitsune.astral_dice.item.ChargeManager;
@@ -12,7 +11,6 @@ import net.minecraft.world.entity.player.Player;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
-import top.theillusivec4.curios.api.CuriosApi;
 
 /**
  * 安全气囊筹码:受到致命伤害时,消耗 6 点充能使本次伤害无效。技能冷却时间 1:00。
@@ -35,11 +33,7 @@ public class AirbagChipItem extends BaseChipItem {
     }
 
     public static boolean isEquipped(net.minecraft.world.entity.LivingEntity player) {
-        if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
-        if (player == null) return false;
-        var curios = CuriosApi.getCuriosInventory(player);
-        return curios.isPresent()
-                && curios.get().findFirstCurio(s -> s.is(ModItems.AIRBAG_CHIP.get())).isPresent();
+        return CompanionChips.equipped(player, ModItems.AIRBAG_CHIP.get());
     }
 
     /** 是否处于触发冷却中 */

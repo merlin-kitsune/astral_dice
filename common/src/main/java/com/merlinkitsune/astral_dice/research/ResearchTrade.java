@@ -11,11 +11,9 @@ import net.minecraft.world.CompoundContainer;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.ShulkerBoxMenu;
-import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.trading.MerchantOffer;
@@ -35,7 +33,33 @@ public final class ResearchTrade {
     static final int CHEST_GOAL = 3, ORE_GOAL = 128;
     static final int ORE_GOLD = 0, ORE_DIAMOND = 1, ORE_REDSTONE = 2;
     private static final String[] ORE_KEYS = {"oreGold", "oreDiamond", "oreRedstone"};
-    private static final Map<UUID, String> OPEN_CHESTS = new ConcurrentHashMap<>();
+    record Candidate(String key, java.lang.ref.WeakReference<Container> generated) {}
+
+    // A click may fail or be cancelled. It never proves that any window was opened.
+    // Vanilla unpacks both halves before publishing the new menu in the same server tick.
+    static final class Candidates {
+        private record Batch(long tick, Map<String, Candidate> sources) {}
+        private final Map<UUID, Batch> batches = new ConcurrentHashMap<>();
+
+        void offer(UUID id, long tick, Candidate source) {
+            Batch batch = batches.get(id);
+            if (batch == null || batch.tick() != tick) {
+                batch = new Batch(tick, new java.util.LinkedHashMap<>());
+                batches.put(id, batch);
+            }
+            if (source.generated() == null) batch.sources().putIfAbsent(source.key(), source);
+            else batch.sources().put(source.key(), source);
+        }
+
+        java.util.Collection<Candidate> take(UUID id, long tick) {
+            Batch batch = batches.remove(id);
+            return batch != null && batch.tick() == tick ? batch.sources().values() : java.util.List.of();
+        }
+
+        void clear(UUID id) { batches.remove(id); }
+    }
+
+    private static final Candidates CANDIDATES = new Candidates();
 
     private ResearchTrade() {}
 
@@ -96,13 +120,6 @@ public final class ResearchTrade {
         return false;
     }
 
-    private static boolean hasAstralLoot(AbstractContainerMenu menu, Player player) {
-        for (Slot slot : menu.slots) {
-            if (slot.container != player.getInventory() && isAstralItem(slot.getItem())) return true;
-        }
-        return false;
-    }
-
     public static String blockKey(ServerLevel level, BlockPos pos) {
         return ResearchPlatform.dimension(level) + "/" + pos.asLong();
     }
@@ -132,11 +149,15 @@ public final class ResearchTrade {
         return null;
     }
 
-    public static void lootChestGenerated(ServerPlayer player, String key, boolean containsAstralLoot) {
-        if (!containsAstralLoot || player.isSpectator()) return;
+    public static void lootChestGenerated(ServerPlayer player, String key, Container source) {
+        if (source == null || player.isSpectator() || key == null
+                || !(player.level() instanceof ServerLevel level) || nativeSource(level, source, key) == null) return;
         Project p = ResearchTasks.active(player, STARLIGHT);
-        if (p == null) return;
-        if (lootChestFound(p, key)) OPEN_CHESTS.put(player.getUUID(), key);
+        if (p == null || !lootChestFound(p, key)) return;
+        var candidate = new Candidate(key, new java.lang.ref.WeakReference<>(source));
+        // A gift can populate a container after its open event.
+        if (!bindNative(player, player.containerMenu, candidate))
+            CANDIDATES.offer(player.getUUID(), player.level().getGameTime(), candidate);
     }
 
     static boolean lootChestFound(Project p, String key) {
@@ -151,30 +172,138 @@ public final class ResearchTrade {
         Project p = ResearchTasks.active(player, STARLIGHT);
         if (p == null || p.done(2) || chestsDone(p)) return;
         if (p.tag().get("pendingChests") instanceof CompoundTag pending) {
-            String matched = key != null && pending.contains(key) ? key
-                    : partnerKey != null && pending.contains(partnerKey) ? partnerKey : null;
-            if (matched != null) OPEN_CHESTS.put(player.getUUID(), matched);
+            long tick = player.level().getGameTime();
+            if (key != null && pending.contains(key))
+                CANDIDATES.offer(player.getUUID(), tick, new Candidate(key, null));
+            if (partnerKey != null && pending.contains(partnerKey))
+                CANDIDATES.offer(player.getUUID(), tick, new Candidate(partnerKey, null));
         }
+    }
+
+    // One current menu per player. Tabs can hide slots after opening, so retain the
+    // original containers and check their entire contents on close, not the visible slots.
+    static final class OpenLoot<M, C> {
+        private record Window<M, C>(M menu, Map<String, C> chests) {}
+        private final Map<UUID, Window<M, C>> windows = new ConcurrentHashMap<>();
+
+        void bind(UUID id, M menu, String key, C chest) {
+            var active = windows.get(id);
+            if (active == null || active.menu() != menu) {
+                active = new Window<>(menu, new java.util.LinkedHashMap<>());
+                windows.put(id, active);
+            }
+            active.chests().putIfAbsent(key, chest);
+        }
+
+        Map<String, C> close(UUID id, M menu) {
+            var active = windows.get(id);
+            if (active == null || active.menu() != menu || !windows.remove(id, active)) return Map.of();
+            return active.chests();
+        }
+
+        void clear(UUID id) { windows.remove(id); }
+    }
+
+    private record OpenChest(Container inventory, String dimension, Container source) {}
+
+    // The viewing player can be in a different dimension from a remote storage menu.
+    // A moved, unloaded or detached source does not prove collection at its previous coordinates.
+    static String addonKey(ServerLevel viewer, Container source) {
+        ServerLevel origin;
+        if (source instanceof BlockEntity block) {
+            if (block.isRemoved() || !(block.getLevel() instanceof ServerLevel level)
+                    || !level.hasChunkAt(block.getBlockPos()) || level.getBlockEntity(block.getBlockPos()) != block) return null;
+            origin = level;
+        } else if (source instanceof Entity entity) {
+            if (entity.isRemoved() || !(entity.level() instanceof ServerLevel level)
+                    || level.getEntity(entity.getUUID()) != entity) return null;
+            origin = level;
+        } else return null; // An arbitrary remote view has no verifiable world of its own.
+        return viewer.getServer() == origin.getServer() ? containerKey(origin, source) : null;
+    }
+
+    // Vanilla opens the actual inventory. Lootr opens a per-player view instead.
+    // Resolve the view to a loaded backing container once and retain that exact instance.
+    private static Container nativeSource(ServerLevel level, Container view, String key) {
+        if (view instanceof BlockEntity || view instanceof Entity)
+            return key.equals(addonKey(level, view)) ? view : null;
+        String prefix = ResearchPlatform.dimension(level) + "/";
+        if (!key.startsWith(prefix)) return null;
+        String location = key.substring(prefix.length());
+        Container source;
+        try {
+            var pos = BlockPos.of(Long.parseLong(location));
+            if (!level.hasChunkAt(pos) || !(level.getBlockEntity(pos) instanceof Container block)) return null;
+            source = block;
+        } catch (NumberFormatException notABlock) {
+            UUID id;
+            try {
+                id = UUID.fromString(location);
+            } catch (IllegalArgumentException invalid) {
+                return null;
+            }
+            if (!(level.getEntity(id) instanceof Container entity)) return null;
+            source = entity;
+        }
+        return key.equals(addonKey(level, source)) ? source : null;
+    }
+
+    private static final OpenLoot<AbstractContainerMenu, OpenChest> WINDOWS = new OpenLoot<>();
+
+    public static void lootChestOpened(ServerPlayer player, AbstractContainerMenu menu) {
+        for (Candidate candidate : CANDIDATES.take(player.getUUID(), player.level().getGameTime()))
+            bindNative(player, menu, candidate);
+    }
+
+    private static boolean bindNative(ServerPlayer player, AbstractContainerMenu menu, Candidate candidate) {
+        if (player.isSpectator() || !(player.level() instanceof ServerLevel level)) return false;
+        Container inventory;
+        if (menu instanceof ChestMenu chest) inventory = chest.getContainer();
+        else if (menu instanceof ShulkerBoxMenu && !menu.slots.isEmpty()) inventory = menu.slots.get(0).container;
+        else return false;
+        if (inventory == null || inventory == player.getInventory()) return false;
+        Container generated = candidate.generated() == null ? null : candidate.generated().get();
+        String key = candidate.key();
+        String dimension = ResearchPlatform.dimension(level);
+        if (!key.startsWith(dimension + "/")) return false;
+        Container source = nativeSource(level, inventory, key);
+        if (source == null) return false;
+        if (inventory instanceof CompoundContainer pair) {
+            if (!pair.contains(source) && (generated == null || !pair.contains(generated))) return false;
+        } else if (inventory != generated && inventory != source && !key.equals(containerKey(level, inventory))) {
+            return false; // An anonymous view needs proof of this exact fill.
+        }
+        WINDOWS.bind(player.getUUID(), menu, key, new OpenChest(inventory, dimension, source));
+        return true;
+    }
+
+    static void trackAddonMenu(ServerPlayer player, Container source, Container inventory, String key, boolean generated) {
+        Project p = ResearchTasks.active(player, STARLIGHT);
+        if (p == null || p.done(2) || chestsDone(p)) return;
+        if (generated && hasAstralLoot(source)) lootChestFound(p, key);
+        if (!(p.tag().get("pendingChests") instanceof CompoundTag pending) || !pending.contains(key)) return;
+        WINDOWS.bind(player.getUUID(), player.containerMenu, key,
+                new OpenChest(inventory, ResearchPlatform.dimension((ServerLevel) player.level()), source));
     }
 
     public static void lootChestClosed(ServerPlayer player, AbstractContainerMenu menu) {
         if (menu == player.inventoryMenu) return;
-        String key = OPEN_CHESTS.remove(player.getUUID());
-        if (key == null || !(menu instanceof ChestMenu || menu instanceof ShulkerBoxMenu)) return;
-        if (menu instanceof ChestMenu chest && player.level() instanceof ServerLevel level) {
-            Container target = chest.getContainer();
-            if (!(target instanceof CompoundContainer)) {
-                String actual = containerKey(level, target);
-                if (actual != null && !actual.equals(key)) return;
-            }
-        }
-        if (hasAstralLoot(menu, player)) return;
+        var registered = WINDOWS.close(player.getUUID(), menu);
+        if (registered.isEmpty() || player.isSpectator() || !(player.level() instanceof ServerLevel level)) return;
         Project p = ResearchTasks.active(player, STARLIGHT);
-        if (p != null) lootChestCollected(p, key);
+        if (p == null) return;
+        String dimension = ResearchPlatform.dimension(level);
+        for (var entry : registered.entrySet()) {
+            OpenChest chest = entry.getValue();
+            if (!dimension.equals(chest.dimension())) continue;
+            if (!entry.getKey().equals(addonKey(level, chest.source()))) continue;
+            if (!hasAstralLoot(chest.inventory())) lootChestCollected(p, entry.getKey());
+        }
     }
 
     public static void clearOpenChest(ServerPlayer player) {
-        OPEN_CHESTS.remove(player.getUUID());
+        WINDOWS.clear(player.getUUID());
+        CANDIDATES.clear(player.getUUID());
     }
 
     static boolean lootChestCollected(Project p, String key) {

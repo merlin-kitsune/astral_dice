@@ -1,6 +1,11 @@
 package com.merlinkitsune.astral_dice.party;
 
 import com.merlinkitsune.astral_dice.advancement.Adv;
+import com.merlinkitsune.astral_dice.apiimpl.ActorAuthority;
+import com.merlinkitsune.astral_dice.target.PlayerLikeTargets;
+import com.merlinkitsune.starengine.api.astral.CompanionResources.Enhancement;
+import com.merlinkitsune.starengine.api.astral.CompanionResources.Tokens;
+import java.util.function.BooleanSupplier;
 
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.item.ModItems;
@@ -98,7 +103,9 @@ public final class TokenWallet {
     }
 
     public static void starlight(LivingEntity entity, int reward) {
-        if (entity instanceof ServerPlayer player && reward > 0) credit(player, reward);
+        if (reward <= 0) return;
+        if (entity instanceof ServerPlayer player) credit(player, reward);
+        else creditCompanion(entity, reward);
     }
 
     public static void equipment(LivingEntity entity, int flag, int actual) {
@@ -112,6 +119,71 @@ public final class TokenWallet {
         int credited = w.ledger.credit(w.group(player.getUUID()), player.getUUID(), amount);
         if (credited > 0) Adv.step(player, "n22", "earned");
         return credited;
+    }
+
+    /** Re-check all online contributions immediately. Offline members keep normal party semantics. */
+    private Group refreshTeam(ServerPlayer owner) {
+        var team = group(owner.getUUID());
+        var players = ((ServerLevel) owner.level()).getServer().getPlayerList();
+        for (UUID id : team.members()) {
+            var member = players.getPlayer(id);
+            if (member != null) refresh(member);
+        }
+        return team;
+    }
+
+    private static boolean qualifies(LivingEntity actor) {
+        return ActorAuthority.registered(actor) && CurioSlotUtil.hasDiceEquipped(actor)
+                && PlayerLikeTargets.supports(actor, PlayerLikeTargets.Capability.SIGNS)
+                && isAiSign(BaseSignItem.equippedSignStack(actor));
+    }
+
+    public static void companionBudget(ServerPlayer owner, int remaining) {
+        if (!ActorAuthority.live(owner)) throw new IllegalStateException("Expected an online owner");
+        of(owner).ledger.companionBudget(owner.getUUID(), remaining);
+    }
+
+    public static int companionBudget(ServerPlayer owner) {
+        // A connected spectator can inspect the persisted limit, but cannot authorize a payment.
+        if (owner == null || !(owner.level() instanceof ServerLevel level) || !level.getServer().isSameThread()
+                || level.getServer().getPlayerList().getPlayer(owner.getUUID()) != owner) return 0;
+        return of(owner).ledger.companionBudget(owner.getUUID());
+    }
+
+    public static Optional<Tokens> companionBalance(LivingEntity actor) {
+        var owner = ActorAuthority.owner(actor);
+        if (owner == null) return Optional.empty();
+        var wallet = of(owner);
+        var group = wallet.refreshTeam(owner);
+        var b = wallet.ledger.balance(group, owner.getUUID());
+        return Optional.of(new Tokens(owner.getUUID(), b.own(), b.ownFrozen(), b.capacity(),
+                companionBudget(owner), qualifies(actor) && wallet.ledger.canCredit(group, b)));
+    }
+
+    public static int creditCompanion(LivingEntity actor, int amount) {
+        if (amount < 1 || !qualifies(actor)) return 0;
+        var owner = ActorAuthority.owner(actor);
+        if (owner == null) return 0;
+        var wallet = of(owner);
+        UUID id = owner.getUUID();
+        return wallet.ledger.companionCredit(wallet.refreshTeam(owner), id, amount);
+    }
+
+    public static boolean canEnhanceCompanion(LivingEntity actor, Enhancement kind) {
+        var owner = ActorAuthority.owner(actor);
+        if (kind == null || owner == null || !qualifies(actor)) return false;
+        var wallet = of(owner);
+        UUID id = owner.getUUID();
+        return wallet.ledger.canEnhanceCompanion(wallet.refreshTeam(owner), id, kind == Enhancement.ACTIVE, now(owner));
+    }
+
+    public static boolean enhanceCompanion(LivingEntity actor, Enhancement kind, BooleanSupplier effect) {
+        var owner = ActorAuthority.owner(actor);
+        if (kind == null || effect == null || owner == null || !qualifies(actor)) return false;
+        var wallet = of(owner);
+        UUID id = owner.getUUID();
+        return wallet.ledger.enhanceCompanion(wallet.refreshTeam(owner), id, kind == Enhancement.ACTIVE, now(owner),
+                effect, () -> wallet.group(id));
     }
 
     public static boolean canPay(ServerPlayer player, boolean active, int guaranteed) {

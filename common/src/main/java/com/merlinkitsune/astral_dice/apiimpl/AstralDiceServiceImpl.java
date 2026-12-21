@@ -89,6 +89,34 @@ public final class AstralDiceServiceImpl implements AstralDiceService {
         return PackService.INSTANCE;
     }
 
+    @Override
+    public boolean supportsCompanionsAndResearch() { return true; }
+
+    @Override
+    public void registerResearchProject(com.merlinkitsune.starengine.api.astral.research.ResearchProjects.Project project) {
+        com.merlinkitsune.astral_dice.research.AddonResearch.INSTANCE.register(project);
+    }
+
+    @Override
+    public com.merlinkitsune.starengine.api.astral.ResearchAccess research() {
+        return com.merlinkitsune.astral_dice.research.ResearchService.INSTANCE;
+    }
+
+    @Override
+    public com.merlinkitsune.starengine.api.astral.EntityActions entityActions() {
+        return EntityActionService.INSTANCE;
+    }
+
+    @Override
+    public com.merlinkitsune.starengine.api.astral.CompanionResources companionResources() {
+        return CompanionResourceService.INSTANCE;
+    }
+
+    @Override
+    public com.merlinkitsune.starengine.api.astral.GlobalEventAccess globalEvents() {
+        return com.merlinkitsune.astral_dice.event.GlobalEventService.INSTANCE;
+    }
+
     public AstralDiceServiceImpl() {
     }
 
@@ -220,7 +248,8 @@ public final class AstralDiceServiceImpl implements AstralDiceService {
     /** 内容注册表是否已冻结。 */
     @Override
     public boolean isContentFrozen() {
-        return Signs.isFrozen() && Chips.isFrozen() && DiceTierRegistry.isFrozen();
+        return Signs.isFrozen() && Chips.isFrozen() && DiceTierRegistry.isFrozen()
+                && com.merlinkitsune.astral_dice.research.AddonResearch.INSTANCE.isFrozen();
     }
 
     // ------------------------------------------------------------------ 钱包读写的便捷入口
@@ -310,6 +339,11 @@ public final class AstralDiceServiceImpl implements AstralDiceService {
     @Override
     public DamageCategory damageCategory(DamageSource source) {
         return DamageRuleRegistry.sourceCategory(source).apiCategory();
+    }
+
+    @Override
+    public DamageCategory damageCategory(DamageSource source, LivingEntity target) {
+        return DamageRuleRegistry.hitCategory(source, target).apiCategory();
     }
 
     /**
@@ -531,9 +565,7 @@ public final class AstralDiceServiceImpl implements AstralDiceService {
     /**
      * 让任意实体使用一张卡牌（服务端；玩家与原版 {@code ItemStack#use} 同一管线）。
      *
-     * <p>非玩家实体走 {@code CardUseService.useCardForEntity}，当前默认返回 {@code false}
-     * 并打 WARN —— 效果牌尚未支持类玩家宿主，这是上游已知缺口，调用方必须处理
-     * {@code false}（别假设「用了就一定生效」）。
+     * <p>实体请求默认自用。指定其他目标或方块面时使用 entityActions()。
      */
     @Override
     public boolean useCardOn(LivingEntity user, ItemStack card) {
@@ -572,15 +604,11 @@ public final class AstralDiceServiceImpl implements AstralDiceService {
      * 激活一件立牌（非玩家宿主的主动技能入口）。
      *
      * <p>玩家宿主请直接走立牌自身的玩家流程；本方法对玩家恒返回 {@code false}（与三条线语义一致）。
-     * forge-1.20.1 线按 curios `stand` 槽解析已装备立牌，`stack` 只用于类型判定。
+     * 兼容无目标入口，按实际装备、目标和冷却重新检查。
      */
     @Override
     public boolean activateSign(ItemStack stack, LivingEntity holder) {
-        if (stack == null || holder == null) {
-            return false;
-        }
-        AstralDicePlatform target = platform();
-        return target != null && target.activateSign(stack, holder);
+        return EntityActionService.INSTANCE.legacySign(holder, stack);
     }
 
     // ---------------------------------------------------------------- 骰子祝福
@@ -1117,6 +1145,7 @@ public final class AstralDiceServiceImpl implements AstralDiceService {
      */
     @Override
     public void freezeContent() {
+        com.merlinkitsune.astral_dice.research.AddonResearch.INSTANCE.freeze();
         DiceTierRegistry.freeze();
         Signs.freeze();
         Chips.freeze();

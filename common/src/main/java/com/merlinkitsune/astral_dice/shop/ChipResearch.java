@@ -17,6 +17,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
+import java.util.OptionalInt;
 import java.util.UUID;
 
 /** Stable save bits. Resolve the current tags at use time, including after a data pack reload. */
@@ -69,13 +70,19 @@ public enum ChipResearch {
     }
 
     public static int permissions(LivingEntity holder) {
-        if (holder instanceof Player player) return PackResearch.effective(player);
-        UUID owner = PartyRelations.principalId(holder);
-        if (owner == null) return 0;
+        return loadoutPermissions(holder).orElse(0);
+    }
+
+    /** An unavailable owner denies new equipment, but is not a revocation of the existing loadout. */
+    public static OptionalInt loadoutPermissions(LivingEntity holder) {
+        if (holder instanceof Player player) return OptionalInt.of(PackResearch.effective(player));
+        UUID owner = PartyRelations.companionOwner(holder);
+        if (owner == null) return OptionalInt.empty();
         Player player = holder.level() instanceof ServerLevel level
                 ? level.getServer().getPlayerList().getPlayer(owner)
                 : holder.level().getPlayerByUUID(owner);
-        return player == null ? 0 : PackResearch.effective(player);
+        return player == null || !player.isAlive() || player.isRemoved() || player.isSpectator()
+                ? OptionalInt.empty() : OptionalInt.of(PackResearch.effective(player));
     }
 
     public boolean unlocked(LivingEntity holder) {

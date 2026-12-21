@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.combat;
 
+import com.merlinkitsune.astral_dice.item.chip.CompanionChips;
 import com.merlinkitsune.astral_dice.advancement.Attempt;
 
 import com.merlinkitsune.astral_dice.item.chip.BattleChipItem;
@@ -160,14 +161,14 @@ public final class DiceCombatModifiers {
             if (player.hasEffect(ModEffects.IMMORTAL_BREW)) {
                 bonus += (int) com.merlinkitsune.astral_dice.effect.ImmortalBrewEffect.ATTACK_BONUS;
             }
-            if (SouriSignItem.isEquipped(player) && player.hasEffect(ModEffects.SOURI_DRAGON)) {
-                bonus += com.merlinkitsune.astral_dice.item.sign.SouriSignManager.getGoldScales(player)
-                        * com.merlinkitsune.astral_dice.item.sign.SouriSignManager.ATTACK_PER_SCALE;
-            }
-
             bonus += NancyLuSignItem.getActiveAttackBonus(player);
-            if (MosesSignItem.isEquipped(player)) bonus += WeaknessRevealEffect.attackBonus(player);
         }
+        if (MosesSignItem.isEquipped(attacker)) bonus += WeaknessRevealEffect.attackBonus(attacker);
+        if (SouriSignItem.isEquipped(attacker) && attacker.hasEffect(ModEffects.SOURI_DRAGON)) {
+            bonus += com.merlinkitsune.astral_dice.item.sign.SouriSignManager.getGoldScales(attacker)
+                    * com.merlinkitsune.astral_dice.item.sign.SouriSignManager.ATTACK_PER_SCALE;
+        }
+
         if (attacker.hasEffect(ModEffects.MISAKI_BURST)
                 && !SignEquipCheck.findActiveSign(attacker, ModItems.MISAKI_SIGN.get()).isEmpty()) {
             bonus += MisakiSkill.ACTIVE_ATTACK_BONUS;
@@ -579,7 +580,7 @@ public final class DiceCombatModifiers {
         // 总闸门:未佩戴骰子 ⇒ 立牌/筹码的战斗数值加成一律不生效(数值仍保留在附件/物品上)
         if (!com.merlinkitsune.astral_dice.item.CurioSlotUtil.hasDiceEquipped(player)) return false;
         var curios = CuriosApi.getCuriosInventory(player);
-        return curios.isPresent() && curios.get().findFirstCurio(s -> s.is(item)).isPresent();
+        return curios.isPresent() && curios.get().findFirstCurio(s -> s.is(item) && CompanionChips.usable(player, s)).isPresent();
     }
 
     static {
@@ -729,10 +730,10 @@ public final class DiceCombatModifiers {
 
         // === 内置:夹心饼干-美味(最大生命值超过 20 点的部分,每 4 点 +1 攻击力) ===
         BUILTIN_ATTACK_MODIFIERS.add((ctx, ap) -> {
+            if (ctx == null || ctx.attacker == null || skipOnClient(ctx)) return ap;
+            ap += BattleChipItem.attackBonus(ctx.attacker);
             Player p = playerOrNull(ctx);
             if (p == null) return ap;
-            if (skipOnClient(ctx)) return ap;
-            ap += BattleChipItem.attackBonus(p);
             if (hasCurio(p, ModItems.SANDWICH_HIGH.get())) {
                 ap += com.merlinkitsune.astral_dice.item.chip.SandwichChipItem.getAttackBonus(p);
             }

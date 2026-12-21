@@ -48,23 +48,43 @@ public final class TeamTargets {
         return new ArrayList<>(result.values());
     }
 
-    /**
-     * Keep vanilla player protections for an online owner, even across dimensions.
-     * Without a live owner only a declared enemy companion can pass on a PvP level.
-     */
+    /** A declared rivalry survives logout or respawn. Never infer permission from a missing owner. */
+    public static boolean companionMayHarm(LivingEntity actor, LivingEntity target, UUID principal) {
+        if (!(actor.level() instanceof ServerLevel level) || !level.getServer().isPvpAllowed()
+                || target.isSpectator() || PartyRelations.isSameTeam(actor, target)) return false;
+        UUID source = PartyApi.companionOwner(actor).orElse(null);
+        if (source == null) return false;
+        var players = level.getServer().getPlayerList();
+        Player caster = players.getPlayer(source);
+        if (caster != null && caster.isSpectator()) return false;
+        if (caster != null && caster.isAlive() && !caster.isRemoved()) return mayHarmPrincipal(caster, target, principal);
+
+        return declaredRival(level, source, caster, principal, players.getPlayer(principal));
+    }
+
+    /** Either missing owner limits the fight to declared enemies. Vanilla protection still applies. */
     public static boolean mayHarmPrincipal(Player caster, LivingEntity target, UUID principal) {
-        if (!(caster.level() instanceof ServerLevel level) || PartyRelations.isSameTeam(caster, target)) return false;
+        if (!(caster.level() instanceof ServerLevel level) || !level.getServer().isPvpAllowed()
+                || caster.isSpectator() || target.isSpectator() || PartyRelations.isSameTeam(caster, target)) return false;
         Player owner = level.getServer().getPlayerList().getPlayer(principal);
-        if (owner != null) return !owner.isSpectator() && caster.canHarmPlayer(owner);
-        if (target instanceof Player || !level.getServer().isPvpAllowed()
-                || !Boolean.TRUE.equals(PartyRelations.playerHostility(caster, target))) return false;
-        var vanilla = caster.getTeam();
-        if (vanilla == null || vanilla.isAllowFriendlyFire()) return true;
-        // Vanilla keeps scoreboard membership by player name after logout. No profile lookup.
+        if (owner != null && owner.isAlive() && !owner.isRemoved())
+            return !owner.isSpectator() && caster.canHarmPlayer(owner);
+        return !(target instanceof Player) && declaredRival(level, caster.getUUID(), caster, principal, owner);
+    }
+
+    private static boolean declaredRival(ServerLevel level, UUID source, Player caster, UUID principal, Player victim) {
+        if (victim != null && victim.isSpectator()) return false;
         return PartyApi.find(level.getServer()).map(api -> {
-            String name = api.memberName(principal);
-            return !vanilla.isAlliedTo(level.getScoreboard().getPlayersTeam(name));
+            var scoreboard = level.getScoreboard();
+            var team = caster == null ? scoreboard.getPlayersTeam(api.memberName(source)) : caster.getTeam();
+            var other = victim == null ? scoreboard.getPlayersTeam(api.memberName(principal)) : victim.getTeam();
+            return permittedWithoutOwner(api.relation(source, principal), team == null || team.isAllowFriendlyFire(),
+                    team != null && team.isAlliedTo(other));
         }).orElse(false);
+    }
+
+    static boolean permittedWithoutOwner(PartyApi.Relation relation, boolean friendlyFire, boolean vanillaAllies) {
+        return relation == PartyApi.Relation.DECLARED && (friendlyFire || !vanillaAllies);
     }
 
     /** Taunts exclude players while retaining PvP protections for their companions. */

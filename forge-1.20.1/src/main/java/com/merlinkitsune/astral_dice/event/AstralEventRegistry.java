@@ -228,10 +228,10 @@ public final class AstralEventRegistry {
         publicEvent(AstralEventIds.LEARN_FROM_OTHERS, AstralEventPolarity.NEUTRAL, r, 0, AstralEventEffect.NOOP);
         publicEvent(AstralEventIds.SHOP_BONANZA, AstralEventPolarity.POSITIVE, r, ShopBonanzaEffect.DURATION_TICKS, EventEffects::shopBonanza);
         publicEvent(AstralEventIds.HAND_ERASURE, AstralEventPolarity.NEGATIVE, r, 0, EventEffects::handErasure);
-        publicEvent(AstralEventIds.WORLD_COLLAPSE, AstralEventPolarity.NEGATIVE, r, 0, EventEffects::worldCollapse);
+        publicEvent(AstralEventIds.WORLD_COLLAPSE, AstralEventPolarity.NEGATIVE, r, 0, AstralEventEffect.fromEntity(EventEffects::worldCollapse));
         publicEvent(AstralEventIds.GIFT_FROM_SKY, AstralEventPolarity.POSITIVE, r, 0, EventEffects::giftFromSky);
         publicEvent(AstralEventIds.ANGEL_DESCENT, AstralEventPolarity.POSITIVE, r, 0, EventEffects::angelDescent);
-        publicEvent(AstralEventIds.PROBLEM_DELIVERY, AstralEventPolarity.NEGATIVE, r, ProblemDeliveryEffect.DURATION_TICKS, EventEffects::problemDelivery);
+        publicEvent(AstralEventIds.PROBLEM_DELIVERY, AstralEventPolarity.NEGATIVE, r, ProblemDeliveryEffect.DURATION_TICKS, AstralEventEffect.fromEntity(EventEffects::problemDelivery));
         publicEvent(AstralEventIds.CROWDED_PASSAGE, AstralEventPolarity.NEUTRAL, r, 0, AstralEventEffect.NOOP);
         publicEvent(AstralEventIds.BATTLE_FRENZY, AstralEventPolarity.POSITIVE, r, 0, EventEffects::battleFrenzy);
         publicEvent(AstralEventIds.MONEY_BOMB, AstralEventPolarity.NEGATIVE, r, 0, EventEffects::moneyBomb);

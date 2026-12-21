@@ -16,7 +16,9 @@ Equip a die and a stand in Curios. Check Controls for your card and skill keys. 
 | [NeoForge 1.21.1](neoforge-1.21.1/gradle.properties) | 21.1.268 | 21 |
 | [NeoForge 26.1.2](neoforge-26.1.2/gradle.properties) | 26.1.2.130 | 25 |
 
-Build StarEngine first. The 2.0.0-pre.1 build uses StarEngine 2.0.0-pre.1. Keep pre and rc builds local unless explicitly authorized. On a matching tag, manual release_apply and cf_apply control GitHub and CurseForge independently. Both default to off.
+Addon developers can use the [companion and terminal research API guide](docs/features/companion-and-research-api.md) and its compile-only Java examples. New integrations require both mods at 2.0.0-pre.2 or a compatible later build.
+
+Build StarEngine first. The 2.0.0-pre.2 build uses StarEngine 2.0.0-pre.2. Keep pre and rc builds local unless explicitly authorized. On a matching tag, manual release_apply and cf_apply control GitHub and CurseForge independently. Both default to off.
 
 Install matching builds of StarEngine and Curios API. Forge 1.20.1 also requires either Mixin Booster or Sinytra Connector. Each loader project defines the required versions in `gradle.properties`. StarEngine supplies the GeckoLib components. Both NeoForge targets support FFAPI compatibility. Optional integrations vary by platform.
 

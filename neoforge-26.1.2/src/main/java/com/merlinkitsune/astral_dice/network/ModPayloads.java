@@ -21,6 +21,7 @@ public class ModPayloads {
         // 同二号位的 1.2.x ↔ 1.2.y 版本号字符串相同,照常放行。
         PayloadRegistrar registrar = event.registrar(VersionGate.interopVersion());
         com.merlinkitsune.astral_dice.party.PartyWire.register(registrar);
+        com.merlinkitsune.astral_dice.research.ProjectWire.register(registrar);
         registrar.optional().playToClient(
                 CombatPowerSnapshotPayload.TYPE,
                 CombatPowerSnapshotPayload.STREAM_CODEC,

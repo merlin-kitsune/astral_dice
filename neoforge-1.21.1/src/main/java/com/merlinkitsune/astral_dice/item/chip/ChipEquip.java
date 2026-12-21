@@ -21,15 +21,17 @@ public final class ChipEquip {
 
     /** 该实体是否装备了指定筹码（按物品比较）。 */
     public static boolean isEquipped(LivingEntity entity, Supplier<? extends Item> item) {
-        if (entity == null || item == null) return false;
-        Item target = item.get();
-        if (target == null) return false;
-        return CuriosApi.getCuriosInventory(entity)
-                .map(handler -> handler.findCurios(stack -> stack.is(target)).size() > 0)
-                .orElse(false);
+        return entity != null && item != null && active(entity, item.get());
     }
 
-    /** 该实体当前装备的全部筹码栈（只读快照，用于加成遍历）。 */
+    static boolean active(LivingEntity entity, Item target) {
+        return target != null && CuriosApi.getCuriosInventory(entity)
+                .flatMap(handler -> handler.findFirstCurio(stack -> stack.is(target) && CompanionChips.usable(entity, stack)))
+                .isPresent();
+    }
+
+    /** 该实体当前装备的全部筹码栈（物理清单，包含暂时停用的装备）。 */
+    // Physical ownership also includes temporarily suspended equipment (shop duplicate checks).
     public static List<net.minecraft.world.item.ItemStack> equippedChips(LivingEntity entity) {
         if (entity == null) return List.of();
         List<net.minecraft.world.item.ItemStack> result = new ArrayList<>();

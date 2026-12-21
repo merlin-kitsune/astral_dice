@@ -4,6 +4,12 @@
 > The two files correspond one-to-one by version number: each version appears once in both files, and every change must update both together — never only one side.
 > Convention: later edits to an entry already recorded for this version are merged into that entry — only the final version is kept, no “updated again” follow-ups.
 
+## 2.0.0-pre.2
+
+- Addons can integrate with existing community terminal research or register their own projects, tasks, rewards and permissions.
+- Registered companions can use effect cards and supported sign skills through addons, participate in global events and retain separate Healing, Starlight and Charge. Owners can opt into combined Starlight exchanges. Companion Token spending starts disabled.
+- All three platforms require a matching StarEngine build from 2.0.0-pre.2 through 2.0.0.
+
 ## 2.0.0-pre.1
 
 - Fixed floating damage numbers appearing when you take damage. Players only see numbers for damage they deal to other targets.

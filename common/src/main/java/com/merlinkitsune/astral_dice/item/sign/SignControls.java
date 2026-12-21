@@ -65,7 +65,7 @@ public final class SignControls {
                 next.getAmplifier(), next.getDuration());
     }
 
-    static void applied(Player caster, LivingEntity target, Kind kind) {
+    static void applied(LivingEntity caster, LivingEntity target, Kind kind) {
         if (!(target.level() instanceof ServerLevel level) || target == caster) return;
         var storage = SignActiveTargetStorage.get(level.getServer());
         Entry entry = new Entry(target.getUUID(), kind, caster.getUUID(), false);
@@ -73,7 +73,7 @@ public final class SignControls {
         storage.setDirty();
     }
 
-    static void release(Player caster, String id) {
+    static void release(LivingEntity caster, String id) {
         if (!(caster.level() instanceof ServerLevel level)) return;
         boolean relevant = false;
         for (Kind kind : KINDS) if (kind.sign.equals(id)) relevant = true;

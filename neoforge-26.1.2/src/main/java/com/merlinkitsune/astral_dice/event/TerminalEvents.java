@@ -10,6 +10,7 @@ import com.merlinkitsune.astral_dice.research.ResearchFarm;
 import com.merlinkitsune.astral_dice.research.ResearchJournal;
 import com.merlinkitsune.astral_dice.research.ResearchTasks;
 import com.merlinkitsune.astral_dice.research.ResearchTrade;
+import com.merlinkitsune.astral_dice.research.TerminalSession;
 import com.merlinkitsune.starengine.event.SignActiveTriggeredEvent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -61,6 +62,7 @@ public final class TerminalEvents {
 
     @SubscribeEvent
     public static void quit(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (event.getEntity() instanceof ServerPlayer current) TerminalSession.menuChanged(current);
         ServerPlayer player = human(event.getEntity());
         if (player != null) {
             ResearchCombat.interrupt(player, true);
@@ -97,7 +99,15 @@ public final class TerminalEvents {
     }
 
     @SubscribeEvent
+    public static void containerOpened(PlayerContainerEvent.Open event) {
+        if (event.getEntity() instanceof ServerPlayer current) TerminalSession.menuChanged(current);
+        ServerPlayer player = human(event.getEntity());
+        if (player != null) ResearchTrade.lootChestOpened(player, event.getContainer());
+    }
+
+    @SubscribeEvent
     public static void containerClosed(PlayerContainerEvent.Close event) {
+        if (event.getEntity() instanceof ServerPlayer current) TerminalSession.menuChanged(current);
         ServerPlayer player = human(event.getEntity());
         if (player != null) ResearchTrade.lootChestClosed(player, event.getContainer());
     }

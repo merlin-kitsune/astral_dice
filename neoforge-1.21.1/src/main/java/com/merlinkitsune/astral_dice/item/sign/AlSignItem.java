@@ -236,7 +236,7 @@ public class AlSignItem extends BaseSignItem {
      */
     public static void onCardGivenToOther(LivingEntity rawGiver, LivingEntity receiver) {
         // 2026-11-09（C）：中立发牌方；未知发牌方无法校验佩戴者的「双赢」被动，显式跳过并留锚点。
-        ServerPlayer giver = rawGiver instanceof ServerPlayer sp ? sp : null;
+        LivingEntity giver = rawGiver;
         if (giver == null) {
             if (receiver != null) {
                 LOGGER.info("AP_AL_GIFT_STARLIGHT: skipped=unknown_giver:receiver={}", receiver.getName().getString());
@@ -246,13 +246,14 @@ public class AlSignItem extends BaseSignItem {
         if (receiver == null) return;
         if (giver.level().isClientSide() || receiver.level().isClientSide()) return;
         if (giver == receiver) return; // 自己给自己不算「对方」
-        if (!isEquipped(giver)) return;
+        var stand = SignEquipCheck.findActiveSign(giver, ModItems.AL_SIGN.get());
+        if (stand.isEmpty()) return;
         long now = giver.level().getGameTime();
         cleanupBatches(now);
         Batch batch = BATCHES.compute(giver.getUUID(),
                 (id, previous) -> (previous == null || previous.tick != now) ? new Batch(now) : previous);
         if (!batch.receivers.add(receiver.getUUID())) return;
-        StarLightManager.add(giver, SignSkillUpgrade.AL_GIFT_STARLIGHT.value(giver, STARLIGHT_PER_GIFT));
+        StarLightManager.add(giver, SignSkillUpgrade.AL_GIFT_STARLIGHT.value(stand, STARLIGHT_PER_GIFT));
         StarLightManager.add(receiver, STARLIGHT_PER_GIFT);
         LOGGER.info("AP_AL_GIFT_STARLIGHT: giver={}:receiver={}:giverLight={}:receiverLight={}",
                 giver.getName().getString(), receiver.getName().getString(),

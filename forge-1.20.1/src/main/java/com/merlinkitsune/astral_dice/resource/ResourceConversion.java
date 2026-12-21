@@ -82,6 +82,11 @@ public final class ResourceConversion {
 
     /** 发放主动技能按实际入包战斗牌数结算的星币。 */
     public static void giveBattleCardReward(Player player, int amount) {
+        giveStarCoins(player, amount);
+    }
+
+    /** Wallet first, then physical stacks of legal size, including pooled starlight proceeds. */
+    public static void giveStarCoins(Player player, int amount) {
         if (amount <= 0) return;
         giveItem(player, new ItemStack(ModItems.STAR_COIN.get(), amount), true);
     }

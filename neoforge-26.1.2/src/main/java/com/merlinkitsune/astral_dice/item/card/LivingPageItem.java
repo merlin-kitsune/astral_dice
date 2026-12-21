@@ -76,8 +76,13 @@ public class LivingPageItem extends BaseEffectCardItem {
      * {@code bindIfAbsent} 在首次使用时补绑)。
      */
     public static ItemStack createFor(Player owner) {
+        return createFor((LivingEntity) owner);
+    }
+
+    public static ItemStack createFor(LivingEntity owner) {
         ItemStack page = new ItemStack(ModItems.LIVING_PAGE.get());
-        ExclusiveCardUtil.setOwner(page, owner);
+        if (owner instanceof Player player) ExclusiveCardUtil.setOwner(page, player);
+        else ExclusiveCardUtil.setActorOwner(page, owner);
         return page;
     }
 }

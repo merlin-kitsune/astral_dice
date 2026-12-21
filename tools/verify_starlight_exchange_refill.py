@@ -718,9 +718,14 @@ def check_s4_clamp(g, line, base):
         g.run("getBasePoints" not in code,
               "%s S4-a %s#set 仍有基础值钳制(getBasePoints)" % (line, rel(manager)))
 
-    parameter = re.search(r"public\s+static\s+int\s+spend\s*\(\s*[\w.]+\s+(\w+)\s*,",
-                          code_of(read(manager))) if os.path.isfile(manager) else None
-    body = body_for(g, manager, r"public\s+static\s+int\s+spend\s*\(", "spend", "S4-b")
+    spend = r"public\s+static\s+int\s+spend\s*\(\s*(?:net\.minecraft\.world\.entity\.)?LivingEntity\s+(\w+)\s*,"
+    parameter = re.search(spend, code_of(read(manager))) if os.path.isfile(manager) else None
+    body = body_for(g, manager, spend, "spend(LivingEntity, int)", "S4-b")
+    if os.path.isfile(manager) and "spend(Player" in code_of(read(manager)):
+        adapter = body_for(g, manager, r"int\s+spend\s*\(\s*Player\s+", "spend(Player, int)", "S4-b")
+        g.run(adapter is not None and re.fullmatch(
+            r"\s*return\s+spend\(\(net\.minecraft\.world\.entity\.LivingEntity\)\s*player,\s*amount\);\s*",
+            code_of(adapter[1:-1])) is not None, "%s S4-b 玩家扣款没有委托给通用扣款" % line)
     if body is not None:
         code = code_of(body)
         g.run("getBasePoints" not in code,
@@ -755,7 +760,20 @@ def check_s5_replenish(g, line, base):
     body = body_for(g, manager, pattern, "`public static int replenishOnExchange(Player)`", "S5-a")
     if body is None:
         return
-    code = code_of(body)
+    g.run(re.fullmatch(
+        r"\s*return\s+replenishOnExchange\(\(net\.minecraft\.world\.entity\.LivingEntity\)\s*player\);\s*",
+        code_of(body[1:-1])) is not None, "%s S5-a 玩家补充必须委托给同一持有者" % line)
+    living = r"\s*\(\s*(?:net\.minecraft\.world\.entity\.)?LivingEntity\s+\w+\s*\)"
+    apply = body_for(g, manager, r"int\s+replenishOnExchange" + living, "replenishOnExchange(LivingEntity)", "S5-a")
+    preview = body_for(g, manager, r"int\s+exchangeRefill" + living, "exchangeRefill(LivingEntity)", "S5-a")
+    if apply is None or preview is None:
+        return
+    g.run(re.fullmatch(r"\s*return\s+adjust\(\s*player\s*,\s*exchangeRefill\(player\)\s*\);\s*",
+                       code_of(apply[1:-1])) is not None, "%s S5-a 必须只向同一持有者补充预检所得的层数" % line)
+    code = code_of(preview)
+    g.run("!(player instanceof Player)" in code and "hasDiceEquipped(player)" in code
+          and "Capability.CHIPS" in code and code.count("refillAllowed(player, s)") == 4,
+          "%s S5-a 随从补充必须检查佩骰、筹码能力和四件筹码的研究许可" % line)
 
     for item in ("BANK_CARD_LOW", "BANK_CARD_HIGH", "BANK_CARD_UNLIMITED", "STAR_COIN_HAMMER"):
         g.run("ModItems.%s" % item in code,
@@ -805,31 +823,13 @@ def check_s5_replenish(g, line, base):
 
     g.run("TokenWallet" not in code and not list(iter_calls(code, "add")),
           "%s S5-e 兑换回补不得产生 Token" % line)
-    # S5-e 必须绑定到「四件常量累加出来的实参」:只数 `adjust(` 会放过
-    # `adjust(player, 0)`(补充量为 0)与 `return 0;`(不返回 adjust 结果)。
-    add_calls = list(iter_calls(code, "adjust"))
-    ret_stmts = return_statements(code)
-    total_var = None
-    g.run(len(add_calls) == 1,
-          "%s S5-e %s#replenishOnExchange 应恰好调用一次 `adjust(`(实际 %d 次)"
-          % (line, rel(manager), len(add_calls)))
-    if len(add_calls) == 1:
-        args = split_top_level(add_calls[0][2])
-        if len(args) == 2 and args[0] == "player" and re.fullmatch(r"[A-Za-z_]\w*", args[1]):
-            total_var = args[1]
-        g.run(total_var is not None,
-              "%s S5-e %s#replenishOnExchange 的 `adjust(...)` 实参不是「玩家 + 累加变量」"
-              "(写成 0 等常量等于不补充)" % (line, rel(manager)))
-    ret_add = (re.fullmatch(r"adjust\(\s*player\s*,\s*([A-Za-z_]\w*)\s*\)",
-                            ret_stmts[0][1].strip())
-               if len(ret_stmts) == 1 else None)
-    g.run(ret_add is not None,
-          "%s S5-e %s#replenishOnExchange 未「唯一 return 就是 adjust(...) 的结果」"
-          "(`return 0;` 之类不算补充)" % (line, rel(manager)))
-    if ret_add is not None and total_var is not None:
-        g.run(ret_add.group(1) == total_var,
-              "%s S5-e %s#replenishOnExchange 返回的 adjust 实参与累加变量不一致(`%s` vs `%s`)"
-              % (line, rel(manager), ret_add.group(1), total_var))
+    # The read-only preflight may reject an ineligible actor. The other return must be the four-item sum.
+    returns = [value.strip() for _, value in return_statements(code)]
+    total_var = returns[1] if len(returns) == 2 and returns[0] == "0" else None
+    g.run(total_var is not None and re.fullmatch(r"[A-Za-z_]\w*", total_var) is not None
+          and re.search(r"\bint\s+" + re.escape(total_var) + r"\s*=\s*0\s*;", code) is not None
+          and not list(iter_calls(code, "adjust")) and not list(iter_calls(code, "set")),
+          "%s S5-e 预检应只返回累计补充量，不能提前写入" % line)
     if total_var is not None:
         for const in ("BankCardChipItem.STARLIGHT_LOW",
                       "BankCardChipItem.STARLIGHT_HIGH",
@@ -941,9 +941,23 @@ def check_s6_conversion(g, line, base):
               % (line, rel(conversion)))
 
     if os.path.isfile(menu):
-        g.run("starlightToStarCoins(exchanger, -1)" in code_of(read(menu)),
-              "%s S6-d %s 未以 `-1`(全量可兑换)调用兑换(数值表前提被破坏)"
-              % (line, rel(menu)))
+        pooled = os.path.join(ROOT, "common", "src", "main", "java", "com", "merlinkitsune",
+                              "astral_dice", "shop", "StarlightExchange.java")
+        route = code_of(read(menu))
+        redeem = code_of(body_for(g, pooled, r"static\s+int\s+redeem\s*\(", "redeem", "S6-d") or "")
+        g.run("StarlightExchange.quote(exchanger, java.util.List.of())" in route
+              and "exchangeSelected(exchanger, java.util.List.of(), quote.get())" in route
+              and "StarlightExchange.redeem(exchanger, actors, expected)" in route
+              and "if (actors.isEmpty()) return ResourceConversion.starlightToStarCoins(owner, -1);" in redeem,
+              "%s S6-d 玩家默认路径必须按空随从列表兑换全部星光" % line)
+        preflight = redeem.find("StarLightManager.exchangeRefill(")
+        spend = redeem.find("StarLightManager.spend(")
+        coins = redeem.find("ResourceConversion.giveStarCoins(")
+        g.run(0 <= preflight < spend < coins and "debit() > 0" in redeem[:preflight]
+              and "exchangeRefill(" not in redeem[spend:] and "StarLightManager.add(" not in redeem
+              and redeem.count("ResourceConversion.giveStarCoins(") == 1
+              and "StarLightManager.get(actor) + refills[i]" in redeem[spend:coins],
+              "%s S6-d 合并兑换必须先预检，再扣除、按实扣者补充、统一发币一次" % line)
     else:
         g.run(None, "S6-d 文件不存在: %s" % rel(menu))
 

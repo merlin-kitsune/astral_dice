@@ -14,6 +14,10 @@ import net.neoforged.neoforge.common.Tags;
 final class ResearchPlatform {
     private ResearchPlatform() {}
 
+    static boolean same(net.minecraft.world.item.ItemStack a, net.minecraft.world.item.ItemStack b) {
+        return net.minecraft.world.item.ItemStack.isSameItemSameComponents(a, b);
+    }
+
     static MobEffectInstance blessing(ServerPlayer player) {
         return player.getEffect(ModEffects.DICE_BLESSING);
     }

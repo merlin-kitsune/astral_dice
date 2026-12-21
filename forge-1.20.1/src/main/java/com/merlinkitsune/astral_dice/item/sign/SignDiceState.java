@@ -73,7 +73,12 @@ public final class SignDiceState {
     }
 
     public static void suspendEntitySkills(LivingEntity holder) {
-        if (!(holder instanceof Player)) suspendSelfEffects(holder);
+        if (!(holder instanceof Player)) {
+            com.merlinkitsune.astral_dice.event.GlobalEventService.cancel(holder);
+            CounterStateManager.reconcile(holder);
+            SouriSignManager.suspend(holder);
+            suspendSelfEffects(holder);
+        }
     }
 
     private static void suspendSelfEffects(LivingEntity holder) {

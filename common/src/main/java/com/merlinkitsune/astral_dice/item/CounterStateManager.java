@@ -11,6 +11,7 @@ import com.merlinkitsune.astral_dice.item.chip.BattleChipItem;
 import com.merlinkitsune.astral_dice.item.sign.SouriSignItem;
 import com.merlinkitsune.astral_dice.item.sign.SouriSignManager;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 
 /** 玩家共用一份待用层数。效果只保存正在生效的反击时间。 */
@@ -27,7 +28,16 @@ public final class CounterStateManager {
     }
 
     public static int charges(Player player) {
+        return charges((LivingEntity) player);
+    }
+
+    public static int charges(LivingEntity player) {
         return Math.max(0, ModAttachments.getRenCounterCharges(player));
+    }
+
+    /** Non-player grants use the holder's existing counter attachment, never the owner's. */
+    public static void grantEntity(LivingEntity actor, int amount) {
+        grantAndCheck(actor, amount);
     }
 
     public static void grant(Player player, int amount) {
@@ -35,21 +45,33 @@ public final class CounterStateManager {
     }
 
     public static boolean grantAndCheck(Player player, int amount) {
+        return grantAndCheck((LivingEntity) player, amount);
+    }
+
+    public static boolean grantAndCheck(LivingEntity player, int amount) {
         if (!canAct(player) || amount <= 0 || charges(player) == Integer.MAX_VALUE) return false;
         add(player, amount);
         return true;
     }
 
-    private static void add(Player player, int amount) {
+    private static void add(LivingEntity player, int amount) {
         long total = (long) charges(player) + amount;
         ModAttachments.setRenCounterCharges(player, (int) Math.min(Integer.MAX_VALUE, total));
     }
 
     public static boolean isActive(Player player) {
+        return isActive((LivingEntity) player);
+    }
+
+    public static boolean isActive(LivingEntity player) {
         return remainingTicks(player) > 0;
     }
 
     public static int remainingTicks(Player player) {
+        return remainingTicks((LivingEntity) player);
+    }
+
+    public static int remainingTicks(LivingEntity player) {
         if (player == null) return 0;
         MobEffectInstance effect = player.getEffect(ModEffects.counterEffect());
         if (effect == null || !player.isAlive()) return 0;
@@ -59,10 +81,18 @@ public final class CounterStateManager {
 
     /** 只有命中前已开启反击或已持有层数，才能在这次受击时反击。 */
     public static boolean ready(Player player) {
+        return ready((LivingEntity) player);
+    }
+
+    public static boolean ready(LivingEntity player) {
         return charges(player) > 0 || isActive(player);
     }
 
     public static boolean onHit(Player player) {
+        return onHit((LivingEntity) player);
+    }
+
+    public static boolean onHit(LivingEntity player) {
         if (!canAct(player) || !CurioSlotUtil.hasDiceEquipped(player)) return false;
         var current = player.getEffect(ModEffects.counterEffect());
         if (current != null && current.getDuration() > 0) return true;
@@ -76,22 +106,28 @@ public final class CounterStateManager {
         if (!PlayerEffectProtection.apply(player, effect)) return false;
         ModAttachments.setRenCounterCharges(player, Math.max(0, charges(player) - spent));
         ModAttachments.setSpentCounterExtras(player, extra);
-        CombatGoals.opening(player, spent);
+        if (player instanceof Player owner) CombatGoals.opening(owner, spent);
         if (SouriSignItem.isEquipped(player)) {
             int old = SouriSignManager.getGoldScales(player);
             SouriSignManager.addGoldScale(player);
-            var run = Attempt.find(player, "carp");
-            if (run != null && run.ready && SouriSignManager.getGoldScales(player) > old && ++run.count == 2)
-                Adv.award(player, "h61");
+            if (player instanceof Player owner) {
+                var run = Attempt.find(owner, "carp");
+                if (run != null && run.ready && SouriSignManager.getGoldScales(owner) > old && ++run.count == 2)
+                    Adv.award(owner, "h61");
+            }
         }
         return true;
     }
 
-    private static boolean canAct(Player player) {
+    private static boolean canAct(LivingEntity player) {
         return player != null && !player.level().isClientSide() && player.isAlive();
     }
 
     public static void reconcile(Player player) {
+        reconcile((LivingEntity) player);
+    }
+
+    public static void reconcile(LivingEntity player) {
         if (player.hasEffect(ModEffects.counterEffect()) && !isActive(player)) {
             PlayerEffectProtection.removeNow(player, ModEffects.counterEffect());
         }

@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.item;
 
+import com.merlinkitsune.astral_dice.item.chip.CompanionChips;
 import com.merlinkitsune.astral_dice.network.ActionBars;
 import com.merlinkitsune.astral_dice.shop.ChipResearch;
 import net.minecraft.world.InteractionResult;
@@ -159,8 +160,33 @@ public final class CurioSlotUtil {
         }
     }
 
+    /** Curios also checks the live stack already in a slot. Never exempt a replacement or copy. */
+    public static boolean deniesChipEquip(SlotContext context, ItemStack stack) {
+        if (stack.isEmpty() || ChipResearch.required(stack.getItem()) == null) return false;
+        // Non-player inventories do not synchronize their owner's research to the inspecting client.
+        if (!(context.entity() instanceof Player) && context.entity().level().isClientSide()) return false;
+        var mask = ChipResearch.loadoutPermissions(context.entity());
+        if (mask.isPresent()) return ChipResearch.locked(mask.getAsInt(), stack.getItem());
+        if (!"chip".equals(context.identifier()) || context.cosmetic() || context.index() < 0
+                || !CompanionChips.retained(context.entity(), context.index(), stack)) return true;
+        return CuriosApi.getCuriosInventory(context.entity())
+                .flatMap(inventory -> inventory.getStacksHandler("chip"))
+                .map(handler -> context.index() >= handler.getStacks().getSlots()
+                        || handler.getStacks().getStackInSlot(context.index()) != stack)
+                .orElse(true);
+    }
+
+    /** Remember restored contents once. A later direct write is not an approved Curios equip. */
+    public static void restoredChips(LivingEntity holder) {
+        if (!CompanionChips.tracked(holder)) return;
+        CuriosApi.getCuriosInventory(holder).flatMap(inv -> inv.getStacksHandler("chip")).ifPresent(handler -> {
+            var slots = handler.getStacks();
+            for (int i = 0; i < slots.getSlots(); i++) CompanionChips.remember(holder, i, slots.getStackInSlot(i));
+        });
+    }
+
     public static boolean canEquipChipSchool(SlotContext context, ItemStack stack) {
-        if (ChipResearch.locked(context.entity(), stack)) return false;
+        if (deniesChipEquip(context, stack)) return false;
         return context.cosmetic() || CuriosApi.getCuriosInventory(context.entity())
                 .flatMap(inventory -> inventory.getStacksHandler("chip"))
                 .map(handler -> canEquipChipSchool(handler, context.index(), stack))
@@ -218,15 +244,23 @@ public final class CurioSlotUtil {
     public static void enforceChipSchoolLimit(LivingEntity holder, ICurioStacksHandler handler) {
         var stacks = handler.getStacks();
         if (stacks.getSlots() == 0) return;
-        int mask = ChipResearch.permissions(holder);
+        var permissions = ChipResearch.loadoutPermissions(holder);
+        boolean unavailable = permissions.isEmpty() && CompanionChips.tracked(holder);
+        int mask = permissions.orElse(0);
         Set<School> schools = EnumSet.noneOf(School.class);
         for (int i = 0; i < stacks.getSlots(); i++) {
             ItemStack stack = stacks.getStackInSlot(i);
-            if (stack.isEmpty()) continue;
-            School school = ChipResearch.permittedSchool(mask, stack.getItem().builtInRegistryHolder());
-            if (school != null && ChipSchoolRules.tryInclude(schools, school)) {
+            if (stack.isEmpty()) {
+                CompanionChips.remember(holder, i, ItemStack.EMPTY);
                 continue;
             }
+            School school = ChipResearch.permittedSchool(mask, stack.getItem().builtInRegistryHolder());
+            if (school != null && ChipSchoolRules.tryInclude(schools, school)) {
+                CompanionChips.remember(holder, i, stack);
+                continue;
+            }
+            if (unavailable && CompanionChips.retained(holder, i, stack)) continue;
+            CompanionChips.remember(holder, i, ItemStack.EMPTY);
             stacks.setStackInSlot(i, ItemStack.EMPTY);
             returnUnequippedChip(holder, handler, i, stack);
         }

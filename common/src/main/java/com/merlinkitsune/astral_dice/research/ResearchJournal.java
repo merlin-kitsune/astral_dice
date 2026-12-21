@@ -32,6 +32,8 @@ public final class ResearchJournal {
         return value;
     }
 
+    ProjectJournal addons() { return new ProjectJournal(data); }
+
     boolean firstJoin() {
         if (data.contains("joined")) return false;
         data.putBoolean("joined", true);

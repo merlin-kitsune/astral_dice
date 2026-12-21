@@ -38,16 +38,36 @@ public final class RallyCardItem extends BaseEffectCardItem {
     @Override
     protected boolean tryApplyEffect(Level level, Player user, LivingEntity target, ItemStack stack) {
         if (!target.isAlive() || !TeamTargets.isFriendly(user, target)) return false;
-        rally(target);
-        for (LivingEntity ally : RadiusTargets.find(level, LivingEntity.class, target.position(), ALLY_RADIUS,
-                entity -> entity != target && entity.isAlive() && !entity.isSpectator()
-                        && TeamTargets.isFriendly(user, entity))) {
-            rally(ally);
-        }
+        rallyAll(level, user, target);
         return true;
     }
 
-    private static void rally(LivingEntity target) {
-        PlayerEffectProtection.apply(target, new MobEffectInstance(ModEffects.RALLY, DURATION_TICKS));
+    static boolean rallyAll(Level level, LivingEntity user, LivingEntity target) {
+        return rallyAll(level, user, target, true);
+    }
+
+    static boolean rallyAll(Level level, LivingEntity user, LivingEntity target, boolean commit) {
+        var allies = RadiusTargets.find(level, LivingEntity.class, target.position(), ALLY_RADIUS,
+                entity -> entity != target && entity.isAlive() && !entity.isSpectator()
+                        && com.merlinkitsune.starengine.combat.PartyRelations.isSameTeam(user, entity));
+        boolean player = user instanceof Player;
+        boolean applied = (player || eligible(target)) && (!commit || rally(target));
+        for (LivingEntity ally : allies) {
+            if (applied && !commit) break;
+            if (applied) {
+                CardSettlement.after("additional rally target", () -> {
+                    if (player || eligible(ally)) rally(ally);
+                });
+            } else applied = (player || eligible(ally)) && (!commit || rally(ally));
+        }
+        return applied;
+    }
+
+    private static boolean eligible(LivingEntity target) {
+        return CardSettlement.improves(target.getEffect(ModEffects.RALLY), 0, DURATION_TICKS);
+    }
+
+    private static boolean rally(LivingEntity target) {
+        return PlayerEffectProtection.apply(target, new MobEffectInstance(ModEffects.RALLY, DURATION_TICKS));
     }
 }

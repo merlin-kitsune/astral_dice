@@ -137,8 +137,9 @@ public final class StarLightManager {
 
     // 增加星光(自动限制在上限内),返回增加后的值
     public static int add(net.minecraft.world.entity.LivingEntity player, int amount) {
+        int before = get(player);
         int next = adjust(player, amount);
-        TokenWallet.starlight(player, amount);
+        TokenWallet.starlight(player, player instanceof Player ? amount : next - before);
         return next;
     }
 
@@ -163,23 +164,39 @@ public final class StarLightManager {
      * @return 补充后的星光值(与 {@link #add} 口径一致)
      */
     public static int replenishOnExchange(Player player) {
+        return replenishOnExchange((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    private static boolean refillAllowed(net.minecraft.world.entity.LivingEntity actor, net.minecraft.world.item.ItemStack stack) {
+        return actor instanceof Player || !com.merlinkitsune.astral_dice.shop.ChipResearch.locked(actor, stack);
+    }
+
+    public static int replenishOnExchange(net.minecraft.world.entity.LivingEntity player) {
+        return adjust(player, exchangeRefill(player));
+    }
+
+    /** Perform accessory and addon queries before the first debit of a pooled exchange. */
+    public static int exchangeRefill(net.minecraft.world.entity.LivingEntity player) {
+        if (!(player instanceof Player) && (!CurioSlotUtil.hasDiceEquipped(player)
+                || !com.merlinkitsune.astral_dice.target.PlayerLikeTargets.supports(player,
+                    com.merlinkitsune.astral_dice.target.PlayerLikeTargets.Capability.CHIPS))) return 0;
         int total = 0;
         var curios = CuriosApi.getCuriosInventory(player);
         if (curios.isPresent()) {
             var inventory = curios.get();
-            if (inventory.findFirstCurio(s -> s.is(ModItems.BANK_CARD_LOW.get())).isPresent()) {
+            if (inventory.findFirstCurio(s -> s.is(ModItems.BANK_CARD_LOW.get()) && refillAllowed(player, s)).isPresent()) {
                 total += BankCardChipItem.STARLIGHT_LOW;
             }
-            if (inventory.findFirstCurio(s -> s.is(ModItems.BANK_CARD_HIGH.get())).isPresent()) {
+            if (inventory.findFirstCurio(s -> s.is(ModItems.BANK_CARD_HIGH.get()) && refillAllowed(player, s)).isPresent()) {
                 total += BankCardChipItem.STARLIGHT_HIGH;
             }
-            if (inventory.findFirstCurio(s -> s.is(ModItems.BANK_CARD_UNLIMITED.get())).isPresent()) {
+            if (inventory.findFirstCurio(s -> s.is(ModItems.BANK_CARD_UNLIMITED.get()) && refillAllowed(player, s)).isPresent()) {
                 total += BankCardUnlimitedChipItem.STARLIGHT_ON_EQUIP;
             }
-            if (inventory.findFirstCurio(s -> s.is(ModItems.STAR_COIN_HAMMER.get())).isPresent()) {
+            if (inventory.findFirstCurio(s -> s.is(ModItems.STAR_COIN_HAMMER.get()) && refillAllowed(player, s)).isPresent()) {
                 total += StarCoinHammerChipItem.STARLIGHT_ON_EQUIP;
             }
         }
-        return adjust(player, total);
+        return total;
     }
 }

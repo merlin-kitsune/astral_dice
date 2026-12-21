@@ -67,6 +67,10 @@ public final class SpellDamageRegistry {
      * 新增"提升伤害效果牌伤害"的筹码/立牌时在本方法内累加,勿散落到各修饰器。
      */
     public static int effectCardDamageBonus(net.minecraft.world.entity.player.Player attacker) {
+        return effectCardDamageBonus((net.minecraft.world.entity.LivingEntity) attacker);
+    }
+
+    public static int effectCardDamageBonus(net.minecraft.world.entity.LivingEntity attacker) {
         if (attacker == null) return 0;
         // 忍者立牌的伤害增益只在**佩戴立牌**时生效:死亡保留的累计值不因
         // "立牌死亡掉落、尚未重新装备"而继续加成。故此处统一按佩戴判定,勿在别处直接读原值。
@@ -87,6 +91,10 @@ public final class SpellDamageRegistry {
      * <p>超过 {@link #SIGN_DAMAGE_BONUS_CAP} 的部分不生效(静默夹取,2026-09-19)。
      */
     public static int livingPageBonusPages(net.minecraft.world.entity.player.Player attacker) {
+        return livingPageBonusPages((net.minecraft.world.entity.LivingEntity) attacker);
+    }
+
+    public static int livingPageBonusPages(net.minecraft.world.entity.LivingEntity attacker) {
         if (attacker == null) return 0;
         return cappedSignDamageBonus(com.merlinkitsune.astral_dice.item.sign.RinSignItem.isEquipped(attacker)
                 ? ModAttachments.getRinPages(attacker) : 0);
@@ -103,6 +111,10 @@ public final class SpellDamageRegistry {
      * ⇒ <b>本值不含本次使用</b>:首张命中 = 2,tooltip 与实际命中数值一致。
      */
     public static int livingPageImpactDamage(net.minecraft.world.entity.player.Player attacker) {
+        return livingPageImpactDamage((net.minecraft.world.entity.LivingEntity) attacker);
+    }
+
+    public static int livingPageImpactDamage(net.minecraft.world.entity.LivingEntity attacker) {
         if (attacker == null) return LivingPageImpact.BASE_DAMAGE;
         return LivingPageImpact.BASE_DAMAGE
                 + livingPageBonusPages(attacker) + effectCardDamageBonus(attacker);

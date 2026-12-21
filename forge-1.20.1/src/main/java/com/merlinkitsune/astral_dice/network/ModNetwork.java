@@ -57,6 +57,7 @@ public final class ModNetwork {
     /** 在 FMLCommonSetupEvent.enqueueWork 中调用。 */
     public static void register() {
         com.merlinkitsune.astral_dice.party.PartyWire.register();
+        com.merlinkitsune.astral_dice.research.ProjectWire.register();
         int id = 0;
         CHANNEL.registerMessage(id++, DamageNumberMessage.class,
                 DamageNumberMessage::encode, DamageNumberMessage::decode, DamageNumberMessage::handle);

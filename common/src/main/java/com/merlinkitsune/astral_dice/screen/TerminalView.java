@@ -1,6 +1,8 @@
 package com.merlinkitsune.astral_dice.screen;
 
 import com.merlinkitsune.astral_dice.research.ResearchTasks;
+import com.merlinkitsune.astral_dice.research.ProjectProtocol;
+import com.merlinkitsune.astral_dice.research.ProjectProtocol.Action;
 import com.merlinkitsune.astral_dice.research.ResearchTopic;
 import com.merlinkitsune.astral_dice.research.TerminalState;
 import net.minecraft.network.chat.Component;
@@ -15,6 +17,7 @@ import static com.merlinkitsune.astral_dice.screen.TerminalLayout.*;
 final class TerminalView {
     interface Canvas {
         void command(int command);
+        void project(com.merlinkitsune.astral_dice.research.ProjectProtocol.Order order);
         void onClose();
         void image(String name, int x, int y, int u, int v, int width, int height, int tw, int th);
         void fill(int x, int y, int width, int height, int color);
@@ -40,6 +43,9 @@ final class TerminalView {
     private final List<Control> controls = new ArrayList<>();
     private final List<Line> lines = new ArrayList<>();
     private final int[] acknowledged = new int[5];
+    private boolean showProjects;
+    private int projectTab, projectPage;
+    private long paymentRevision = -1, displayedRevision = -1;
     private ResearchTopic installed;
     private ResearchTopic topic;
     private ResearchTopic closing;
@@ -156,8 +162,18 @@ final class TerminalView {
             if (!listening()) control(308, 76, portWidth(i), 32, this::eject);
         }
         if (mode == Mode.EMPTY) {
-            archiveList();
+            if (menu.projectView != null) {
+                button(211, 5, 54, 17, tr(showProjects ? "archive" : "projects"), false, () -> {
+                    if (menu.projectView.confirming()) g.project(menu.projectView.request(Action.CANCEL));
+                    showProjects = !showProjects;
+                    projectTab = projectPage = 0;
+                    paymentRevision = -1;
+                });
+            }
+            if (showProjects && menu.projectView != null) project(menu.projectView);
+            else archiveList();
         } else {
+            showProjects = false;
             header();
             g.image("emblem", 16, 59, 0, 0, 66, 50, 66, 50);
             g.image("logo", 16, 115, 0, 0, 66, 50, 66, 50);
@@ -171,6 +187,131 @@ final class TerminalView {
             }
         }
         return inventory();
+    }
+
+    private String label(String key) { return Component.translatable(key).getString(); }
+
+    private void project(ProjectProtocol.View view) {
+        var p = view.page();
+        if (view.revision() != displayedRevision) {
+            displayedRevision = view.revision();
+            switch (view.result()) {
+                case INVENTORY_FULL -> alert("full");
+                case LOCKED_REWARD -> alert("locked_reward");
+                case MISSING_ITEMS -> alert("missing");
+                case OK -> { }
+                default -> alert("outdated");
+            }
+        }
+        if (view.confirming()) projectTab = 2;
+        boolean paying = paymentRevision == view.revision();
+        boolean modal = paying || view.confirming();
+        center(tr("projects"), 49, 31, 84, DARK);
+        center(label(p.title()), 167, 31, 135, BLUE);
+        center(tr("jobs", p.completed(), p.tasks()), 272, 31, 60, DARK);
+        if (p.total() > 1 && !modal) {
+            button(9, 51, 16, 16, "<", false, () -> navigate(view, Action.PREVIOUS_PROJECT));
+            button(73, 51, 16, 16, ">", false, () -> navigate(view, Action.NEXT_PROJECT));
+        }
+        center((p.index() + 1) + " / " + p.total(), 49, 55, 43, DARK);
+        String[] labels = {tr("brief"), tr("project_tasks"), tr("rewards")};
+        for (int i = 0; i < labels.length; i++) {
+            int selected = i;
+            if (!modal) button(10, 75 + 23 * i, 78, 19, labels[i], selected == projectTab, () -> {
+                projectTab = selected;
+                projectPage = 0;
+            });
+            else center(labels[i], 49, 80 + 23 * i, 72, i == projectTab ? BLUE : DARK);
+        }
+        center(tr(p.claimed() ? "claimed" : p.ready() ? "ready" : p.accepted() ? "in_progress" : "available"),
+                49, 155, 78, p.ready() || p.claimed() ? 0xff006343 : BLUE);
+
+        var body = new ArrayList<String>();
+        String heading = labels[projectTab];
+        if (paying) {
+            heading = tr("list");
+            body.add(tr("spend_materials"));
+        } else if (projectTab == 0) {
+            body.add(label(p.description()));
+        } else if (projectTab == 1) {
+            heading = label(p.name());
+            body.add(label(p.detail()));
+            if (!p.prerequisites().isEmpty()) {
+                body.add(tr("requires"));
+                for (String key : p.prerequisites()) body.add("• " + label(key));
+            }
+        } else {
+            for (String key : p.rewards()) body.add("• " + label(key));
+        }
+        if (projectTab == 1 && !p.costs().isEmpty() && !p.done()) {
+            if (!paying) body.add(tr("list"));
+            for (var cost : p.costs())
+                body.add(label(cost.item()) + " " + cost.count() + "/" + cost.required());
+        }
+        g.fill(98, 49, 138, 15, BLUE);
+        center(heading, 167, 52, 130, WHITE);
+        var rows = TerminalLayout.wrap(String.join("\n", body), g::measure, 132);
+        int pages = Math.max(1, (rows.size() + 7) / 8);
+        projectPage = Math.min(projectPage, pages - 1);
+        for (int i = 0; i < 8 && i + projectPage * 8 < rows.size(); i++)
+            g.text(rows.get(i + projectPage * 8), 101, 68 + i * 11, 132, DARK, false);
+        if (pages > 1) {
+            button(101, 160, 17, 15, "<", false, () -> projectPage = Math.floorMod(projectPage - 1, pages));
+            button(216, 160, 17, 15, ">", false, () -> projectPage = (projectPage + 1) % pages);
+            center((projectPage + 1) + " / " + pages, 167, 164, 85, DARK);
+        }
+        if (modal) {
+            center(tr(paying ? "list" : "rewards"), 272, 62, 57, BLUE);
+            button(242, 93, 60, 19, tr(paying ? "submit" : "confirm_claim"), true, () -> {
+                paymentRevision = -1;
+                g.project(view.request(paying ? Action.SUBMIT : Action.CONFIRM));
+            });
+            button(242, 122, 60, 19, tr("cancel"), false, () -> {
+                paymentRevision = -1;
+                if (!paying) g.project(view.request(Action.CANCEL));
+            });
+            return;
+        }
+        if (projectTab == 1) {
+            center((p.task() + 1) + " / " + p.tasks(), 272, 55, 55, BLUE);
+            if (p.tasks() > 1) {
+                button(243, 69, 26, 16, "<", false, () -> navigate(view, Action.PREVIOUS_TASK));
+                button(275, 69, 26, 16, ">", false, () -> navigate(view, Action.NEXT_TASK));
+            }
+            if (p.goal() > 0) {
+                center(p.progress() + "/" + p.goal(), 272, 95, 56, DARK);
+                g.fill(245, 109, 54, 4, GRAY);
+                g.fill(245, 109, Math.round(54F * p.progress() / p.goal()), 4, BLUE);
+            }
+            if (p.done()) center(tr("task_done"), 272, 124, 55, 0xff006343);
+            else if (p.accepted() && !p.available()) center(tr("requires"), 272, 124, 55, DARK);
+            else if (p.available() && p.progress() >= p.goal() && !p.costs().isEmpty()) {
+                button(242, 120, 60, 18, tr("submit"), false, () -> {
+                    if (p.costs().stream().anyMatch(cost -> cost.count() < cost.required())) alert("missing");
+                    else {
+                        paymentRevision = view.revision();
+                        projectPage = 0;
+                    }
+                });
+            }
+        }
+        if (!p.accepted()) button(242, 151, 60, 20, tr("accept"), true, () -> {
+            projectTab = 1;
+            projectPage = 0;
+            g.project(view.request(Action.ACCEPT));
+        });
+        else if (p.ready()) button(242, 151, 60, 20, tr("claim"), true, () -> {
+            projectTab = 2;
+            projectPage = 0;
+            g.project(view.request(Action.REQUEST));
+        });
+        else if (p.claimed()) center(tr("claimed"), 272, 156, 55, BLUE);
+    }
+
+    private void navigate(ProjectProtocol.View view, Action action) {
+        projectPage = 0;
+        if (action == Action.PREVIOUS_PROJECT || action == Action.NEXT_PROJECT) projectTab = 0;
+        g.project(view.request(action));
     }
 
     private void header() {

@@ -45,7 +45,7 @@ public class SouriSignItem extends BaseSignItem {
         super(properties);
     }
 
-    public static boolean isEquipped(Player player) {
+    public static boolean isEquipped(net.minecraft.world.entity.LivingEntity player) {
         return SignEquipCheck.isEquipped(player, ModItems.SOURI_SIGN.get());
     }
 
@@ -89,34 +89,33 @@ public class SouriSignItem extends BaseSignItem {
     @Override
     protected boolean activateForEntity(LivingEntity owner) {
         if (owner == null || owner.level().isClientSide()) return false;
-        boolean dragon = owner instanceof Player p && hasDragon(p);
+        return placeDrink(owner, null);
+    }
+
+    boolean placeDrink(net.minecraft.world.entity.LivingEntity owner, net.minecraft.core.BlockPos placement) {
+        boolean dragon = owner.hasEffect(ModEffects.SOURI_DRAGON);
         SouriDrinkEntity drink = new SouriDrinkEntity(owner.level(), owner.getUUID(),
                 dragon ? SouriDrinkEntity.Variant.BREW : SouriDrinkEntity.Variant.GOURD);
-        drink.setPos(owner.getX() + owner.getLookAngle().x * 1.5D,
-                owner.getY() + 0.25D,
-                owner.getZ() + owner.getLookAngle().z * 1.5D);
-        owner.level().addFreshEntity(drink);
-        if (owner instanceof Player p) {
-            CounterStateManager.grant(p, 1);
+        if (placement != null) {
+            drink.setPos(placement.getX() + 0.5D, placement.getY() + 0.25D, placement.getZ() + 0.5D);
+        } else {
+            drink.setPos(owner.getX() + owner.getLookAngle().x * 1.5D, owner.getY() + 0.25D,
+                    owner.getZ() + owner.getLookAngle().z * 1.5D);
         }
+        if (!owner.level().addFreshEntity(drink)) return false;
+        CounterStateManager.grantEntity(owner, 1);
         return true;
     }
 
     @Override
-    public void curioTick(top.theillusivec4.curios.api.SlotContext slotContext, ItemStack stack) {
-        super.curioTick(slotContext, stack);
-        if (slotContext.entity() instanceof Player player && !player.level().isClientSide()
-                && player.tickCount % 20 == 0) {
-            SouriSignManager.resync(player);
-        }
+    protected void onCurioTick(top.theillusivec4.curios.api.SlotContext slotContext, ItemStack stack) {
+        var actor = slotContext.entity();
+        if ("stand".equals(slotContext.identifier()) && !slotContext.cosmetic() && actor.tickCount % 20 == 0)
+            SouriSignManager.resync(actor);
     }
 
     @Override
-    public void onUnequip(top.theillusivec4.curios.api.SlotContext slotContext,
-                          ItemStack newStack, ItemStack stack) {
-        super.onUnequip(slotContext, newStack, stack);
-        if (slotContext.entity() instanceof Player player && !player.level().isClientSide()) {
-            SouriSignManager.clearAll(player);
-        }
+    protected void clearSignData(Player player, ItemStack stack) {
+        SouriSignManager.clearAll(player);
     }
 }

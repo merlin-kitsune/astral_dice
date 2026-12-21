@@ -139,7 +139,7 @@ public final class NeoForgeAstralDicePlatform implements AstralDicePlatform {
     }
 
     @Override
-    public AppliedStone prepareCardForEquipment(Player owner, AppliedStone card) {
+    public AppliedStone prepareCardForEquipment(LivingEntity owner, AppliedStone card) {
         return card.onEquipment(!CardRegistry.isDefense(card.type()) && hasDiceBlessing(owner));
     }
 

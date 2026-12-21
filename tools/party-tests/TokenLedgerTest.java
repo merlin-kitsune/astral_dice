@@ -301,7 +301,412 @@ public final class TokenLedgerTest {
         eq(0, t.balance(ABC, A).frozen());
     }
 
+    static void companions() {
+        TokenLedger t = team();
+        t.equip(ABC, A, false);
+        eq(0, t.credit(ABC, A, 2)); // the normal player still needs a sign
+        eq(3, t.companionCredit(ABC, A, 3));
+        eq(60, t.balance(ABC, A).capacity());
+        eq(3, t.balance(ABC, A).own());
+        eq(0, t.companionCredit(ABC, D, 3)); // invalid member
+        eq(0, t.companionBudget(A));
+        check(!t.canEnhanceCompanion(ABC, A, true, 10));
+        eq(20, t.credit(ABC, B, 20));
+        t.companionBudget(A, 4);
+        check(!t.enhanceCompanion(ABC, A, true, 10, () -> false, () -> ABC));
+        eq(3, t.balance(ABC, A).own());
+        eq(4, t.companionBudget(A));
+        try {
+            t.enhanceCompanion(ABC, A, true, 10, () -> { throw new IllegalStateException(); }, () -> ABC);
+            throw new AssertionError("unexpected callback success");
+        } catch (IllegalStateException expected) {
+            eq(4, t.companionBudget(A));
+            eq(3, t.balance(ABC, A).own());
+        }
+        check(t.enhanceCompanion(ABC, A, true, 10, () -> {
+            check(!t.canEnhanceCompanion(ABC, A, true, 10));
+            eq(1, t.balance(ABC, A).own());
+            return true;
+        }, () -> ABC));
+        eq(2, t.companionBudget(A));
+        check(!t.canEnhanceCompanion(ABC, A, true, 10)); // other members cannot pay
+        eq(20, t.balance(ABC, B).own());
+        check(t.enhanceCompanion(ABC, A, false, 11, () -> true, () -> ABC));
+        eq(1, t.companionBudget(A));
+        eq(0, t.balance(ABC, A).own());
+        eq(40, t.companionCredit(ABC, A, Integer.MAX_VALUE));
+        eq(0, t.companionCredit(ABC, A, 1));
+        check(!t.canEnhanceCompanion(ABC, A, false, 12));
+        check(!t.canEnhanceCompanion(ABC, A, true, 12));
+        check(t.canEnhanceCompanion(ABC, A, false, 11 + PASSIVE_INTERVAL));
+        t.companionBudget(A, 2);
+        check(t.enhanceCompanion(ABC, A, true, 20, () -> {
+            eq(0, t.companionCredit(ABC, A, 2));
+            return true;
+        }, () -> ABC));
+        eq(40, t.balance(ABC, A).own()); // earned during a reservation at capacity
+        eq(0, t.companionBudget(A));
+        t.companionBudget(A, 13);
+        var tag = PartySave.TOKENS.encodeStart(NbtOps.INSTANCE, t).result().orElseThrow();
+        var copy = PartySave.TOKENS.parse(NbtOps.INSTANCE, tag).result().orElseThrow();
+        eq(13, copy.companionBudget(A));
+        eq(0, copy.companionBudget(C));
+        copy.leave(BC, A);
+        eq(10, copy.balance(BC, B).pooled());
+        eq(30, copy.balance(Group.solo(A), A).ownFrozen());
+        eq(0, copy.companionCredit(Group.solo(A), A, 1));
+        check(!copy.canEnhanceCompanion(Group.solo(A), A, true, 0));
+        copy.companionBudget(C, 2);
+        check(!copy.canEnhanceCompanion(BC, C, true, 0));
+        eq(10, copy.balance(BC, C).pooled());
+        copy.equip(Group.solo(A), A, true);
+        eq(30, copy.balance(Group.solo(A), A).own());
+        // Even a foreign callback that forces departure cannot carry a refund over the solo cap.
+        for (boolean disband : new boolean[]{false, true}) {
+            TokenLedger departing = team();
+            departing.equip(ABC, A, false);
+            eq(60, departing.companionCredit(ABC, A, 60));
+            departing.companionBudget(A, 2);
+            check(!departing.enhanceCompanion(ABC, A, true, 0, () -> {
+                if (disband) departing.disband(ABC);
+                else departing.leave(BC, A);
+                return false;
+            }, () -> Group.solo(A)));
+            eq(2, departing.companionBudget(A));
+            eq(0, departing.balance(Group.solo(A), A).own());
+            eq(CAPACITY, departing.balance(Group.solo(A), A).ownFrozen());
+            if (!disband) eq(30, departing.balance(BC, B).pooled());
+        }
+        // Changing the payer's gear during a committed effect cannot buy the effect for free.
+        var used = team();
+        eq(3, used.companionCredit(ABC, A, 3));
+        used.companionBudget(A, 2);
+        check(used.enhanceCompanion(ABC, A, true, 0, () -> {
+            used.equip(ABC, A, false);
+            return true;
+        }, () -> ABC));
+        eq(0, used.companionBudget(A));
+        eq(1, used.balance(ABC, A).own());
+        System.out.println("PASS companion Token: own-only, zero capacity, freeze, nested, refund, NBT, pooled exclusion");
+    }
+
+    static void canEarn() {
+        var t = new TokenLedger();
+        var solo = Group.solo(A);
+        check(!t.canCredit(solo, t.balance(solo, A)));
+        t.equip(solo, A, true);
+        eq(30, t.companionCredit(solo, A, 30));
+        check(!t.canCredit(solo, t.balance(solo, A)));
+        t.companionBudget(A, 2);
+        check(t.enhanceCompanion(solo, A, true, 0, () -> {
+            check(t.canCredit(solo, t.balance(solo, A)));
+            eq(0, t.companionCredit(solo, A, 1));
+            check(t.canCredit(solo, t.balance(solo, A)));
+            eq(0, t.companionCredit(solo, A, 1));
+            check(!t.canCredit(solo, t.balance(solo, A)));
+            eq(0, t.companionCredit(solo, A, 1));
+            return true;
+        }, () -> solo));
+        check(!t.canCredit(solo, t.balance(solo, A)));
+        eq(30, t.balance(solo, A).own());
+        System.out.println("PASS Token canEarn: no sign, full, occupied, queued and settled");
+    }
+
+    static void frozenHolds() {
+        for (boolean innerPays : new boolean[]{false, true}) {
+            var t = team();
+            t.leave(BC, A);
+            eq(28, t.credit(BC, B, 28));
+            eq(30, t.credit(BC, C, 30));
+            try (var outer = t.reserveActive(BC, C, 0); var inner = t.reserveActive(BC, C, 0)) {
+                check(outer != null && inner != null);
+                t.equip(BC, C, false);
+                if (innerPays) inner.commit();
+                else outer.commit();
+                eq(2, t.credit(BC, B, 2));
+            }
+            eq(30, t.balance(BC, B).own());
+            eq(28, t.balance(BC, C).ownFrozen());
+            eq(0, t.balance(BC, C).own());
+
+            var stripped = team();
+            eq(88, stripped.credit(ABC, B, 88));
+            eq(2, stripped.credit(ABC, C, 2));
+            try (var h = stripped.reserveActive(ABC, C, 0)) {
+                check(h != null);
+                eq(0, stripped.credit(ABC, B, 2));
+                stripped.equip(ABC, C, false);
+                eq(1, stripped.exchange(ABC, B, 0, 1));
+                if (innerPays) h.commit();
+            }
+            eq(58, stripped.balance(ABC, B).own());
+            eq(innerPays ? 28 : 30, stripped.balance(ABC, B).frozen());
+
+            var joined = team();
+            eq(90, joined.credit(ABC, B, 90));
+            joined.leave(BC, A);
+            eq(30, joined.credit(Group.solo(A), A, 30));
+            try (var h = joined.reserveActive(Group.solo(A), A, 0)) {
+                check(h != null);
+                eq(0, joined.credit(Group.solo(A), A, 2));
+                joined.join(ABC, A);
+                check(joined.pay(ABC, B, true, 0, 0));
+                if (innerPays) h.commit();
+            }
+            eq(88, joined.balance(ABC, B).own());
+            eq(0, joined.balance(ABC, A).own());
+            eq(innerPays ? 28 : 30, joined.balance(ABC, A).ownFrozen());
+        }
+        System.out.println("PASS Token holds: partial freeze, nested payments in both orders, shrink and join");
+    }
+
+    static void pendingRewards() {
+        for (boolean commit : new boolean[]{false, true}) {
+            var first = team();
+            first.equip(ABC, A, false);
+            eq(2, first.companionCredit(ABC, A, 2));
+            eq(56, first.credit(ABC, B, 56));
+            first.companionBudget(A, 2);
+            check(commit == first.enhanceCompanion(ABC, A, true, 0, () -> {
+                eq(2, first.credit(ABC, B, 4));
+                first.leave(BC, A);
+                // B's earlier reward has priority over C, including during the callback.
+                eq(0, first.credit(BC, C, 2));
+                return commit;
+            }, () -> Group.solo(A)));
+            eq(60, first.balance(BC, B).own());
+            eq(commit ? 0 : 2, first.balance(Group.solo(A), A).ownFrozen());
+
+            var chain = team();
+            chain.leave(BC, A);
+            chain.equip(BC, B, false);
+            eq(2, chain.companionCredit(BC, B, 2));
+            eq(28, chain.credit(BC, C, 28));
+            chain.companionBudget(B, 2);
+            var abcd = new Group(TEAM, List.of(A, B, C, D));
+            var acd = new Group(TEAM, List.of(A, C, D));
+            var ad = new Group(TEAM, List.of(A, D));
+            check(commit == chain.enhanceCompanion(BC, B, true, 0, () -> {
+                chain.join(ABC, A);
+                chain.equip(Group.solo(D), D, true);
+                chain.join(abcd, D);
+                eq(2, chain.credit(abcd, C, 2));
+                eq(30, chain.credit(abcd, A, 30));
+                eq(28, chain.credit(abcd, D, 30));
+                chain.leave(acd, B);
+                chain.leave(ad, C);
+                return commit;
+            }, () -> Group.solo(B)));
+            eq(30, chain.balance(ad, D).own());
+            eq(60, chain.balance(ad, A).available());
+
+            var smaller = team();
+            eq(2, smaller.credit(ABC, A, 2));
+            eq(88, smaller.credit(ABC, B, 88));
+            try (var hold = smaller.reserveActive(ABC, A, 0)) {
+                check(hold != null);
+                eq(0, smaller.credit(ABC, B, 2));
+                smaller.leave(BC, A);
+                eq(1, smaller.exchange(BC, B, 0, 1));
+                eq(58, smaller.balance(BC, B).own());
+                if (commit) hold.commit();
+            }
+            eq(58, smaller.balance(BC, B).own());
+            eq(28, smaller.balance(BC, B).ownFrozen());
+
+            var newcomer = team();
+            newcomer.equip(ABC, A, false);
+            eq(2, newcomer.companionCredit(ABC, A, 2));
+            newcomer.companionBudget(A, 2);
+            var e = id(6);
+            var de = new Group(id(7), List.of(D, e));
+            var ade = new Group(id(7), List.of(D, e, A));
+            for (var member : de.members()) {
+                newcomer.equip(Group.solo(member), member, true);
+                newcomer.join(de, member);
+            }
+            eq(60, newcomer.credit(de, D, 60));
+            check(commit == newcomer.enhanceCompanion(ABC, A, true, 0, () -> {
+                newcomer.leave(BC, A);
+                newcomer.join(ade, A);
+                eq(60, newcomer.balance(ade, D).own());
+                check(newcomer.pay(ade, D, true, 0, 0));
+                return commit;
+            }, () -> ade));
+            eq(58, newcomer.balance(ade, D).available());
+            eq(commit ? 0 : 2, newcomer.balance(ade, A).ownFrozen());
+            eq(0, newcomer.balance(ade, A).own());
+
+            var none = new TokenLedger();
+            var solo = Group.solo(A);
+            none.equip(solo, A, true);
+            eq(2, none.credit(solo, A, 2));
+            try (var hold = none.reserveActive(solo, A, 0)) {
+                check(hold != null);
+                none.equip(solo, A, false);
+                eq(0, none.companionCredit(solo, A, 2));
+                none.equip(solo, A, true);
+                if (commit) hold.commit();
+            }
+            eq(commit ? 0 : 2, none.balance(solo, A).own());
+        }
+        System.out.println("PASS Token pending: FIFO after leave, replacement roster, frozen entrant, shrink, zero capacity, commit and rollback");
+    }
+
+    // A late public refund is a new contribution to the recipient's current team.
+    // It may not freeze somebody else's paid-in balance to make room.
+    static void lateRefund() {
+        for (boolean wearing : new boolean[]{false, true}) {
+            for (int room : new int[]{0, 1, 3}) {
+                for (boolean paid : new boolean[]{false, true}) {
+                    TokenLedger t = team();
+                    eq(32, t.credit(ABC, A, 32));
+                    t.leave(BC, A);
+                    var bd = new Group(id(7), List.of(B, D));
+                    int occupied = (wearing ? 60 : 30) - room;
+                    try (var hold = t.reserveActive(BC, B, 0)) {
+                        check(hold != null);
+                        eq(0, t.disband(BC));
+                        t.equip(Group.solo(B), B, wearing);
+                        t.join(new Group(id(7), List.of(B)), B);
+                        t.equip(Group.solo(D), D, true);
+                        t.join(bd, D);
+                        eq(occupied, t.credit(bd, D, occupied));
+                        if (paid) hold.commit();
+                    }
+                    eq(occupied, t.balance(bd, D).own());
+                    eq(0, t.balance(bd, D).ownFrozen());
+                    eq(!paid && room > 0 ? 1 : 0, t.balance(bd, B).own());
+                    eq(!paid && room == 0 ? 1 : 0, t.balance(bd, B).ownFrozen());
+                    eq(paid ? 0 : 1, t.balance(Group.solo(C), C).own());
+                }
+            }
+        }
+        System.out.println("PASS Token late refund: 12 transfers, payer gear, target room, commit or refund");
+    }
+
+    static void changedMembership() {
+        // An unrelated event listener can move a payer even if the enhancement itself follows the contract.
+        TokenLedger t = team();
+        eq(10, t.companionCredit(ABC, A, 10));
+        eq(40, t.credit(ABC, B, 40));
+        eq(40, t.credit(ABC, C, 40));
+        t.companionBudget(A, 2);
+        check(!t.enhanceCompanion(ABC, A, true, 0, () -> {
+            t.leave(BC, A);
+            t.equip(Group.solo(A), A, false);
+            return false;
+        }, () -> Group.solo(A)));
+        eq(60, t.balance(BC, B).available());
+        eq(20, t.balance(BC, C).frozen());
+        eq(0, t.balance(Group.solo(A), A).available());
+        eq(10, t.balance(Group.solo(A), A).ownFrozen());
+        eq(2, t.companionBudget(A));
+
+        TokenLedger payer = team();
+        eq(5, payer.credit(ABC, A, 5));
+        try (var h = payer.reserveActive(ABC, A, 0)) {
+            check(h != null);
+            payer.leave(BC, A);
+            payer.equip(Group.solo(A), A, false);
+        }
+        eq(0, payer.balance(Group.solo(A), A).available());
+        eq(5, payer.balance(Group.solo(A), A).ownFrozen());
+
+        TokenLedger full = team();
+        eq(60, full.credit(ABC, B, 60));
+        full.companionBudget(B, 2);
+        check(!full.enhanceCompanion(ABC, B, true, 0, () -> {
+            full.leave(BC, A);
+            eq(0, full.companionCredit(BC, C, 2)); // the reservation still occupies both slots
+            return false;
+        }, () -> BC));
+        eq(60, full.balance(BC, B).available());
+        eq(0, full.balance(BC, B).frozen());
+        eq(0, full.balance(BC, C).own());
+
+        TokenLedger fund = team();
+        eq(32, fund.credit(ABC, A, 32));
+        fund.leave(BC, A);
+        try (var h = fund.reserveActive(BC, B, 0)) {
+            check(h != null);
+            eq(0, fund.disband(BC));
+        }
+        eq(1, fund.balance(Group.solo(B), B).own());
+        eq(1, fund.balance(Group.solo(C), C).own());
+        // One personal and one public Token are held. The single public Token left over must
+        // share a rounding pass with the refund, not be discarded as two separate odd amounts.
+        for (boolean commit : new boolean[]{false, true}) {
+            TokenLedger mixed = team();
+            eq(32, mixed.credit(ABC, A, 32));
+            mixed.leave(BC, A);
+            eq(1, mixed.credit(BC, B, 1));
+            try (var h = mixed.reserveActive(BC, B, 0)) {
+                check(h != null);
+                eq(1, mixed.balance(BC, B).pooled());
+                eq(0, mixed.disband(BC));
+                if (commit) h.commit();
+            }
+            eq(commit ? 0 : 2, mixed.balance(Group.solo(B), B).own());
+            eq(commit ? 0 : 1, mixed.balance(Group.solo(C), C).own());
+        }
+
+        TokenLedger growing = team();
+        growing.leave(BC, A);
+        eq(60, growing.credit(BC, B, 60));
+        try (var h = growing.reserveActive(BC, B, 0)) {
+            check(h != null);
+            eq(0, growing.credit(BC, C, 2));
+            growing.join(ABC, A);
+            eq(2, growing.balance(ABC, C).own());
+            eq(28, growing.credit(ABC, A, 30));
+        }
+        eq(90, growing.balance(ABC, B).available());
+        eq(60, growing.balance(ABC, B).own());
+        eq(2, growing.balance(ABC, C).own());
+        TokenLedger entrant = team();
+        eq(2, entrant.credit(ABC, A, 2));
+        entrant.leave(BC, A);
+        entrant.equip(Group.solo(A), A, false);
+        eq(30, entrant.credit(BC, B, 30));
+        eq(30, entrant.credit(BC, C, 30));
+        try (var h = entrant.reserveActive(BC, B, 0)) {
+            check(h != null);
+            eq(0, entrant.credit(BC, C, 2));
+            entrant.join(ABC, A);
+            eq(0, entrant.balance(ABC, A).own());
+            eq(2, entrant.balance(ABC, A).ownFrozen());
+            h.commit();
+        }
+        eq(32, entrant.balance(ABC, C).own());
+        eq(60, entrant.balance(ABC, A).available());
+        eq(2, entrant.balance(ABC, A).frozen());
+
+        TokenLedger resizing = team();
+        eq(30, resizing.credit(ABC, B, 30));
+        eq(32, resizing.credit(ABC, C, 32));
+        resizing.leave(BC, A);
+        try (var h = resizing.reserveActive(BC, B, 0)) {
+            check(h != null);
+            resizing.equip(BC, C, false);
+            eq(28, resizing.balance(BC, B).available());
+            eq(32, resizing.balance(BC, B).frozen());
+            resizing.equip(BC, C, true);
+            eq(58, resizing.balance(BC, B).available());
+            eq(2, resizing.balance(BC, B).frozen());
+        }
+        eq(60, resizing.balance(BC, B).available());
+        eq(2, resizing.balance(BC, B).frozen());
+        System.out.println("PASS Token rollback: current team, solo freeze, reserved capacity, joining and disbanded fund");
+    }
+
     public static void main(String[] args) {
+        canEarn();
+        frozenHolds();
+        pendingRewards();
+        lateRefund();
+        changedMembership();
+        companions();
         fullReservations();
         reservations();
         roundTrip();

@@ -24,6 +24,10 @@ public final class MoneyBombEffect extends MobEffect {
     }
 
     public static void arm(ServerPlayer player) {
+        arm((LivingEntity) player);
+    }
+
+    public static void arm(LivingEntity player) {
         if (applyFuse(player, FUSE_TICKS)) {
             playFuse(player);
         }
@@ -47,7 +51,7 @@ public final class MoneyBombEffect extends MobEffect {
         playFuse(recipient);
     }
 
-    private static boolean applyFuse(ServerPlayer player, int duration) {
+    private static boolean applyFuse(LivingEntity player, int duration) {
         var effect = ModEffects.MONEY_BOMB;
         if (duration <= 0 || !player.isAlive() || player.hasEffect(effect)) {
             return false;
@@ -55,7 +59,7 @@ public final class MoneyBombEffect extends MobEffect {
         return PlayerEffectProtection.apply(player, new MobEffectInstance(effect, duration, 0, false, false, true));
     }
 
-    private static void playFuse(ServerPlayer player) {
+    private static void playFuse(LivingEntity player) {
         player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
                 SoundEvents.CREEPER_PRIMED, SoundSource.PLAYERS, 1.0F, 1.0F);
     }
@@ -70,11 +74,15 @@ public final class MoneyBombEffect extends MobEffect {
         if (holder instanceof ServerPlayer player && player.isAlive() && player.level() instanceof ServerLevel level) {
             EffectTimerGuard.forget(player, ModEffects.MONEY_BOMB.getRegisteredName());
             detonate(level, player);
+        } else if (holder.isAlive() && !(holder instanceof net.minecraft.world.entity.player.Player)
+                && holder.level() instanceof ServerLevel world
+                && com.merlinkitsune.starengine.api.party.PartyApi.companionOwner(holder).isPresent()) {
+            detonate(world, holder);
         }
         return true;
     }
 
-    private static void detonate(ServerLevel level, ServerPlayer holder) {
+    private static void detonate(ServerLevel level, LivingEntity holder) {
         double x = holder.getX();
         double y = holder.getY(0.5D);
         double z = holder.getZ();

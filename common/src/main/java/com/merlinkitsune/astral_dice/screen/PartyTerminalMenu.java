@@ -2,9 +2,12 @@ package com.merlinkitsune.astral_dice.screen;
 
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.PartyTerminalItem;
-import com.merlinkitsune.astral_dice.research.ResearchJournal;
-import com.merlinkitsune.astral_dice.research.PackResearch;
-import com.merlinkitsune.astral_dice.research.ResearchTasks;
+import com.merlinkitsune.astral_dice.research.TerminalSession;
+import com.merlinkitsune.astral_dice.research.ProjectProtocol;
+import com.merlinkitsune.astral_dice.research.ProjectPanel;
+import com.merlinkitsune.starengine.api.astral.ResearchAccess;
+import com.merlinkitsune.starengine.api.astral.ResearchAccess.Action;
+import com.merlinkitsune.starengine.api.astral.ResearchAccess.Request;
 import com.merlinkitsune.astral_dice.research.ResearchTopic;
 import com.merlinkitsune.astral_dice.research.TerminalState;
 import net.minecraft.network.FriendlyByteBuf;
@@ -28,7 +31,9 @@ public final class PartyTerminalMenu extends TerminalContainer {
     public final Inventory inventory;
     private final InteractionHand hand;
     private final ItemStack terminal;
-    private ResearchTopic confirmation;
+    private ResearchAccess.Session actions;
+    private final ProjectPanel projects = new ProjectPanel(this);
+    public ProjectProtocol.View projectView;
 
     public PartyTerminalMenu(int id, Inventory inventory, FriendlyByteBuf buf) {
         this(id, inventory, buf.readEnum(InteractionHand.class), buf.readUtf());
@@ -40,6 +45,7 @@ public final class PartyTerminalMenu extends TerminalContainer {
         this.hand = hand;
         this.world = world;
         this.terminal = held();
+        if (inventory.player.level().isClientSide()) ProjectProtocol.bind(this);
         for (int i = 0; i < 36; i++) addSlot(new Slot(inventory, i, -10000, -10000));
         addSlot(new Slot(inventory, Inventory.SLOT_OFFHAND, -10000, -10000));
         addDataSlots(state);
@@ -52,7 +58,8 @@ public final class PartyTerminalMenu extends TerminalContainer {
 
     @Override
     public boolean stillValid(Player player) {
-        return player == inventory.player && player.isAlive() && held().is(ModItems.PARTY_TERMINAL.get())
+        return player == inventory.player && player.isAlive() && !player.isRemoved() && !player.isSpectator()
+                && held().getCount() == 1 && held().is(ModItems.PARTY_TERMINAL.get())
                 && (!(player instanceof ServerPlayer) || held() == terminal);
     }
 
@@ -66,76 +73,54 @@ public final class PartyTerminalMenu extends TerminalContainer {
     public void broadcastChanges() {
         refresh();
         super.broadcastChanges();
+        if (inventory.player instanceof ServerPlayer server) projects.poll(server);
+    }
+
+    public void projectOrder(ServerPlayer player, ProjectProtocol.Order order) {
+        if (inventory.player != player || player.containerMenu != this || !stillValid(player)) return;
+        if (actions == null) actions = TerminalSession.open(player, hand).orElse(null);
+        projects.handle(player, order, actions);
     }
 
     @Override
     public boolean clickMenuButton(Player player, int command) {
         if (!(player instanceof ServerPlayer server) || player.containerMenu != this
                 || player.isSpectator() || !stillValid(player) || command < 0) return false;
-        ItemStack old = PartyTerminalItem.flash(terminal);
-        ResearchTopic topic = ResearchTopic.flashOf(old);
-        ResearchTopic requested = confirmation;
-        confirmation = null;
-        if (command < 36) {
-            ItemStack incoming = inventory.getItem(command);
-            ResearchTopic next = ResearchTopic.flashOf(incoming);
-            if (next == null || !PackResearch.terminalAllowed(next) || incoming.getCount() != 1 || !old.isEmpty() && topic == null) return false;
-            PartyTerminalItem.store(terminal, incoming, next.ordinal() + 1);
-            inventory.setItem(command, old);
-            inventory.setChanged();
-            return true;
-        }
+        if (actions == null) actions = TerminalSession.open(server, hand).orElse(null);
+        if (actions == null) return false;
+        projects.invalidate();
+        var result = actions.perform(decode(command));
+        return switch (result) {
+            case INVENTORY_FULL -> state.notifyResult(TerminalState.FULL);
+            case MISSING_ITEMS, PREREQUISITE -> state.notifyResult(TerminalState.MISSING_ITEMS);
+            default -> result.success();
+        };
+    }
 
-        ResearchJournal journal = ResearchJournal.of(server);
-        if (command >= RECORD && command < RECEIVE) return PackResearch.terminalAllowed(ADVANCED) && journal.advanceRecording(command - RECORD);
-        if (command == SKIP || command == RECEIVE && journal.recording() == 3) {
-            if (!PackResearch.terminalAllowed(ADVANCED)) return false;
-            boolean wasUnlocked = ADVANCED.permission.unlocked(server);
-            if (!journal.receiveRecording()) return false;
-            PackResearch.completed(server, ADVANCED, wasUnlocked);
-            return true;
+    private Request decode(int command) {
+        if (command < 36) {
+            ResearchTopic next = ResearchTopic.flashOf(inventory.getItem(command));
+            return next == null ? null : new Request(Action.INSTALL, next.id(), command);
         }
-        if (topic == null) return false;
-        int index = topic.ordinal();
-        if (command == EJECT + index) {
-            int slot = inventory.getFreeSlot();
-            if (slot < 0) return state.notifyResult(TerminalState.FULL);
-            PartyTerminalItem.store(terminal, ItemStack.EMPTY, 0);
-            inventory.setItem(slot, old);
-            inventory.setChanged();
-            return true;
+        return decodeButton(command);
+    }
+
+    /** Decode the protocol, never trust the client's topic, task or recording position. */
+    static Request decodeButton(int command) {
+        if (command >= RECORD && command < RECEIVE) return new Request(Action.RECORD, ADVANCED.id(), command - RECORD);
+        if (command == RECEIVE || command == SKIP)
+            return new Request(command == RECEIVE ? Action.RECEIVE : Action.SKIP, ADVANCED.id());
+        for (var t : ResearchTopic.ALL) {
+            int i = t.ordinal();
+            if (command == EJECT + i) return new Request(Action.EJECT, t.id());
+            if (command == ACCEPT + i) return new Request(Action.ACCEPT, t.id());
+            if (command == SUBMIT + i) return new Request(Action.SUBMIT, t.id());
+            if (command == REQUEST + i) return new Request(Action.REQUEST, t.id());
+            if (command == CONFIRM + i) return new Request(Action.CONFIRM, t.id());
+            if (command == SEEN + i) return new Request(Action.SEEN, t.id());
+            int job = command - READ - i * 4;
+            if (job >= 0 && job < t.jobs()) return new Request(Action.READ, t.id(), job);
         }
-        if (!PackResearch.terminalAllowed(topic) || topic.permission.unlocked(server) || journal.archived(topic) || topic == ADVANCED && journal.pending()) {
-            return false;
-        }
-        if (command == SEEN + index) {
-            journal.markSeen(topic);
-            return true;
-        }
-        if (command == ACCEPT + index) {
-            if (!journal.accept(topic)) return false;
-            journal.markSeen(topic);
-            ResearchTasks.checkLicenses(server);
-            return true;
-        }
-        ResearchJournal.Project project = journal.project(topic);
-        if (project == null) return false;
-        int job = command - READ - index * 4;
-        if (job >= 0 && job < topic.jobs() && project.done(job)) {
-            project.read(job);
-            return true;
-        }
-        if (command == SUBMIT + index) {
-            return ResearchTasks.submit(server, topic) || state.notifyResult(TerminalState.MISSING_ITEMS);
-        }
-        if (command == REQUEST + index && project.complete()) {
-            confirmation = topic;
-            return true;
-        }
-        if (command != CONFIRM + index || requested != topic || !journal.confirm(topic)) return false;
-        PartyTerminalItem.store(terminal, ItemStack.EMPTY, 0);
-        inventory.setChanged();
-        if (topic != ADVANCED) PackResearch.completed(server, topic, false);
-        return true;
+        return null;
     }
 }

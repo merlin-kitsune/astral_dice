@@ -473,6 +473,10 @@ public final class TemporaryCardUtil {
 
     /** 玩家当前佩戴的骰子(骰子饰品槽只有 1 个,不存在多骰子) */
     public static ItemStack findEquippedDice(Player player) {
+        return findEquippedDice((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static ItemStack findEquippedDice(net.minecraft.world.entity.LivingEntity player) {
         if (player == null) return ItemStack.EMPTY;
         var curios = CuriosCompat.getCuriosInventory(player);
         if (curios.isEmpty()) return ItemStack.EMPTY;

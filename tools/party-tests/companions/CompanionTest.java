@@ -86,7 +86,18 @@ public final class CompanionTest {
         check(book.attacked(a, c), "temporary player hostility");
         relation(player, rival, false, false);
         relation(mine, rival, false, false);
+        PartyApi.registerCompanion(Maid.TYPE, maid -> maid.owner, true);
+        check(PartyApi.companionOwner(mine).orElseThrow().equals(a), "registered principal");
+        check(PartyApi.companionOwner(player).isEmpty(), "players are not companions");
+        relation(player, rival, false, true);
+        relation(mine, rival, false, true);
+        relation(ally, rival, false, false);
+        check(SelectorTargets.matchesEntity(TargetType.ENEMY_OR_RIVAL, rival, mine, false), "actor selector");
+        check(!SelectorTargets.matchesEntity(TargetType.NON_HOSTILE, mine, rival, false), "hostile support");
+        check(SelectorTargets.matchesEntity(TargetType.NON_HOSTILE, mine, ally, false), "allied support");
+        check(!SelectorTargets.matchesEntity(TargetType.NON_HOSTILE, mine, mine, false), "explicit self requirement");
         book.endCombat(a);
+        relation(mine, rival, false, false);
         check(book.mark(a, first, second, true, true) == OK, "declare");
         relation(player, rival, false, true);
         relation(ally, rival, false, true);

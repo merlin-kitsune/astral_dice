@@ -207,14 +207,14 @@ public final class LootInjectionHandler {
             Vec3 origin = context.getParamOrNull(LootContextParams.ORIGIN);
             if (origin != null) key = ResearchTrade.blockKey(context.getLevel(), BlockPos.containing(origin));
         }
-        if (key != null) ResearchTrade.lootChestGenerated(player, key, true);
+        if (key != null) ResearchTrade.lootChestGenerated(player, key, container);
     }
 
     public static void recordQuestChestAfterGift(ServerPlayer player, Container container) {
         if (player.level() instanceof net.minecraft.server.level.ServerLevel level && ResearchTrade.hasAstralLoot(container)) {
             String key = container instanceof BlockEntity be ? ResearchTrade.blockKey(level, be.getBlockPos())
                     : container instanceof Entity entity ? ResearchTrade.entityKey(level, entity) : null;
-            if (key != null) ResearchTrade.lootChestGenerated(player, key, true);
+            if (key != null) ResearchTrade.lootChestGenerated(player, key, container);
         }
     }
 

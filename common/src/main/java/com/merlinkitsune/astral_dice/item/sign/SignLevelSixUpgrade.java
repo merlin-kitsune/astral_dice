@@ -2,6 +2,7 @@ package com.merlinkitsune.astral_dice.item.sign;
 
 import com.merlinkitsune.astral_dice.damage.DamageRuleRegistry;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
+import com.merlinkitsune.astral_dice.target.PlayerLikeTargets;
 import java.util.Set;
 import java.util.function.Predicate;
 import net.minecraft.network.chat.Component;
@@ -69,6 +70,10 @@ public final class SignLevelSixUpgrade {
     }
 
     public static int effectCardDamageBonus(Player player) {
+        return effectCardDamageBonus((LivingEntity) player);
+    }
+
+    public static int effectCardDamageBonus(LivingEntity player) {
         return Group.PROJECTILE_DAMAGE.isActive(player) ? EFFECT_CARD_DAMAGE : 0;
     }
 
@@ -134,12 +139,13 @@ public final class SignLevelSixUpgrade {
                     && includes(SignLevelUpgrade.astralSignPath(stack));
         }
 
-        private boolean isWornBy(Player player) {
+        private boolean isWornBy(LivingEntity player) {
             return CurioSlotUtil.hasAnyCurioMatching(player, unlocked);
         }
 
-        private boolean isActive(Player player) {
-            return player != null && CurioSlotUtil.hasDiceEquipped(player) && isWornBy(player);
+        private boolean isActive(LivingEntity player) {
+            return PlayerLikeTargets.supports(player, PlayerLikeTargets.Capability.SIGNS)
+                    && CurioSlotUtil.hasDiceEquipped(player) && isWornBy(player);
         }
     }
 }

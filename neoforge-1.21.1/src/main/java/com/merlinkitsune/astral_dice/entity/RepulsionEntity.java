@@ -325,13 +325,11 @@ public class RepulsionEntity extends LivingEntity {
         if (targetId == null || this.ownerUUID == null) return;
         if (this.chargedTargets.contains(targetId)) return;
         if (!(this.level() instanceof ServerLevel serverLevel)) return;
-        Player owner = serverLevel.getServer().getPlayerList().getPlayer(this.ownerUUID);
+        LivingEntity owner = RepulsionOwner.resolve(serverLevel, this.ownerUUID);
         if (owner == null) return; // 离线 ⇒ 跳过（无离线记账）
         int limit = MAX_CHARGE_STACKS;
         if (this.chargeGiven >= limit) return;
-        int before = ChargeManager.getStacks(owner);
-        ChargeManager.addStacks(owner, 1);
-        if (ChargeManager.getStacks(owner) <= before) return; // 已满层 ⇒ 不占配额
+        if (!RepulsionOwner.charge(owner)) return; // 已满层 ⇒ 不占配额
         this.chargeGiven++;
         this.chargedTargets.add(targetId);
     }
@@ -359,9 +357,9 @@ public class RepulsionEntity extends LivingEntity {
         // 重生瞬间（tickCount ≤ 20 / 正在死亡）放过，避免「死亡掉立牌」被当成主动卸下。
         if (this.ownerUUID != null && this.tickCount % 10 == 0
                 && this.level() instanceof ServerLevel ownerLevel) {
-            Player owner = ownerLevel.getServer().getPlayerList().getPlayer(this.ownerUUID);
+            LivingEntity owner = RepulsionOwner.resolve(ownerLevel, this.ownerUUID);
             if (owner != null && owner.tickCount > 20 && !owner.isDeadOrDying()
-                    && !LinglingSignManager.hasSign(owner)) {
+                    && !RepulsionOwner.hasSign(owner)) {
                 this.shatter();
                 return;
             }
@@ -386,8 +384,8 @@ public class RepulsionEntity extends LivingEntity {
 
         // 剪枝 + 钳制 + 牵引 + 状态接管：每 tick 做（「目标无法逃离影响范围」需要即时生效）
         if (this.ownerUUID != null && this.level() instanceof ServerLevel ownerLevel) {
-            Player owner = ownerLevel.getServer().getPlayerList().getPlayer(this.ownerUUID);
-            if (owner == null || !CurioSlotUtil.hasDiceEquipped(owner)) {
+            LivingEntity owner = RepulsionOwner.resolve(ownerLevel, this.ownerUUID);
+            if (!RepulsionOwner.active(owner)) {
                 if (!this.trackedTargets.isEmpty()) {
                     this.releaseAllControls();
                     this.trackedTargets.clear();

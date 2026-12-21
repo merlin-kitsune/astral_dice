@@ -45,7 +45,23 @@ public final class SkillTeleport {
         return true;
     }
 
+    public static boolean moveActor(LivingEntity actor, ServerLevel level, Vec3 landing) {
+        if (landing == null || actor.level() != level || ClaudeBanEffect.banned(actor)
+                || actor.isPassenger() || actor.isVehicle()) return false;
+        Vec3 start = actor.position();
+        actor.teleportTo(landing.x, landing.y, landing.z);
+        if (actor.level() != level || actor.position().distanceToSqr(landing) > 1.0E-6D) return false;
+        actor.resetFallDistance();
+        EnderDiceHandler.playTeleportEffectAt(level, start);
+        EnderDiceHandler.playTeleportEffectAt(level, actor.position());
+        return true;
+    }
+
     public static Vec3 findLanding(ServerLevel level, ServerPlayer player, LivingEntity target, int radius) {
+        return findLanding(level, (LivingEntity) player, target, radius);
+    }
+
+    public static Vec3 findLanding(ServerLevel level, LivingEntity player, LivingEntity target, int radius) {
         BlockPos center = target.blockPosition();
         var border = level.getWorldBorder();
         Vec3 best = null;

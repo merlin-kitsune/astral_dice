@@ -29,14 +29,18 @@ public final class GlobalEventAudience {
 
     public static List<Player> resolve(ServerLevel level, List<Player> audience, boolean acrossDimensions) {
         List<Player> players = new ArrayList<>(audience.size());
-        var roster = level.getServer().getPlayerList();
         for (Player original : audience) {
-            ServerPlayer player = roster.getPlayer(original.getUUID());
-            if (player != null && !player.isSpectator() && (acrossDimensions || player.level() == level)) {
+            ServerPlayer player = acrossDimensions ? findLive(level, original.getUUID()) : findEligible(level, original.getUUID());
+            if (player != null && (acrossDimensions || player.level() == level)) {
                 players.add(player);
             }
         }
         return players;
+    }
+
+    static ServerPlayer findLive(ServerLevel level, UUID id) {
+        ServerPlayer player = findEligible(level, id);
+        return player != null && player.isAlive() && !player.isRemoved() ? player : null;
     }
 
     public static ServerPlayer findEligible(ServerLevel level, UUID id) {

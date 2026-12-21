@@ -54,11 +54,14 @@ public abstract class BaseSignItem extends Item implements AstralCurioItem {
     public void curioTick(SlotContext slotContext, ItemStack stack) {
         if (slotContext.entity().level().isClientSide()) return;
         // 总闸门:未佩戴骰子 ⇒ 立牌的一切持续被动都不生效(值保留在物品数据/附件上)
-        if (!CurioSlotUtil.hasDiceEquipped(slotContext.entity())) {
+        if (!CurioSlotUtil.hasDiceEquipped(slotContext.entity()) || !(slotContext.entity() instanceof Player)
+                && !com.merlinkitsune.astral_dice.target.PlayerLikeTargets.supports(slotContext.entity(),
+                    com.merlinkitsune.astral_dice.target.PlayerLikeTargets.Capability.SIGNS)) {
             SignDiceState.suspendEntitySkills(slotContext.entity());
             return;
         }
 
+        if (!(slotContext.entity() instanceof Player)) ActorSigns.reconcile(slotContext.entity(), this);
         onCurioTick(slotContext, stack);
     }
 
@@ -116,6 +119,10 @@ public abstract class BaseSignItem extends Item implements AstralCurioItem {
     }
 
     public static ItemStack equippedSignStack(Player player) {
+        return equippedSignStack((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static ItemStack equippedSignStack(net.minecraft.world.entity.LivingEntity player) {
         var curios = CuriosCompat.getCuriosInventory(player);
         if (curios.isEmpty()) return ItemStack.EMPTY;
         var handlerOpt = curios.get().getStacksHandler("stand");
@@ -378,6 +385,14 @@ public abstract class BaseSignItem extends Item implements AstralCurioItem {
         return false;
     }
 
+    final int actorLockTicks(net.minecraft.world.entity.LivingEntity actor) {
+        var effect = this instanceof AlanaSignItem ? actor.getEffect(com.merlinkitsune.astral_dice.effect.ModEffects.ALANA_IRON_MAIDEN.get())
+                : this instanceof JasmineSignItem ? actor.getEffect(com.merlinkitsune.astral_dice.effect.ModEffects.JASMINE_SWEEP.get())
+                : this instanceof MisakiSignItem ? actor.getEffect(com.merlinkitsune.astral_dice.effect.ModEffects.MISAKI_BURST.get())
+                : null;
+        return effect == null ? 0 : Math.max(0, effect.getDuration());
+    }
+
     /** 立牌注册的原始冷却，未计入额外电池。 */
     final int registeredActiveCooldownTicks() {
         var id = BuiltInRegistries.ITEM.getKey(this);
@@ -508,7 +523,12 @@ public abstract class BaseSignItem extends Item implements AstralCurioItem {
     // GUI 移出的真实栈由容器转移路径处理，onUnequip 仍负责饰品后端的卸下清理。
     @Override
     public void onUnequip(SlotContext slotContext, ItemStack newStack, ItemStack stack) {
-        if (!(slotContext.entity() instanceof Player player)) return;
+        if (!(slotContext.entity() instanceof Player player)) {
+            if (!slotContext.entity().level().isClientSide() && "stand".equals(slotContext.identifier())
+                    && !slotContext.cosmetic() && CurioSlotUtil.isIntentionalUnequip(newStack, stack))
+                ActorSigns.removed(slotContext.entity(), this);
+            return;
+        }
         if (player.level().isClientSide()) return;
         if (!CurioSlotUtil.isIntentionalUnequip(newStack, stack)) return;
         if ("stand".equals(slotContext.identifier()) && !slotContext.cosmetic()) {
@@ -568,29 +588,15 @@ public abstract class BaseSignItem extends Item implements AstralCurioItem {
         }
     }
 
-    /**
-     * 实体级主动技能入口（2026-11-08 类玩家能力面）。
-     *
-     * <p>玩家宿主等价于 {@link #performSkillForCurio(Player)}；非玩家宿主走
-     * {@link #activateForEntity(net.minecraft.world.entity.LivingEntity)}，默认只记 WARN 并返回 false
-     * —— 需要支持的立牌覆写它。
-     */
+    /** 玩家沿用原技能流程。非玩家无目标入口复用公开动作的装备、目标与冷却校验。 */
     public static boolean activateFor(net.minecraft.world.entity.LivingEntity holder) {
-        if (!CurioSlotUtil.hasDiceEquipped(holder)) return false;
-        if (holder == null || holder.level().isClientSide()) return false;
+        if (holder == null || holder.level().isClientSide() || !CurioSlotUtil.hasDiceEquipped(holder)) return false;
         if (holder instanceof Player player) {
             performSkillForCurio(player);
             return true;
         }
-        var curios = CuriosCompat.getCuriosInventory(holder);
-        if (curios.isEmpty()) return false;
-        var handlerOpt = curios.get().getStacksHandler("stand");
-        if (handlerOpt.isEmpty()) return false;
-        var handler = handlerOpt.get();
-        if (handler.getSlots() <= 0) return false;
-        ItemStack stack = handler.getStacks().getStackInSlot(0);
-        if (!(stack.getItem() instanceof BaseSignItem sign)) return false;
-        return sign.activateForEntity(holder);
+        return com.merlinkitsune.astral_dice.apiimpl.EntityActionService.INSTANCE
+                .legacySign(holder, equippedSignStack(holder));
     }
 
     /**

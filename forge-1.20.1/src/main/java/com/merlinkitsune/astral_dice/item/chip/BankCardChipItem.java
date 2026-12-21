@@ -30,6 +30,8 @@ public class BankCardChipItem extends BaseChipItem {
 
     @Override
     public void onEquip(SlotContext slotContext, ItemStack prevStack, ItemStack stack) {
+        super.onEquip(slotContext, prevStack, stack);
+        if (!(slotContext.entity() instanceof Player)) return;
         if (ChipResearch.locked(slotContext.entity(), stack)) return;
         if (!(slotContext.entity() instanceof Player player)) return;
         if (player.level().isClientSide()) return;

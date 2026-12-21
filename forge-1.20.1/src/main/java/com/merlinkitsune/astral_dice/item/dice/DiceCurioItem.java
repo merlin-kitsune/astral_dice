@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.item.dice;
 
+import com.merlinkitsune.astral_dice.item.chip.CompanionChips;
 import com.merlinkitsune.astral_dice.item.sign.SignDiceState;
 import com.merlinkitsune.astral_dice.component.ModDataComponents;
 import com.merlinkitsune.astral_dice.component.WeaponEnhancement;
@@ -97,6 +98,8 @@ public class DiceCurioItem extends Item implements AstralCurioItem {
             // 会被取出并退回物品栏（需求）。注意与登录/数据包同步/tick 那条 forceRemove=false 的
             // 防御式路径区分开：那条路径下 dice 槽可能瞬时为空、目标被算成 0，强制收缩会误伤在用槽位。
             refreshChipSlotCount(player, chipSlotsFor(player, stack), true, false);
+        } else {
+            reconcileEquippedDice(slotContext, stack);
         }
         if (!isDiceItem(prevStack)) setRetainedChipAttributes(holder, true);
         if (holder instanceof Player player) SignDiceState.reconcile(player, true);
@@ -124,7 +127,9 @@ public class DiceCurioItem extends Item implements AstralCurioItem {
         if (slotContext.entity().level().isClientSide()) return;
         // 每 20 tick 对账一次(兜底:/curios reset、同步包丢失、旧存档漂移);
         // 正常路径(装备/卸下/登录/数据包同步)已即时生效,不再依赖这条 20 tick 轮询。
-        if (slotContext.entity().tickCount % 20 != 0) return;
+        var actor = slotContext.entity();
+        if (CompanionChips.changed(actor)) setRetainedChipAttributes(actor, true);
+        if (actor.tickCount % 20 != 0) return;
         if (slotContext.entity() instanceof Player player) {
             refreshChipSlotCount(player, null, false, true);
         } else if (com.merlinkitsune.astral_dice.target.PlayerLikeTargets.isPlayerLike(slotContext.entity())
@@ -140,6 +145,20 @@ public class DiceCurioItem extends Item implements AstralCurioItem {
                         com.merlinkitsune.astral_dice.shop.ChipShopState.get(slotContext.entity()).offers().size());
             }
         }
+    }
+
+    private static void reconcileEquippedDice(SlotContext context, ItemStack stack) {
+        LivingEntity holder = context.entity();
+        if (context.cosmetic() || !"dice".equals(context.identifier()) || context.index() != 0 || !isDiceItem(stack)) return;
+        if (!com.merlinkitsune.astral_dice.target.PlayerLikeTargets.isPlayerLike(holder)
+                && !com.merlinkitsune.astral_dice.combat.DiceCombatParticipants.isParticipant(holder)) return;
+        // Only a confirmed live replacement may return excess chips. Periodic reconciliation remains conservative.
+        CuriosCompat.getCuriosInventory(holder).ifPresent(inventory -> {
+            var dice = inventory.getStacksHandler("dice").orElse(null);
+            if (dice == null || dice.getStacks().getSlots() == 0 || dice.getStacks().getStackInSlot(0) != stack) return;
+            inventory.getStacksHandler("chip").ifPresent(chip ->
+                    setSlotCount(holder, chip, targetChipSlots(stack), true));
+        });
     }
 
     /** 类玩家生物(经 PlayerLikeTargets / DiceCombatParticipants 注册)的筹码栏对账;未注册生物整段跳过。 */
@@ -266,7 +285,8 @@ public class DiceCurioItem extends Item implements AstralCurioItem {
                 ItemStack stack = appliedChip(handler, i);
                 if (stack.isEmpty()) continue;
                 if (enabled && !ItemStack.matches(stack, stacks.getStackInSlot(i))) continue;
-                BaseChipItem.setChipAttributes(new SlotContext("chip", holder, i, false, handler.isVisible()), stack, enabled);
+                BaseChipItem.setChipAttributes(new SlotContext("chip", holder, i, false, handler.isVisible()), stack,
+                        enabled && CompanionChips.usable(holder, stack));
             }
         });
     }

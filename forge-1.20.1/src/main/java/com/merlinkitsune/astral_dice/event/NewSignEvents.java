@@ -1,6 +1,8 @@
 package com.merlinkitsune.astral_dice.event;
 
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
+import com.merlinkitsune.astral_dice.item.ModItems;
+import com.merlinkitsune.astral_dice.item.sign.SignEquipCheck;
 import com.merlinkitsune.astral_dice.item.MaidHealing;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.living.LivingEntityUseItemEvent;
@@ -35,17 +37,27 @@ public final class NewSignEvents {
     public static void onMaidLoaded(EntityJoinLevelEvent event) {
         if (!event.getLevel().isClientSide() && event.getEntity() instanceof LivingEntity target
                 && !(target instanceof Player)) {
+            CurioSlotUtil.restoredChips(target);
             MaidHealing.resume(target);
+            CompanionEvents.resume(target);
+            com.merlinkitsune.astral_dice.item.sign.ActorSigns.resume(target);
+            com.merlinkitsune.astral_dice.item.card.ActorCards.resume(target);
         }
     }
 
     public static boolean hasDamageImmunity(Player player) {
-        return player.hasEffect(ModEffects.ALANA_IRON_MAIDEN.get()) && CurioSlotUtil.hasDiceEquipped(player);
+        return hasDamageImmunity((LivingEntity) player);
+    }
+
+    public static boolean hasDamageImmunity(LivingEntity player) {
+        return player.hasEffect(ModEffects.ALANA_IRON_MAIDEN.get())
+                && (player instanceof Player ? CurioSlotUtil.hasDiceEquipped(player)
+                    : SignEquipCheck.isEquipped(player, ModItems.ALANA_SIGN.get()));
     }
 
     @SubscribeEvent
     public static void onIncomingDamage(LivingHurtEvent event) {
-        if (!(event.getEntity() instanceof Player player)) return;
+        LivingEntity player = event.getEntity();
         if (player.level().isClientSide()) return;
         if (hasDamageImmunity(player)) event.setCanceled(true);
     }
@@ -58,7 +70,7 @@ public final class NewSignEvents {
             event.setResult(net.minecraftforge.eventbus.api.Event.Result.DENY);
             return;
         }
-        if (!(event.getEntity() instanceof Player player)) return;
+        LivingEntity player = event.getEntity();
         if (player.level().isClientSide()) return;
         if (!hasDamageImmunity(player)) return;
         // 青之诅咒由玩家**自己装备**的筹码施加,不属于「外来负面效果」

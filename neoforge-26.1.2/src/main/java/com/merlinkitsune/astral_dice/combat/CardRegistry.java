@@ -104,10 +104,16 @@ public final class CardRegistry {
      * 卡牌费用(考虑护法立牌 misaki 的名刀折扣:装备护法立牌时"名刀嘎呜切"费用降低为 3)。
      */
     public static int cost(String typeId, Player player) {
+        return equipmentCost(typeId, player);
+    }
+
+    public static int equipmentCost(String typeId, net.minecraft.world.entity.LivingEntity holder) {
+        Player player = holder instanceof Player user ? user : null;
         CardType t = BY_ID.get(typeId);
         if (t == null) return 1;
         int cost = com.merlinkitsune.astral_dice.apiimpl.PackParameters.value(player, "card", typeId, "cost", t.cost());
-        if (player != null && "meito".equals(typeId) && com.merlinkitsune.astral_dice.item.sign.MisakiSignItem.hasMisakiEquipped(player)) {
+        if (holder != null && "meito".equals(typeId)
+                && com.merlinkitsune.astral_dice.item.sign.SignEquipCheck.isEquipped(holder, ModItems.MISAKI_SIGN.get())) {
             return Math.min(3, cost);
         }
         return cost;

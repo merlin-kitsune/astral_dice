@@ -37,15 +37,28 @@ public final class SelectorRangeModifiers {
             int range = SignSkillUpgrade.TERU_TARGET_RANGE.value(player, 0);
             return range > 0 ? range : baseRadius;
         }
+        return applyCard(player, actionId, baseRadius);
+    }
+
+    public static double applyCard(net.minecraft.world.entity.LivingEntity player, String actionId, double baseRadius) {
+        if (!(player instanceof Player) && !com.merlinkitsune.astral_dice.item.CurioSlotUtil.hasDiceEquipped(player))
+            return baseRadius;
         double bonus = 0.0D;
-        boolean card = BaseEffectCardItem.isEffectCardAction(actionId);
+        boolean card = BaseEffectCardItem.isEffectCardAction(actionId)
+                && PlayerLikeTargets.supports(player, PlayerLikeTargets.Capability.CHIPS);
         double flat = card && BattleChipItem.equipped(player, com.merlinkitsune.astral_dice.item.ModItems.ANCIENT_STAFF_CHIP)
                 ? BattleChipItem.STAFF_RANGE : 0.0D;
         if (card && SatelliteChipItem.isEquipped(player)) {
             bonus += SatelliteChipItem.EFFECT_CARD_RANGE_BONUS;
         }
         if (LivingPageItem.isLivingPageAction(actionId)) {
-            baseRadius = SignSkillUpgrade.RIN_PAGE_RANGE.value(player, (int) LivingPageItem.LOCK_RANGE);
+            if (player instanceof Player viewer) {
+                baseRadius = SignSkillUpgrade.RIN_PAGE_RANGE.value(viewer, (int) LivingPageItem.LOCK_RANGE);
+            } else if (PlayerLikeTargets.supports(player, PlayerLikeTargets.Capability.SIGNS)) {
+                baseRadius = SignSkillUpgrade.RIN_PAGE_RANGE.value(
+                        com.merlinkitsune.astral_dice.item.sign.BaseSignItem.equippedSignStack(player),
+                        (int) LivingPageItem.LOCK_RANGE);
+            }
             if (player.hasEffect(ModEffects.RIN_PAGE_RANGE)) bonus += RinPageRangeEffect.RANGE_BONUS;
         }
         if (bonus <= 0.0D && flat == 0.0D) return baseRadius;

@@ -75,13 +75,10 @@ public final class ChipDamageHandler {
         if (!(entity instanceof Player player)) {
             // 圣剑守护对经 DiceCombatParticipants 注册的非玩家生物同样生效(如骰战女仆)
             if (com.merlinkitsune.astral_dice.combat.DiceCombatParticipants.isParticipant(entity)
-                    && entity.hasEffect(ModEffects.HOLY_SWORD_GUARD.get())) {
-                boolean allyUnreducible = event.getSource().is(com.merlinkitsune.astral_dice.damage.ModDamageTypes.CARD_COST)
-                        || event.getSource().is(com.merlinkitsune.astral_dice.damage.ModDamageTypes.UNREDUCIBLE_DAMAGE)
-                        || com.merlinkitsune.astral_dice.damage.ModDamageTypes.isSkillDamage(event.getSource());
-                if (!allyUnreducible) {
-                    event.setAmount(Math.max(0.0F, event.getAmount() - HOLY_SWORD_REDUCTION));
-                }
+                    && DamageRuleRegistry.allowsBuiltinReduction(event.getSource())) {
+                float cut = BattleChipItem.snakeReduction(entity);
+                if (entity.hasEffect(ModEffects.HOLY_SWORD_GUARD.get())) cut += HOLY_SWORD_REDUCTION;
+                if (cut > 0.0F) event.setAmount(Math.max(0.0F, event.getAmount() - cut));
             }
             return;
         }

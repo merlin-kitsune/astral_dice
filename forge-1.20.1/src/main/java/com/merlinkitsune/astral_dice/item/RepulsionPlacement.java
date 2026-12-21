@@ -47,7 +47,10 @@ public final class RepulsionPlacement {
                 ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
         if (hit.getType() != HitResult.Type.BLOCK) return null;
 
-        BlockPos target = hit.getBlockPos().relative(hit.getDirection());
+        return validate(level, player, hit.getBlockPos().relative(hit.getDirection()));
+    }
+
+    public static BlockPos validate(Level level, Player player, BlockPos target) {
         if (!level.isInWorldBounds(target)) return null;
 
         // ① 世界边界 + 交互权限（ServerLevel#mayInteract = 出生点保护 + 世界边界）

@@ -111,18 +111,24 @@ public class BarricadeCardItem extends BaseEffectCardItem {
     protected void applyEffect(Level level, Player user, LivingEntity applyTo, ItemStack stack) {
         if (level.isClientSide) return;
         BlockPos target = resolvePlacement(level, user);
-        if (target == null) return;
+        if (!place(level, user, target)) return;
+        ActionBars.notice(user, MSG_PLACED);
+    }
+
+    static boolean place(Level level, LivingEntity user, BlockPos target) {
+        if (target == null) return false;
 
         // ① 隐形碰撞方块（挡路 / 阻断寻路）：先落方块再落实体，保证实体首 tick 校验能过
+        BlockState previous = level.getBlockState(target);
         BlockState collision = ModBlocks.BARRICADE_COLLISION.get().defaultBlockState();
-        if (!level.setBlockAndUpdate(target, collision)) return;
+        if (!level.setBlockAndUpdate(target, collision)) return false;
 
         // ② 可见实体：方块中心，朝向沿世界轴对齐（墙面与轴线平行）
         BarricadeEntity barricade = ModEntityTypes.BARRICADE.get().create(level);
         if (barricade == null) {
             // 实体创建失败（类型未注册等）：把刚落的方块撤掉，绝不留一个"看不见的墙"
-            level.removeBlock(target, false);
-            return;
+            level.setBlockAndUpdate(target, previous);
+            return false;
         }
         float yaw = Math.round(user.getYRot() / 180.0F) * 180.0F;
         barricade.moveTo(target.getX() + 0.5D, target.getY(), target.getZ() + 0.5D, yaw, 0.0F);
@@ -131,14 +137,15 @@ public class BarricadeCardItem extends BaseEffectCardItem {
         barricade.setCollisionPos(target);
         if (!level.addFreshEntity(barricade)) {
             // 实体没能加入世界（区块拒绝 / 实体上限等）：撤掉刚落的方块，绝不留一个"看不见的墙"
-            level.removeBlock(target, false);
-            return;
+            level.setBlockAndUpdate(target, previous);
+            return false;
         }
 
         // ③ 反馈：方块放置音 + 动作栏黄色
-        SoundPlayback.playAt(level, target.getX() + 0.5D, target.getY() + 0.5D, target.getZ() + 0.5D,
-                SoundEvents.WOOD_PLACE);
-        ActionBars.notice(user, MSG_PLACED);
+        CardSettlement.after("placement sound", () ->
+                SoundPlayback.playAt(level, target.getX() + 0.5D, target.getY() + 0.5D, target.getZ() + 0.5D,
+                        SoundEvents.WOOD_PLACE));
+        return true;
     }
 
     /**
@@ -153,7 +160,10 @@ public class BarricadeCardItem extends BaseEffectCardItem {
                 ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
         if (hit.getType() != HitResult.Type.BLOCK) return null;
 
-        BlockPos target = hit.getBlockPos().relative(hit.getDirection());
+        return validate(level, player, hit.getBlockPos().relative(hit.getDirection()));
+    }
+
+    public static BlockPos validate(Level level, Player player, BlockPos target) {
         if (!level.isInWorldBounds(target)) return null;
 
         // ① 世界边界 + 交互权限（ServerLevel#mayInteract = 出生点保护 + 世界边界；覆写该方法的

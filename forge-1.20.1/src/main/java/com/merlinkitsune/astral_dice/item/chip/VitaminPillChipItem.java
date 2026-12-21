@@ -1,7 +1,7 @@
 package com.merlinkitsune.astral_dice.item.chip;
 import com.merlinkitsune.starengine.item.CuriosCompat;
 
-import com.merlinkitsune.astral_dice.item.sign.CardGivenHooks;
+import com.merlinkitsune.astral_dice.item.card.CardSettlement;
 import net.minecraft.world.item.ItemStack;
 import top.theillusivec4.curios.api.CuriosApi;
 import com.merlinkitsune.astral_dice.item.HealingManager;
@@ -58,41 +58,7 @@ public class VitaminPillChipItem extends BaseChipItem {
     }
 
     private static void giveCard(Player giver, Player receiver, ItemStack card, boolean copied) {
-        if (receiver == null || receiver.level().isClientSide()) return;
-        if (card == null || card.isEmpty()) return;
-        boolean reportDelivery = !copied && ((giver != null && giver != receiver) || CardGivenHooks.isFullAudienceEvent());
-        boolean creativeOverflow = wouldDiscardCreativeCard(receiver, card);
-        if (copied && creativeOverflow) {
-            receiver.drop(card, false);
-            return;
-        }
-        ItemStack delivered = reportDelivery && !creativeOverflow ? card.copy() : ItemStack.EMPTY;
-        int amount = card.getCount();
-        // 教主立牌「狐光」:经本模组发牌漏斗**成功入包**的攻击牌 +1 层/张(掉落不计)。
-        // ⚠️ 必须在 add(...) 之前判定/取数:add 会把传入栈清空;且拾取路径**刻意不挂钩**(防刷,见 TeruSignItem)。
-        boolean attackCard = com.merlinkitsune.astral_dice.item.sign.TeruSignItem.isAttackCard(card);
-        if (!receiver.getInventory().add(card)) {
-            receiver.drop(card, false);
-        } else {
-            int inserted = amount - card.getCount();
-            if (!delivered.isEmpty() && inserted > 0) {
-                delivered.setCount(inserted);
-                CardGivenHooks.fireDelivered(giver, receiver, delivered);
-            }
-            if (!creativeOverflow) onCardGained(receiver, inserted);
-            if (attackCard) {
-                com.merlinkitsune.astral_dice.item.sign.TeruSignItem.onAttackCardCount(receiver, amount);
-            }
-            // 蛟龙立牌(mamushi)被动:仅"使其他角色获得卡牌"才计层(giver == receiver 时由立牌侧自行判空)
-            if (giver != null) {
-                com.merlinkitsune.astral_dice.item.sign.MamushiSignItem.onCardGivenToOther(giver, receiver);
-                // 「给牌」中立钩子(2026-11-08 类玩家能力面):主动发卡与「你有我有」都走本漏斗,
-                // 订阅者(例:少主立牌「双赢」)因此只需实现一份。掉落分支刻意不计。
-                if (giver instanceof net.minecraft.server.level.ServerPlayer serverGiver) {
-                    com.merlinkitsune.astral_dice.item.sign.CardGivenHooks.fire(serverGiver, receiver);
-                }
-            }
-        }
+        CardSettlement.give(giver, receiver, card, copied);
     }
 
     /**

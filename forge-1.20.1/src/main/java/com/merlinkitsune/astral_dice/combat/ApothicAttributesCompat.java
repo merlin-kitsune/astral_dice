@@ -5,7 +5,9 @@ import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.astral_dice.damage.DamageRuleRegistry;
 import com.merlinkitsune.astral_dice.event.ChipDamageHandler;
 import com.merlinkitsune.astral_dice.item.card.EffectCardPeriod;
+import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.chip.AdrenalineChipItem;
+import com.merlinkitsune.astral_dice.item.sign.SignEquipCheck;
 import com.merlinkitsune.astral_dice.item.sign.BaseSignItem;
 import com.merlinkitsune.astral_dice.item.sign.SignAttributeUtil;
 import net.minecraft.server.level.ServerPlayer;
@@ -85,7 +87,9 @@ public final class ApothicAttributesCompat {
         }
         var attribute = defender.getAttribute(DODGE_CHANCE.get());
         double attributeValue = attribute == null ? 0.0 : attribute.getValue();
-        return defender instanceof Player ? attributeValue : attributeValue + cardBonus;
+        if (defender instanceof Player) return attributeValue;
+        var sign = SignEquipCheck.findActiveSign(defender, ModItems.MOSES_SIGN.get());
+        return attributeValue + cardBonus + SignSkillUpgrade.MOSES_DODGE_CHANCE.value(sign, 0);
     }
 
     private static void addPlayerAttributes(EntityAttributeModificationEvent event) {

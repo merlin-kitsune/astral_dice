@@ -29,6 +29,10 @@ abstract class StackingEffectCardItem extends BaseEffectCardItem {
 
     @Override
     protected boolean tryApplyEffect(Level level, Player user, LivingEntity applyTo, ItemStack stack) {
+        return applyStack(level, user, applyTo, stack);
+    }
+
+    boolean applyStack(Level level, LivingEntity user, LivingEntity applyTo, ItemStack stack) {
         var effect = getEffect();
         var current = applyTo.getEffect(effect);
         int nextAmplifier = current == null ? 0 : AstralGameplayConstants.stackedEffectLevel(current.getAmplifier());

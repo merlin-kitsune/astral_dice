@@ -136,6 +136,11 @@ public final class SignHookDispatcher {
     }
 
     /** 闪避成功或反击通过去重后派发一次。 */
+    public static void fireDodgeCounter(LivingEntity actor, LivingEntity target) {
+        if (actor instanceof Player player) fireDodgeCounter(player, target);
+        else MosesSignItem.onDodgeCounter(actor, target);
+    }
+
     public static void fireDodgeCounter(Player player, LivingEntity target) {
         forEachSign(player, sign -> {
             if (sign instanceof SignHooks.DodgeCounter hook) {

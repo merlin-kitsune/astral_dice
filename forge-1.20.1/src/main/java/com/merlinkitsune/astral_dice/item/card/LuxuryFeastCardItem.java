@@ -2,6 +2,7 @@ package com.merlinkitsune.astral_dice.item.card;
 
 import com.merlinkitsune.astral_dice.item.sign.EmaSignItem;
 import com.merlinkitsune.astral_dice.item.sign.SignLevelSixUpgrade;
+import com.merlinkitsune.astral_dice.combat.DiceCombatEvents;
 import com.merlinkitsune.astral_dice.combat.RadiusTargets;
 import com.merlinkitsune.astral_dice.damage.ModDamageTypes;
 import net.minecraft.world.entity.LivingEntity;
@@ -74,19 +75,28 @@ public class LuxuryFeastCardItem extends BaseEffectCardItem {
      * {@code MobEffect.INSTANT_HEALTH} 的 {@code applyEffectTick}),且**与阵营无关** ——
      * 已驯服的亡灵宠物、队伍里的亡灵玩家同样受伤。
      */
-    private static void applyFeast(Player user, LivingEntity target, int amount) {
-        if (target == null || !target.isAlive()) return;
+    static boolean applyFeast(LivingEntity user, LivingEntity target, int amount) {
+        if (target == null || !target.isAlive()) return false;
         if (isUndead(target)) {
-            target.hurt(ModDamageTypes.cardSpell(target.level(), null),
-                    amount + SignLevelSixUpgrade.effectCardDamageBonus(user)
-                            + com.merlinkitsune.astral_dice.item.sign.DragonSkill.shownBonus(user));
-            return;
+            // The actor is credited as the source. Do not classify this spell as a second melee hit.
+            DiceCombatEvents.beginAoe();
+            try {
+                return target.hurt(ModDamageTypes.cardSpell(target.level(), user instanceof Player ? null : user),
+                        amount + SignLevelSixUpgrade.effectCardDamageBonus(user)
+                                + (user instanceof Player player ? com.merlinkitsune.astral_dice.item.sign.DragonSkill.shownBonus(player) : 0));
+            } finally {
+                DiceCombatEvents.endAoe();
+            }
         }
-        com.merlinkitsune.astral_dice.item.sign.Permissions.heal(user, target, amount + EmaSignItem.cardHealingBonus(user, target));
+        if (user instanceof Player player) {
+            com.merlinkitsune.astral_dice.item.sign.Permissions.heal(player, target, amount + EmaSignItem.cardHealingBonus(player, target));
+            return true;
+        }
+        return ActorCards.heal(user, target, amount);
     }
 
     /** 是否亡灵生物(1.20.1 无 {@code EntityTypeTags.UNDEAD} 常量,按原版口径 {@code MobType.UNDEAD} 判定)。 */
-    private static boolean isUndead(LivingEntity entity) {
+    static boolean isUndead(LivingEntity entity) {
         return entity.getMobType() == MobType.UNDEAD;
     }
 }

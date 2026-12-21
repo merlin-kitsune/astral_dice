@@ -43,10 +43,14 @@ public final class ResearchCombat {
     }
 
     public static void lockTarget(ServerPlayer player) {
+        tryLockTarget(player);
+    }
+
+    static boolean tryLockTarget(ServerPlayer player) {
         Project p = ResearchTasks.active(player, MARK);
         if (p == null || p.done(2)) {
             ActionBars.deny(player, "terminal.astral_dice.no_pursuit");
-            return;
+            return false;
         }
         Vec3 from = player.getEyePosition();
         Vec3 to = player.pick(24.0D, 1.0F, false).getLocation();
@@ -56,11 +60,12 @@ public final class ResearchCombat {
                         && target.isPickable() && hostile(player, target), from.distanceToSqr(to));
         if (hit == null || !player.hasLineOfSight(hit.getEntity())) {
             ActionBars.deny(player, "terminal.astral_dice.no_target");
-            return;
+            return false;
         }
         ResearchChallenges.lock(p, ResearchPlatform.dimension((ServerLevel) player.level()),
                 hit.getEntity().getUUID().toString(), player.level().getGameTime());
         ActionBars.notice(player, "terminal.astral_dice.locked", hit.getEntity().getName());
+        return true;
     }
 
     public static void absorbed(UUID owner, Mob target) {

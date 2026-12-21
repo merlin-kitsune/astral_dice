@@ -1,9 +1,7 @@
 package com.merlinkitsune.astral_dice.item.chip;
 
-import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import net.minecraft.world.entity.player.Player;
-import top.theillusivec4.curios.api.CuriosApi;
 
 /** 低血时提高攻击力并提供固定减伤。 */
 public class WhetstoneChipItem extends BaseChipItem {
@@ -19,10 +17,7 @@ public class WhetstoneChipItem extends BaseChipItem {
     }
 
     public static boolean isEquipped(net.minecraft.world.entity.LivingEntity player) {
-        if (player == null || !CurioSlotUtil.hasDiceEquipped(player)) return false;
-        var curios = CuriosApi.getCuriosInventory(player);
-        return curios.isPresent()
-                && curios.get().findFirstCurio(s -> s.is(ModItems.WHETSTONE_CHIP.get())).isPresent();
+        return CompanionChips.equipped(player, ModItems.WHETSTONE_CHIP.get());
     }
 
     /**

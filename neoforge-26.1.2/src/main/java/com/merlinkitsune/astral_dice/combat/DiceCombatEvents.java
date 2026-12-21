@@ -863,7 +863,7 @@ public class DiceCombatEvents {
     private static double applyMeleeWeakMark(double damage, LivingEntity target, LivingEntity attacker) {
         if (!target.hasEffect(ModEffects.WEAK_MARK)) return damage;
         float multiplier = 1.10f;
-        if (attacker instanceof Player player && FateGuidanceCardItem.isFateGuidanceActive(player)) {
+        if (FateGuidanceCardItem.isFateGuidanceActive(attacker)) {
             multiplier += 0.20f;
         }
         return damage * multiplier;
@@ -875,8 +875,9 @@ public class DiceCombatEvents {
             ItemStack die = hit.attackerDie();
             if (hit.attackerUsesEquipment()) {
                 if (die.isEmpty()) return MeleeCombatRules.UNEQUIPPED_ROLL;
-                return attacker instanceof Player player ? rollPlayerAttack(player, die, hit)
-                        : rollCombatDieFor(attacker, die, target, true, hit::deferRollEffect);
+                if (attacker instanceof Player player) return rollPlayerAttack(player, die, hit);
+                if (FateGuidanceCardItem.isFateGuidanceActive(attacker)) return forcedAttack(hit, false, true);
+                return rollCombatDieFor(attacker, die, target, true, hit::deferRollEffect);
             }
             return target instanceof Player && defenderDie.isEmpty()
                     ? MeleeCombatRules.UNEQUIPPED_ROLL : rollDice(6);
@@ -888,6 +889,13 @@ public class DiceCombatEvents {
                 defenderDie, hit::deferRollEffect));
     }
 
+    private static int forcedAttack(DamageRuleRegistry.Hit hit, boolean forced, boolean guided) {
+        hit.goals().forced = forced;
+        hit.goals().guided = guided;
+        hit.markAttackOrigin(0);
+        return 6;
+    }
+
     private static int rollPlayerAttack(Player player, ItemStack die, DamageRuleRegistry.Hit hit) {
         var inventory = CuriosApi.getCuriosInventory(player);
         ItemStack padman = inventory.isEmpty() ? ItemStack.EMPTY : inventory.get()
@@ -897,10 +905,7 @@ public class DiceCombatEvents {
         boolean guided = FateGuidanceCardItem.isFateGuidanceActive(player);
         if (forced || guided) {
             if (forced) hit.deferRollEffect(() -> padman.set(ModDataComponents.PADMAN_FORCE_SIX.get(), !forced));
-            hit.goals().forced = forced;
-            hit.goals().guided = guided;
-            hit.markAttackOrigin(0);
-            return 6;
+            return forcedAttack(hit, forced, guided);
         }
         int roll = rollCombatDie(player, die, hit::deferRollEffect, hit, null);
         if (roll == 1 && !padman.isEmpty()) hit.deferRollEffect(() -> padman.set(ModDataComponents.PADMAN_FORCE_SIX.get(), !forced));
@@ -920,10 +925,7 @@ public class DiceCombatEvents {
         } else {
             roll = rollDice(6);
         }
-        if (attacker instanceof Player player) {
-            roll = SensorChipItem.reduceTargetDice(player, defender, roll);
-        }
-        return roll;
+        return SensorChipItem.reduceTargetDice(attacker, defender, roll);
     }
 
     private static int settleExtraAttackDamage(LivingEntity attacker, LivingEntity target,
@@ -1209,6 +1211,8 @@ public class DiceCombatEvents {
             BlessingEnd.begin(wearer);
             com.merlinkitsune.astral_dice.research.ResearchCombat.startBlessing(wearer);
             BattleChipItem.onBlessing(wearer);
+        } else if (DiceCombatParticipants.isParticipant(holder)) {
+            BattleChipItem.onActorBlessing(holder);
         }
         ItemStack dice = findEquippedDie(holder);
         if (dice.isEmpty()) return;
@@ -1221,11 +1225,15 @@ public class DiceCombatEvents {
 
     @SubscribeEvent
     public static void onDiceBlessingExpired(MobEffectEvent.Expired event) {
-        if (!(event.getEntity() instanceof Player player)) return;
-        if (player.level().isClientSide()) return;
+        LivingEntity holder = event.getEntity();
+        if (holder.level().isClientSide()) return;
         MobEffectInstance effect = event.getEffectInstance();
         if (effect == null || effect.getEffect() == null
                 || effect.getEffect().value() != ModEffects.DICE_BLESSING.get()) {
+            return;
+        }
+        if (!(holder instanceof Player player)) {
+            if (DiceCombatParticipants.isParticipant(holder)) BattleChipItem.endBlessing(holder);
             return;
         }
         long remaining = blessingTicksLeft(player, effect);
@@ -1276,13 +1284,13 @@ public class DiceCombatEvents {
      * <p>两条减层的补写实现都必然「先 removeEffect 再 addEffect」(原版 {@code MobEffectInstance#update}
      * 只接受更高的 amplifier)⇒ 必然命中上述陷阱。范式同 {@code MarkManager#PENDING_DECAY}。
      */
-    private record PassiveDecay(Player player, boolean sherry, int expiredAmplifier) {
+    private record PassiveDecay(LivingEntity player, boolean sherry, int expiredAmplifier) {
     }
 
     private static final List<PassiveDecay> PASSIVE_DECAY_PENDING = new ArrayList<>();
 
     /** 同刻获得新层数时，先合入已经到期的效果剩下的层数。 */
-    public static int takePendingWeaknessRevealStacks(Player player) {
+    public static int takePendingWeaknessRevealStacks(LivingEntity player) {
         for (var it = PASSIVE_DECAY_PENDING.iterator(); it.hasNext();) {
             PassiveDecay decay = it.next();
             if (decay.player() == player && !decay.sherry()) {
@@ -1293,7 +1301,7 @@ public class DiceCombatEvents {
         return 0;
     }
 
-    public static void cancelWeaknessRevealDecay(Player player) {
+    public static void cancelWeaknessRevealDecay(LivingEntity player) {
         PASSIVE_DECAY_PENDING.removeIf(decay -> decay.player() == player && !decay.sherry());
     }
 
@@ -1304,7 +1312,7 @@ public class DiceCombatEvents {
      */
     @SubscribeEvent
     public static void onPassiveStackExpired(MobEffectEvent.Expired event) {
-        if (!(event.getEntity() instanceof Player player)) return;
+        LivingEntity player = event.getEntity();
         if (player.level().isClientSide()) return;
         MobEffectInstance effect = event.getEffectInstance();
         if (effect == null || effect.getEffect() == null) return;
@@ -1317,6 +1325,7 @@ public class DiceCombatEvents {
         } else {
             return;
         }
+        if (sherry && !(player instanceof Player)) return;
         PASSIVE_DECAY_PENDING.add(new PassiveDecay(player, sherry, effect.getAmplifier()));
     }
 
@@ -1327,13 +1336,13 @@ public class DiceCombatEvents {
         List<PassiveDecay> pending = new ArrayList<>(PASSIVE_DECAY_PENDING);
         PASSIVE_DECAY_PENDING.clear();
         for (PassiveDecay decay : pending) {
-            Player player = decay.player();
+            LivingEntity player = decay.player();
             if (player == null || player.isRemoved() || !player.isAlive()) continue;
             if (player.level().isClientSide()) continue;
             if (decay.sherry()) {
                 // 「推理时间」层数真值在附件:到期前层数 = amplifier + 1 ⇒ 新层数 = amplifier
                 com.merlinkitsune.astral_dice.item.sign.SherrySignItem
-                        .setLayers(player, decay.expiredAmplifier());
+                        .setLayers((Player) player, decay.expiredAmplifier());
             } else {
                 // 「精密技巧」层数真值 = 效果实例本身:还有剩余层数时按更低层数重施加
                 WeaknessRevealEffect.applyDecayed(player, decay.expiredAmplifier());
@@ -1397,7 +1406,7 @@ public class DiceCombatEvents {
         if (!target.hasEffect(ModEffects.WEAK_MARK)) return;
         if (isMeleeSettlementDamage(event.getSource(), target)) return;
         float multiplier = 1.10f;
-        if (event.getSource().getEntity() instanceof Player attacker2
+        if (event.getSource().getEntity() instanceof LivingEntity attacker2
                 && FateGuidanceCardItem.isFateGuidanceActive(attacker2)) {
             multiplier += 0.20f;
         }
@@ -1415,6 +1424,10 @@ public class DiceCombatEvents {
 
     // 检测玩家是否佩戴了七咒之戒(按物品 ID 识别,未安装该模组时返回 false)
     public static boolean hasEnigmaticCurse(Player player) {
+        return hasEnigmaticCurse((LivingEntity) player);
+    }
+
+    public static boolean hasEnigmaticCurse(LivingEntity player) {
         Item ring = BuiltInRegistries.ITEM.get(Identifier.parse(ENIGMATIC_CURSED_RING)).map(net.minecraft.core.Holder::value).orElse(Items.AIR);
         if (ring == Items.AIR) return false;
         var curios = CuriosApi.getCuriosInventory(player);
@@ -1423,6 +1436,10 @@ public class DiceCombatEvents {
 
     // 检测玩家是否手持指定神秘遗物+ 物品(如启示之证)
     public static boolean isHoldingEnigmaticItem(Player player, String itemId) {
+        return isHoldingEnigmaticItem((LivingEntity) player, itemId);
+    }
+
+    public static boolean isHoldingEnigmaticItem(LivingEntity player, String itemId) {
         Item item = BuiltInRegistries.ITEM.get(Identifier.parse(itemId)).map(net.minecraft.core.Holder::value).orElse(Items.AIR);
         if (item == Items.AIR) return false;
         return player.getMainHandItem().is(item) || player.getOffhandItem().is(item);
@@ -1449,7 +1466,7 @@ public class DiceCombatEvents {
         return entity != null && entity.getType().builtInRegistryHolder().is(DICE_COMBATANT_TYPES);
     }
 
-    private static boolean isEquipmentCombatant(LivingEntity entity) {
+    public static boolean isEquipmentCombatant(LivingEntity entity) {
         return entity instanceof Player || isTaggedDiceCombatant(entity)
                 || DiceCombatParticipants.isParticipant(entity);
     }
@@ -1521,8 +1538,7 @@ public class DiceCombatEvents {
                 : com.merlinkitsune.astral_dice.item.sign.Permissions.appeal(roller, raw,
                 () -> rawPlayerDie(die), r -> {
                     int adjusted = applyWeaknessRevealFloor(roller, r);
-                    return incoming instanceof Player opponent
-                            ? SensorChipItem.reduceTargetDice(opponent, roller, adjusted) : adjusted;
+                    return SensorChipItem.reduceTargetDice(incoming, roller, adjusted);
                 }, attack);
         if (attack != null) {
             var goals = attack.goals();
@@ -1537,7 +1553,7 @@ public class DiceCombatEvents {
         return result;
     }
 
-    private static int applyWeaknessRevealFloor(Player player, int roll) {
+    private static int applyWeaknessRevealFloor(LivingEntity player, int roll) {
         int stacks = WeaknessRevealEffect.getStacks(player);
         return stacks > 0 && MosesSignItem.isEquipped(player) ? Math.max(roll, WeaknessRevealEffect.minimumRoll(stacks)) : roll;
     }
@@ -1550,8 +1566,11 @@ public class DiceCombatEvents {
     private static int rollCombatDieFor(LivingEntity roller, ItemStack dieStack, LivingEntity opponent,
                                         boolean attackerSide, Consumer<Runnable> rollEffects) {
         int roll = rollDice(6);
-        return DiceCombatAbilities.applyRoll(
+        int adjusted = DiceCombatAbilities.applyRoll(
                 new DiceCombatAbilities.RollContext(roller, dieStack, opponent, attackerSide, 6, roll, rollEffects));
+        if (BattleChipItem.equipped(roller, ModItems.PSYCHEDELIC_SEAFOOD_SOUP_CHIP))
+            return BattleChipItem.soupFace(adjusted);
+        return applyWeaknessRevealFloor(roller, adjusted);
     }
 
     public static boolean isFirearmItem(ItemStack stack) {
@@ -1559,7 +1578,11 @@ public class DiceCombatEvents {
     }
 
     public static boolean isMeleeWeaponAttack(Player player) {
-        return isMeleeWeapon(player.getMainHandItem());
+        return isMeleeWeaponAttack((LivingEntity) player);
+    }
+
+    public static boolean isMeleeWeaponAttack(LivingEntity holder) {
+        return holder != null && isMeleeWeapon(holder.getMainHandItem());
     }
 
     private static boolean isMeleeWeapon(ItemStack held) {
@@ -1617,6 +1640,13 @@ public class DiceCombatEvents {
     }
 
     /** No incidental hits on neutral bystanders. A valid direct hit may include the original target. */
+    static boolean isSplashTarget(LivingEntity target, LivingEntity caster, LivingEntity direct) {
+        if (caster instanceof Player player) return isSplashTarget(target, player, direct);
+        if (!com.merlinkitsune.astral_dice.apiimpl.ActorTargets.mayDamage(caster, target)) return false;
+        return PartyRelations.principalId(target) == null ? isBlessingTarget(target, caster)
+                : target == direct || PartyRelations.isHostileTo(caster, target);
+    }
+
     static boolean isSplashTarget(LivingEntity target, Player caster, LivingEntity direct) {
         if (!target.isAlive() || target.isSpectator() || target == caster) return false;
         java.util.UUID ownerId = PartyRelations.principalId(target);
@@ -1748,7 +1778,7 @@ public class DiceCombatEvents {
     }
 
     /** 反击也有进攻骰。只派发闪避收益，不递归触发另一次反击。 */
-    static void dodgeLockedCounter(Player defender, Player attacker, DamageSource source) {
+    static void dodgeLockedCounter(LivingEntity defender, LivingEntity attacker, DamageSource source) {
         DefenseCards.redeem(defender, findEquippedDie(defender));
         com.merlinkitsune.astral_dice.item.chip.SensorChipItem.onDodgeSuccess(defender, source);
         BattleChipItem.onDodge(defender);
@@ -1761,7 +1791,13 @@ public class DiceCombatEvents {
         // BufferShieldChipItem.onHurt 在"被闪避的那一击"上依然会触发。上移到最前置处后,
         // 取消会跳过整段伤害处理,故在此显式补发一次(取消后伤害阶段不再派发 → 不会重复触发)。
         // 注:此处传入的是减伤前原始值;两个钩子实现都不读取该数值(仅用于"是否受击"判定)。
-        if (!target.level().isClientSide() && target instanceof Player player) {
+        if (target.level().isClientSide()) return;
+        if (!(target instanceof Player) && DiceCombatParticipants.isParticipant(target) && !isInCounterChain()) {
+            SensorChipItem.onDodgeSuccess(target, source);
+            BattleChipItem.onDodge(target);
+            if (source.getEntity() instanceof LivingEntity attacker) SignHookDispatcher.fireDodgeCounter(target, attacker);
+        }
+        if (target instanceof Player player) {
             SignHookDispatcher.fireHurtHooks(player, source, amount);
             com.merlinkitsune.astral_dice.item.chip.BufferShieldChipItem.onHurt(player, source, amount);
             if (!isInCounterChain()) {
@@ -1787,13 +1823,13 @@ public class DiceCombatEvents {
     /** Cooldown-window hits call this only after vanilla admits the adjusted damage. */
     public static void tryDiceBattleEvasion(LivingEntity target, DamageSource source, float amount, Runnable cancelDamage) {
         if (target.level().isClientSide() || amount <= 0.0F) return;
-        if (target instanceof Player player && NewSignEvents.hasDamageImmunity(player)) return;
+        if (NewSignEvents.hasDamageImmunity(target)) return;
         var hit = damageHit(source, target);
         if (!hit.isDiceBattle() || !hit.beginEvasionCheck()) return;
 
         LivingEntity attacker = hit.meleeAttacker();
-        if (target instanceof Player defender && MosesSignItem.locksRoll(defender, attacker)) hit.lockAttackRoll();
-        if (attacker instanceof Player player && MosesSignItem.locksRoll(player, target)) hit.lockDefenseRoll();
+        if (MosesSignItem.locksRoll(target, attacker)) hit.lockAttackRoll();
+        if (MosesSignItem.locksRoll(attacker, target)) hit.lockDefenseRoll();
 
         boolean attackLocked = hit.isAttackRollLocked();
         ItemStack defenderDie = hit.defenderUsesEquipment() ? findEquippedDie(target) : ItemStack.EMPTY;
@@ -1806,23 +1842,27 @@ public class DiceCombatEvents {
 
         // 闪避反击刚兑换的层数从下一次受击起才能使用。
         GeminiSkill.interruptSoup(attacker);
-        boolean counterReady = attackLocked && target instanceof Player p && CounterStateManager.ready(p);
+        boolean counterReady = attackLocked && (target instanceof Player || DiceCombatParticipants.isParticipant(target))
+                && CounterStateManager.ready(target);
         cancelDamage.run();
         if (dodgeCards > 0) DefenseCards.redeem(target, defenderDie);
         onDodgedAttack(target, source, amount);
         hit.commitRollEffects();
-        if (counterReady && target instanceof Player defender) Counterattack.onBrokenDodge(defender, attacker);
+        if (counterReady) Counterattack.onBrokenDodge(target, attacker);
     }
 
     @SubscribeEvent(priority = EventPriority.NORMAL)
     public static void onCounterHit(LivingDamageEvent.Pre event) {
-        if (!(event.getEntity() instanceof Player player) || player.level().isClientSide() || isInCounterChain()) return;
+        LivingEntity player = event.getEntity();
+        if (player.level().isClientSide() || isInCounterChain()
+                || !(player instanceof Player) && (!DiceCombatParticipants.isParticipant(player)
+                || !CurioSlotUtil.hasDiceEquipped(player))) return;
         if (((DamageRuleRegistry.HitStorage) event.getContainer()).astralDice$wasFullyBlockedByShield()) return;
         DamageSource source = event.getSource();
         Counterattack.onHurt(player, source, damageHit(source, player));
     }
 
-    static double counterDefensePower(Player player, LivingEntity target, DiceCombatContext ctx, CombatStatContext stats) {
+    static double counterDefensePower(LivingEntity player, LivingEntity target, DiceCombatContext ctx, CombatStatContext stats) {
         boolean equipment = isEquipmentCombatant(target);
         ItemStack die = findEquippedDefenseDie(target, equipment).copy();
         int roll = MosesSignItem.locksRoll(player, target) ? 0
@@ -1831,7 +1871,7 @@ public class DiceCombatEvents {
                 die, combatEnhancement(die));
     }
 
-    static void dealCounterDamage(ServerLevel level, Player player, LivingEntity target, DamageSource source, float damage) {
+    static void dealCounterDamage(ServerLevel level, LivingEntity player, LivingEntity target, DamageSource source, float damage) {
         target.hurtServer(level, source, damage);
         if (player instanceof net.minecraft.server.level.ServerPlayer sp) {
             ActionBars.notice(sp, "msg.astral_dice.ren_counter_fired");
@@ -1848,9 +1888,16 @@ public class DiceCombatEvents {
         return Counterattack.beforeRolls(player);
     }
 
-    static DiceCombatContext counterContext(Player player, LivingEntity target, boolean display) {
+    static double counterBase(LivingEntity actor) {
+        if (actor instanceof Player player) return DiceCombatModifiers.playerBaseAttackDamage(player);
+        var attack = DiceCombatModifiers.diceAttackAttribute(actor, actor.getAttribute(Attributes.ATTACK_DAMAGE));
+        return com.merlinkitsune.starengine.combat.TargetBattleStats.baseAttack(actor) + attack.base() + attack.astral();
+    }
+
+    static DiceCombatContext counterContext(LivingEntity player, LivingEntity target, boolean display) {
         int raw = display ? 0 : rollDice(6);
-        int roll = display ? 0 : BattleChipItem.counterFace(player, raw, applyWeaknessRevealFloor(player, raw));
+        int roll = display ? 0 : BattleChipItem.counterFace(player, raw,
+                applyWeaknessRevealFloor(player, raw));
         ItemStack die = findCombatDie(player);
         WeaponEnhancement enhancement = combatEnhancement(die);
         if (enhancement == null) enhancement = WeaponEnhancement.EMPTY;
@@ -1868,7 +1915,7 @@ public class DiceCombatEvents {
     // 第四诅咒按神秘遗物配置折算进攻骰点和攻击牌点数，默认减少 40%。
     // 启示之证减轻 20 个百分点。护法爆发、倒转之启和恩惠之典完全免疫。
     // 骰点和牌点按同一个倍率折算，结算时在各自阶段加入。
-    static double dicePointMultiplier(Player player) {
+    static double dicePointMultiplier(LivingEntity player) {
         if (!hasEnigmaticCurse(player)) return 1.0;
         if (player.hasEffect(ModEffects.MISAKI_BURST)
                 || isHoldingEnigmaticItem(player, ENIGMATIC_TWIST)

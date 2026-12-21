@@ -24,19 +24,31 @@ public final class TokenLedger {
     // A fund remembers who was already a member when the original contributor left.
     // Later arrivals can spend it for skills, but cannot cash it out by disbanding.
     static class Share {
-        int free, frozen, held; // held is scoped to a synchronous card use, never persisted
+        int free, frozen;
+        // Reservations move with the share. Track which part would have been frozen if
+        // credited immediately, so a later purchase cannot thaw a pending refund.
+        int held, heldFrozen;
+        int occupied() { return held - heldFrozen; }
         int total() { return free + frozen; }
         int move(int limit, boolean freeze) {
             int n = Math.min(limit, freeze ? free : frozen);
             free += freeze ? -n : n;
             frozen += freeze ? n : -n;
-            return limit - n;
+            int deferred = Math.min(limit - n, freeze ? occupied() : heldFrozen);
+            heldFrozen += freeze ? deferred : -deferred;
+            return limit - n - deferred;
         }
     }
     static final class Fund extends Share {
         final Set<UUID> eligible;
+        Distribution retired; // only assigned when disbanding with a pending reservation
         Fund(Collection<UUID> members) { eligible = new LinkedHashSet<>(members); }
     }
+    // All shares with the same eligible roster must round together, including late refunds.
+    private static final class Distribution {
+        int pendingFunds, residue;
+    }
+
     public record Dragon(int scales, String previous, String pending, boolean paidRound) {
         public static final Dragon EMPTY = new Dragon(0, "", "", false);
     }
@@ -46,6 +58,8 @@ public final class TokenLedger {
         boolean wearing;
         boolean active = true, passive = true;
         int equipment;
+        int companionBudget;
+        boolean companionBusy; // one synchronous operation per owner, never persisted
         long joined, generation, exchange;
         final Map<String, Long> clocks = new HashMap<>();
     }
@@ -57,11 +71,26 @@ public final class TokenLedger {
 
     // Space occupied by an in-flight payment is not a real vacancy until that payment commits.
     // All uses are synchronous on the server thread. Preserve the original order of incoming rewards.
-    private static final class Pending {
-        int held;
-        final Deque<UUID> rewards = new ArrayDeque<>();
+    private record Reward(UUID owner, boolean companion) {}
+    private final Deque<Reward> pending = new ArrayDeque<>();
+    private final Map<UUID, Group> changedGroups = new HashMap<>();
+    private int reservations;
+
+    /** A roster snapshot stops identifying a wallet when a synchronous event adds or removes a member. */
+    private void changed(Group group) {
+        if (reservations != 0) for (UUID member : group.members) changedGroups.put(member, group);
     }
-    private final Map<Group, Pending> pending = new HashMap<>();
+
+    private int reserved(Group group) {
+        if (reservations == 0) return 0;
+        int count = 0;
+        for (UUID user : group.members) {
+            Account account = accounts.get(user);
+            if (account != null) count += account.occupied();
+        }
+        for (Fund fund : funds(group)) count += fund.occupied();
+        return count;
+    }
 
     void attach(Runnable callback) {
         dirty = callback;
@@ -137,11 +166,8 @@ public final class TokenLedger {
         if (wearing(user) == present) return;
         account(user).wearing = present;
         resize(group, present);
-        if (present) admitPending(group);
-        else if (!pending.isEmpty()) {
-            Pending action = pending.get(group);
-            if (action != null) action.rewards.removeIf(user::equals);
-        }
+        if (!present) pending.removeIf(reward -> !reward.companion && user.equals(reward.owner));
+        settle(group, false);
         dirty.run();
     }
 
@@ -149,13 +175,14 @@ public final class TokenLedger {
     private void resize(Group group, boolean grew) {
         if (group.members.isEmpty()) return;
         Balance state = balance(group, group.members.get(0));
-        boolean freeze = state.available > state.capacity;
-        if (!freeze && (!grew || state.frozen == 0)) return;
-        int rest = Math.abs(state.available - state.capacity);
+        int occupied = state.available + reserved(group);
+        boolean freeze = occupied > state.capacity;
+        if (!freeze && (!grew || state.frozen == 0 && reservations == 0)) return;
+        int rest = Math.abs(occupied - state.capacity);
         var order = new ArrayList<Account>();
         for (UUID member : group.members) {
             Account a = accounts.get(member);
-            if (a != null && a.total() > 0) order.add(a);
+            if (a != null && (a.total() > 0 || a.held > 0)) order.add(a);
         }
         order.sort(Comparator.comparingLong(a -> a.joined));
         if (freeze) Collections.reverse(order);
@@ -165,15 +192,20 @@ public final class TokenLedger {
 
     /** The member list already includes the entrant. Their carried balance is admitted last. */
     public void join(Group group, UUID user) {
+        changed(group);
         Account a = account(user);
-        int incoming = a.total();
-        a.free = a.frozen = 0;
+        int incoming = a.total(), held = a.held;
+        a.free = a.frozen = a.held = a.heldFrozen = 0;
         a.joined = ++sequence;
         a.generation++;
         if (a.wearing) resize(group, true);
         Balance others = balance(group, user);
-        a.free = Math.min(incoming, Math.max(0, others.capacity - others.available));
+        int room = Math.max(0, others.capacity - others.available - reserved(group));
+        a.held = held;
+        a.heldFrozen = Math.max(0, held - room);
+        a.free = Math.min(incoming, room - a.occupied());
         a.frozen = incoming - a.free;
+        settle(group, false);
         // Carry a running cooldown into the new pool. It cannot disappear on leave.
         if (others.exchangeUntil > 0)
             for (UUID member : group.members) account(member).exchange = others.exchangeUntil;
@@ -181,7 +213,8 @@ public final class TokenLedger {
     }
 
     private static int split(Account a) {
-        int take = Math.min(a.total(), CAPACITY);
+        // If a foreign callback changes parties, leave room for a pending refund on this exact share.
+        int take = Math.min(a.total(), Math.max(0, CAPACITY - a.held));
         int first = Math.min(a.frozen, take);
         a.frozen -= first;
         a.free -= take - first;
@@ -193,9 +226,13 @@ public final class TokenLedger {
     private static void personal(Account a, int take) {
         a.free = a.wearing ? take : 0;
         a.frozen = a.wearing ? 0 : take;
+        a.heldFrozen = a.wearing ? 0 : a.held;
     }
 
     public void leave(Group after, UUID user) {
+        changed(after);
+        changed(Group.solo(user));
+        pending.removeIf(r -> r.owner.equals(user));
         Account a = account(user);
         int take = split(a);
         for (Fund f : funds(after)) f.eligible.remove(user);
@@ -211,14 +248,26 @@ public final class TokenLedger {
             lost.frozen += a.frozen;
         }
         personal(a, take);
-        resize(after, false);
+        // Admit rewards into vacancies caused by leaving, then retire any that
+        // no longer correspond to a reservation in this wallet.
+        settle(after, true);
         dirty.run();
     }
 
     /** Returns any indivisible or capacity-limited residue, never payable to the leader alone. */
     public int disband(Group before) {
+        if (reservations != 0) for (UUID member : before.members) changed(Group.solo(member));
+        pending.removeIf(r -> before.members.contains(r.owner));
         Map<Set<UUID>, Integer> distribute = new LinkedHashMap<>();
-        for (Fund f : funds(before)) distribute.merge(f.eligible, f.total(), Integer::sum);
+        Map<Set<UUID>, Distribution> waiting = new HashMap<>();
+        for (Fund f : funds(before)) {
+            distribute.merge(f.eligible, f.total(), Integer::sum);
+            if (f.held > 0) {
+                f.retired = waiting.computeIfAbsent(f.eligible, ignored -> new Distribution());
+                f.retired.pendingFunds++;
+                f.free = f.frozen = 0;
+            }
+        }
         pools.remove(before.id);
         Set<UUID> roster = Set.copyOf(before.members);
         for (UUID member : before.members) {
@@ -232,10 +281,15 @@ public final class TokenLedger {
             Set<UUID> members = entry.getKey();
             int amount = entry.getValue();
             int slice = members.isEmpty() ? 0 : amount / members.size();
+            Distribution deferred = waiting.get(members);
+            if (deferred != null && !members.isEmpty()) {
+                deferred.residue = amount % members.size();
+                amount -= deferred.residue;
+            }
             for (UUID member : members) {
                 if (!roster.contains(member)) continue;
                 Account a = account(member);
-                int given = Math.min(slice, CAPACITY - a.total());
+                int given = Math.min(slice, Math.max(0, CAPACITY - a.total() - a.held));
                 personal(a, a.total() + given);
                 amount -= given;
             }
@@ -248,29 +302,81 @@ public final class TokenLedger {
     // A second payment can make space before the outer use finishes. Give that space to
     // earlier rewards first so a rollback cannot transfer their ownership to a later earner.
     private void admitPending(Group group) {
-        if (pending.isEmpty()) return;
-        Pending action = pending.get(group);
-        if (action == null || action.rewards.isEmpty()) return;
-        Balance b = balance(group, action.rewards.getFirst());
-        int space = b.capacity - b.available - action.held;
-        while (space > 0 && !action.rewards.isEmpty()) {
-            UUID user = action.rewards.removeFirst();
-            if (!wearing(user)) continue;
-            account(user).free++;
+        if (pending.isEmpty() || group.members.isEmpty()) return;
+        Balance b = balance(group, group.members.get(0));
+        int space = b.capacity - b.available - reserved(group);
+        for (var it = pending.iterator(); space > 0 && it.hasNext();) {
+            Reward reward = it.next();
+            if (!group.members.contains(reward.owner)) continue;
+            it.remove();
+            if (!reward.companion && !wearing(reward.owner)) continue;
+            account(reward.owner).free++;
             space--;
         }
     }
 
-    public int credit(Group group, UUID user, int requested) {
-        if (requested <= 0 || !wearing(user)) return 0;
-        Balance b = balance(group, user);
-        Pending action = pending.isEmpty() ? null : pending.get(group);
-        int space = b.capacity - b.available - (action == null ? 0 : action.held);
-        int granted = Math.min(requested, Math.max(0, space));
-        if (action != null) {
-            int wait = Math.min(requested - granted, action.held - action.rewards.size());
-            for (int i = 0; i < wait; i++) action.rewards.addLast(user);
+    private void settle(Group group, boolean refund) {
+        if (refund) resize(group, false);
+        if (pending.isEmpty()) return;
+        admitPending(group);
+        int remaining = reserved(group);
+        for (var it = pending.iterator(); it.hasNext();) {
+            if (group.members.contains(it.next().owner) && remaining-- <= 0) it.remove();
         }
+    }
+
+    /** Returned pooled shares still belong to their original eligible members, even after disbanding. */
+    private void settleRetired(Fund fund) {
+        if (fund.held > 0 || fund.eligible.isEmpty()) return;
+        Distribution deferred = fund.retired;
+        deferred.residue += fund.total();
+        fund.free = fund.frozen = 0;
+        if (--deferred.pendingFunds != 0) return;
+        int slice = deferred.residue / fund.eligible.size();
+        for (UUID member : fund.eligible) {
+            Account a = account(member);
+            int given = Math.min(slice, Math.max(0, CAPACITY - a.total() - a.held));
+            if (given == 0) continue;
+            // Admit this late arrival last, just like join(). A full new team keeps all of its
+            // existing free shares, even if the refund recipient joined before the other members.
+            Group current = changedGroups.getOrDefault(member, Group.solo(member));
+            int free = Math.min(given, creditRoom(current, balance(current, member)).immediate);
+            a.free += free;
+            a.frozen += given - free;
+        }
+    }
+
+    public int credit(Group group, UUID user, int requested) {
+        return credit(group, user, requested, false);
+    }
+
+    /** Only the actor must qualify for earning. The owner still contributes exactly their own capacity. */
+    int companionCredit(Group group, UUID user, int requested) {
+        return credit(group, user, requested, true);
+    }
+
+    private record Room(int immediate, int deferred) {}
+
+    private Room creditRoom(Group group, Balance balance) {
+        int vacant = Math.max(0, balance.capacity - balance.available);
+        int immediate = Math.max(0, vacant - reserved(group));
+        int deferred = vacant - immediate;
+        for (Reward reward : pending) if (group.members.contains(reward.owner)) deferred--;
+        return new Room(immediate, Math.max(0, deferred));
+    }
+
+    boolean canCredit(Group group, Balance balance) {
+        Room room = creditRoom(group, balance);
+        return room.immediate > 0 || room.deferred > 0;
+    }
+
+    private int credit(Group group, UUID user, int requested, boolean companion) {
+        if (requested <= 0 || !group.members.contains(user) || !companion && !wearing(user)) return 0;
+        Room room = creditRoom(group, balance(group, user));
+        int granted = Math.min(requested, room.immediate);
+        // Only real, unclaimed reservations can defer earnings until the synchronous callback returns.
+        int wait = Math.min(requested - granted, room.deferred);
+        for (int i = 0; i < wait; i++) pending.addLast(new Reward(user, companion));
         if (granted <= 0) return 0;
         account(user).free += granted;
         dirty.run();
@@ -311,7 +417,10 @@ public final class TokenLedger {
         private final Group group;
         private final Map<Share, Integer> amounts = new IdentityHashMap<>();
         private boolean closed;
-        private Reservation(Group group) { this.group = group; }
+        private Reservation(Group group) {
+            this.group = group;
+            reservations++;
+        }
 
         public void commit() { finish(true); }
         @Override public void close() { finish(false); }
@@ -320,15 +429,33 @@ public final class TokenLedger {
             if (closed) return;
             closed = true;
             amounts.forEach((share, amount) -> {
+                // Split a partially frozen reservation by outcome, independently of close order.
+                // A successful payment consumes its spendable portion first. A rollback
+                // restores the frozen portion first, and never spends a frozen refund twice.
+                int frozen = commit ? Math.max(0, amount - share.occupied()) : Math.min(share.heldFrozen, amount);
                 share.held -= amount;
-                if (!commit) share.free += amount;
+                share.heldFrozen -= frozen;
+                if (!commit) {
+                    share.frozen += frozen;
+                    share.free += amount - frozen;
+                }
             });
-            Pending action = pending.get(group);
-            action.held -= ACTIVE_COST;
-            if (!commit) resize(group, false);
-            admitPending(group);
-            while (action.rewards.size() > action.held) action.rewards.removeLast();
-            if (action.held == 0) pending.remove(group);
+            for (Share share : amounts.keySet()) {
+                if (share instanceof Fund fund && fund.retired != null) settleRetired(fund);
+            }
+            if (changedGroups.isEmpty()) {
+                settle(group, !commit);
+            } else {
+                // Several departures can replace every original member while a reservation
+                // is open. The remaining wallet still owns its deferred rewards.
+                var current = new LinkedHashSet<>(changedGroups.values());
+                for (UUID member : group.members) current.add(changedGroups.getOrDefault(member, group));
+                for (Group actual : current) settle(actual, true);
+            }
+            if (--reservations == 0) {
+                changedGroups.clear();
+                pending.clear();
+            }
             var pool = pools.get(group.id);
             if (pool != null) {
                 pool.removeIf(f -> f.total() == 0 && f.held == 0);
@@ -342,8 +469,53 @@ public final class TokenLedger {
         if (!canPay(group, user, true, now, 0)) return null;
         var hold = new Reservation(group);
         debit(group, user, ACTIVE_COST, hold);
-        pending.computeIfAbsent(group, ignored -> new Pending()).held += ACTIVE_COST;
         return hold;
+    }
+
+    int companionBudget(UUID user) { return account(user).companionBudget; }
+
+    void companionBudget(UUID user, int remaining) {
+        if (remaining < 0) throw new IllegalArgumentException("Negative Token budget");
+        Account owner = account(user);
+        if (owner.companionBusy) throw new IllegalStateException("An enhancement is already pending");
+        if (remaining != owner.companionBudget) {
+            owner.companionBudget = remaining;
+            dirty.run();
+        }
+    }
+
+    boolean canEnhanceCompanion(Group group, UUID user, boolean active, long now) {
+        if (!group.members.contains(user)) return false;
+        Account owner = account(user);
+        int cost = active ? ACTIVE_COST : PASSIVE_COST;
+        if (owner.companionBusy || owner.free < cost || owner.companionBudget < cost) return false;
+        return active || now >= clock(user, "companionEnhance") && balance(group, user).available - cost >= RESERVE;
+    }
+
+    /** Exact payer only. No pooled funds, apportionment, frozen shares or projected earnings. */
+    boolean enhanceCompanion(Group group, UUID user, boolean active, long now,
+                             java.util.function.BooleanSupplier effect, java.util.function.Supplier<Group> current) {
+        if (!canEnhanceCompanion(group, user, active, now)) return false;
+        Account owner = account(user);
+        int cost = active ? ACTIVE_COST : PASSIVE_COST;
+        owner.companionBusy = true;
+        owner.companionBudget -= cost;
+        boolean paid = false;
+        try (var hold = new Reservation(group)) {
+            take(owner, cost, hold);
+            // Effects can replace the actor (e.g. cross-dimension teleport). A successful callback
+            // commits the original payer, even if the old entity can no longer be resolved.
+            if (!effect.getAsBoolean()) return false;
+            hold.commit();
+            paid = true;
+            if (!active) setClock(user, "companionEnhance", now + PASSIVE_INTERVAL);
+            return true;
+        } finally {
+            owner.companionBusy = false;
+            if (!paid) owner.companionBudget += cost;
+            Group actual = current.get();
+            if (!group.equals(actual)) resize(actual, false);
+        }
     }
 
     private static void take(Share share, int amount, Reservation hold) {

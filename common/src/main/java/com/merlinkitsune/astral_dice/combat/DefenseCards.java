@@ -39,8 +39,9 @@ final class DefenseCards {
     }
 
     static void redeem(LivingEntity defender, ItemStack die) {
-        if (!(defender instanceof Player player) || die.isEmpty() || player.level().isClientSide()
-                || !player.isAlive() || CounterStateManager.charges(player) == Integer.MAX_VALUE) return;
+        if (die.isEmpty() || defender.level().isClientSide() || !defender.isAlive()
+                || !(defender instanceof Player) && !DiceCombatParticipants.isParticipant(defender)
+                || CounterStateManager.charges(defender) == Integer.MAX_VALUE) return;
         var loadout = DiceLoadoutAccess.enhancement(die);
         var cards = loadout.appliedStones();
         for (int i = 0; i < cards.size(); i++) {
@@ -48,9 +49,9 @@ final class DefenseCards {
             if (!CardRegistry.DODGE_COUNTER_TYPE.equals(card.type()) || card.uses() <= 0) continue;
             var remaining = new ArrayList<>(cards);
             remaining.remove(i);
-            update(die, loadout, remaining, MisakiSignItem.effectiveCost(player, card.type()));
-            CounterStateManager.grant(player, 1);
-            Adv.award(player, "n26");
+            update(die, loadout, remaining, MisakiSignItem.effectiveCost(defender, card.type()));
+            CounterStateManager.grantEntity(defender, 1);
+            if (defender instanceof Player player) Adv.award(player, "n26");
             return;
         }
     }

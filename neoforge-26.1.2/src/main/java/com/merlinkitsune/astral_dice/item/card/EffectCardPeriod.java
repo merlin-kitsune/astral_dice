@@ -165,7 +165,7 @@ public final class EffectCardPeriod {
             public int amount() { return BattleChipItem.STAFF_PLAYS; }
         });
         // 临时加成按当前效果和本轮标记计算。
-        registerTemporarySource(p -> p.hasEffect(ModEffects.FATE_GUIDANCE));     // 命运的指引效果(存在即 +1,覆盖式,不累计)
+        registerTemporarySource(EffectCardPeriod::fateExtraPlay);     // 命运的指引效果(存在即 +1,覆盖式,不累计)
         registerTemporarySource(p -> ModAttachments.isCandyChipPlayBonusActive(p)); // 可口糖果:满血使用效果牌触发(每轮一次)
         registerTemporarySource(p -> ModAttachments.isSatellitePlayBonusActive(p)); // 探天卫星:使用轨道炮后触发(每 1:00 一次)
         // 立牌主动技能的一次性 +1 不再注册为"来源"(它是一次性授予、不是可由谓词反复判定的状态),
@@ -180,6 +180,10 @@ public final class EffectCardPeriod {
         registerEffectPendingSource(ModEffects.KING_POWER);
         registerEffectPendingSource(ModEffects.BERSERK);
         registerEffectPendingSource(ModEffects.UNWAVERING);
+    }
+
+    static boolean fateExtraPlay(net.minecraft.world.entity.LivingEntity holder) {
+        return holder.hasEffect(ModEffects.FATE_GUIDANCE);
     }
 
     /** 下次出牌启动的公共冷却时长，单位为 tick。 */

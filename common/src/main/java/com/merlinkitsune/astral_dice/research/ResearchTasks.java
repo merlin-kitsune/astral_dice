@@ -43,6 +43,7 @@ public final class ResearchTasks {
 
     public static void crafted(ServerPlayer player, ItemStack result) {
         if (result.isEmpty()) return;
+        AddonResearch.INSTANCE.crafted(player, result);
         for (ResearchTopic t : ResearchTopic.ALL) {
             if (!t.costs.get(0).matches(result)) continue;
             Project p = active(player, t);

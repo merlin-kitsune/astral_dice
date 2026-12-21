@@ -3,6 +3,7 @@ package com.merlinkitsune.astral_dice.item.chip;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import com.merlinkitsune.starengine.item.CuriosCompat;
 import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.type.inventory.ICurioStacksHandler;
 
@@ -24,15 +25,16 @@ public final class ChipEquip {
     }
 
     public static boolean isEquipped(LivingEntity entity, Supplier<? extends Item> item) {
-        if (entity == null || item == null) return false;
-        Item target = item.get();
-        if (target == null) return false;
-        for (ItemStack stack : equippedChips(entity)) {
-            if (stack.is(target)) return true;
-        }
-        return false;
+        return entity != null && item != null && active(entity, item.get());
     }
 
+    static boolean active(LivingEntity entity, Item target) {
+        return target != null && CuriosCompat.getCuriosInventory(entity)
+                .flatMap(handler -> handler.findFirstCurio(stack -> stack.is(target) && CompanionChips.usable(entity, stack)))
+                .isPresent();
+    }
+
+    // Physical ownership also includes temporarily suspended equipment (shop duplicate checks).
     public static List<ItemStack> equippedChips(LivingEntity entity) {
         if (entity == null) return List.of();
         List<ItemStack> result = new ArrayList<>();

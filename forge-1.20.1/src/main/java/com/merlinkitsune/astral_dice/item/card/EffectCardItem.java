@@ -31,9 +31,9 @@ public class EffectCardItem extends StackingEffectCardItem {
     }
 
     @Override
-    protected boolean tryApplyEffect(Level level, Player user, LivingEntity applyTo, ItemStack stack) {
-        if (!super.tryApplyEffect(level, user, applyTo, stack)) return false;
-        user.hurt(ModDamageTypes.selfDamage(level, user), 4.0F);
+    boolean applyStack(Level level, LivingEntity user, LivingEntity applyTo, ItemStack stack) {
+        if (!super.applyStack(level, user, applyTo, stack)) return false;
+        CardSettlement.after("king power self-damage", () -> user.hurt(ModDamageTypes.selfDamage(level, user), 4.0F));
         return true;
     }
 }

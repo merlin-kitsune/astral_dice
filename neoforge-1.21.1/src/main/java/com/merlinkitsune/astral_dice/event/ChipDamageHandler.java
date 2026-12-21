@@ -73,12 +73,10 @@ public final class ChipDamageHandler {
         // 石中剑-精良:非玩家骰战参与者(如车万女仆)同样享受「圣剑守护」的固定 -2
         if (!(entity instanceof Player)) {
             if (com.merlinkitsune.astral_dice.combat.DiceCombatParticipants.isParticipant(entity)
-                    && entity.hasEffect(ModEffects.HOLY_SWORD_GUARD)) {
-                boolean unreducible = !DamageRuleRegistry.allowsBuiltinReduction(event.getSource());
-                if (!unreducible) {
-                    float current = event.getNewDamage();
-                    event.setNewDamage(Math.max(0.0F, current - HOLY_SWORD_REDUCTION));
-                }
+                    && DamageRuleRegistry.allowsBuiltinReduction(event.getSource())) {
+                float cut = BattleChipItem.snakeReduction(entity);
+                if (entity.hasEffect(ModEffects.HOLY_SWORD_GUARD)) cut += HOLY_SWORD_REDUCTION;
+                if (cut > 0.0F) event.setNewDamage(Math.max(0.0F, event.getNewDamage() - cut));
             }
             return;
         }

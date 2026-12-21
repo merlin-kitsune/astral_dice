@@ -58,7 +58,7 @@ public final class DamageCardFxScheduler {
     private static final class Pending {
         private final Kind kind;
         private final ServerLevel level;
-        private final ServerPlayer caster;
+        private final LivingEntity caster;
         private final LivingEntity target;
         private final DamageSource damageSource;
         private final long startTick;
@@ -66,7 +66,7 @@ public final class DamageCardFxScheduler {
         private double brickY;
         private int elapsed;
 
-        private Pending(Kind kind, ServerLevel level, ServerPlayer caster, LivingEntity target, ItemStack card) {
+        private Pending(Kind kind, ServerLevel level, LivingEntity caster, LivingEntity target, ItemStack card) {
             this.kind = kind;
             this.level = level;
             this.caster = caster;
@@ -95,6 +95,10 @@ public final class DamageCardFxScheduler {
      * @return 是否成功登记
      */
     public static boolean launch(Kind kind, ServerLevel level, ServerPlayer caster, LivingEntity target, ItemStack card) {
+        return launch(kind, level, (LivingEntity) caster, target, card);
+    }
+
+    public static boolean launch(Kind kind, ServerLevel level, LivingEntity caster, LivingEntity target, ItemStack card) {
         if (kind == null || level == null || caster == null || target == null) return false;
         if (!target.isAlive() || target.level() != level) return false;
 
@@ -152,7 +156,9 @@ public final class DamageCardFxScheduler {
     }
 
     private static boolean targetUsable(Pending p) {
-        return p.target != null && !p.target.isRemoved() && p.target.isAlive() && p.target.level() == p.level;
+        return p.target != null && !p.target.isRemoved() && p.target.isAlive() && p.target.level() == p.level
+                && (p.caster instanceof ServerPlayer
+                || com.merlinkitsune.astral_dice.apiimpl.ActorTargets.delayedHit(p.caster, p.target));
     }
 
     private static void resolveBeamHit(Pending p) {

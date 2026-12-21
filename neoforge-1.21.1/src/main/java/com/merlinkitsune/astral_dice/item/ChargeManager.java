@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.item;
 
+import com.merlinkitsune.astral_dice.item.chip.CompanionChips;
 import com.merlinkitsune.astral_dice.component.AstralGameplayConstants;
 import com.merlinkitsune.astral_dice.effect.ChargeEffect;
 import com.merlinkitsune.astral_dice.item.card.EffectCardPeriod;
@@ -63,7 +64,7 @@ public final class ChargeManager {
     public static boolean isChargeChipEquipped(Player player) {
         if (player == null) return false;
         // 饰品遍历收敛到 CurioSlotUtil(各线 Curios 入口不同,统一在那里处理)
-        return CurioSlotUtil.hasAnyCurioMatching(player, s -> isChargeChipItem(s.getItem()));
+        return CurioSlotUtil.hasAnyCurioMatching(player, s -> isChargeChipItem(s.getItem()) && CompanionChips.usable(player, s));
     }
 
     public static int getStacks(Player player) {
@@ -126,7 +127,11 @@ public final class ChargeManager {
 
     /** 充能只限制本次效果牌冷却的上限，不延长更短的冷却。 */
     public static long effectCardCooldownTicks(Player player, long baseTicks) {
-        if (baseTicks <= 1 || !hasCharge(player)) return baseTicks;
+        return effectCardCooldownTicks((net.minecraft.world.entity.LivingEntity) player, baseTicks);
+    }
+
+    public static long effectCardCooldownTicks(net.minecraft.world.entity.LivingEntity actor, long baseTicks) {
+        if (baseTicks <= 1 || ChargeEffect.getStacks(actor) <= 0) return baseTicks;
         return Math.min(baseTicks, EffectCardPeriod.CHARGE_COOLDOWN_CAP_SECONDS * 20L);
     }
 

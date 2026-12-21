@@ -31,8 +31,10 @@ public final class PackService implements PackAccess {
 
     // Coalesce script writes until the next server tick. A script-only reload has no datapack sync.
     public static void flush(net.minecraft.server.MinecraftServer server) {
-        if (!PENDING.get() || !PENDING.getAndSet(false)) return;
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) ChipResearch.refresh(player);
+        if (PENDING.get() && PENDING.getAndSet(false)) {
+            for (ServerPlayer player : server.getPlayerList().getPlayers()) ChipResearch.refresh(player);
+        }
+        com.merlinkitsune.astral_dice.research.ResearchService.INSTANCE.flush(server);
     }
 
     @Override public void clearOverrides() {

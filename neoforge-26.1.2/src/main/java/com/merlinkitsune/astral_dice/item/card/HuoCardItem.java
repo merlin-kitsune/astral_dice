@@ -64,6 +64,10 @@ public class HuoCardItem extends BaseEffectCardItem {
     public static final float DAMAGE = 1.0F;
 
     public static float hitDamage(Player player) {
+        return hitDamage((LivingEntity) player);
+    }
+
+    private static float hitDamage(LivingEntity player) {
         return DAMAGE + SignLevelSixUpgrade.effectCardDamageBonus(player);
     }
 
@@ -96,6 +100,11 @@ public class HuoCardItem extends BaseEffectCardItem {
 
     @Override
     protected void applyEffect(Level level, Player user, LivingEntity applyTo, ItemStack stack) {
+        cast(level, user, applyTo, stack);
+        ExclusiveCardUtil.bindIfAbsent(stack, user);
+    }
+
+    static boolean cast(Level level, LivingEntity user, LivingEntity applyTo, ItemStack stack) {
         if (applyTo != null && applyTo.isAlive()) {
             // 对目标造成效果牌魔法伤害，击杀归属沿用施放者。
             DamageSource huoSource = ModDamageTypes.cardSpell(level, user, stack, applyTo);
@@ -103,16 +112,19 @@ public class HuoCardItem extends BaseEffectCardItem {
             // 跳数字：不自行发包，登记组别后由 DamageNumberAggregator 取终值
             DamageNumberAggregator.tag(applyTo, huoSource, DamageNumberAggregator.Group.SPELL);
             // 法术伤害源 getEntity() 仍指施放者 ⇒ 必须走「内部波及结算窗口」，否则会被当成玩家直接攻击重走骰战
+            boolean hit;
             DiceCombatEvents.beginAoe();
             try {
-                applyTo.hurt(huoSource, damage);
+                hit = applyTo.hurtServer((net.minecraft.server.level.ServerLevel) level, huoSource, damage);
             } finally {
                 DiceCombatEvents.endAoe();
             }
             // 命中音效：与活体书页同一分档口径，在**被击中位置**播放
-            playHitSound(applyTo.level(), applyTo, (int) damage);
+            if (hit || user instanceof Player)
+                CardSettlement.after("impact sound", () -> playHitSound(applyTo.level(), applyTo, (int) damage));
+            return hit;
         }
-        ExclusiveCardUtil.bindIfAbsent(stack, user);
+        return false;
     }
 
     //  厄运:层数镜像 + 每 2:00 周期伤害(计时器与结算分离)

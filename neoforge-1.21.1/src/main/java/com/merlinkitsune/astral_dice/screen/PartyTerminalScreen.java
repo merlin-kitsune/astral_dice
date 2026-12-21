@@ -48,6 +48,11 @@ public final class PartyTerminalScreen extends Screen implements MenuAccess<Part
     }
 
     @Override
+    public void project(com.merlinkitsune.astral_dice.research.ProjectProtocol.Order order) {
+        net.neoforged.neoforge.network.PacketDistributor.sendToServer(new com.merlinkitsune.astral_dice.research.ProjectWire.Intent(order));
+    }
+
+    @Override
     public void command(int command) {
         if (minecraft.gameMode != null) minecraft.gameMode.handleInventoryButtonClick(menu.containerId, command);
     }

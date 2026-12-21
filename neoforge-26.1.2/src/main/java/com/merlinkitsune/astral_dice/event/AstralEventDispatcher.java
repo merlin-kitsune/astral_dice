@@ -8,6 +8,7 @@ import com.merlinkitsune.astral_dice.item.sign.CardGivenHooks;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.item.sign.SignEquipCheck;
 import com.merlinkitsune.astral_dice.item.ModItems;
+import com.merlinkitsune.astral_dice.apiimpl.ActorAuthority;
 import com.merlinkitsune.starengine.combat.PartyRelations;
 import com.merlinkitsune.starengine.api.astral.event.AstralEvent;
 import com.merlinkitsune.starengine.api.astral.event.AstralEventTrigger;
@@ -98,8 +99,11 @@ public final class AstralEventDispatcher {
         final boolean fullAudience = !event.secretOnly();
         final int tierFinal = local == null ? 0 : local.tier();
         var rewards = new AstralEventSystem();
+        var captured = globalEvent ? GlobalEventService.capture(serverLevel, triggerer)
+                : java.util.Map.<java.util.UUID, GlobalEventService.Anchor>of();
         EventCardService.showThenRun(serverLevel, targetsFinal, event, tierFinal, lvl -> {
-            ServerPlayer onlineTriggerer = GlobalEventAudience.findEligible(lvl, actorId);
+            ServerPlayer onlineTriggerer = globalEvent ? GlobalEventAudience.findLive(lvl, actorId)
+                    : GlobalEventAudience.findEligible(lvl, actorId);
             ServerPlayer sourcePlayer = GlobalEventAudience.findEligible(lvl, effectId);
             // 退出选择界面会强制派发。全体事件继续结算，触发者专属效果不转给别人。
             if (!globalEvent && (onlineTriggerer == null || sourcePlayer == null)) return;
@@ -107,30 +111,30 @@ public final class AstralEventDispatcher {
             var owner = ownerId == null ? null : GlobalEventAudience.findEligible(lvl, ownerId);
             if (onlineTriggerer != null && !hasSkillSource(onlineTriggerer, owner, source)) return;
             List<Player> settledTargets = GlobalEventAudience.resolve(lvl, targetsFinal, globalEvent);
-            if (settledTargets.isEmpty()) return;
+            var companions = GlobalEventService.resolve(lvl, captured);
+            if (settledTargets.isEmpty() && companions.isEmpty()) return;
 
-            if (event.timed()) {
-                for (Player target : settledTargets) {
+            if (globalEvent) {
+                GlobalEventService.deliver(rewards, onlineTriggerer, event, source, settledTargets, companions);
+            } else {
+                if (event.timed()) for (Player target : settledTargets)
                     EventTimerStore.start(target, event.id(), event.defaultDurationTicks());
-                }
+                CardGivenHooks.withEventAudience(fullAudience, null, () -> {
+                    for (Player target : settledTargets)
+                        event.effect().apply(lvl, sourcePlayer, target, event, source, tierFinal);
+                    EventEffects.afterDispatch(sourcePlayer, event, settledTargets);
+                });
+                List<Player> bonusAudience = fullAudience ? settledTargets
+                        : GlobalEventAudience.resolve(lvl, eventAudience, false);
+                rewards.applyEventBonus(onlineTriggerer, bonusAudience, false);
             }
-            CardGivenHooks.withEventAudience(fullAudience, globalEvent ? settledTargets : null, () -> {
-                for (Player target : settledTargets) {
-                    ServerLevel effectLevel = globalEvent ? (ServerLevel) target.level() : lvl;
-                    event.effect().apply(effectLevel, sourcePlayer, target, event, source, tierFinal);
-                }
-                EventEffects.afterDispatch(sourcePlayer, event, settledTargets);
-            });
-            List<Player> bonusAudience = fullAudience ? settledTargets
-                    : GlobalEventAudience.resolve(lvl, eventAudience, globalEvent);
-            rewards.applyEventBonus(onlineTriggerer, bonusAudience, globalEvent);
-            if (globalEvent && onlineTriggerer != null) {
+            if (globalEvent && ActorAuthority.live(onlineTriggerer)) {
                 PackService.emit(Kind.GLOBAL_EVENT_TRIGGERED, onlineTriggerer, null, event.id().getPath(), settledTargets.size());
             }
-            if (globalEvent && onlineTriggerer != null && (source == AstralEventTrigger.ITEM_USE
+            if (globalEvent && ActorAuthority.live(onlineTriggerer) && (source == AstralEventTrigger.ITEM_USE
                     || source == AstralEventTrigger.ACTIVE_SKILL)) Adv.award(onlineTriggerer, "n16");
-            if (selectedAfterRefresh && onlineTriggerer != null) Adv.award(onlineTriggerer, "h05");
-            EventCardService.playTriggerSounds(settledTargets, event);
+            if (selectedAfterRefresh && ActorAuthority.live(onlineTriggerer)) Adv.award(onlineTriggerer, "h05");
+            EventCardService.playTriggerSounds(globalEvent ? GlobalEventService.livePlayers(settledTargets) : settledTargets, event);
             LOGGER.info("AP_EVENT_FIRE: id={}:src={}:tier={}:targetsFinal={}:instance={}",
                     event.id(), source, tierFinal, settledTargets.size(), rewards.instanceId());
         });

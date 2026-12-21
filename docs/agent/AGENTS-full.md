@@ -75,7 +75,7 @@ git config https.proxy http://127.0.0.1:7897
 本节统一「主模组 ↔ StarEngine ↔ 附属模组 / KubeJS」的内容注册与查询入口。旧文档里的 `starengine_lib` 命名与直接写 StarEngine 注册表的写法视为历史，不得复制。
 
 ### 1. 唯一公开入口
-- 对外公开门面为 StarEngine 仓的 `com.merlinkitsune.starengine.api.astral.AstralDiceApi`（`D:/MCProject/starengine_next/common/src/main/java/com/merlinkitsune/starengine/api/astral/AstralDiceApi.java`）。
+- 对外公开门面为 StarEngine 仓的 `com.merlinkitsune.starengine.api.astral.AstralDiceApi`（`D:/MCProject/starengine/common/src/main/java/com/merlinkitsune/starengine/api/astral/AstralDiceApi.java`）。2.0.0-pre.2 随从、真实库存及终端研究的公开入口、注册示例和服务端权限边界见[接入说明](../features/companion-and-research-api.md)。
 - 主模组侧实现为 `common/src/main/java/com/merlinkitsune/astral_dice/apiimpl/AstralDiceServiceImpl.java`；三条线入口先安装 `AstralDicePlatforms`，再向 `AstralDiceApi` 安装 `AstralDiceServiceImpl`。
 - 附属模组、KubeJS、数据包脚本、新功能代码**只能**调用 `AstralDiceApi` 的公开静态方法；**禁止**直接调用内部注册表 `Signs` / `Chips` / `WalletRegistry` / `DamageHooks` / `CombatStatHooks` 的注册方法或绕过门面写入。
 - StarEngine 的描述符、枚举与回调接口（`api.astral.*`）可作为参数 / 返回类型使用；允许使用类型不等于允许绕过门面注册。

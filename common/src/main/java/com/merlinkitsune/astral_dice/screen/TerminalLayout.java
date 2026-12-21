@@ -42,6 +42,10 @@ public final class TerminalLayout {
 
     /** Wrap after resolving dynamic player and world names. Keep surrogate pairs together. */
     public static List<String> wrap(String text, ToIntFunction<String> width) {
+        return wrap(text, width, BODY_WIDTH);
+    }
+
+    public static List<String> wrap(String text, ToIntFunction<String> width, int limit) {
         List<String> lines = new ArrayList<>();
         for (String paragraph : text.split("\n", -1)) {
             int start = 0;
@@ -50,7 +54,7 @@ public final class TerminalLayout {
                 int space = -1;
                 while (end < paragraph.length()) {
                     int next = paragraph.offsetByCodePoints(end, 1);
-                    if (end > start && width.applyAsInt(paragraph.substring(start, next)) > BODY_WIDTH) break;
+                    if (end > start && width.applyAsInt(paragraph.substring(start, next)) > limit) break;
                     if (paragraph.charAt(end) == ' ') space = end;
                     end = next;
                 }

@@ -1,12 +1,10 @@
 package com.merlinkitsune.astral_dice.item.chip;
 
-import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.combat.DiceCombatModifiers;
 import com.merlinkitsune.astral_dice.item.EmpowerManager;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import top.theillusivec4.curios.api.CuriosApi;
 
 /**
  * 原初核心筹码:每消耗 1 层充能,获得 1 层「赋能」。
@@ -24,11 +22,7 @@ public class PrimordialCoreChipItem extends BaseChipItem {
 
     /** 玩家是否佩戴原初核心(赋能转换的前提) */
     public static boolean isEquipped(net.minecraft.world.entity.LivingEntity player) {
-        if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
-        if (player == null) return false;
-        var curios = CuriosApi.getCuriosInventory(player);
-        return curios.isPresent()
-                && curios.get().findFirstCurio(s -> s.is(ModItems.PRIMORDIAL_CORE_CHIP.get())).isPresent();
+        return CompanionChips.equipped(player, ModItems.PRIMORDIAL_CORE_CHIP.get());
     }
 
     /** 当前攻击力加成 = 赋能层数(未佩戴为 0) */

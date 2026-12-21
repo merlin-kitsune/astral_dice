@@ -273,7 +273,103 @@ public final class TerminalTest {
         check(restored.archived(MARK) && !restored.accepted(HEALING), "revoke and reset differ");
     }
 
+    private static void contracts() {
+        for (String invalid : new String[]{null, "", ".name", "short", "topic.task.0.title"}) {
+            try {
+                new com.merlinkitsune.starengine.api.astral.ResearchAccess.Task("task", invalid, 1, -1, Map.of());
+                throw new AssertionError("invalid title " + invalid);
+            } catch (IllegalArgumentException expected) {
+                // Built-in title, kind and reply keys must refer to the same family.
+            }
+        }
+        int count = 0;
+        for (var topic : ALL) {
+            check(ResearchService.find(topic.id()) == topic, "topic lookup");
+            var tasks = ResearchService.tasks(topic);
+            check(tasks.size() == topic.jobs(), "task count");
+            for (int index = 0; index < tasks.size(); index++) {
+                var task = tasks.get(index);
+                check(task.goal() == topic.goal(index), "goal");
+                String key = "terminal.astral_dice." + topic.id() + ".task." + index + ".";
+                check(task.titleKey().equals(key + "name") && task.kindKey().equals(key + "kind")
+                        && task.replyKey().equals(key + "reply"), "localization");
+                if (index == 0) check(task.requirements().isEmpty(), "bill is listed separately");
+                if (topic == STARLIGHT && index == 2)
+                    check(task.requirements().get("chests") == 3 && task.requirements().get("ores") == 128, "treasure");
+                if (topic == MARK && index == 2) check(task.requirements().get("seconds") == 30, "pursuit");
+                if (topic == ADVANCED && index == 3)
+                    check(task.requirements().equals(Map.of("total", 6, "elite", 1, "dice", 2, "cards", 1)), "siege");
+                check(task.prerequisite() == (topic == ADVANCED && index >= 2 ? index - 1 : -1), "prerequisite");
+                count++;
+            }
+            var project = start(topic);
+            for (int i = 1; i < topic.jobs(); i++) project.finish(i);
+            project.finish(0);
+            var order = ResearchService.order(project.order());
+            check(order.equals(topic == ADVANCED ? List.of(1, 2, 3, 0) : List.of(1, 2, 0)), "reply order");
+            for (var action : com.merlinkitsune.starengine.api.astral.ResearchAccess.Action.values()) {
+                for (int n = -2; n <= 37; n++) {
+                    var req = new com.merlinkitsune.starengine.api.astral.ResearchAccess.Request(action, topic.id(), n);
+                    boolean valid = switch (action) {
+                        case READ -> n >= 0 && n < topic.jobs();
+                        case INSTALL -> n >= 0 && n < 36;
+                        case RECORD -> topic == ADVANCED && n >= 0 && n < 3;
+                        case SKIP, RECEIVE -> n == -1 && topic == ADVANCED;
+                        case LOCK_TARGET -> n == -1 && topic == MARK;
+                        default -> n == -1;
+                    };
+                    check(TerminalSession.validIndex(req, topic) == valid, "terminal bounds " + req);
+                }
+            }
+        }
+        check(count == 16 && ResearchService.find("absent") == null, "catalog");
+        System.out.println("PASS research API: topics, goals, dependencies, reply order, action bounds");
+    }
+
+    private static void lootMenus() {
+        var open = new ResearchTrade.OpenLoot<Object, Object>();
+        var player = java.util.UUID.randomUUID();
+        var other = java.util.UUID.randomUUID();
+        var candidates = new ResearchTrade.Candidates();
+        var a = new ResearchTrade.Candidate("left", new java.lang.ref.WeakReference<>(null));
+        var b = new ResearchTrade.Candidate("right", null);
+        var click = new ResearchTrade.Candidate("left", null);
+        candidates.offer(player, 500, click);
+        candidates.offer(player, 500, a);
+        candidates.offer(player, 500, b);
+        candidates.offer(player, 500, click);
+        candidates.offer(other, 500, b);
+        check(java.util.List.copyOf(candidates.take(player, 500)).equals(java.util.List.of(a, b)),
+                "two distinct halves, exact source beats fallback key");
+        check(candidates.take(player, 500).isEmpty(), "candidate can bind only once");
+        check(candidates.take(other, 501).isEmpty(), "failed click expires");
+        candidates.offer(player, 502, a);
+        candidates.offer(player, 503, b);
+        check(java.util.List.copyOf(candidates.take(player, 503)).equals(java.util.List.of(b)),
+                "new tick replaces stale sources");
+        candidates.offer(player, 503, click);
+        candidates.clear(player);
+        check(candidates.take(player, 503).isEmpty(), "pending candidates cleared on logout");
+        Object first = new Object(), next = new Object(), left = new Object(), right = new Object();
+        open.bind(player, first, "old", left);
+        open.bind(player, next, "a", left);
+        open.bind(player, next, "b", right);
+        open.bind(player, next, "a", right);
+        open.bind(other, next, "a", right);
+        check(open.close(player, first).isEmpty(), "late close must not steal another menu");
+        check(open.close(player, next).equals(Map.of("a", left, "b", right)), "each original inventory exactly once");
+        check(open.close(player, next).isEmpty(), "duplicate close");
+        check(open.close(other, next).equals(Map.of("a", right)), "independent player");
+        open.bind(player, first, "a", right);
+        open.clear(player);
+        check(open.close(player, first).isEmpty(), "logout drops live references");
+        System.out.println("PASS terminal loot: both halves, stale click, multiple inventories, late close, duplicate key, separate players and logout");
+    }
+
     public static void run() {
+        lootMenus();
+        ResearchProjectsTest.run();
+        contracts();
         journal();
         packResearch();
         trade();

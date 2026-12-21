@@ -26,9 +26,13 @@ public class ChargeEffect extends MobEffect {
 
     /** 增加层数(上限见 AstralGameplayConstants.CHARGE_MAX_STACKS) */
     public static int addStacks(Player player, int stacks) {
+        return addStacks((net.minecraft.world.entity.LivingEntity) player, stacks);
+    }
+
+    public static int addStacks(net.minecraft.world.entity.LivingEntity player, int stacks) {
         if (player == null || player.level().isClientSide()) return getStacks(player);
         if (stacks <= 0) return getStacks(player);
-        int total = Math.min(AstralGameplayConstants.CHARGE_MAX_STACKS, getStacks(player) + stacks);
+        int total = (int) Math.min(AstralGameplayConstants.CHARGE_MAX_STACKS, (long) getStacks(player) + stacks);
         if (total > 0) {
             // visible=false:禁用粒子(showIcon 仍为 true → 图标/层数/倒计时照常显示)
             // visible=false:禁用粒子;showIcon **沿用现有实例**(首次获得默认显示,
@@ -43,50 +47,43 @@ public class ChargeEffect extends MobEffect {
 
     /** 当前层数(无效果为 0) */
     public static int getStacks(Player player) {
+        return getStacks((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static int getStacks(net.minecraft.world.entity.LivingEntity player) {
         if (player == null) return 0;
         MobEffectInstance instance = player.getEffect(ModEffects.CHARGE);
         return instance != null ? instance.getAmplifier() + 1 : 0;
     }
 
     /**
-     * 一次性减少指定层数(单次结算,避免逐层重设效果产生的多余同步包);
-     * 返回实际消耗的层数(不足时按剩余量计算)。
-     *
-     * <p><b>必须先移除旧实例、再写入新层数</b>:原版 {@code MobEffectInstance#update} 只接受
-     * <b>更高的 amplifier</b>,直接 {@code addEffect} 一个更低层数的实例会被忽略——低层实例只会被
-     * 塞进 {@code hiddenEffect},可见层数永不下降(1.21.1 {@code MobEffectInstance.update}:
-     * {@code other.amplifier > this.amplifier} 才赋值,降级只进 {@code hiddenEffect};
-     * {@code LivingEntity.addEffect} 仅在 {@code mobeffectinstance.update(...)} 返回 true 时生效)。
-     * 此前这里没有先移除,导致充能实际从未被扣减(电磁炮/电流核心/高级外设的消耗全部失效)。
+     * Reduce the visible charge count once. A normal add cannot downgrade an amplifier.
+     * forceAddEffect checks applicability before replacing the current instance, so a
+     * refused partial spend leaves the original effect intact.
      */
     public static int consume(Player player, int amount) {
+        return consume((net.minecraft.world.entity.LivingEntity) player, amount);
+    }
+
+    public static int consume(net.minecraft.world.entity.LivingEntity player, int amount) {
         if (player == null || player.level().isClientSide() || amount <= 0) return 0;
         MobEffectInstance instance = player.getEffect(ModEffects.CHARGE);
         if (instance == null) return 0;
         int current = instance.getAmplifier() + 1;
         int consumed = Math.min(current, amount);
         int remaining = current - consumed;
-        boolean showIcon = instance.showIcon();
-        ModEffectRemoval.remove(player, ModEffects.CHARGE);
-        if (remaining > 0) {
-            player.addEffect(new MobEffectInstance(ModEffects.CHARGE,
-                    DURATION_TICKS, remaining - 1, false, false, showIcon));
+        if (remaining == 0) {
+            ModEffectRemoval.remove(player, ModEffects.CHARGE);
+        } else {
+            player.forceAddEffect(new MobEffectInstance(ModEffects.CHARGE,
+                    DURATION_TICKS, remaining - 1, false, false, instance.showIcon()), player);
         }
-        return consumed;
+        return Math.max(0, current - getStacks(player));
     }
 
-    /** 减少 1 层;归零时移除效果(同样必须先移除旧实例,见 {@link #consume}) */
+    /** 减少一层。 */
     public static void consumeOne(Player player) {
-        if (player == null || player.level().isClientSide()) return;
-        MobEffectInstance instance = player.getEffect(ModEffects.CHARGE);
-        if (instance == null) return;
-        int remaining = instance.getAmplifier();
-        boolean showIcon = instance.showIcon();
-        ModEffectRemoval.remove(player, ModEffects.CHARGE);
-        if (remaining > 0) {
-            player.addEffect(new MobEffectInstance(ModEffects.CHARGE,
-                    DURATION_TICKS, remaining - 1, false, false, showIcon));
-        }
+        consume(player, 1);
     }
 
     /** 清空充能 */

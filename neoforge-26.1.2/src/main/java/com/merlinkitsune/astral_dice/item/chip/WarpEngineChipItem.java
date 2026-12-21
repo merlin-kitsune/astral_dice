@@ -1,6 +1,5 @@
 package com.merlinkitsune.astral_dice.item.chip;
 
-import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.event.WaystoneWarpCompat;
@@ -13,7 +12,6 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.EntityTeleportEvent;
 import net.neoforged.neoforge.event.entity.EntityTravelToDimensionEvent;
-import top.theillusivec4.curios.api.CuriosApi;
 import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
 
 /**
@@ -46,10 +44,7 @@ public class WarpEngineChipItem extends BaseChipItem {
     }
 
     public static boolean isEquipped(net.minecraft.world.entity.LivingEntity player) {
-        if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
-        if (player == null) return false;
-        var curios = CuriosApi.getCuriosInventory(player);
-        return curios.isPresent() && curios.get().findFirstCurio(s -> s.is(ModItems.WARP_ENGINE_CHIP.get())).isPresent();
+        return CompanionChips.equipped(player, ModItems.WARP_ENGINE_CHIP.get());
     }
 
     /** 通用传送成功结算(末影珍珠/末影骰子等不受传送门冷却限制的来源) */

@@ -58,6 +58,14 @@ public class ExpressDeliveryCardItem extends BaseEffectCardItem {
 
     @Override
     protected void applyEffect(Level level, Player user, LivingEntity applyTo, ItemStack stack) {
-        PlayerEffectProtection.apply(applyTo, new MobEffectInstance(MobEffects.SPEED, DURATION_TICKS, 1, false, true));
+        applySpeed(applyTo);
+    }
+
+    static boolean canApplyTo(LivingEntity target) {
+        return CardSettlement.improves(target.getEffect(MobEffects.SPEED), 1, DURATION_TICKS);
+    }
+
+    static boolean applySpeed(LivingEntity applyTo) {
+        return PlayerEffectProtection.apply(applyTo, new MobEffectInstance(MobEffects.SPEED, DURATION_TICKS, 1, false, true));
     }
 }

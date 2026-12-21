@@ -29,9 +29,7 @@ public class PerfectBranchChipItem extends BaseChipItem {
     }
 
     public static boolean isEquipped(LivingEntity entity) {
-        if (entity == null) return false;
-        if (!CurioSlotUtil.hasDiceEquipped(entity)) return false;
-        return CurioSlotUtil.hasAnyCurioMatching(entity, s -> s.is(ModItems.PERFECT_BRANCH_CHIP.get()));
+        return CompanionChips.equipped(entity, ModItems.PERFECT_BRANCH_CHIP.get());
     }
 
     public static int getLayers(Player player) {

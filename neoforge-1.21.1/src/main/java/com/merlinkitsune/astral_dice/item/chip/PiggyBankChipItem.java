@@ -1,12 +1,10 @@
 package com.merlinkitsune.astral_dice.item.chip;
 
-import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.resource.ResourceConversion;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import top.theillusivec4.curios.api.CuriosApi;
 
 /**
  * 小猪存钱罐筹码:每使用 {@link #CARDS_REQUIRED} 张效果牌后,获得 {@link #COIN_REWARD} 星币
@@ -24,10 +22,7 @@ public class PiggyBankChipItem extends BaseChipItem {
     }
 
     public static boolean isEquipped(net.minecraft.world.entity.LivingEntity player) {
-        if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
-        if (player == null) return false;
-        var curios = CuriosApi.getCuriosInventory(player);
-        return curios.isPresent() && curios.get().findFirstCurio(s -> s.is(ModItems.PIGGY_BANK_CHIP.get())).isPresent();
+        return CompanionChips.equipped(player, ModItems.PIGGY_BANK_CHIP.get());
     }
 
     /** 每使用一张效果牌时调用:计数 +1,满 {@link #CARDS_REQUIRED} 张时发放星币并归零。 */

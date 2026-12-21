@@ -28,6 +28,10 @@ public final class LivingPageImpact {
     }
 
     public static void resolve(ServerLevel level, ServerPlayer caster, LivingEntity target, DamageSource pageSource, Attempt page) {
+        resolve(level, (LivingEntity) caster, target, pageSource, page);
+    }
+
+    public static void resolve(ServerLevel level, LivingEntity caster, LivingEntity target, DamageSource pageSource, Attempt page) {
         if (level == null || caster == null || target == null || !target.isAlive()) return;
 
         int markBefore = MarkManager.getLevel(target);
@@ -49,11 +53,16 @@ public final class LivingPageImpact {
         }
 
         if (!accepted) return;
-        if (page != null && page == Attempt.find(caster, "page")) Adv.award(caster, "h37");
+        if (caster instanceof ServerPlayer player && page != null && page == Attempt.find(player, "page"))
+            Adv.award(player, "h37");
         MarkManager.apply(target);
         ModAttachments.setRinPages(caster, ModAttachments.getRinPages(caster) + 1);
         if (markBefore >= 3) {
-            if (EffectCardPeriod.grantLivingPageCycleBonus(caster)) Attempt.current(caster, "page").count++;
+            if (caster instanceof ServerPlayer player) {
+                if (EffectCardPeriod.grantLivingPageCycleBonus(player)) Attempt.current(player, "page").count++;
+            } else {
+                com.merlinkitsune.astral_dice.item.card.ActorCards.pageBonus(caster);
+            }
         }
     }
 }

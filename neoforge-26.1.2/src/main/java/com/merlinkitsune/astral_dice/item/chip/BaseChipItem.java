@@ -1,7 +1,6 @@
 package com.merlinkitsune.astral_dice.item.chip;
 
 import com.merlinkitsune.astral_dice.AstralDiceMod;
-import com.merlinkitsune.astral_dice.shop.ChipResearch;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -16,6 +15,7 @@ import top.theillusivec4.curios.api.type.capability.ICurioItem;
 import com.merlinkitsune.astral_dice.combat.SpellDamageRegistry;
 import com.merlinkitsune.astral_dice.item.card.EffectCardPeriod;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
+import com.merlinkitsune.astral_dice.shop.ChipResearch;
 import com.merlinkitsune.astral_dice.combat.DiceCombatModifiers;
 
 /**
@@ -43,7 +43,7 @@ public abstract class BaseChipItem extends Item implements AstralCurioItem {
     @Override
     public boolean canEquip(SlotContext slotContext, ItemStack stack) {
         // 筹码只能放入"chip"饰品栏
-        if (!"chip".equals(slotContext.identifier()) || ChipResearch.locked(slotContext.entity(), stack)) return false;
+        if (!"chip".equals(slotContext.identifier()) || CurioSlotUtil.deniesChipEquip(slotContext, stack)) return false;
         // 流派与重复装备均由服务端校验。
         if (slotContext.entity().level().isClientSide()) return true;
         return !CurioSlotUtil.hasSameItemEquipped(slotContext.entity(), stack)
@@ -63,9 +63,25 @@ public abstract class BaseChipItem extends Item implements AstralCurioItem {
     @Override
     public void onEquip(SlotContext context, ItemStack previous, ItemStack stack) {
         AstralCurioItem.super.onEquip(context, previous, stack);
-        if (!context.entity().level().isClientSide() && !CurioSlotUtil.hasDiceEquipped(context.entity())) {
+        var holder = context.entity();
+        if (holder.level().isClientSide()) return;
+        reconcileAttributes(context, stack);
+    }
+
+    // Curios 15 re-applies modifiers on same-item state changes without calling onEquip.
+    @Override
+    public void onStateChange(SlotContext context, ItemStack previous, ItemStack stack) {
+        AstralCurioItem.super.onStateChange(context, previous, stack);
+        if (!context.entity().level().isClientSide())
+            reconcileAttributes(context, stack);
+    }
+
+    private static void reconcileAttributes(SlotContext context, ItemStack stack) {
+        LivingEntity holder = context.entity();
+        if (!context.cosmetic() && !(holder instanceof Player) && !ChipResearch.locked(holder, stack))
+            CompanionChips.remember(holder, context.index(), stack);
+        if (!CompanionChips.usable(holder, stack) || !CurioSlotUtil.hasDiceEquipped(holder))
             setChipAttributes(context, stack, false);
-        }
     }
 
     /** Curios 正常穿脱时自行管理属性。只有停用、恢复和移除槽位时才需手动同步。 */
@@ -118,9 +134,19 @@ public abstract class BaseChipItem extends Item implements AstralCurioItem {
     protected void onChipUnequip(Player player, ItemStack stack) {
     }
 
+    protected void onActorUnequip(LivingEntity actor, ItemStack stack) {}
+
     @Override
     public void onUnequip(SlotContext slotContext, ItemStack newStack, ItemStack stack) {
-        if (!(slotContext.entity() instanceof Player player)) return;
+        if (!(slotContext.entity() instanceof Player player)) {
+            if (!slotContext.cosmetic() && newStack != stack
+                    && !slotContext.entity().level().isClientSide()
+                    && !CompanionChips.retained(slotContext.entity(), slotContext.index(), newStack)) {
+                CompanionChips.remember(slotContext.entity(), slotContext.index(), ItemStack.EMPTY);
+                if (!newStack.is(this)) onActorUnequip(slotContext.entity(), stack);
+            }
+            return;
+        }
         if (player.level().isClientSide()) return;
         // Curios 官方签名:第 2 参 newStack = 将要占用槽位的栈(玩家真正卸下时为 EMPTY,换装时为新放入的那件),
         // 第 3 参 stack = **被卸下的那件饰品**;旧实现误把第 2 参当成了被卸下的物品。

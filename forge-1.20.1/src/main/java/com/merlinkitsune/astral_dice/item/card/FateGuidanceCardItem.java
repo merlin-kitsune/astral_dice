@@ -58,7 +58,7 @@ public class FateGuidanceCardItem extends BaseEffectCardItem {
         // 3~6. 功能激活 5:00:写入激活截止时刻(attachment 驱动功能),状态效果仅作显示
         ModAttachments.setFateActiveUntil(user, user.level().getGameTime() + 6000);
         if (Attempt.take(user, "fortune") != null) Attempt.begin(user, "guided").forTicks(6000);
-        user.addEffect(new MobEffectInstance(ModEffects.FATE_GUIDANCE.get(), 6000, 0, false, false, true));
+        applyIcon(user);
         // 专属牌:无所有者时绑定获得者
         ExclusiveCardUtil.bindIfAbsent(stack, user);
     }
@@ -69,6 +69,14 @@ public class FateGuidanceCardItem extends BaseEffectCardItem {
     //  玩家级冷却,不受立牌装卸影响)
     // 第二批「三态化」:主动仍在**锁定(生效中)**态时冷却尚未起算(cdEnd == 0),此时把同一减半量
     // **累加进锁定减免池**,由锁定结束起冷却时一次性抵扣——不在这里改任何冷却数值。
+    static boolean canApplyTo(LivingEntity target) {
+        return CardSettlement.improves(target.getEffect(ModEffects.FATE_GUIDANCE.get()), 0, 6000);
+    }
+
+    static boolean applyIcon(LivingEntity user) {
+        return user.addEffect(new MobEffectInstance(ModEffects.FATE_GUIDANCE.get(), 6000, 0, false, false, true));
+    }
+
     private static void reduceActiveSkillCooldown(Player player) {
         BaseSignItem.tickSignActiveLock(player);
         long now = player.level().getGameTime();
@@ -97,6 +105,12 @@ public class FateGuidanceCardItem extends BaseEffectCardItem {
 
     // 命运的指引是否激活(功能由 attachment 截止时刻驱动;FATE_GUIDANCE 效果仅作状态显示)
     public static boolean isFateGuidanceActive(Player player) {
+        return isFateGuidanceActive((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static boolean isFateGuidanceActive(net.minecraft.world.entity.LivingEntity player) {
+        if (player == null || !(player instanceof Player)
+                && !com.merlinkitsune.astral_dice.target.PlayerLikeTargets.isPlayerLike(player)) return false;
         long until = com.merlinkitsune.astral_dice.component.ModAttachments.getFateActiveUntil(player);
         return until > 0 && player.level().getGameTime() < until;
     }

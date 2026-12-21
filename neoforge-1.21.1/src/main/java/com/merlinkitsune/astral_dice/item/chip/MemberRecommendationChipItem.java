@@ -1,11 +1,9 @@
 package com.merlinkitsune.astral_dice.item.chip;
 
-import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.card.RandomCardHandler;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import top.theillusivec4.curios.api.CuriosApi;
 
 /**
  * 会员推荐信筹码:装备期间触发骰神赐福时,若物品栏手牌不足 5 张,获得一张随机卡牌
@@ -25,11 +23,7 @@ public class MemberRecommendationChipItem extends BaseChipItem {
     }
 
     public static boolean isEquipped(net.minecraft.world.entity.LivingEntity player) {
-        if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
-        if (player == null) return false;
-        var curios = CuriosApi.getCuriosInventory(player);
-        return curios.isPresent()
-                && curios.get().findFirstCurio(s -> s.is(ModItems.MEMBER_RECOMMENDATION_CHIP.get())).isPresent();
+        return CompanionChips.equipped(player, ModItems.MEMBER_RECOMMENDATION_CHIP.get());
     }
 
     /**

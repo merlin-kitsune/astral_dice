@@ -87,23 +87,7 @@ public class LuluSignItem extends BaseSignItem implements SignPotentialUpgrade.A
             // ── 1. 主体效果:目标获得 3 点治愈 + 瞬间治疗 ───────────────────────────────
             FriendlyHealing.giveLayers(player, target, 3);
             boolean applied = PlayerEffectProtection.apply(target, new MobEffectInstance(MobEffects.HEAL, 1, SignSkillUpgrade.LULU_HEAL_AMPLIFIER.value(player, 0), false, true));
-            int slowed = 0;
-
-            // ── 2. 范围能力(2026-09-28 起仅剩「敌对生物缓慢」):以**被指向的目标**为中心 ──────
-            // 目标自身已吃到主体效果,故与旧实现排除施放者同构,这里排除目标本身。
-            List<LivingEntity> nearby = RadiusTargets.find(target.level(), LivingEntity.class, target.position(), AstralGameplayConstants.LULU_ACTIVE_RANGE,
-                    e -> e != target);
-            for (LivingEntity entity : nearby) {
-                if (PartyRelations.isHostileTo(player, entity)) {
-                    // 敌对生物:缓慢 1:00
-                    var slow = new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, SLOWDOWN_TICKS, 0, false, true);
-                    if (SignControls.replacesActive(entity, slow) && PlayerEffectProtection.apply(entity, slow)) {
-                        slowed++;
-                        SignControls.applied(player, entity, SignControls.Kind.SLOW);
-                    }
-                }
-            }
-
+            int slowed = slowEnemies(player, target);
             if (applied) {
                 var cast = Attempt.begin(target, "slime").forTicks(3);
                 cast.source = player.getUUID();
@@ -158,6 +142,40 @@ public class LuluSignItem extends BaseSignItem implements SignPotentialUpgrade.A
 
     @Override
     protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
-        return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.deny("lulu", owner, "needs_player_session");
+        return assist(owner, owner);
+    }
+
+    static boolean assist(LivingEntity actor, LivingEntity target) {
+        if (!FriendlyHealing.canReceive(target)) return false;
+        int before = ModAttachments.getHealingPoints(target);
+        int own = ModAttachments.getHealingPoints(actor);
+        FriendlyHealing.giveLayers(actor, target, 3);
+        int level = SignSkillUpgrade.LULU_HEAL_AMPLIFIER.value(BaseSignItem.equippedSignStack(actor), 0);
+        boolean healed = PlayerEffectProtection.apply(target,
+                new MobEffectInstance(MobEffects.HEAL, 1, level, false, true));
+        int slowed = slowEnemies(actor, target);
+        return healed || slowed > 0 || ModAttachments.getHealingPoints(target) > before
+                || ModAttachments.getHealingPoints(actor) > own;
+    }
+
+    private static int slowEnemies(LivingEntity player, LivingEntity target) {
+        int slowed = 0;
+
+        // ── 2. 范围能力(2026-09-28 起仅剩「敌对生物缓慢」):以**被指向的目标**为中心 ──────
+        // 目标自身已吃到主体效果,故与旧实现排除施放者同构,这里排除目标本身。
+        List<LivingEntity> nearby = RadiusTargets.find(target.level(), LivingEntity.class, target.position(), AstralGameplayConstants.LULU_ACTIVE_RANGE,
+                e -> e != target);
+        for (LivingEntity entity : nearby) {
+            if (PartyRelations.isHostileTo(player, entity) && (player instanceof Player
+                        || com.merlinkitsune.astral_dice.apiimpl.ActorTargets.mayDamage(player, entity))) {
+                // 敌对生物:缓慢 1:00
+                var slow = new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, SLOWDOWN_TICKS, 0, false, true);
+                if (SignControls.replacesActive(entity, slow) && PlayerEffectProtection.apply(entity, slow)) {
+                    slowed++;
+                    SignControls.applied(player, entity, SignControls.Kind.SLOW);
+                }
+            }
+        }
+        return slowed;
     }
 }

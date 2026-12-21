@@ -2,7 +2,6 @@ package com.merlinkitsune.astral_dice.item.chip;
 
 import com.merlinkitsune.astral_dice.combat.TeamTargets;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
-import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
@@ -21,9 +20,7 @@ public class HolySwordGuardChipItem extends BaseChipItem {
     }
 
     public static boolean isEquipped(LivingEntity entity) {
-        if (entity == null) return false;
-        if (!CurioSlotUtil.hasDiceEquipped(entity)) return false;
-        return CurioSlotUtil.hasAnyCurioMatching(entity, s -> s.is(ModItems.SWORD_IN_STONE_EPIC_CHIP.get()));
+        return CompanionChips.equipped(entity, ModItems.SWORD_IN_STONE_EPIC_CHIP.get());
     }
 
     public static void onBlessingStart(Player player) {

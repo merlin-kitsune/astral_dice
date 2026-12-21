@@ -83,7 +83,7 @@ public final class TerminalState extends SimpleContainerData {
         set(INSTALLED, installed == null ? 0 : installed.ordinal() + 1);
     }
 
-    private void details(ServerPlayer player, Project p) {
+    void details(ServerPlayer player, Project p) {
         switch (p.topic()) {
             case STARLIGHT -> {
                 set(DETAIL, ResearchTrade.lastVendor(p, "sales"));

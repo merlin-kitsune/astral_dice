@@ -74,7 +74,7 @@ public interface AstralDicePlatform {
     /** 实体身上是否有"骰子祝福"效果。 */
     boolean hasDiceBlessing(LivingEntity entity);
 
-    AppliedStone prepareCardForEquipment(Player owner, AppliedStone card);
+    AppliedStone prepareCardForEquipment(LivingEntity owner, AppliedStone card);
 
     /** Whether the entity type is enrolled through the dice combatant data tag. */
     boolean isTaggedDiceCombatant(LivingEntity entity);

@@ -182,8 +182,8 @@ public class JasmineSignItem extends BaseSignItem implements SignStackCounters {
         if (owner.level().isClientSide()) {
             return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.deny("jasmine", owner, "client_side");
         }
-        owner.addEffect(new net.minecraft.world.effect.MobEffectInstance(
-                com.merlinkitsune.astral_dice.effect.ModEffects.JASMINE_SWEEP, 2400, 0, false, false, true));
+        if (!owner.addEffect(new net.minecraft.world.effect.MobEffectInstance(
+                com.merlinkitsune.astral_dice.effect.ModEffects.JASMINE_SWEEP, 2400, 0, false, false, true))) return false;
         return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.ok("jasmine", owner, 2400);
     }
 }

@@ -1,6 +1,4 @@
 package com.merlinkitsune.astral_dice.item.chip;
-import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
-import com.merlinkitsune.starengine.item.CuriosCompat;
 
 import com.merlinkitsune.astral_dice.effect.ModEffects;
 import com.merlinkitsune.starengine.event.ModEffectRemoval;
@@ -8,7 +6,6 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import top.theillusivec4.curios.api.CuriosApi;
 import com.merlinkitsune.astral_dice.item.ModItems;
 
 /**
@@ -28,10 +25,7 @@ public class RevengeHalberdChipItem extends BaseChipItem {
     }
 
     public static boolean isEquipped(net.minecraft.world.entity.LivingEntity player) {
-        if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
-        if (player == null) return false;
-        var curios = CuriosCompat.getCuriosInventory(player);
-        return curios.isPresent() && curios.get().findFirstCurio(s -> s.is(ModItems.REVENGE_HALBERD.get())).isPresent();
+        return CompanionChips.equipped(player, ModItems.REVENGE_HALBERD.get());
     }
 
     // 是否拥有任意攻击触发效果

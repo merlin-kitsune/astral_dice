@@ -1,6 +1,7 @@
 package com.merlinkitsune.astral_dice.target;
 
 import com.merlinkitsune.astral_dice.item.chip.VitaminPillChipItem;
+import com.merlinkitsune.astral_dice.item.card.CardSettlement;
 import com.merlinkitsune.astral_dice.resource.ResourceConversion;
 import com.merlinkitsune.starengine.api.target.TargetType;
 import net.minecraft.resources.ResourceLocation;
@@ -43,6 +44,18 @@ public final class PlayerLikeTargets {
         /** 这个实体是否归本 handler 管（应尽量窄，避免抢走别人的目标）。 */
         boolean matches(LivingEntity entity);
 
+        default boolean ownsStack(LivingEntity actor, ItemStack stack) {
+            if (actor == null || stack == null || stack.isEmpty()) return false;
+            for (ItemStack candidate : inventory(actor)) if (candidate == stack) return true;
+            return false;
+        }
+
+        default Iterable<ItemStack> inventory(LivingEntity actor) {
+            return java.util.List.of(actor.getMainHandItem(), actor.getOffhandItem());
+        }
+
+        default void inventoryChanged(LivingEntity actor) {}
+
         /**
          * 把一张卡交给该实体。
          *
@@ -64,9 +77,17 @@ public final class PlayerLikeTargets {
             return false;
         }
 
+        default boolean supportsSigns(LivingEntity actor) {
+            return supportsSigns();
+        }
+
         /** 是否允许装备本模组筹码（需要 curios 的 {@code chip} 槽）。 */
         default boolean supportsChips() {
             return false;
+        }
+
+        default boolean supportsChips(LivingEntity actor) {
+            return supportsChips();
         }
 
         /** 是否允许使用本模组筹码商店（需要钱包与商店状态）。 */
@@ -83,15 +104,17 @@ public final class PlayerLikeTargets {
     }
 
     /** 注册表：id → handler（保持注册顺序，先注册先匹配）。 */
-    private static final Map<ResourceLocation, Handler> HANDLERS = new LinkedHashMap<>();
+    private static volatile Map<ResourceLocation, Handler> handlers = Map.of();
 
     private PlayerLikeTargets() {
     }
 
     /** 注册一个类玩家生物族；重复 id 覆盖旧 handler（便于附属模组热改）。 */
-    public static void register(ResourceLocation id, Handler handler) {
+    public static synchronized void register(ResourceLocation id, Handler handler) {
         if (id == null || handler == null) return;
-        HANDLERS.put(id, handler);
+        var next = new LinkedHashMap<>(handlers);
+        next.put(id, handler);
+        handlers = java.util.Collections.unmodifiableMap(next);
         LOGGER.info("AP_PLAYER_LIKE: registered id={}", id);
     }
 
@@ -99,8 +122,16 @@ public final class PlayerLikeTargets {
     public static boolean isPlayerLike(LivingEntity entity) {
         if (entity == null) return false;
         if (entity instanceof Player) return true;
-        for (Handler handler : HANDLERS.values()) {
+        for (Handler handler : handlers.values()) {
             if (handler.matches(entity)) return true;
+        }
+        return false;
+    }
+
+    public static boolean ownsStack(LivingEntity actor, ItemStack stack) {
+        if (actor == null || stack == null || stack.isEmpty()) return false;
+        for (Handler handler : handlers.values()) {
+            if (handler.matches(actor)) return handler.ownsStack(actor, stack);
         }
         return false;
     }
@@ -122,30 +153,28 @@ public final class PlayerLikeTargets {
      * @return 是否成功交出
      */
     public static boolean giveCard(ServerPlayer giver, LivingEntity receiver, ItemStack card) {
-        if (receiver == null || card == null || card.isEmpty()) return false;
+        return giveCardFrom(giver, receiver, card);
+    }
+
+    /** Keep the real giver for passives. The public inventory callback accepts only a server player or null. */
+    public static boolean giveCardFrom(LivingEntity giver, LivingEntity receiver, ItemStack card) {
+        if (receiver == null || receiver.level().isClientSide() || card == null || card.isEmpty()) return false;
         if (receiver instanceof Player player) {
-            // 漏斗内部「进包失败即掉地」，两种情况都算把卡交给了对方
-            VitaminPillChipItem.giveCard(giver, player, card);
+            CardSettlement.give(giver, player, card, false);
             return true;
         }
-        for (Handler handler : HANDLERS.values()) {
-            if (!handler.matches(receiver)) continue;
-            ItemStack delivered = card.copy();
-            boolean ok = handler.giveCard(giver, receiver, card);
-            if (ok) {
-                com.merlinkitsune.astral_dice.item.sign.CardGivenHooks.fireDelivered(giver, receiver, delivered);
-                // 与玩家路径同口径:附属生物收牌同样触发「给牌」类被动（少主立牌 A 面）
-                com.merlinkitsune.astral_dice.item.sign.AlSignItem.onCardGivenToOther(giver, receiver);
-            }
-            return ok;
-        }
-        return false;
+        Handler handler = find(receiver);
+        if (handler == null) return false;
+        ItemStack delivered = card.copy();
+        if (!handler.giveCard(giver instanceof ServerPlayer player ? player : null, receiver, card)) return false;
+        CardSettlement.after("actor delivery", () -> CardSettlement.receivedByActor(giver, receiver, delivered));
+        return true;
     }
 
     /** 找出匹配该实体的 handler（玩家返回 {@code null}：玩家能力恒真，不走注册表）。 */
     public static Handler find(LivingEntity entity) {
         if (entity == null || entity instanceof Player) return null;
-        for (Handler handler : HANDLERS.values()) {
+        for (Handler handler : handlers.values()) {
             if (handler.matches(entity)) return handler;
         }
         return null;
@@ -158,8 +187,8 @@ public final class PlayerLikeTargets {
         Handler handler = find(entity);
         if (handler == null) return false;
         return switch (capability) {
-            case SIGNS -> handler.supportsSigns();
-            case CHIPS -> handler.supportsChips();
+            case SIGNS -> handler.supportsSigns(entity);
+            case CHIPS -> handler.supportsChips(entity);
             case SHOP -> handler.supportsShop();
         };
     }
@@ -171,9 +200,8 @@ public final class PlayerLikeTargets {
      * （进包失败由 {@code ResourceConversion.giveItem} 就地掉地，不会丢失）。客户端不发放，返回 {@code false}。
      */
     public static boolean giveItem(LivingEntity receiver, ItemStack stack) {
-        if (receiver == null || stack == null || stack.isEmpty()) return false;
+        if (receiver == null || receiver.level().isClientSide() || stack == null || stack.isEmpty()) return false;
         if (receiver instanceof Player player) {
-            if (player.level().isClientSide()) return false;
             ResourceConversion.giveItem(player, stack);
             return true;
         }

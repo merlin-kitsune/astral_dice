@@ -81,16 +81,29 @@ public class MosesSignItem extends BaseSignItem
     }
 
     public static boolean isEquipped(Player player) {
+        return isEquipped((LivingEntity) player);
+    }
+
+    public static boolean isEquipped(LivingEntity player) {
         return SignEquipCheck.isEquipped(player, ModItems.MOSES_SIGN.get());
     }
 
     /** 施加破绽。已有归属的破绽或施加失败时保留当前冷却。 */
     public static boolean applyBroken(Player player, LivingEntity target) {
+        return applyBroken((LivingEntity) player, target);
+    }
+
+    static boolean canApplyBroken(LivingEntity player, LivingEntity target) {
         if (player == null || player.level().isClientSide() || !player.isAlive() || !isEquipped(player)) return false;
         if (target == null || target == player || target.level() != player.level() || !target.isAlive()) return false;
-        if (!PartyRelations.isHostileTo(player, target)) return false;
+        return PartyRelations.isHostileTo(player, target)
+                && (!target.hasEffect(ModEffects.control(SignControls.Kind.BROKEN))
+                || ModAttachments.getMosesBrokenSource(target).isEmpty());
+    }
+
+    static boolean applyBroken(LivingEntity player, LivingEntity target) {
+        if (!canApplyBroken(player, target)) return false;
         if (target.hasEffect(ModEffects.control(SignControls.Kind.BROKEN))) {
-            if (ModAttachments.getMosesBrokenSource(target).isPresent()) return false;
             // Older saves have no caster on this effect and can receive a new mark.
             ModEffectRemoval.remove(target, ModEffects.control(SignControls.Kind.BROKEN));
             if (target.hasEffect(ModEffects.control(SignControls.Kind.BROKEN))) return false;
@@ -100,12 +113,17 @@ public class MosesSignItem extends BaseSignItem
         ModAttachments.setMosesBrokenSource(target, Optional.of(player.getUUID()));
         SignControls.applied(player, target, SignControls.Kind.BROKEN);
         forgetMarkTimer(target);
-        sendSignActionBar(player, "msg.astral_dice.moses_apply");
+        if (player instanceof Player owner) sendSignActionBar(owner, "msg.astral_dice.moses_apply");
         return true;
     }
 
     /** 锁零只读。被标记者进攻时，单纯被闪避不会消耗破绽。 */
     public static boolean locksRoll(Player owner, LivingEntity target) {
+        return locksRoll((LivingEntity) owner, target);
+    }
+
+    public static boolean locksRoll(LivingEntity owner, LivingEntity target) {
+        if (owner == null || target == null) return false;
         var mark = target.getEffect(ModEffects.control(SignControls.Kind.BROKEN));
         return mark != null && mark.isInfiniteDuration()
                 && ModAttachments.getMosesBrokenSource(target).filter(owner.getUUID()::equals).isPresent()
@@ -114,8 +132,12 @@ public class MosesSignItem extends BaseSignItem
 
     /** 仅在攻击或反击确实扣除生命或伤害吸收后调用。 */
     public static void confirmAttack(Player owner, LivingEntity target) {
+        confirmAttack((LivingEntity) owner, target);
+    }
+
+    public static void confirmAttack(LivingEntity owner, LivingEntity target) {
         if (!locksRoll(owner, target)) return;
-        if (removeBroken(target)) CounterStateManager.grant(owner, COUNTER_PER_MARK);
+        if (removeBroken(target)) CounterStateManager.grantEntity(owner, COUNTER_PER_MARK);
     }
 
     static boolean removeBroken(LivingEntity target) {
@@ -133,6 +155,10 @@ public class MosesSignItem extends BaseSignItem
 
     /** 闪避成功和实际触发反击分别奖励一层。 */
     public static void onDodgeCounter(Player player, LivingEntity target) {
+        onDodgeCounter((LivingEntity) player, target);
+    }
+
+    public static void onDodgeCounter(LivingEntity player, LivingEntity target) {
         if (player == null || player.level().isClientSide() || target == null || target == player) return;
         if (isEquipped(player)) {
             WeaknessRevealEffect.addStacks(player, WeaknessRevealEffect.STACKS_PER_TRIGGER);

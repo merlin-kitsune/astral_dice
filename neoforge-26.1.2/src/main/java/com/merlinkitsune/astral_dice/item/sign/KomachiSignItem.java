@@ -62,6 +62,10 @@ public class KomachiSignItem extends BaseSignItem {
      * 判定入口统一在 {@code SpellDamageRegistry},禁止在别处直接读原附件值做加成或显示加成。
      */
     public static boolean isEquipped(Player player) {
+        return isEquipped((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static boolean isEquipped(net.minecraft.world.entity.LivingEntity player) {
         // 总闸门(骰子装备和卸除调整):未佩戴骰子 ⇒ 本件功能一律不生效(数值保留)
         if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
         var curios = CuriosApi.getCuriosInventory(player);

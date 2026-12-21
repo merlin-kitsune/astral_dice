@@ -101,6 +101,11 @@ public final class GlobalEventGate {
                     player.getUUID(), gateUntilGameTime - now, gateUntilGameTime);
             return false;
         }
+        return acquireAt(now, durationTicks);
+    }
+
+    static synchronized boolean acquireAt(long now, long durationTicks) {
+        if (!isOpenAt(now)) return false;
         long duration = Math.max(0L, durationTicks);
         // 事件真正开始/结束都在「弹卡 → 结算」那一刻：DELAY_TICKS 必须计入占用窗口，
         // 否则事件进行中的最后 38t 会露出真空期（可被连续触发）。

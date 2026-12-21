@@ -173,6 +173,10 @@ public class MamushiSignItem extends BaseSignItem
      * @param receiver 实际收到牌的玩家
      */
     public static void onCardGivenToOther(Player giver, Player receiver) {
+        onCardGivenToOther(giver, (LivingEntity) receiver);
+    }
+
+    public static void onCardGivenToOther(Player giver, LivingEntity receiver) {
         if (giver == null || receiver == null) return;
         if (giver.level().isClientSide() || receiver.level().isClientSide()) return;
         if (giver == receiver) return;

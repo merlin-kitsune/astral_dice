@@ -1,6 +1,5 @@
 package com.merlinkitsune.astral_dice.event;
 
-import com.merlinkitsune.astral_dice.shop.ChipResearch;
 import net.neoforged.bus.api.EventPriority;
 import top.theillusivec4.curios.api.event.CurioCanEquipEvent;
 import com.merlinkitsune.astral_dice.item.sign.SignDiceState;
@@ -39,7 +38,7 @@ import com.merlinkitsune.starengine.event.ModEffectRemoval;
 public class PlayerTickEvents {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void checkChipResearch(CurioCanEquipEvent event) {
-        if (ChipResearch.locked(event.getSlotContext().entity(), event.getStack())) {
+        if (CurioSlotUtil.deniesChipEquip(event.getSlotContext(), event.getStack())) {
             event.setEquipResult(net.neoforged.neoforge.common.util.TriState.FALSE);
         }
     }

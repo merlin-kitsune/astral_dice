@@ -44,7 +44,7 @@ public final class LivingPageFlightScheduler {
     private static final class Pending {
         private final ServerLevel level;
         private final Attempt page;
-        private final ServerPlayer caster;
+        private final LivingEntity caster;
         private final LivingEntity target;
         private final DamageSource damageSource;
         private final long startTick;
@@ -54,9 +54,9 @@ public final class LivingPageFlightScheduler {
         private Vec3 pos;
         private int elapsed;
 
-        private Pending(ServerLevel level, ServerPlayer caster, LivingEntity target, Vec3 pos, int flightTicks, ItemStack card) {
+        private Pending(ServerLevel level, LivingEntity caster, LivingEntity target, Vec3 pos, int flightTicks, ItemStack card) {
             this.level = level;
-            this.page = CardGoals.page(caster);
+            this.page = caster instanceof ServerPlayer player ? CardGoals.page(player) : null;
             this.caster = caster;
             this.target = target;
             this.damageSource = ModDamageTypes.cardSpell(level, caster, card, target);
@@ -71,6 +71,10 @@ public final class LivingPageFlightScheduler {
     }
 
     public static boolean launch(ServerLevel level, ServerPlayer caster, LivingEntity target, ItemStack card) {
+        return launch(level, (LivingEntity) caster, target, card);
+    }
+
+    public static boolean launch(ServerLevel level, LivingEntity caster, LivingEntity target, ItemStack card) {
         if (level == null || caster == null || target == null) return false;
         Vec3 start = launchOrigin(caster, target);
         double distance = start.distanceTo(target.getBoundingBox().getCenter());
@@ -79,7 +83,7 @@ public final class LivingPageFlightScheduler {
         return true;
     }
 
-    private static Vec3 launchOrigin(ServerPlayer caster, LivingEntity target) {
+    private static Vec3 launchOrigin(LivingEntity caster, LivingEntity target) {
         Vec3 eye = caster.getEyePosition();
         Vec3 delta = target.getBoundingBox().getCenter().subtract(eye);
         double distance = delta.length();
@@ -160,7 +164,8 @@ public final class LivingPageFlightScheduler {
         if (p.target == null || p.target.isRemoved() || !p.target.isAlive()) return false;
         if (p.target.level() != p.level) return false;
         if (p.caster == null || p.caster.isRemoved() || !p.caster.isAlive()) return false;
-        return p.caster.level() == p.level;
+        return p.caster.level() == p.level && (p.caster instanceof ServerPlayer
+                || com.merlinkitsune.astral_dice.apiimpl.ActorTargets.delayedHit(p.caster, p.target));
     }
 
     private static void impact(Pending p, Vec3 center) {

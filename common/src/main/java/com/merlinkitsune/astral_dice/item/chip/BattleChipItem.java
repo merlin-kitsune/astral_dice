@@ -8,7 +8,9 @@ import com.merlinkitsune.astral_dice.advancement.Adv;
 
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.damage.ModDamageTypes;
-import com.merlinkitsune.astral_dice.effect.ModEffects;
+import com.merlinkitsune.astral_dice.platform.AstralDicePlatforms;
+import com.merlinkitsune.astral_dice.target.PlayerLikeTargets;
+import com.merlinkitsune.astral_dice.item.card.CardSettlement;
 import com.merlinkitsune.astral_dice.item.CounterStateManager;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.item.ModItems;
@@ -50,11 +52,27 @@ public final class BattleChipItem extends BaseChipItem {
     }
 
     public static boolean equipped(Player p, Supplier<? extends Item> chip) {
+        return equipped((LivingEntity) p, chip);
+    }
+
+    private static boolean chipsEnabled(LivingEntity p) {
+        return p instanceof Player || com.merlinkitsune.astral_dice.item.CurioSlotUtil.hasDiceEquipped(p)
+                && PlayerLikeTargets.supports(p,
+                        PlayerLikeTargets.Capability.CHIPS);
+    }
+
+    public static boolean equipped(LivingEntity p, Supplier<? extends Item> chip) {
+        if (!chipsEnabled(p)) return false;
         Item item = chip.get();
         return CurioSlotUtil.hasAnyCurioMatching(p, stack -> stack.is(item) && !ChipResearch.locked(p, stack));
     }
 
     public static int attackBonus(Player p) {
+        return attackBonus((LivingEntity) p);
+    }
+
+    public static int attackBonus(LivingEntity p) {
+        if (!chipsEnabled(p)) return 0;
         int bonus = equipped(p, ModItems.FINE_SWORD_SHIELD_CHIP) ? FINE_ATTACK : 0;
         int feather = ModAttachments.getFeatherAttack(p);
         if (feather > 0 && equipped(p, ModItems.ELEGANT_FEATHER_CHIP)) bonus += Math.min(FEATHER_CAP, feather);
@@ -62,6 +80,11 @@ public final class BattleChipItem extends BaseChipItem {
     }
 
     public static double counterBonus(Player p) {
+        return counterBonus((LivingEntity) p);
+    }
+
+    public static double counterBonus(LivingEntity p) {
+        if (!chipsEnabled(p)) return 0;
         double bonus = equipped(p, ModItems.TEA_CAKE_CHIP) ? TEA_COUNTER : 0;
         if (equipped(p, ModItems.LITTLE_CARP_PLUSH_CHIP)) bonus += CARP_COUNTER;
         if (CounterStateManager.isActive(p)) bonus += (double) ModAttachments.getSpentCounterExtras(p) * EXTRA_DAMAGE;
@@ -69,17 +92,29 @@ public final class BattleChipItem extends BaseChipItem {
     }
 
     public static int snakeStacks(Player p) {
-        return ModEffects.hasDiceBlessing(p) && equipped(p, ModItems.LITTLE_SNAKE_PLUSH_CHIP)
+        return snakeStacks((LivingEntity) p);
+    }
+
+    public static int snakeStacks(LivingEntity p) {
+        return AstralDicePlatforms.get().hasDiceBlessing(p) && equipped(p, ModItems.LITTLE_SNAKE_PLUSH_CHIP)
                 ? ModAttachments.getSnakeStacks(p) : 0;
     }
 
     /** 本次先减伤，确认扣血或扣吸收量后才为后续命中保留层数。 */
     public static float snakeReduction(Player p) {
-        if (!ModEffects.hasDiceBlessing(p) || !equipped(p, ModItems.LITTLE_SNAKE_PLUSH_CHIP)) return 0;
+        return snakeReduction((LivingEntity) p);
+    }
+
+    public static float snakeReduction(LivingEntity p) {
+        if (!AstralDicePlatforms.get().hasDiceBlessing(p) || !equipped(p, ModItems.LITTLE_SNAKE_PLUSH_CHIP)) return 0;
         return (1.0F + ModAttachments.getSnakeStacks(p)) * SNAKE_REDUCTION;
     }
 
     public static void onDodge(Player p) {
+        onDodge((LivingEntity) p);
+    }
+
+    public static void onDodge(LivingEntity p) {
         if (!equipped(p, ModItems.ELEGANT_FEATHER_CHIP)) return;
         int current = ModAttachments.getFeatherAttack(p);
         if (current < FEATHER_CAP) ModAttachments.setFeatherAttack(p, Math.min(FEATHER_CAP, current + FEATHER_PER_DODGE));
@@ -94,28 +129,50 @@ public final class BattleChipItem extends BaseChipItem {
         }
     }
 
+    public static void onActorBlessing(LivingEntity actor) {
+        endBlessing(actor);
+        if (equipped(actor, ModItems.DESSERT_FLAG_CHIP)) {
+            var cake = new ItemStack(ModItems.CHOCOLATE_CAKE.get(), FLAG_CAKES);
+            CardSettlement.giveOrDrop(actor, cake);
+        }
+    }
+
     public static void endBlessing(Player p) {
+        endBlessing((LivingEntity) p);
+    }
+
+    public static void endBlessing(LivingEntity p) {
         if (ModAttachments.getSnakeStacks(p) != 0) ModAttachments.setSnakeStacks(p, 0);
     }
 
     /** POST 在本次反击判定之后，挂坠不会用新发的层数反击当前攻击。 */
     public static void onDamaged(Player p, DamageSource source) {
-        if (!p.isAlive() || !ModEffects.hasDiceBlessing(p)) return;
+        onDamaged((LivingEntity) p, source);
+    }
+
+    public static void onDamaged(LivingEntity p, DamageSource source) {
+        if (!p.isAlive() || !AstralDicePlatforms.get().hasDiceBlessing(p)) return;
         if (equipped(p, ModItems.LITTLE_SNAKE_PLUSH_CHIP)) {
             int stacks = ModAttachments.getSnakeStacks(p);
             if (stacks < Integer.MAX_VALUE) ModAttachments.setSnakeStacks(p, stacks + 1);
         }
         if (source.getEntity() instanceof LivingEntity attacker && attacker != p
                 && equipped(p, ModItems.SWORD_SHIELD_PENDANT_CHIP)) {
-            if (!CounterStateManager.ready(p)) Attempt.begin(p, "pendant").target = attacker.getUUID();
-            CounterStateManager.grant(p, PENDANT_CHARGES);
+            if (p instanceof Player owner && !CounterStateManager.ready(owner))
+                Attempt.begin(owner, "pendant").target = attacker.getUUID();
+            CounterStateManager.grantEntity(p, PENDANT_CHARGES);
         }
     }
 
     public static void onSkill(Player p) {
         Adv.award(p, "n08");
-        if (equipped(p, ModItems.LITTLE_CARP_PLUSH_CHIP)) {
-            CounterStateManager.grant(p, CARP_CHARGES);
+        onSkill((LivingEntity) p);
+    }
+
+    public static void onSkill(LivingEntity actor) {
+        if (equipped(actor, ModItems.LITTLE_CARP_PLUSH_CHIP)) {
+            CounterStateManager.grantEntity(actor, CARP_CHARGES);
+            if (!(actor instanceof Player p)) return;
             var placed = Attempt.find(p, "carp");
             if (placed != null) {
                 placed.until = Long.MAX_VALUE;
@@ -125,9 +182,14 @@ public final class BattleChipItem extends BaseChipItem {
     }
 
     public static void onCardGained(Player p, int count) {
-        if (equipped(p, ModItems.SURGING_TIDE_CHARM_CHIP)) {
-            float before = p.getHealth();
-            p.heal((float) CHARM_HEAL * count);
+        onCardGained((LivingEntity) p, count);
+    }
+
+    public static void onCardGained(LivingEntity actor, int count) {
+        if (equipped(actor, ModItems.SURGING_TIDE_CHARM_CHIP)) {
+            float before = actor.getHealth();
+            actor.heal((float) CHARM_HEAL * count);
+            if (!(actor instanceof Player p)) return;
             var charm = Attempt.find(p, "charm");
             if (charm != null && charm.count >= 2) {
                 if (p.getHealth() - before >= 2) Adv.award(p, "h62");
@@ -141,16 +203,21 @@ public final class BattleChipItem extends BaseChipItem {
     }
 
     public static boolean onPlayWithCredit(Player p, String card) {
+        return onCommittedPlay(p, "chocolate_cake".equals(card), () -> EffectCardPeriod.grantCycleBonusPlays(p, FLAG_PLAYS));
+    }
+
+    public static boolean onCommittedPlay(LivingEntity actor, boolean cake, java.util.function.BooleanSupplier bonus) {
         boolean flag = false, charm = false;
-        if ("chocolate_cake".equals(card) && equipped(p, ModItems.DESSERT_FLAG_CHIP)) {
-            boolean granted = EffectCardPeriod.grantCycleBonusPlays(p, FLAG_PLAYS);
-            flag = CounterStateManager.grantAndCheck(p, FLAG_CHARGES);
-            if (granted && flag && Attempt.find(p, "cake") != null) Attempt.current(p, "round").count++;
+        if (cake && equipped(actor, ModItems.DESSERT_FLAG_CHIP)) {
+            boolean granted = bonus.getAsBoolean();
+            flag = CounterStateManager.grantAndCheck(actor, FLAG_CHARGES);
+            if (granted && flag && actor instanceof Player p && Attempt.find(p, "cake") != null)
+                Attempt.current(p, "round").count++;
         }
-        if (equipped(p, ModItems.SURGING_TIDE_CHARM_CHIP)) {
-            charm = CounterStateManager.grantAndCheck(p, CHARM_CHARGES);
-            if (charm) Attempt.current(p, "charm").count++;
-            p.hurt(ModDamageTypes.tideCharm(p.level()), CHARM_COST);
+        if (equipped(actor, ModItems.SURGING_TIDE_CHARM_CHIP)) {
+            charm = CounterStateManager.grantAndCheck(actor, CHARM_CHARGES);
+            if (charm && actor instanceof Player p) Attempt.current(p, "charm").count++;
+            actor.hurt(ModDamageTypes.tideCharm(actor.level()), CHARM_COST);
         }
         return flag && charm;
     }
@@ -160,7 +227,17 @@ public final class BattleChipItem extends BaseChipItem {
     }
 
     public static int counterFace(Player p, int raw, int normal) {
+        return counterFace((LivingEntity) p, raw, normal);
+    }
+
+    public static int counterFace(LivingEntity p, int raw, int normal) {
         return equipped(p, ModItems.PSYCHEDELIC_SEAFOOD_SOUP_CHIP) ? soupFace(raw) : normal;
+    }
+
+    @Override
+    protected void onActorUnequip(LivingEntity actor, ItemStack stack) {
+        if (this == ModItems.ELEGANT_FEATHER_CHIP.get()) ModAttachments.setFeatherAttack(actor, 0);
+        if (this == ModItems.LITTLE_SNAKE_PLUSH_CHIP.get()) endBlessing(actor);
     }
 
     @Override

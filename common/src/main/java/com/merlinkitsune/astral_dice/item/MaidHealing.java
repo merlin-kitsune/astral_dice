@@ -21,12 +21,13 @@ public final class MaidHealing {
     }
 
     static boolean supports(LivingEntity target) {
-        return !(target instanceof Player) && (isMaid(target) || PlayerLikeTargets.isPlayerLike(target));
+        return !(target instanceof Player) && (isMaid(target) || PlayerLikeTargets.isPlayerLike(target)
+                || com.merlinkitsune.starengine.api.party.PartyApi.companionOwner(target).isPresent());
     }
 
     public static void add(LivingEntity maid, int amount) {
         if (amount <= 0 || !(maid.level() instanceof ServerLevel level) || !maid.isAlive() || !supports(maid)) return;
-        boolean start = ModAttachments.getHealingTimerEnd(maid) == 0;
+        boolean start = ModAttachments.getHealingTimerEnd(maid) <= level.getGameTime();
         HealingManager.add(maid, amount);
         if (start) schedule(level, maid);
     }

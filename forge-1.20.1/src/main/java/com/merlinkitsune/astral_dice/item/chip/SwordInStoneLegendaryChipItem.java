@@ -2,7 +2,6 @@ package com.merlinkitsune.astral_dice.item.chip;
 
 import com.merlinkitsune.astral_dice.combat.SwordInStoneRainManager;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
-import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -23,9 +22,7 @@ public class SwordInStoneLegendaryChipItem extends BaseChipItem {
     }
 
     public static boolean isEquipped(LivingEntity entity) {
-        if (entity == null) return false;
-        if (!CurioSlotUtil.hasDiceEquipped(entity)) return false;
-        return CurioSlotUtil.hasAnyCurioMatching(entity, s -> s.is(ModItems.SWORD_IN_STONE_LEGENDARY_CHIP.get()));
+        return CompanionChips.equipped(entity, ModItems.SWORD_IN_STONE_LEGENDARY_CHIP.get());
     }
 
     public static void onBlessingEnd(Player player) {

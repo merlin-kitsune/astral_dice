@@ -72,15 +72,10 @@ public final class ChipDamageHandler {
         if (entity.level().isClientSide()) return;
         if (!(entity instanceof Player player)) {
             if (com.merlinkitsune.astral_dice.combat.DiceCombatParticipants.isParticipant(entity)
-                    && entity.hasEffect(ModEffects.HOLY_SWORD_GUARD)) {
-                boolean unreducible = !DamageRuleRegistry.allowsBuiltinReduction(event.getSource());
-                if (!unreducible) {
-                    float current = event.getNewDamage();
-                    float capped = Math.max(0.0F, current - HOLY_SWORD_REDUCTION);
-                    if (capped != current) {
-                        event.setNewDamage(capped);
-                    }
-                }
+                    && DamageRuleRegistry.allowsBuiltinReduction(event.getSource())) {
+                float cut = BattleChipItem.snakeReduction(entity);
+                if (entity.hasEffect(ModEffects.HOLY_SWORD_GUARD)) cut += HOLY_SWORD_REDUCTION;
+                if (cut > 0.0F) event.setNewDamage(Math.max(0.0F, event.getNewDamage() - cut));
             }
             return;
         }

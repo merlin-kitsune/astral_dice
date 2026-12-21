@@ -273,6 +273,10 @@ public class MamushiSignItem extends BaseSignItem
      * {@link #AWAKEN_GRANT_CAP_PER_EVENT} 层。
      */
     public static void onCardGivenToOther(Player giver, Player receiver) {
+        onCardGivenToOther(giver, (LivingEntity) receiver);
+    }
+
+    public static void onCardGivenToOther(Player giver, LivingEntity receiver) {
         if (giver == null || receiver == null) return;
         if (giver == receiver) return;                       // 自己给自己不计(规格 §2.1 第 1 条)
         if (giver.level().isClientSide()) return;
@@ -306,7 +310,7 @@ public class MamushiSignItem extends BaseSignItem
      *
      * @return true = 本次确实加了 1 层
      */
-    private static boolean grantAwakeningFromBatch(Player giver, Player receiver) {
+    private static boolean grantAwakeningFromBatch(Player giver, LivingEntity receiver) {
         // 真龙形态是锁存态:形态成立即表示「觉醒」计数器**已失效** ⇒ 不再累计(值恒为 AWAKEN_MAX)。
         if (isDragonForm(giver)) return false;
         long now = giver.level().getGameTime();

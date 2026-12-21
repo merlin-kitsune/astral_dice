@@ -28,6 +28,21 @@ public final class PlayerLikeTargetsAdapter implements PlayerLikeTargets.Handler
     }
 
     @Override
+    public Iterable<ItemStack> inventory(LivingEntity actor) {
+        return delegate.inventory(actor);
+    }
+
+    @Override
+    public void inventoryChanged(LivingEntity actor) {
+        delegate.inventoryChanged(actor);
+    }
+
+    @Override
+    public boolean ownsStack(LivingEntity actor, ItemStack stack) {
+        return actor != null && stack != null && !stack.isEmpty() && delegate.ownsStack(actor, stack);
+    }
+
+    @Override
     public boolean giveCard(ServerPlayer giver, LivingEntity receiver, ItemStack card) {
         return delegate.giveCard(giver, receiver, card);
     }
@@ -38,8 +53,18 @@ public final class PlayerLikeTargetsAdapter implements PlayerLikeTargets.Handler
     }
 
     @Override
+    public boolean supportsSigns(LivingEntity actor) {
+        return delegate.supports(actor, PlayerLikeCapability.SIGNS);
+    }
+
+    @Override
     public boolean supportsSigns() {
         return delegate.supports(PlayerLikeCapability.SIGNS);
+    }
+
+    @Override
+    public boolean supportsChips(LivingEntity actor) {
+        return delegate.supports(actor, PlayerLikeCapability.CHIPS);
     }
 
     @Override

@@ -1,8 +1,6 @@
 package com.merlinkitsune.astral_dice.item.chip;
 
-import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.item.ChargeManager;
-import com.merlinkitsune.starengine.item.CuriosCompat;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import net.minecraft.world.entity.player.Player;
 
@@ -27,10 +25,7 @@ public class AdvancedPeripheralsChipItem extends BaseChipItem {
     }
 
     public static boolean isEquipped(net.minecraft.world.entity.LivingEntity player) {
-        if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
-        if (player == null) return false;
-        var curios = CuriosCompat.getCuriosInventory(player);
-        return curios.isPresent() && curios.get().findFirstCurio(s -> s.is(ModItems.ADVANCED_PERIPHERALS.get())).isPresent();
+        return CompanionChips.equipped(player, ModItems.ADVANCED_PERIPHERALS.get());
     }
 
     /** 当前充能是否满足攻击力加成条件;满足则返回 +4 */

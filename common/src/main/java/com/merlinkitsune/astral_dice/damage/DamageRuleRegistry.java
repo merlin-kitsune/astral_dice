@@ -128,9 +128,11 @@ public final class DamageRuleRegistry {
             WitherChallenge.hurt(target, source.getEntity(), actualHealthDamage);
             if (goals != null) goals.settle(target, meleeAttacker, isDiceBattle() && attackerUsesEquipment && !counter,
                     attackRoll, defenseRoll, actualHealthDamage);
-            if (target instanceof net.minecraft.server.level.ServerPlayer p) BattleChipItem.onDamaged(p, source);
+            if (target instanceof net.minecraft.server.level.ServerPlayer
+                    || !(target instanceof net.minecraft.world.entity.player.Player) && com.merlinkitsune.astral_dice.combat.DiceCombatParticipants.isParticipant(target))
+                BattleChipItem.onDamaged(target, source);
             if ((meleeAttacker != null || counter || category == Category.RANGED || category == Category.GUN)
-                    && source.getEntity() instanceof net.minecraft.server.level.ServerPlayer owner) {
+                    && source.getEntity() instanceof LivingEntity owner && !owner.level().isClientSide()) {
                 com.merlinkitsune.astral_dice.item.sign.MosesSignItem.confirmAttack(owner, target);
             }
             if (counter) com.merlinkitsune.astral_dice.combat.Counterattack.confirm(source);

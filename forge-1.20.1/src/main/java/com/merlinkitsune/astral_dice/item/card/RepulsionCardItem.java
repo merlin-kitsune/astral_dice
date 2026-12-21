@@ -146,10 +146,17 @@ public class RepulsionCardItem extends BaseEffectCardItem {
     protected void applyEffect(Level level, Player user, LivingEntity applyTo, ItemStack stack) {
         if (level.isClientSide) return;
         BlockPos target = resolvePlacement(level, user);
-        if (target == null) return;
+        if (!place(level, user, target)) return;
+        EffectCardPeriod.grantRepulsionCycleBonus(user, SignSkillUpgrade.LINGLING_REPULSION_PLAYS.value(user, 0));
+        ExclusiveCardUtil.bindIfAbsent(stack, user);
+        ActionBars.notice(user, MSG_PLACED);
+    }
+
+    static boolean place(Level level, LivingEntity user, BlockPos target) {
+        if (target == null) return false;
 
         RepulsionEntity repulsion = ModEntityTypes.REPULSION.get().create(level);
-        if (repulsion == null) return;
+        if (repulsion == null) return false;
 
         // 朝向：90° 的倍数（本模型是竖直薄片，朝向决定「宽面」朝哪边；属观感选择）
         float yaw = Math.round(user.getYRot() / 90.0F) * 90.0F;
@@ -160,16 +167,11 @@ public class RepulsionCardItem extends BaseEffectCardItem {
         // 落盘 / 立牌统计都会读到 null。1.21.1 侧在同一位置写 ownerUUID，语义逐位一致。
         repulsion.setOwnerUUID(user.getUUID());
         // 没有碰撞方块 ⇒ 落实体失败（区块拒绝 / 实体上限等）时无需回滚任何方块
-        if (!level.addFreshEntity(repulsion)) return;
-        EffectCardPeriod.grantRepulsionCycleBonus(user, SignSkillUpgrade.LINGLING_REPULSION_PLAYS.value(user, 0));
-
-        // 专属牌：无所有者时绑定获得者（首次成功放置即绑定）
-        ExclusiveCardUtil.bindIfAbsent(stack, user);
-
-        // 反馈：玻璃放置音 + 动作栏黄色
-        SoundPlayback.playAt(level, target.getX() + 0.5D, target.getY() + 0.5D, target.getZ() + 0.5D,
-                SoundEvents.GLASS_PLACE);
-        ActionBars.notice(user, MSG_PLACED);
+        if (!level.addFreshEntity(repulsion)) return false;
+        CardSettlement.after("placement sound", () ->
+                SoundPlayback.playAt(level, target.getX() + 0.5D, target.getY() + 0.5D, target.getZ() + 0.5D,
+                        SoundEvents.GLASS_PLACE));
+        return true;
     }
 
     /**

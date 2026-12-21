@@ -22,6 +22,11 @@ public final class ExclusiveCardUtil {
         stack.set(ModDataComponents.OWNER_NAME.get(), player.getGameProfile().name());
     }
 
+    static void setActorOwner(ItemStack stack, net.minecraft.world.entity.LivingEntity player) {
+        stack.set(ModDataComponents.OWNER_UUID.get(), Optional.of(player.getUUID()));
+        stack.set(ModDataComponents.OWNER_NAME.get(), player.getName().getString());
+    }
+
     // 获得者 UUID(空 = 尚未绑定)
     public static Optional<UUID> ownerOf(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return Optional.empty();

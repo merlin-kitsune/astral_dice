@@ -55,6 +55,7 @@ public final class EventAnimationLock {
         if (player == null || ticks <= 0) return;
         long until = player.serverLevel().getGameTime() + (long) ticks;
         ANIM_UNTIL.put(player.getUUID(), until);
+        GlobalEventService.animationBegan(player);
         LOGGER.info("AP_EVENT_ANIM: begin:{}:{}", player.getGameProfile().getName(), until);
     }
 

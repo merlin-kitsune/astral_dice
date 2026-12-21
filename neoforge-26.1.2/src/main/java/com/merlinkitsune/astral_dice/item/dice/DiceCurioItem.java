@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.item.dice;
 
+import com.merlinkitsune.astral_dice.item.chip.CompanionChips;
 import com.merlinkitsune.astral_dice.item.chip.BaseChipItem;
 import com.merlinkitsune.astral_dice.item.sign.SignDiceState;
 import com.merlinkitsune.astral_dice.component.ModDataComponents;
@@ -94,7 +95,7 @@ public class DiceCurioItem extends Item implements AstralCurioItem {
             // 防御式路径区分开：那条路径下 dice 槽可能瞬时为空、目标被算成 0，强制收缩会误伤在用槽位。
             refreshChipSlotCount(player, chipSlotsFor(player, stack), true, false);
         } else {
-            refreshChipSlotCountForEntity(holder);
+            reconcileEquippedDice(slotContext, stack);
         }
         if (!isDiceItem(prevStack)) {
             setRetainedChipAttributes(holder, true);
@@ -124,13 +125,37 @@ public class DiceCurioItem extends Item implements AstralCurioItem {
         if (slotContext.entity().level().isClientSide()) return;
         // 每 20 tick 对账一次(兜底:/curios reset、同步包丢失、旧存档漂移);
         // 正常路径(装备/卸下/登录迁移恢复)已即时生效,不再依赖这条 20 tick 轮询。
-        if (slotContext.entity().tickCount % 20 != 0) return;
+        var actor = slotContext.entity();
+        if (CompanionChips.changed(actor)) setRetainedChipAttributes(actor, true);
+        if (actor.tickCount % 20 != 0) return;
         if (slotContext.entity() instanceof Player player) {
             refreshChipSlotCount(player, null, false, true);
-        } else if (com.merlinkitsune.astral_dice.combat.DiceCombatParticipants.isParticipant(slotContext.entity())) {
+        } else if (com.merlinkitsune.astral_dice.target.PlayerLikeTargets.isPlayerLike(slotContext.entity())
+                || com.merlinkitsune.astral_dice.combat.DiceCombatParticipants.isParticipant(slotContext.entity())) {
             // 注册生物没有玩家的登录与同步回调，定期核对槽数。
             refreshChipSlotCountForEntity(slotContext.entity());
         }
+    }
+
+    @Override
+    public void onStateChange(SlotContext context, ItemStack previous, ItemStack stack) {
+        AstralCurioItem.super.onStateChange(context, previous, stack);
+        if (!(context.entity() instanceof Player) && !context.entity().level().isClientSide()
+                && targetChipSlots(previous) != targetChipSlots(stack)) reconcileEquippedDice(context, stack);
+    }
+
+    private static void reconcileEquippedDice(SlotContext context, ItemStack stack) {
+        LivingEntity holder = context.entity();
+        if (context.cosmetic() || !"dice".equals(context.identifier()) || context.index() != 0 || !isDiceItem(stack)) return;
+        if (!com.merlinkitsune.astral_dice.target.PlayerLikeTargets.isPlayerLike(holder)
+                && !com.merlinkitsune.astral_dice.combat.DiceCombatParticipants.isParticipant(holder)) return;
+        // Only a confirmed live replacement may return excess chips. Periodic reconciliation remains conservative.
+        CuriosApi.getCuriosInventory(holder).ifPresent(inventory -> {
+            var dice = inventory.getStacksHandler("dice").orElse(null);
+            if (dice == null || dice.getStacks().getSlots() == 0 || dice.getStacks().getStackInSlot(0) != stack) return;
+            inventory.getStacksHandler("chip").ifPresent(chip ->
+                    setSlotCount(holder, chip, targetChipSlots(stack), true));
+        });
     }
 
     /** 类玩家生物(经 PlayerLikeTargets / DiceCombatParticipants 注册)的筹码栏对账;未注册生物整段跳过。 */
@@ -140,8 +165,8 @@ public class DiceCurioItem extends Item implements AstralCurioItem {
             refreshChipSlotCount(player);
             return;
         }
-        // 本线已有 PlayerLikeTargets 能力面(2026-11-11 复核);这里仍只认骰战参与者注册面。
-        if (!com.merlinkitsune.astral_dice.combat.DiceCombatParticipants.isParticipant(holder)) return;
+        if (!com.merlinkitsune.astral_dice.target.PlayerLikeTargets.isPlayerLike(holder)
+                && !com.merlinkitsune.astral_dice.combat.DiceCombatParticipants.isParticipant(holder)) return;
         CuriosApi.getCuriosInventory(holder).ifPresent(inventory -> {
             ItemStack dice = inventory.getStacksHandler("dice")
                     .map(handler -> handler.getStacks().getStackInSlot(0))
@@ -241,7 +266,8 @@ public class DiceCurioItem extends Item implements AstralCurioItem {
                 if (stack.isEmpty()) continue;
                 if (enabled && (!ItemStack.matches(stack, stacks.getStackInSlot(i))
                         || i < active.size() && !active.get(i))) continue;
-                BaseChipItem.setChipAttributes(new SlotContext("chip", holder, i, false, handler.isVisible()), stack, enabled);
+                BaseChipItem.setChipAttributes(new SlotContext("chip", holder, i, false, handler.isVisible()), stack,
+                        enabled && CompanionChips.usable(holder, stack));
             }
         });
     }
@@ -256,10 +282,20 @@ public class DiceCurioItem extends Item implements AstralCurioItem {
     }
 
     private void tryRemoveChipBonus(SlotContext slotContext, ItemStack stack) {
-        if (!(slotContext.entity() instanceof Player player)) return;
-        // 骰子已卸下(或即将离开槽位):目标 0。仍走防御式收缩 —— 栏内还有筹码时保持占用它的那些槽位,
-        // 不会像强制收缩那样把合法筹码交给背包。
-        clearChipSlotCount(player, false);
+        net.minecraft.world.entity.LivingEntity holder = slotContext.entity();
+        if (holder instanceof Player player) {
+            // 骰子已卸下(或即将离开槽位):目标 0。仍走防御式收缩 —— 栏内还有筹码时保持占用它的那些槽位,
+            // 不会像强制收缩那样把合法筹码交给背包。
+            clearChipSlotCount(player, false);
+            return;
+        }
+        // G6 后续(2026-11-09, TLMDice 汇报):类玩家生物卸骰也要缩回筹码栏。
+        // 判定不能依赖「类玩家 / 参与者」注册谓词 —— 卸骰当拍骰子已离位，参与者谓词可能已为 false。
+        // 本模组只会给自己曾经发放过修饰符的宿主调用到这里；forceRemove=false 的防御式收缩
+        // 在栏内仍有筹码时会把目标抬到最高占用位，因此不会误丢物品。
+        CuriosApi.getCuriosInventory(holder)
+                .flatMap(inventory -> inventory.getStacksHandler("chip"))
+                .ifPresent(chip -> setSlotCount(holder, chip, CHIP_NO_DICE_SLOTS, false));
     }
 
     /**

@@ -2,13 +2,11 @@ package com.merlinkitsune.astral_dice.item.chip;
 
 import com.merlinkitsune.astral_dice.combat.SwordInStoneRainManager;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
-import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.LivingEntity;
-import top.theillusivec4.curios.api.CuriosApi;
 
 /**
  * 石中剑-传说：自身骰神赐福结束后，对 24 格内所有敌对目标降下金绿色石中剑；
@@ -24,10 +22,7 @@ public class SwordInStoneLegendaryChipItem extends BaseChipItem {
     }
 
     public static boolean isEquipped(LivingEntity entity) {
-        if (entity == null) return false;
-        if (!CurioSlotUtil.hasDiceEquipped(entity)) return false;
-        var curios = CuriosApi.getCuriosInventory(entity);
-        return curios.isPresent() && curios.get().findFirstCurio(s -> s.is(ModItems.SWORD_IN_STONE_LEGENDARY_CHIP.get())).isPresent();
+        return CompanionChips.equipped(entity, ModItems.SWORD_IN_STONE_LEGENDARY_CHIP.get());
     }
 
     public static void onBlessingEnd(Player player) {

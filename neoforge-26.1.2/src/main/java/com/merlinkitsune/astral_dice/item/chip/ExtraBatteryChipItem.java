@@ -21,15 +21,20 @@ public class ExtraBatteryChipItem extends BaseChipItem {
         if (player == null) return false;
         if (!CurioSlotUtil.hasDiceEquipped(player)) return false;
         return CurioSlotUtil.hasAnyCurioMatching(player,
-                stack -> stack.getItem() instanceof ExtraBatteryChipItem);
+                stack -> stack.getItem() instanceof ExtraBatteryChipItem && CompanionChips.usable(player, stack));
     }
 
     /** 保留无冷却和 1 tick 的原值。 */
     public static long applySignActiveCooldownReduction(Player player, long ticks) {
+        return applySignActiveCooldownReduction((net.minecraft.world.entity.LivingEntity) player, ticks);
+    }
+
+    public static long applySignActiveCooldownReduction(net.minecraft.world.entity.LivingEntity player, long ticks) {
         if (ticks <= 1L) return ticks;
-        if (!isEquipped(player)) return ticks;
+        if (!com.merlinkitsune.astral_dice.target.PlayerLikeTargets.supports(player,
+                com.merlinkitsune.astral_dice.target.PlayerLikeTargets.Capability.CHIPS) || !isEquipped(player)) return ticks;
         // 保留原先向下取整的规则，避免二进制小数将整刻再截去一刻。
-        int keep = 100 - com.merlinkitsune.astral_dice.apiimpl.PackParameters.value(player, "chip", "extra_battery_chip", "reductionPercent", COOLDOWN_REDUCTION_PERCENT);
+        int keep = 100 - com.merlinkitsune.astral_dice.apiimpl.PackParameters.value(player instanceof Player viewer ? viewer : null, "chip", "extra_battery_chip", "reductionPercent", COOLDOWN_REDUCTION_PERCENT);
         return Math.max(1L, ticks / 100L * keep + ticks % 100L * keep / 100L);
     }
 }

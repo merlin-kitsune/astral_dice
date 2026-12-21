@@ -74,7 +74,7 @@ public final class EventEffects {
     // ────────────────────────── 属性增益工具 ──────────────────────────
 
     /** 施加/覆盖一个瞬态攻击力修饰符；amount <= 0 表示移除。 */
-    private static void setAttack(Player player, String key, double amount) {
+    private static void setAttack(LivingEntity player, String key, double amount) {
         AttributeInstance attr = player.getAttribute(Attributes.ATTACK_DAMAGE);
         if (attr == null) return;
         // ⚠️ 平台差异:1.20.1 的修饰符以 **UUID** 为键(1.21.1 已改为 ResourceLocation)⇒ 由稳定 key 派生 UUID
@@ -113,6 +113,33 @@ public final class EventEffects {
 
     // ────────────────────────── 1. 红温警告:攻击力+5,3:00 ──────────────────────────
 
+    static void heat(LivingEntity actor, int ticks) {
+        setAttack(actor, ATK_KEY_PREFIX + "red_heat_warning", ticks > 0 ? 5.0D : 0.0D);
+        if (ticks > 0) actor.addEffect(new MobEffectInstance(ModEffects.RED_HEAT_WARNING.get(), ticks, 0, false, false, true));
+        else PlayerEffectProtection.removeNow(actor, ModEffects.RED_HEAT_WARNING.get());
+    }
+
+    static void speed(LivingEntity actor, int ticks) {
+        PlayerEffectProtection.apply(actor, new MobEffectInstance(MobEffects.MOVEMENT_SPEED, ticks, 1, false, true));
+    }
+
+    static void storm(LivingEntity actor, int ticks) {
+        actor.addEffect(new MobEffectInstance(ModEffects.STORM_APPROACHING.get(), ticks, 0, false, false, true));
+    }
+
+    static void delivery(LivingEntity actor, int ticks) {
+        PlayerEffectProtection.apply(actor, new MobEffectInstance(ModEffects.PROBLEM_DELIVERY.get(), ticks, 0, false, false, true));
+        PlayerEffectProtection.apply(actor, new MobEffectInstance(MobEffects.HUNGER, ticks, 0, false, false));
+    }
+
+    static void clearDeliveryIndicator(LivingEntity actor) {
+        PlayerEffectProtection.removeNow(actor, ModEffects.PROBLEM_DELIVERY.get());
+    }
+
+    static boolean deliveryActive(LivingEntity actor) {
+        return actor.hasEffect(ModEffects.PROBLEM_DELIVERY.get());
+    }
+
     public static void redHeatWarning(ServerLevel level, Player triggerer, Player target, AstralEvent event,
                                       AstralEventTrigger source, int tier) {
         // 指示器：同名图标的自有 MobEffect ⇒ 原版效果 HUD 双端同步显示
@@ -143,10 +170,10 @@ public final class EventEffects {
     private static final Map<LivingEntity, Long> STORM_MOB_BUFF_UNTIL = new HashMap<>();
 
     /** After spawning the waves, each affected enemy gets one modifier pair across overlapping player areas. */
-    private static void applyStormMobBuffs(AstralEvent event, List<Player> targets) {
+    private static void applyStormMobBuffs(AstralEvent event, List<? extends LivingEntity> targets) {
         if (targets.isEmpty() || !(targets.get(0).level() instanceof ServerLevel level)) return;
         Set<LivingEntity> mobs = new HashSet<>();
-        for (Player target : targets) {
+        for (LivingEntity target : targets) {
             if (target.level() instanceof ServerLevel targetLevel) {
                 mobs.addAll(RadiusTargets.find(targetLevel, LivingEntity.class,
                         target.position(), event.radius(), mob -> mob instanceof Enemy));
@@ -205,7 +232,7 @@ public final class EventEffects {
      * <p>僵尸与骷髅一律戴头盔：原版 {@code Zombie#aiStep} / {@code AbstractSkeleton#aiStep}
      * 只按 HEAD 槽是否为空决定要不要点燃，戴头盔即不在白天燃烧。
      */
-    private static void spawnStormWave(ServerLevel level, Player player) {
+    static void spawnStormWave(ServerLevel level, LivingEntity player) {
         long now = level.getGameTime();
         if (now != waveTick) {
             waveTick = now;
@@ -252,7 +279,7 @@ public final class EventEffects {
      *
      * <p>纵向优先取玩家所在高度附近（±4 格），找不到才退到该列地表 —— 洞穴 / 下界基地里也能刷在玩家身边。
      */
-    private static boolean placeStormMob(ServerLevel level, Player player, Mob mob) {
+    private static boolean placeStormMob(ServerLevel level, LivingEntity player, Mob mob) {
         int baseY = net.minecraft.util.Mth.floor(player.getY());
         for (int attempt = 0; attempt < WAVE_PLACE_TRIES; attempt++) {
             double angle = level.getRandom().nextDouble() * (Math.PI * 2.0D);
@@ -320,26 +347,31 @@ public final class EventEffects {
      * 同一人可以同时是最低和最高，按先治疗、后伤害的顺序结算。
      */
     public static void learnFromOthersApply(Player triggerer, List<Player> targets) {
+        compareHealth(triggerer, targets);
+    }
+
+    private static void compareHealth(LivingEntity triggerer, List<? extends LivingEntity> targets) {
         if (targets.isEmpty()) return;
-        Player lowest = null;
-        Player highest = null;
-        List<Player> group = List.copyOf(targets);
-        for (Player p : group) {
+        LivingEntity lowest = null;
+        LivingEntity highest = null;
+        List<? extends LivingEntity> group = List.copyOf(targets);
+        for (LivingEntity p : group) {
             if (lowest == null || p.getHealth() < lowest.getHealth()) lowest = p;
             if (highest == null || p.getHealth() > highest.getHealth()) highest = p;
         }
         if (lowest == null || highest == null) return;
         // 用户裁决 2026-10-10：**先治疗、1 秒后再伤害**；无论受影响人数（哪怕只有一人也先 +6 再 −6）。
-        final Player healed = lowest;
-        final Player damaged = highest;
+        final LivingEntity healed = lowest;
+        final LivingEntity damaged = highest;
         healed.heal(6.0F);
         LOGGER.info("AP_EVENT_EFFECT: learn_from_others:heal={}", healed.getName().getString());
         if (healed.level() instanceof ServerLevel lvl) {
-            UUID damagedId = damaged.getUUID();
+            var beneficiary = GlobalEventService.Origin.capture(damaged);
+            var origin = GlobalEventService.Origin.capture(triggerer);
             EventCardService.schedule(lvl, 20, scheduledLevel -> {
-                ServerPlayer recipient = GlobalEventAudience.findEligible(scheduledLevel, damagedId);
+                LivingEntity recipient = beneficiary.find(scheduledLevel);
                 if (recipient != null && recipient.isAlive()) {
-                    hurtAsEventCardPenalty((ServerLevel) recipient.level(), triggerer, recipient, 6.0F, "learn_from_others");
+                    hurtAsEventCardPenalty((ServerLevel) recipient.level(), origin.find(scheduledLevel), recipient, 6.0F, "learn_from_others");
                     LOGGER.info("AP_EVENT_EFFECT: learn_from_others:damage={}", recipient.getName().getString());
                 }
             });
@@ -355,8 +387,17 @@ public final class EventEffects {
      *                  延迟回调里仍持调用当下的实体引用；离线也安全，只影响归因）
      */
     public static void afterDispatch(Player triggerer, AstralEvent event, List<Player> targets) {
+        afterGlobal(triggerer, event, targets, List.of());
+    }
+
+    static void afterGlobal(LivingEntity triggerer, AstralEvent event, List<Player> players, List<LivingEntity> companions) {
+        if (!AstralEventIds.LEARN_FROM_OTHERS.equals(event.id()) && !AstralEventIds.CROWDED_PASSAGE.equals(event.id())
+                && !AstralEventIds.STORM_APPROACHING.equals(event.id())) return;
+        List<LivingEntity> targets = new ArrayList<>(players);
+        targets.addAll(companions);
+        if (targets.remove(triggerer)) targets.add(0, triggerer);
         if (AstralEventIds.LEARN_FROM_OTHERS.equals(event.id())) {
-            learnFromOthersApply(triggerer, targets);
+            compareHealth(triggerer, targets);
         } else if (AstralEventIds.CROWDED_PASSAGE.equals(event.id())) {
             crowdedPassage(targets);
         } else if (AstralEventIds.STORM_APPROACHING.equals(event.id())) {
@@ -465,7 +506,7 @@ public final class EventEffects {
 
     @net.minecraftforge.eventbus.api.SubscribeEvent
     public static void onHeal(net.minecraftforge.event.entity.living.LivingHealEvent event) {
-        if (event.getEntity() instanceof Player player && isHealBlocked(player)) {
+        if (isHealBlocked(event.getEntity())) {
             event.setCanceled(true);
         }
     }
@@ -535,6 +576,11 @@ public final class EventEffects {
 
     public static void worldCollapse(ServerLevel level, Player triggerer, Player target, AstralEvent event,
                                      AstralEventTrigger source, int tier) {
+        worldCollapse(level, (LivingEntity) triggerer, target, event, source, tier);
+    }
+
+    static void worldCollapse(ServerLevel level, LivingEntity triggerer, Player target, AstralEvent event,
+                                     AstralEventTrigger source, int tier) {
         // N5：4 点惩罚改走带归因的惩罚型类型（与 -8 / 2 点同一口径，见 hurtAsEventCardPenalty）。
         hurtAsEventCardPenalty(level, triggerer, target, 4.0F, "world_collapse");
     }
@@ -587,6 +633,11 @@ public final class EventEffects {
 
     public static void problemDelivery(ServerLevel level, Player triggerer, Player target, AstralEvent event,
                                        AstralEventTrigger source, int tier) {
+        problemDelivery(level, (LivingEntity) triggerer, target, event, source, tier);
+    }
+
+    static void problemDelivery(ServerLevel level, LivingEntity triggerer, Player target, AstralEvent event,
+                                       AstralEventTrigger source, int tier) {
         int duration = ProblemDeliveryEffect.DURATION_TICKS;
         var cycle = new ProblemDeliveryCycle(event.id(), target, triggerer, target.level().getGameTime() + duration);
         EventTimerStore.start(target, event.id(), duration, cycle::expire);
@@ -603,15 +654,15 @@ public final class EventEffects {
     private static final class ProblemDeliveryCycle {
         private final ResourceLocation eventId;
         private final UUID targetId;
-        private final UUID triggererId;
+        private final GlobalEventService.Origin origin;
         private final long expiresAt;
         private int remainingHits = 3;
         private boolean expired;
 
-        private ProblemDeliveryCycle(ResourceLocation eventId, Player target, Player triggerer, long expiresAt) {
+        private ProblemDeliveryCycle(ResourceLocation eventId, Player target, LivingEntity triggerer, long expiresAt) {
             this.eventId = eventId;
             this.targetId = target.getUUID();
-            this.triggererId = triggerer == null ? null : triggerer.getUUID();
+            this.origin = GlobalEventService.Origin.capture(triggerer);
             this.expiresAt = expiresAt;
         }
 
@@ -620,7 +671,7 @@ public final class EventEffects {
             setHealBlocked(player, false);
         }
 
-        private void hit(ServerLevel level, Player target, Player triggerer) {
+        private void hit(ServerLevel level, Player target, LivingEntity triggerer) {
             if (expired || level.getGameTime() >= expiresAt) return;
             if (target == null) {
                 schedule(level, 1);
@@ -645,7 +696,7 @@ public final class EventEffects {
             if (level.getGameTime() + delay >= expiresAt) return;
             EventCardService.schedule(level, delay, scheduledLevel -> {
                 var players = scheduledLevel.getServer().getPlayerList();
-                Player triggerer = triggererId == null ? null : players.getPlayer(triggererId);
+                LivingEntity triggerer = origin.find(scheduledLevel);
                 hit(scheduledLevel, players.getPlayer(targetId), triggerer);
             });
         }
@@ -653,16 +704,19 @@ public final class EventEffects {
 
     // ────────────────────────── 11. 拥挤通道:所有受影响玩家传送到随机一名受影响玩家所在位置 ──────────────────────────
 
-    private static void crowdedPassage(List<Player> targets) {
+    private static void crowdedPassage(List<? extends LivingEntity> targets) {
         if (targets.isEmpty()) return;
-        Player anchor = targets.get(targets.get(0).getRandom().nextInt(targets.size()));
+        LivingEntity anchor = targets.get(targets.get(0).getRandom().nextInt(targets.size()));
         if (!(anchor.level() instanceof ServerLevel destination)) return;
         var position = anchor.position();
         LOGGER.info("AP_EVENT_EFFECT: crowded_passage:anchor={}", anchor.getName().getString());
-        for (Player target : targets) {
+        for (LivingEntity target : targets) {
             if (target == anchor || ClaudeBanEffect.banned(target)) continue;
             if (target instanceof ServerPlayer player && target.level() != destination) {
                 player.teleportTo(destination, position.x, position.y, position.z, player.getYRot(), player.getXRot());
+            } else if (target.level() != destination) {
+                target.teleportTo(destination, position.x, position.y, position.z, java.util.Set.of(),
+                        target.getYRot(), target.getXRot());
             } else {
                 target.teleportTo(position.x, position.y, position.z);
             }
@@ -711,10 +765,12 @@ public final class EventEffects {
      * @param tag    机器行标记，仅用于日志取证
      * @return {@code hurt(...)} 的返回值（false = 被免疫 / 无敌帧拒绝）
      */
-    private static boolean hurtAsEventCardPenalty(ServerLevel level, Player triggerer, Player target,
+    static boolean hurtAsEventCardPenalty(ServerLevel level, LivingEntity triggerer, LivingEntity target,
                                                   float amount, String tag) {
         if (level == null || target == null || amount <= 0.0F) return false;
-        Player causing = triggerer != null && target.canHarmPlayer(triggerer) ? triggerer : null;
+        LivingEntity causing = triggerer instanceof Player caster && target instanceof Player player
+                ? (player.canHarmPlayer(caster) ? caster : null)
+                : com.merlinkitsune.astral_dice.apiimpl.ActorTargets.mayDamage(triggerer, target) ? triggerer : null;
         DamageSource source = ModDamageTypes.unreducibleDamage(level, causing);
         DamageNumberAggregator.tag(target, source, DamageNumberAggregator.Group.SPELL);
         boolean applied = target.hurt(source, amount);
@@ -748,6 +804,10 @@ public final class EventEffects {
         } else {
             HEAL_BLOCKED.remove(player.getUUID());
         }
+    }
+
+    public static boolean isHealBlocked(LivingEntity target) {
+        return target instanceof Player player ? isHealBlocked(player) : CompanionEvents.healBlocked(target);
     }
 
     public static boolean isHealBlocked(Player player) {

@@ -267,6 +267,7 @@ public class CardShopMenu extends AbstractContainerMenu {
      * 界面开着时客户端会在下一次槽位广播后看到新牌；界面关着时不影响任何事。
      */
     public void reloadShelf() {
+        exchangeCycle = StarlightExchange.nextCycle();
         CardShopShelf shelf = CardShopShelf.get(player);
         if (shelf.initialized()) {
             applyShelf(shelf);
@@ -437,22 +438,38 @@ public class CardShopMenu extends AbstractContainerMenu {
     }
 
     /** 星光兑换成功后开启换架周期。周期运行期间无法再次兑换。 */
+    private long exchangeCycle = StarlightExchange.nextCycle();
+
+    long exchangeCycle() { return exchangeCycle; }
+
+    public boolean exchangeSelected(ServerPlayer exchanger, java.util.List<? extends net.minecraft.world.entity.LivingEntity> actors,
+                                    com.merlinkitsune.starengine.api.astral.CompanionResources.Quote expected) {
+        if (player != exchanger || exchanger.containerMenu != this || !stillValid(exchanger)) return false;
+        return StarlightExchange.settle(exchanger, () -> {
+            int gained = StarlightExchange.redeem(exchanger, actors, expected);
+            if (gained <= 0) return false;
+            completeExchange(exchanger, gained);
+            return true;
+        });
+    }
+
     private void tryExchange(ServerPlayer exchanger) {
-        long now = exchanger.level().getGameTime();
-        if (now < ModAttachments.getShopTransferCooldownEnd(exchanger)) {
-            return;
-        }
-        int gained = ResourceConversion.starlightToStarCoins(exchanger, -1);
-        if (gained <= 0) {
+        if (exchanger.level().getGameTime() < ModAttachments.getShopTransferCooldownEnd(exchanger)) return;
+        var quote = StarlightExchange.quote(exchanger, java.util.List.of());
+        if (quote.isEmpty()) {
             ActionBars.deny(exchanger, "msg.astral_dice.card_shop_no_starlight");
             return;
         }
+        exchangeSelected(exchanger, java.util.List.of(), quote.get());
+    }
+
+    private void completeExchange(ServerPlayer exchanger, int gained) {
         // 经商加成只结算给佩戴者。
         Adv.award(exchanger, "n11");
         int bonus = 0;
         if (ParunanSignItem.isEquipped(exchanger)) {
             bonus = Math.max(1, (int) (gained * PARUNAN_EXCHANGE_BONUS_RATE));
-            ResourceConversion.giveItem(exchanger, new ItemStack(ModItems.STAR_COIN.get(), bonus));
+            ResourceConversion.giveStarCoins(exchanger, bonus);
         }
         StarCoinBalanceSync.notifyChanged(exchanger);
         // 兑换成功即进入/开启同一 60 秒周期（就绪态下开新一轮；进行中不重开）
@@ -695,6 +712,7 @@ public class CardShopMenu extends AbstractContainerMenu {
         if (now < ModAttachments.getShopTransferCooldownEnd(player)) {
             return;
         }
+        exchangeCycle = StarlightExchange.nextCycle();
         ModAttachments.setShopTransferCooldownEnd(player, now + TRANSFER_COOLDOWN_SECONDS * 20L);
         // 新一轮 ⇒ 转账额度恢复：清掉上一轮（或掉线前）残留的「已转账」标记，
         // 否则新一轮一开就被自己的旧标记锁住（2026-10-26 用户裁决后转账锁与周期互相独立）。

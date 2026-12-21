@@ -916,7 +916,7 @@ def check_outsourcing(res):
             forbid(res, body, r"giftCoins\(|TransferRewards\.|AtmChipItem\.|FriendshipBadgeChipItem\.|FriendlyHealing\.heal\(",
                    "DEE-4", "common", "外包掷骰结算不触发转账奖励")
     gift = (find_method(service, "giftCoins") or {}).get("body", "")
-    require(res, gift, r"coins\(recipient, amount\);\s*TransferRewards\.onTransfer\(giver, recipient\);",
+    require(res, gift, r"coins\(recipient, amount\);\s*TransferRewards\.onTransfer\(giver, recipient, amount\);",
             "DEE-4", "common", "立牌赠币成功后通知转账筹码")
     forbid(res, stand + service, r"DeepseekFeast|randomReward|IDLE_TICKS|DEEPSEEK_FISHING|StarEngineEconomy\.withdraw",
            "DEE-3", "common", "已移除的大肥鱼技能不可再生效")

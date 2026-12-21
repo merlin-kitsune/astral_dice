@@ -67,6 +67,15 @@ public final class ChipResearchTest {
         com.merlinkitsune.astral_dice.loot.FlashLootTest.run();
         com.merlinkitsune.astral_dice.item.DiceUpgradeTest.run();
         com.merlinkitsune.astral_dice.research.TerminalTest.run();
+        StarlightExchangeTest.run();
+        com.merlinkitsune.astral_dice.item.chip.CompanionChipTest.run();
+        com.merlinkitsune.astral_dice.apiimpl.ActorTargetTest.run();
+        com.merlinkitsune.astral_dice.event.EventOfferTest.run();
+        com.merlinkitsune.astral_dice.item.sign.ActorLockTest.run();
+        com.merlinkitsune.astral_dice.item.card.ActorCardRoundTest.run();
+        com.merlinkitsune.astral_dice.item.card.CardSettlementTest.run();
+        com.merlinkitsune.astral_dice.item.FriendlyHealingTest.run();
+        com.merlinkitsune.astral_dice.combat.CompanionRivalTest.run();
         check(ChipResearch.values().length == TOPICS.size(), "topic count");
         Map<String, Topic> requirements = new HashMap<>();
         for (ChipResearch research : ChipResearch.values()) {
@@ -117,5 +126,6 @@ public final class ChipResearchTest {
                         && line.getString().matches("X+") && line.getSiblings().isEmpty()), "obfuscated placeholders");
         System.out.printf("PASS chip research: %d chips (%d locked), 32 masks, grant/revoke, tag changes, slot repair and masked text%n",
                 catalog.size(), locked);
+        com.merlinkitsune.astral_dice.research.ResearchFacadeTest.run();
     }
 }

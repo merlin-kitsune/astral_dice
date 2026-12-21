@@ -1,12 +1,14 @@
 package com.merlinkitsune.astral_dice.combat;
 
 import com.merlinkitsune.astral_dice.advancement.CombatGoals;
+import com.merlinkitsune.astral_dice.apiimpl.ActorTargets;
+import com.merlinkitsune.astral_dice.item.sign.SignEquipCheck;
+import com.merlinkitsune.astral_dice.item.ModItems;
 
 import com.merlinkitsune.astral_dice.item.chip.BattleChipItem;
 import com.merlinkitsune.astral_dice.damage.DamageRuleRegistry;
 import com.merlinkitsune.astral_dice.damage.ModDamageTypes;
 import com.merlinkitsune.astral_dice.item.CounterStateManager;
-import com.merlinkitsune.astral_dice.item.sign.PandamanSignItem;
 import com.merlinkitsune.astral_dice.item.sign.MosesSignItem;
 import com.merlinkitsune.astral_dice.item.sign.PandamanSkill;
 import com.merlinkitsune.astral_dice.item.sign.SignHookDispatcher;
@@ -34,7 +36,7 @@ public final class Counterattack {
         return resolving;
     }
 
-    static void onHurt(Player player, DamageSource incoming, DamageRuleRegistry.Hit hit) {
+    static void onHurt(LivingEntity player, DamageSource incoming, DamageRuleRegistry.Hit hit) {
         if (resolving || hit.isCounter() || DiceCombatEvents.isInternalAoe()) return;
         if (!(incoming.getEntity() instanceof LivingEntity attacker) || attacker == player) return;
         if (hit.meleeAttacker() != attacker) return;
@@ -42,12 +44,16 @@ public final class Counterattack {
     }
 
     /** 锁零闪避已取消受伤事件，沿用同一扣层与防重逻辑。 */
-    static void onBrokenDodge(Player player, LivingEntity attacker) {
+    static void onBrokenDodge(LivingEntity player, LivingEntity attacker) {
         fire(player, attacker, true);
     }
 
-    private static void fire(Player player, LivingEntity attacker, boolean lockedDodge) {
+    private static void fire(LivingEntity player, LivingEntity attacker, boolean lockedDodge) {
         if (!PartyRelations.isHostileTo(player, attacker)) return;
+        // Protect both directions of a player/companion fight before taking a charge.
+        // Hostile creatures with no player identity still follow creature hostility rules.
+        if (PartyRelations.principalId(player) != null && PartyRelations.principalId(attacker) != null
+                && !ActorTargets.mayDamage(player, attacker)) return;
         if (resolving || !(player.level() instanceof ServerLevel level)
                 || attacker.level() != level || !attacker.isAlive() || !player.isAlive()) return;
         DamageSource source = ModDamageTypes.counterDamage(level, player);
@@ -57,8 +63,8 @@ public final class Counterattack {
             boolean opened = !CounterStateManager.isActive(player);
             if (!DeathTriggerGuard.claimPair(attacker, player, "counter",
                     () -> CounterStateManager.onHit(player))) return;
-            if (attacker instanceof Player defender && MosesSignItem.locksRoll(defender, player)) {
-                DiceCombatEvents.dodgeLockedCounter(defender, player, source);
+            if (MosesSignItem.locksRoll(attacker, player)) {
+                DiceCombatEvents.dodgeLockedCounter(attacker, player, source);
             } else {
                 DiceCombatContext ctx = DiceCombatEvents.counterContext(player, attacker, false);
                 CombatStatContext stats = new CombatStatContext(player, attacker, source, false);
@@ -69,8 +75,8 @@ public final class Counterattack {
                 settling = source;
                 confirmed = false;
                 DiceCombatEvents.dealCounterDamage(level, player, attacker, source, (float) damage);
-                if (confirmed) CombatGoals.strike(player, attacker, opened, lockedDodge
-                        && CounterStateManager.charges(player) > before && !MosesSignItem.locksRoll(player, attacker));
+                if (confirmed && player instanceof Player owner) CombatGoals.strike(owner, attacker, opened, lockedDodge
+                        && CounterStateManager.charges(player) > before && !MosesSignItem.locksRoll(owner, attacker));
             }
             SignHookDispatcher.fireDodgeCounter(player, attacker);
         } finally {
@@ -85,17 +91,19 @@ public final class Counterattack {
         return Math.max(0.0, attackPower(player, ctx, stats)) + bonus(player);
     }
 
-    private static double bonus(Player player) {
-        return SignSkillUpgrade.SOURI_COUNTER_DAMAGE.value(player, 0) + BattleChipItem.counterBonus(player);
+    private static double bonus(LivingEntity player) {
+        int sign = player instanceof Player owner ? SignSkillUpgrade.SOURI_COUNTER_DAMAGE.value(owner, 0)
+                : SignSkillUpgrade.SOURI_COUNTER_DAMAGE.value(SignEquipCheck.findActiveSign(player, ModItems.SOURI_SIGN.get()), 0);
+        return sign + BattleChipItem.counterBonus(player);
     }
 
-    private static double attackPower(Player player, DiceCombatContext ctx, CombatStatContext stats) {
-        double base = DiceCombatModifiers.builtinAttackPower(ctx, DiceCombatModifiers.playerBaseAttackDamage(player))
+    private static double attackPower(LivingEntity player, DiceCombatContext ctx, CombatStatContext stats) {
+        double base = DiceCombatModifiers.builtinAttackPower(ctx, DiceCombatEvents.counterBase(player))
                 + DiceCombatModifiers.investigationAttackPower(stats.attacker(), stats.target());
         double attack = DiceCombatEvents.applyAttackStatModifiers(ctx, stats, base);
         double multiplier = DiceCombatEvents.dicePointMultiplier(player);
         attack += ctx.baseDice * multiplier;
-        if (PandamanSignItem.isEquipped(player)) {
+        if (SignEquipCheck.isEquipped(player, ModItems.PANDAMAN_SIGN.get())) {
             attack += PandamanSkill.counterBonus(player.getMaxHealth(), player.getHealth());
         }
         return DiceCombatEvents.finishDiceAttack(ctx, stats, attack, multiplier);
