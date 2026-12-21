@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.apiimpl;
 
+import com.merlinkitsune.astral_dice.entity.AbstractMotorcycle;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.item.card.ActorCards;
 import com.merlinkitsune.astral_dice.item.card.DiceCardLoadout;
@@ -11,11 +12,20 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import java.util.function.Consumer;
 import java.util.concurrent.CopyOnWriteArrayList;
 import com.merlinkitsune.astral_dice.item.sign.ActorSigns;
+import com.merlinkitsune.astral_dice.item.sign.AlSignItem;
 import com.merlinkitsune.astral_dice.item.sign.BaseSignItem;
+import com.merlinkitsune.astral_dice.item.sign.EmaSignItem;
+import com.merlinkitsune.astral_dice.item.sign.InkShadowSignItem;
+import com.merlinkitsune.astral_dice.item.sign.InkShadowSignManager;
+import com.merlinkitsune.astral_dice.item.sign.JillSignItem;
+import com.merlinkitsune.astral_dice.item.sign.LukaRide;
 import com.merlinkitsune.astral_dice.item.sign.MisakiSignItem;
+import com.merlinkitsune.astral_dice.item.sign.SignChoiceSessions;
 import com.merlinkitsune.astral_dice.item.sign.SignEquipCheck;
+import com.merlinkitsune.astral_dice.shop.ShopCardChoiceMenu;
 import com.merlinkitsune.astral_dice.target.PlayerLikeTargets;
 import com.merlinkitsune.starengine.api.astral.EntityActions;
+import com.merlinkitsune.starengine.api.astral.choice.CardChoiceType;
 import com.merlinkitsune.starengine.api.target.TargetType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -24,6 +34,7 @@ import net.minecraft.world.item.ItemStack;
 
 import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -72,9 +83,12 @@ public final class EntityActionService implements EntityActions {
         try {
             var handler = PlayerLikeTargets.find(actor);
             if (handler == null) return result(Reason.NOT_REGISTERED);
-            if (card == null || card.isEmpty() || CardRegistry.itemToType(card) == null
-                    || TemporaryCardUtil.isTemporary(card)) return result(Reason.UNSUPPORTED);
+            if (InkShadowSignManager.hasPending(actor)) return result(Reason.REJECTED);
+            if (card == null || card.isEmpty() || CardRegistry.itemToType(card) == null)
+                return result(Reason.UNSUPPORTED);
             if (!handler.ownsStack(actor, card)) return result(Reason.NOT_OWNED);
+            if (TemporaryCardUtil.isTemporary(card) && !TemporaryCardUtil.isUsableByActor(actor, card))
+                return result(Reason.NOT_OWNED);
             ItemStack dice = TemporaryCardUtil.findEquippedDice(actor);
             if (dice.isEmpty()) return result(Reason.MISSING_DICE);
             if (!DiceCardLoadout.equipInternal(dice, card, actor, !commit)) return result(Reason.LIMIT);
@@ -135,6 +149,246 @@ public final class EntityActionService implements EntityActions {
         return request(actor, stack, target, false, true);
     }
 
+    @Override public Optional<CardRequirement> cardRequirement(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return Optional.empty();
+        if (stack.getItem() instanceof JillSignItem) {
+            return Optional.of(new CardRequirement(3, 3, CardChoiceType.ANY));
+        }
+        if (stack.getItem() instanceof AlSignItem) {
+            return Optional.of(new CardRequirement(1, 3, CardChoiceType.ANY));
+        }
+        return Optional.empty();
+    }
+
+    /** Pure quantity checker shared with offline unit tests (duplicate stack identity counts must fit available count). */
+    public static <T> boolean fitsCardCounts(int minCards, int maxCards, List<T> entries,
+                                             java.util.function.ToIntFunction<T> availableCount) {
+        if (entries == null || entries.size() < minCards || entries.size() > maxCards) return false;
+        IdentityHashMap<T, Integer> needed = new IdentityHashMap<>();
+        for (T entry : entries) {
+            if (entry == null) return false;
+            int count = needed.merge(entry, 1, Integer::sum);
+            if (count > availableCount.applyAsInt(entry)) return false;
+        }
+        return true;
+    }
+
+    @Override public Result previewSignWithCards(LivingEntity actor, ItemStack equipped, Target target, List<ItemStack> cards) {
+        return requestWithCards(actor, equipped, target, cards, false);
+    }
+
+    @Override public Result activateSignWithCards(LivingEntity actor, ItemStack equipped, Target target, List<ItemStack> cards) {
+        return requestWithCards(actor, equipped, target, cards, true);
+    }
+
+    private Result requestWithCards(LivingEntity actor, ItemStack equipped, Target target,
+                                    List<ItemStack> cards, boolean commit) {
+        if (!ActorAuthority.live(actor) || actor instanceof Player) return result(Reason.INVALID_ACTOR);
+        if (!executing.add(actor)) return result(Reason.BUSY);
+        try {
+            var handler = PlayerLikeTargets.find(actor);
+            if (handler == null) return result(Reason.NOT_REGISTERED);
+            if (equipped == null || equipped.isEmpty()) return result(Reason.WRONG_EQUIPMENT);
+            if (!CurioSlotUtil.hasDiceEquipped(actor)) return result(Reason.MISSING_DICE);
+            if (!(equipped.getItem() instanceof BaseSignItem baseSign)
+                    || !PlayerLikeTargets.supports(actor, PlayerLikeTargets.Capability.SIGNS)
+                    || BaseSignItem.equippedSignStack(actor) != equipped
+                    || SignEquipCheck.findActiveSign(actor, baseSign) != equipped) {
+                return result(Reason.WRONG_EQUIPMENT);
+            }
+            if (InkShadowSignManager.hasPending(actor)) return result(Reason.REJECTED);
+            var req = cardRequirement(equipped).orElse(null);
+            if (req == null) return result(Reason.UNSUPPORTED);
+            Ability ability = ActorSigns.describe(baseSign);
+            if (ability == null) return result(Reason.UNSUPPORTED);
+            Reason targetCheck = ActorTargets.check(actor, target, adjusted(actor, equipped, ability));
+            if (targetCheck != Reason.READY) return result(targetCheck);
+            if (cards == null || cards.size() < req.minCards() || cards.size() > req.maxCards()) {
+                return result(Reason.LIMIT);
+            }
+            for (ItemStack card : cards) {
+                if (card == null || card.isEmpty() || !req.type().matches(card)
+                        || TemporaryCardUtil.isTemporary(card)) {
+                    return result(Reason.UNSUPPORTED);
+                }
+                if (!handler.ownsStack(actor, card)) return result(Reason.NOT_OWNED);
+                if (ActorCards.isExclusiveToOther(actor, card)) {
+                    return result(Reason.NOT_OWNED);
+                }
+            }
+            if (!fitsCardCounts(req.minCards(), req.maxCards(), cards, ItemStack::getCount)) {
+                return result(Reason.NOT_OWNED);
+            }
+            if (!commit) {
+                return ActorSigns.runWithCards(actor, equipped, target, cards, false, null);
+            }
+            Runnable consumeCards = () -> {
+                for (ItemStack card : cards) {
+                    card.shrink(1);
+                }
+                ActorAuthority.changed(handler, actor);
+            };
+            Result outcome = ActorSigns.runWithCards(actor, equipped, target, cards, true, consumeCards);
+            if (!outcome.committed()) return outcome;
+            String id = BuiltInRegistries.ITEM.getKey(equipped.getItem()).toString();
+            return publish(Kind.SIGN, actor, id, target, outcome);
+        } finally {
+            executing.remove(actor);
+        }
+    }
+
+    @Override public boolean requiresSignChoice(ItemStack stack) {
+        return stack != null && !stack.isEmpty() && stack.getItem() instanceof EmaSignItem;
+    }
+
+    private Result validateChoiceReady(LivingEntity actor, ItemStack equipped, Target target) {
+        if (!PlayerLikeTargets.isPlayerLike(actor)) return result(Reason.NOT_REGISTERED);
+        if (equipped == null || equipped.isEmpty()) return result(Reason.WRONG_EQUIPMENT);
+        if (!CurioSlotUtil.hasDiceEquipped(actor)) return result(Reason.MISSING_DICE);
+        if (!(equipped.getItem() instanceof EmaSignItem emaSign)
+                || !PlayerLikeTargets.supports(actor, PlayerLikeTargets.Capability.SIGNS)
+                || BaseSignItem.equippedSignStack(actor) != equipped
+                || SignEquipCheck.findActiveSign(actor, emaSign) != equipped) {
+            return result(Reason.WRONG_EQUIPMENT);
+        }
+        if (InkShadowSignManager.hasPending(actor)) return result(Reason.REJECTED);
+        Ability ability = ActorSigns.describe(emaSign);
+        if (ability == null) return result(Reason.UNSUPPORTED);
+        Reason check = ActorTargets.check(actor, target, adjusted(actor, equipped, ability));
+        if (check != Reason.READY) return result(check);
+        LivingEntity other = target.entity();
+        if (other == null || !EmaSignItem.canTarget(actor, other)) return result(Reason.INVALID_TARGET);
+        long left = ActorSigns.remaining(actor, emaSign);
+        if (left > 0) return new Result(Reason.COOLDOWN, left, 0);
+        if (SignChoiceSessions.hasConflictingOffer(actor.getUUID(), EmaSignItem.SIGN_ID,
+                other.getUUID(), actor.level().getGameTime())) {
+            return result(Reason.REJECTED);
+        }
+        if (!ShopCardChoiceMenu.canOfferChoices(actor)) return result(Reason.REJECTED);
+        return result(Reason.READY);
+    }
+
+    @Override public Result previewSignChoice(LivingEntity actor, ItemStack equipped, Target target) {
+        if (!ActorAuthority.live(actor) || actor instanceof Player) return result(Reason.INVALID_ACTOR);
+        if (!executing.add(actor)) return result(Reason.BUSY);
+        try {
+            return validateChoiceReady(actor, equipped, target);
+        } finally {
+            executing.remove(actor);
+        }
+    }
+
+    @Override public Optional<SignChoiceOffer> offerSignChoice(LivingEntity actor, ItemStack equipped, Target target) {
+        if (!ActorAuthority.live(actor) || actor instanceof Player) return Optional.empty();
+        if (!executing.add(actor)) return Optional.empty();
+        try {
+            if (!validateChoiceReady(actor, equipped, target).ready()) return Optional.empty();
+            long now = actor.level().getGameTime();
+            return SignChoiceSessions.offer(actor.getUUID(), EmaSignItem.SIGN_ID, target.entity().getUUID(), now,
+                    ShopCardChoiceMenu.CHOICE_COUNT, () -> ShopCardChoiceMenu.rollChoices(actor))
+                    .map(SignChoiceSessions::toOffer);
+        } finally {
+            executing.remove(actor);
+        }
+    }
+
+    @Override public Result chooseSignOption(LivingEntity actor, long token, int index) {
+        if (!ActorAuthority.live(actor) || actor instanceof Player) return result(Reason.INVALID_ACTOR);
+        if (!executing.add(actor)) return result(Reason.BUSY);
+        try {
+            if (!PlayerLikeTargets.isPlayerLike(actor)) return result(Reason.NOT_REGISTERED);
+            long now = actor.level().getGameTime();
+            var entry = SignChoiceSessions.peekValid(actor.getUUID(), token, now).orElse(null);
+            if (entry == null) return result(Reason.REJECTED);
+            if (index < 0 || index >= entry.options().size()) return result(Reason.REJECTED);
+            if (!CurioSlotUtil.hasDiceEquipped(actor)) {
+                SignChoiceSessions.removeIfToken(actor.getUUID(), token);
+                return result(Reason.MISSING_DICE);
+            }
+            if (InkShadowSignManager.hasPending(actor)) return result(Reason.REJECTED);
+            ItemStack equipped = BaseSignItem.equippedSignStack(actor);
+            if (!(equipped.getItem() instanceof EmaSignItem emaSign)
+                    || !EmaSignItem.SIGN_ID.equals(entry.signId())
+                    || !PlayerLikeTargets.supports(actor, PlayerLikeTargets.Capability.SIGNS)
+                    || SignEquipCheck.findActiveSign(actor, emaSign) != equipped) {
+                SignChoiceSessions.removeIfToken(actor.getUUID(), token);
+                return result(Reason.WRONG_EQUIPMENT);
+            }
+            long left = ActorSigns.remaining(actor, emaSign);
+            if (left > 0) {
+                SignChoiceSessions.removeIfToken(actor.getUUID(), token);
+                return new Result(Reason.COOLDOWN, left, 0);
+            }
+            LivingEntity targetEntity = ActorSigns.findTarget(actor, entry.targetId());
+            if (targetEntity == null || !ActorAuthority.live(targetEntity) || targetEntity.level() != actor.level()) {
+                SignChoiceSessions.removeIfToken(actor.getUUID(), token);
+                return result(Reason.INVALID_TARGET);
+            }
+            Target target = Target.at(targetEntity);
+            Ability ability = ActorSigns.describe(emaSign);
+            if (ability == null) return result(Reason.UNSUPPORTED);
+            Reason targetCheck = ActorTargets.check(actor, target, adjusted(actor, equipped, ability));
+            if (targetCheck != Reason.READY) return result(targetCheck);
+            if (!EmaSignItem.canTarget(actor, targetEntity)) return result(Reason.INVALID_TARGET);
+            var consumed = SignChoiceSessions.removeIfToken(actor.getUUID(), token).orElse(null);
+            if (consumed == null) return result(Reason.REJECTED);
+            ItemStack chosen = new ItemStack(consumed.options().get(index));
+            if (!EmaSignItem.giveGiftForEntity(actor, targetEntity, chosen)) return result(Reason.REJECTED);
+            long cd = ActorSigns.startCooldown(actor, emaSign);
+            return publish(Kind.SIGN, actor, EmaSignItem.SIGN_ID, target, new Result(Reason.APPLIED, cd, 0));
+        } finally {
+            executing.remove(actor);
+        }
+    }
+
+    @Override public boolean cancelSignChoice(LivingEntity actor, long token) {
+        if (!ActorAuthority.registered(actor)) return false;
+        return SignChoiceSessions.cancel(actor.getUUID(), token, actor.level().getGameTime());
+    }
+
+    @Override public boolean hasPendingSign(LivingEntity actor) {
+        return ActorAuthority.registered(actor) && InkShadowSignManager.hasPending(actor);
+    }
+
+    @Override public boolean cancelPendingSign(LivingEntity actor) {
+        if (!ActorAuthority.registered(actor)) return false;
+        if (!executing.add(actor)) return false;
+        try {
+            if (!InkShadowSignManager.hasPending(actor)) return false;
+            InkShadowSignManager.voidPortal(actor);
+            ActorSigns.unlockInkShadow(actor);
+            return true;
+        } finally {
+            executing.remove(actor);
+        }
+    }
+
+    @Override public boolean isRidingSignMount(LivingEntity actor) {
+        return ActorAuthority.registered(actor) && LukaRide.isRiding(actor);
+    }
+
+    @Override public boolean steerSignMount(LivingEntity actor, float forward, float strafe) {
+        if (!ActorAuthority.registered(actor)) return false;
+        if (!(actor.getVehicle() instanceof AbstractMotorcycle bike) || !bike.isAlive()
+                || !bike.isSkillRide() || bike.getControllingPassenger() != actor) {
+            return false;
+        }
+        bike.setAiSteering(forward, strafe, actor.level().getGameTime() + 5L);
+        return true;
+    }
+
+    @Override public boolean dismountSignMount(LivingEntity actor) {
+        if (!ActorAuthority.registered(actor)) return false;
+        if (!executing.add(actor)) return false;
+        try {
+            if (!LukaRide.isRiding(actor)) return false;
+            LukaRide.cancel(actor);
+            return true;
+        } finally {
+            executing.remove(actor);
+        }
+    }
+
     // Only the old no-target entry may choose a different placement. Never retry a committed action.
     static Target legacyPlacement(Target aimed, Target support, Target below,
                                   java.util.function.Predicate<Target> ready) {
@@ -182,7 +436,14 @@ public final class EntityActionService implements EntityActions {
                         || BaseSignItem.equippedSignStack(actor) != stack
                         || SignEquipCheck.findActiveSign(actor, baseSign) != stack)
                     return result(Reason.WRONG_EQUIPMENT);
-            } else if (!PlayerLikeTargets.ownsStack(actor, stack)) return result(Reason.NOT_OWNED);
+                if (InkShadowSignManager.hasPending(actor) && !(baseSign instanceof InkShadowSignItem))
+                    return result(Reason.REJECTED);
+                if (cardRequirement(stack).isPresent() || requiresSignChoice(stack))
+                    return result(Reason.UNSUPPORTED);
+            } else {
+                if (InkShadowSignManager.hasPending(actor)) return result(Reason.REJECTED);
+                if (!PlayerLikeTargets.ownsStack(actor, stack)) return result(Reason.NOT_OWNED);
+            }
             Ability ability = sign ? ActorSigns.describe((BaseSignItem) stack.getItem()) : ActorCards.describe(stack);
             if (ability == null) return result(Reason.UNSUPPORTED);
             Reason check = ActorTargets.check(actor, target, adjusted(actor, stack, ability));

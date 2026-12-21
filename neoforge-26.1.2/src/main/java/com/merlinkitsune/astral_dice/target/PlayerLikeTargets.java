@@ -53,6 +53,10 @@ public final class PlayerLikeTargets {
 
         default void inventoryChanged(LivingEntity actor) {}
 
+        default int freeSlots(LivingEntity actor) {
+            return 0;
+        }
+
         /**
          * 把一张卡交给该实体。
          *
@@ -127,6 +131,12 @@ public final class PlayerLikeTargets {
             if (handler.matches(actor)) return handler.ownsStack(actor, stack);
         }
         return false;
+    }
+
+    public static int freeSlots(LivingEntity actor) {
+        if (actor == null) return 0;
+        Handler handler = find(actor);
+        return handler == null ? 0 : Math.max(0, handler.freeSlots(actor));
     }
 
     /**

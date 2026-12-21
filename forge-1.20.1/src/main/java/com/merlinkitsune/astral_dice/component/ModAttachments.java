@@ -361,24 +361,24 @@ public class ModAttachments {
             register(AttachedDataKey.builder("jill_swiftness_caster",
                     UUIDUtil.CODEC.optionalFieldOf("id").codec(), Optional::empty).build());
 
-    public static Optional<UUID> getJillSwiftnessCaster(net.minecraft.world.entity.player.Player player) {
-        return JILL_SWIFTNESS_CASTER.get(player);
+    public static Optional<UUID> getJillSwiftnessCaster(net.minecraft.world.entity.LivingEntity holder) {
+        return JILL_SWIFTNESS_CASTER.get(holder);
     }
 
-    public static void setJillSwiftnessCaster(net.minecraft.world.entity.player.Player player, Optional<UUID> value) {
-        JILL_SWIFTNESS_CASTER.set(player, value);
+    public static void setJillSwiftnessCaster(net.minecraft.world.entity.LivingEntity holder, Optional<UUID> value) {
+        JILL_SWIFTNESS_CASTER.set(holder, value);
     }
 
     public static final AttachedDataKey<Optional<UUID>> JILL_SWIFTNESS_TARGET =
             register(AttachedDataKey.builder("jill_swiftness_target",
                     UUIDUtil.CODEC.optionalFieldOf("id").codec(), Optional::empty).build());
 
-    public static Optional<UUID> getJillSwiftnessTarget(net.minecraft.world.entity.player.Player player) {
-        return JILL_SWIFTNESS_TARGET.get(player);
+    public static Optional<UUID> getJillSwiftnessTarget(net.minecraft.world.entity.LivingEntity holder) {
+        return JILL_SWIFTNESS_TARGET.get(holder);
     }
 
-    public static void setJillSwiftnessTarget(net.minecraft.world.entity.player.Player player, Optional<UUID> value) {
-        JILL_SWIFTNESS_TARGET.set(player, value);
+    public static void setJillSwiftnessTarget(net.minecraft.world.entity.LivingEntity holder, Optional<UUID> value) {
+        JILL_SWIFTNESS_TARGET.set(holder, value);
     }
 
     // 保留旧存档的反击来源和护盾分项注册，避免加载时丢失已注册的附件类型。
@@ -912,59 +912,59 @@ public class ModAttachments {
     public static final AttachedDataKey<Long> INKSHADOW_STACKS_EXPIRE =
             register(AttachedDataKey.builder("inkshadow_stacks_expire", Codec.LONG, () -> 0L).build());
 
-    public static String getInkShadowPendingUuid(net.minecraft.world.entity.player.Player player) {
-        return INKSHADOW_PENDING_UUID.get(player);
+    public static String getInkShadowPendingUuid(net.minecraft.world.entity.LivingEntity holder) {
+        return INKSHADOW_PENDING_UUID.get(holder);
     }
 
-    public static void setInkShadowPendingUuid(net.minecraft.world.entity.player.Player player, String value) {
-        INKSHADOW_PENDING_UUID.set(player, value == null ? "" : value);
+    public static void setInkShadowPendingUuid(net.minecraft.world.entity.LivingEntity holder, String value) {
+        INKSHADOW_PENDING_UUID.set(holder, value == null ? "" : value);
     }
 
-    public static String getInkShadowPendingDim(net.minecraft.world.entity.player.Player player) {
-        return INKSHADOW_PENDING_DIM.get(player);
+    public static String getInkShadowPendingDim(net.minecraft.world.entity.LivingEntity holder) {
+        return INKSHADOW_PENDING_DIM.get(holder);
     }
 
-    public static void setInkShadowPendingDim(net.minecraft.world.entity.player.Player player, String value) {
-        INKSHADOW_PENDING_DIM.set(player, value == null ? "" : value);
+    public static void setInkShadowPendingDim(net.minecraft.world.entity.LivingEntity holder, String value) {
+        INKSHADOW_PENDING_DIM.set(holder, value == null ? "" : value);
     }
 
-    public static long getInkShadowPendingDeadline(net.minecraft.world.entity.player.Player player) {
-        return INKSHADOW_PENDING_DEADLINE.get(player);
+    public static long getInkShadowPendingDeadline(net.minecraft.world.entity.LivingEntity holder) {
+        return INKSHADOW_PENDING_DEADLINE.get(holder);
     }
 
-    public static void setInkShadowPendingDeadline(net.minecraft.world.entity.player.Player player, long value) {
-        INKSHADOW_PENDING_DEADLINE.set(player, value);
+    public static void setInkShadowPendingDeadline(net.minecraft.world.entity.LivingEntity holder, long value) {
+        INKSHADOW_PENDING_DEADLINE.set(holder, value);
     }
-    public static long getInkShadowPendingPos(net.minecraft.world.entity.player.Player player) {
-        return INKSHADOW_PENDING_POS.get(player);
-    }
-
-    public static void setInkShadowPendingPos(net.minecraft.world.entity.player.Player player, long value) {
-        INKSHADOW_PENDING_POS.set(player, value);
+    public static long getInkShadowPendingPos(net.minecraft.world.entity.LivingEntity holder) {
+        return INKSHADOW_PENDING_POS.get(holder);
     }
 
-    public static int getInkShadowLockedSlot(net.minecraft.world.entity.player.Player player) {
-        return INKSHADOW_LOCKED_SLOT.get(player);
+    public static void setInkShadowPendingPos(net.minecraft.world.entity.LivingEntity holder, long value) {
+        INKSHADOW_PENDING_POS.set(holder, value);
     }
 
-    public static void setInkShadowLockedSlot(net.minecraft.world.entity.player.Player player, int value) {
-        INKSHADOW_LOCKED_SLOT.set(player, value);
+    public static int getInkShadowLockedSlot(net.minecraft.world.entity.LivingEntity holder) {
+        return INKSHADOW_LOCKED_SLOT.get(holder);
     }
 
-    public static int getInkShadowStacks(net.minecraft.world.entity.player.Player player) {
-        return INKSHADOW_STACKS.get(player);
+    public static void setInkShadowLockedSlot(net.minecraft.world.entity.LivingEntity holder, int value) {
+        INKSHADOW_LOCKED_SLOT.set(holder, value);
     }
 
-    public static void setInkShadowStacks(net.minecraft.world.entity.player.Player player, int value) {
-        INKSHADOW_STACKS.set(player, value);
+    public static int getInkShadowStacks(net.minecraft.world.entity.LivingEntity holder) {
+        return INKSHADOW_STACKS.get(holder);
     }
 
-    public static long getInkShadowStacksExpire(net.minecraft.world.entity.player.Player player) {
-        return INKSHADOW_STACKS_EXPIRE.get(player);
+    public static void setInkShadowStacks(net.minecraft.world.entity.LivingEntity holder, int value) {
+        INKSHADOW_STACKS.set(holder, value);
     }
 
-    public static void setInkShadowStacksExpire(net.minecraft.world.entity.player.Player player, long value) {
-        INKSHADOW_STACKS_EXPIRE.set(player, value);
+    public static long getInkShadowStacksExpire(net.minecraft.world.entity.LivingEntity holder) {
+        return INKSHADOW_STACKS_EXPIRE.get(holder);
+    }
+
+    public static void setInkShadowStacksExpire(net.minecraft.world.entity.LivingEntity holder, long value) {
+        INKSHADOW_STACKS_EXPIRE.set(holder, value);
     }
 
     // 被动「双生之影」当前仍存活的门对到期刻列表(逗号分隔的 gameTime;无固定总时限,每对门各自 3600t)。
@@ -972,12 +972,12 @@ public class ModAttachments {
     public static final AttachedDataKey<String> INKSHADOW_PAIR_EXPIRIES =
             register(AttachedDataKey.builder("inkshadow_pair_expiries", Codec.STRING, () -> "").build());
 
-    public static String getInkShadowPairExpiries(net.minecraft.world.entity.player.Player player) {
-        return INKSHADOW_PAIR_EXPIRIES.get(player);
+    public static String getInkShadowPairExpiries(net.minecraft.world.entity.LivingEntity holder) {
+        return INKSHADOW_PAIR_EXPIRIES.get(holder);
     }
 
-    public static void setInkShadowPairExpiries(net.minecraft.world.entity.player.Player player, String value) {
-        INKSHADOW_PAIR_EXPIRIES.set(player, value == null ? "" : value);
+    public static void setInkShadowPairExpiries(net.minecraft.world.entity.LivingEntity holder, String value) {
+        INKSHADOW_PAIR_EXPIRIES.set(holder, value == null ? "" : value);
     }
 
     // 效果牌出牌周期计时相关
@@ -2323,23 +2323,23 @@ public class ModAttachments {
     public static final AttachedDataKey<Integer> EMA_CYCLE_BONUS =
             register(AttachedDataKey.builder("ema_cycle_bonus", Codec.INT, () -> 0).sync().build());
 
-    public static int getEmaCycleBonus(net.minecraft.world.entity.player.Player player) {
-        return EMA_CYCLE_BONUS.get(player);
+    public static int getEmaCycleBonus(net.minecraft.world.entity.LivingEntity holder) {
+        return EMA_CYCLE_BONUS.get(holder);
     }
 
-    public static void setEmaCycleBonus(net.minecraft.world.entity.player.Player player, int count) {
-        EMA_CYCLE_BONUS.set(player, count);
+    public static void setEmaCycleBonus(net.minecraft.world.entity.LivingEntity holder, int count) {
+        EMA_CYCLE_BONUS.set(holder, count);
     }
 
     public static final AttachedDataKey<Integer> EMA_TEAMMATE_EQUIP =
             register(AttachedDataKey.builder("ema_teammate_equip", Codec.INT, () -> 0).build());
 
-    public static int getEmaTeammateEquip(net.minecraft.world.entity.player.Player player) {
-        return EMA_TEAMMATE_EQUIP.get(player);
+    public static int getEmaTeammateEquip(net.minecraft.world.entity.LivingEntity holder) {
+        return EMA_TEAMMATE_EQUIP.get(holder);
     }
 
-    public static void setEmaTeammateEquip(net.minecraft.world.entity.player.Player player, int count) {
-        EMA_TEAMMATE_EQUIP.set(player, count);
+    public static void setEmaTeammateEquip(net.minecraft.world.entity.LivingEntity holder, int count) {
+        EMA_TEAMMATE_EQUIP.set(holder, count);
     }
 
 
@@ -2816,20 +2816,20 @@ public class ModAttachments {
         AL_PENDING_TARGET.set(player, value == null ? "" : value);
     }
 
-    public static String getJillBuffTarget(net.minecraft.world.entity.player.Player player) {
-        return JILL_BUFF_TARGET.get(player);
+    public static String getJillBuffTarget(net.minecraft.world.entity.LivingEntity holder) {
+        return JILL_BUFF_TARGET.get(holder);
     }
 
-    public static void setJillBuffTarget(net.minecraft.world.entity.player.Player player, String value) {
-        JILL_BUFF_TARGET.set(player, value == null ? "" : value);
+    public static void setJillBuffTarget(net.minecraft.world.entity.LivingEntity holder, String value) {
+        JILL_BUFF_TARGET.set(holder, value == null ? "" : value);
     }
 
-    public static long getJillBuffEnd(net.minecraft.world.entity.player.Player player) {
-        return JILL_BUFF_END.get(player);
+    public static long getJillBuffEnd(net.minecraft.world.entity.LivingEntity holder) {
+        return JILL_BUFF_END.get(holder);
     }
 
-    public static void setJillBuffEnd(net.minecraft.world.entity.player.Player player, long value) {
-        JILL_BUFF_END.set(player, value);
+    public static void setJillBuffEnd(net.minecraft.world.entity.LivingEntity holder, long value) {
+        JILL_BUFF_END.set(holder, value);
     }
 
     public static long getDorothyWindowEnd(net.minecraft.world.entity.player.Player player) {

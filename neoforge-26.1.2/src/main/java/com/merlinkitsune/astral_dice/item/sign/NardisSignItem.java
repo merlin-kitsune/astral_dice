@@ -16,6 +16,7 @@ import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.card.TemporaryCardUtil;
 import com.merlinkitsune.starengine.event.ModEffectRemoval;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.InteractionResult;
@@ -207,17 +208,17 @@ public class NardisSignItem extends BaseSignItem {
      * 守卫的 {@code max} 记账会保留那个更长的结束刻,并把实例重新拉长到它 —— 这是本仓既有的
      * "外部延长一律尊重"口径(RenShieldManager 同款注释),正常玩法下不可达(本效果只有本立牌施加)。
      */
-    private static void applyPrivilegeDuration(Player player) {
+    private static void applyPrivilegeDuration(LivingEntity holder) {
         MobEffectInstance refreshed = new MobEffectInstance(ModEffects.NARDIS_PRIVILEGE,
                 NardisPrivilegeEffect.DURATION_TICKS, 0, false, false, true);
-        if (player.hasEffect(ModEffects.NARDIS_PRIVILEGE)) {
+        if (holder.hasEffect(ModEffects.NARDIS_PRIVILEGE)) {
             // 已存在 ⇒ 无条件替换实例(剩余时长必然 = 3600,不依赖 update() 的"取更长"合并规则)
-            player.forceAddEffect(refreshed, null);
+            holder.forceAddEffect(refreshed, null);
         } else {
             // 首次释放 ⇒ 常规施加(与既有实现一致)
-            PlayerEffectProtection.apply(player, refreshed);
+            PlayerEffectProtection.apply(holder, refreshed);
         }
-        if (player.hasEffect(ModEffects.NARDIS_PRIVILEGE)) {
+        if (holder instanceof Player player && player.hasEffect(ModEffects.NARDIS_PRIVILEGE)) {
             // 守卫记账同步:forceAddEffect 不抛 MobEffectEvent.Added,不显式写就会被守卫按旧 endTick 裁回去
             EffectTimerGuard.record(player, refreshed);
         }
@@ -235,13 +236,16 @@ public class NardisSignItem extends BaseSignItem {
 
     @Override
     protected void onCurioTick(SlotContext slotContext, ItemStack stack) {
-        if (!(slotContext.entity() instanceof Player player)) return;
-        if (player.level().isClientSide()) return;
+        LivingEntity holder = slotContext.entity();
+        if (holder == null || holder.level().isClientSide()) return;
         // 防御力 +2/防御牌(每张牌加成 = BONUS_PER_CARD 常量):折算为真实护甲
         // (1 防御力 = 1÷护甲系数 护甲值;经 ARMOR 属性,骰战与原版伤害均生效)。
         // 现算现写:装配/卸下卡牌后最迟下一 tick 生效,不需要任何缓存或附件。
-        DiceCombatModifiers.setDefenseArmorBonus(player, DEFENSE_ARMOR_KEY,
-                BONUS_PER_CARD * equippedDefenseCardCount(player));
+        DiceCombatModifiers.setDefenseArmorBonus(holder, DEFENSE_ARMOR_KEY,
+                BONUS_PER_CARD * equippedDefenseCardCount(holder));
+        if (!(holder instanceof Player)) {
+            TemporaryCardUtil.tickEntity(holder);
+        }
     }
 
     /**
@@ -273,34 +277,43 @@ public class NardisSignItem extends BaseSignItem {
         TemporaryCardUtil.purgeAll(player);
     }
 
-    //  被动「威压」的计数(读时现算)
-
-    /** 玩家是否佩戴绿洲女王立牌(被动「威压」的佩戴判定) */
-    public static boolean isEquipped(Player player) {
-        return SignEquipCheck.isEquipped(player, ModItems.NARDIS_SIGN.get());
+    @Override
+    public void clearEntitySignData(LivingEntity owner, ItemStack stack) {
+        super.clearEntitySignData(owner, stack);
+        if (owner == null || owner.level().isClientSide()) return;
+        DiceCombatModifiers.setDefenseArmorBonus(owner, DEFENSE_ARMOR_KEY, 0);
+        ModEffectRemoval.remove(owner, ModEffects.NARDIS_PRIVILEGE);
+        TemporaryCardUtil.purgeAll(owner);
     }
 
-    /** 玩家当前佩戴骰子的 {@code weapon_enhancement}(无骰子时返回 {@link WeaponEnhancement#EMPTY}) */
-    public static WeaponEnhancement equippedEnhancement(Player player) {
-        ItemStack dice = TemporaryCardUtil.findEquippedDice(player);
+    //  被动「威压」的计数(读时现算)
+
+    /** 佩戴者是否佩戴绿洲女王立牌(被动「威压」的佩戴判定) */
+    public static boolean isEquipped(LivingEntity holder) {
+        return SignEquipCheck.isEquipped(holder, ModItems.NARDIS_SIGN.get());
+    }
+
+    /** 佩戴者当前佩戴骰子的 {@code weapon_enhancement}(无骰子时返回 {@link WeaponEnhancement#EMPTY}) */
+    public static WeaponEnhancement equippedEnhancement(LivingEntity holder) {
+        ItemStack dice = TemporaryCardUtil.findEquippedDice(holder);
         if (dice.isEmpty()) return WeaponEnhancement.EMPTY;
         return dice.getOrDefault(ModDataComponents.WEAPON_ENHANCEMENT.get(), WeaponEnhancement.EMPTY);
     }
 
     /** 已装配的攻击牌张数(不含防御牌;临时牌同样计入) */
-    public static int equippedAttackCardCount(Player player) {
-        return count(player, false);
+    public static int equippedAttackCardCount(LivingEntity holder) {
+        return count(holder, false);
     }
 
     /** 已装配的防御牌张数(临时牌同样计入) */
-    public static int equippedDefenseCardCount(Player player) {
-        return count(player, true);
+    public static int equippedDefenseCardCount(LivingEntity holder) {
+        return count(holder, true);
     }
 
     /** 从**骰子当前组件**计数(供 tick 的防御折算与 tooltip 展示用) */
-    private static int count(Player player, boolean defense) {
-        if (player == null) return 0;
-        return countStones(equippedEnhancement(player), defense);
+    private static int count(LivingEntity holder, boolean defense) {
+        if (holder == null) return 0;
+        return countStones(equippedEnhancement(holder), defense);
     }
 
     /** 从给定的 {@code WeaponEnhancement} 计数(攻击修饰器直接用 {@code ctx.enhancement},与实战同源) */
@@ -316,8 +329,20 @@ public class NardisSignItem extends BaseSignItem {
         return count;
     }
 
+    public static boolean activateForEntity(LivingEntity owner, ItemStack stack) {
+        if (owner == null || owner.level().isClientSide() || stack == null || stack.isEmpty()) return false;
+        NardisCardGrant cards = NardisCardGrant.check(owner, stack);
+        if (cards.atLimit() || !cards.hasSpace()) return false;
+        int granted = TemporaryCardUtil.grantNardisPrivilege(owner,
+                cards.cardCount() - TemporaryCardUtil.MIN_FREE_SLOTS_TO_CAST);
+        if (granted <= 0) return false;
+        applyPrivilegeDuration(owner);
+        TemporaryCardUtil.realignExpiry(owner);
+        return true;
+    }
+
     @Override
-    protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
-        return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.deny("nardis", owner, "needs_player_card_channel");
+    protected boolean activateForEntity(LivingEntity owner) {
+        return activateForEntity(owner, SignEquipCheck.findActiveSign(owner, this));
     }
 }

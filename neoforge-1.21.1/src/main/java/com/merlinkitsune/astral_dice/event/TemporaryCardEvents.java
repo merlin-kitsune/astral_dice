@@ -1,13 +1,17 @@
 package com.merlinkitsune.astral_dice.event;
 
 import com.merlinkitsune.astral_dice.AstralDiceMod;
+import com.merlinkitsune.astral_dice.effect.ModEffects;
 import com.merlinkitsune.astral_dice.item.card.TemporaryCardUtil;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.item.ItemTossEvent;
+import net.neoforged.neoforge.event.entity.living.MobEffectEvent;
 import net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -68,5 +72,26 @@ public class TemporaryCardEvents {
         Player player = event.getPlayer();
         if (player == null || player.level().isClientSide()) return;
         TemporaryCardUtil.purgeIllegalHoldings(player);
+    }
+
+    @SubscribeEvent
+    public static void onPrivilegeExpired(MobEffectEvent.Expired event) {
+        LivingEntity entity = event.getEntity();
+        if (entity == null || entity instanceof Player || entity.level().isClientSide()) return;
+        var instance = event.getEffectInstance();
+        if (instance != null && instance.is(ModEffects.NARDIS_PRIVILEGE)) {
+            TemporaryCardUtil.purgeAll(entity);
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onPrivilegeRemoved(MobEffectEvent.Remove event) {
+        if (event.isCanceled()) return;
+        LivingEntity entity = event.getEntity();
+        if (entity == null || entity instanceof Player || entity.level().isClientSide()) return;
+        var instance = event.getEffectInstance();
+        if (instance != null && instance.is(ModEffects.NARDIS_PRIVILEGE)) {
+            TemporaryCardUtil.purgeAll(entity);
+        }
     }
 }

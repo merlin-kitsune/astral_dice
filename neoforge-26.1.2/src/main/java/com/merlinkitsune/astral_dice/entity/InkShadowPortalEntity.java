@@ -10,6 +10,7 @@ import com.merlinkitsune.astral_dice.damage.ModDamageTypes;
 import com.merlinkitsune.astral_dice.item.chip.WarpEngineChipItem;
 import com.merlinkitsune.astral_dice.item.sign.InkShadowSignItem;
 import com.merlinkitsune.astral_dice.item.sign.InkShadowSignManager;
+import com.merlinkitsune.astral_dice.target.PlayerLikeTargets;
 import com.merlinkitsune.starengine.geckolib.animatable.GeoEntity;
 import com.merlinkitsune.starengine.geckolib.animatable.instance.AnimatableInstanceCache;
 import com.merlinkitsune.starengine.geckolib.animatable.manager.AnimatableManager;
@@ -31,6 +32,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
@@ -189,7 +191,7 @@ public class InkShadowPortalEntity extends Entity implements GeoEntity {
      */
     private boolean chunkForced;
 
-    private void forceOwnChunk() {
+    public void forceOwnChunk() {
         if (!(this.level() instanceof ServerLevel serverLevel) || this.chunkForced) return;
         serverLevel.setChunkForced(((int) Math.floor(this.getX())) >> 4, ((int) Math.floor(this.getZ())) >> 4, true);
         this.chunkForced = true;
@@ -220,14 +222,15 @@ public class InkShadowPortalEntity extends Entity implements GeoEntity {
             return;
         }
         // 2) 门主人保险：走出半径后解除（放置完不会立刻把自己传走）
-        armOwnerOnLeaving(serverLevel);
+        boolean active = isActive();
+        LivingEntity owner = (!this.ownerArmed || active) ? findLiving(serverLevel, this.ownerUuid) : null;
+        armOwnerOnLeaving(serverLevel, owner);
         // 2.5) 门本身的循环音效（下界传送门环境音，每 4.5 s 一次；起始门也算「门」）
         if (this.tickCount % AMBIENT_INTERVAL_TICKS == 0 && this.tickCount > 0) {
             serverLevel.playSound(null, this.getX(), this.getY() + 0.4D, this.getZ(),
                     SoundEvents.PORTAL_AMBIENT, SoundSource.BLOCKS, 0.35F, 1.0F);
         }
-        if (!isActive()) return;
-        var owner = this.ownerUuid == null ? null : serverLevel.getServer().getPlayerList().getPlayer(this.ownerUuid);
+        if (!active) return;
         if (owner != null && !CurioSlotUtil.hasDiceEquipped(owner)) {
             this.standingTicks.clear();
             return;
@@ -242,16 +245,32 @@ public class InkShadowPortalEntity extends Entity implements GeoEntity {
         }
     }
 
+    private static LivingEntity findLiving(ServerLevel serverLevel, UUID id) {
+        if (id == null) return null;
+        MinecraftServer server = serverLevel.getServer();
+        if (server == null) return null;
+        ServerPlayer player = server.getPlayerList().getPlayer(id);
+        if (player != null) return player;
+        Entity local = serverLevel.getEntity(id);
+        if (local instanceof LivingEntity living) return living;
+        for (ServerLevel other : server.getAllLevels()) {
+            if (other == serverLevel) continue;
+            Entity found = other.getEntity(id);
+            if (found instanceof LivingEntity living) return living;
+        }
+        return null;
+    }
+
     /**
-     * 玩家是否「踩在门正上方」：与门盘中心的水平距离 ≤ {@link InkShadowSignItem#STAND_RADIUS}，
+     * 实体是否「踩在门正上方」：与门盘中心的水平距离 ≤ {@link InkShadowSignItem#STAND_RADIUS}，
      * 且脚底与门所在层相差不超过 ±0.75 格（避免隔着一格地面也被判定）。
      */
-    private boolean isStandingOn(Player player) {
-        double dx = player.getX() - this.getX();
-        double dz = player.getZ() - this.getZ();
+    private boolean isStandingOn(LivingEntity entity) {
+        double dx = entity.getX() - this.getX();
+        double dz = entity.getZ() - this.getZ();
         double r = InkShadowSignItem.STAND_RADIUS;
         if (dx * dx + dz * dz > r * r) return false;
-        double dy = player.getY() - this.getY();
+        double dy = entity.getY() - this.getY();
         return dy >= -0.5D && dy <= 1.0D;
     }
 
@@ -262,15 +281,11 @@ public class InkShadowPortalEntity extends Entity implements GeoEntity {
                 6, 0.32D, 0.05D, 0.32D, 0.02D);
     }
 
-    /** 门主人离开保险半径后置 true；主人不在线则保持未解除。 */
-    private void armOwnerOnLeaving(ServerLevel serverLevel) {
-        if (this.ownerArmed || this.ownerUuid == null) return;
-        MinecraftServer server = serverLevel.getServer();
-        if (server == null) return;
-        ServerPlayer owner = server.getPlayerList().getPlayer(this.ownerUuid);
-        if (owner == null) return;
+    /** 门主人离开保险半径后置 true；主人不在线/未加载则保持未解除。 */
+    private void armOwnerOnLeaving(ServerLevel serverLevel, LivingEntity owner) {
+        if (this.ownerArmed || owner == null) return;
         double r = InkShadowSignItem.OWNER_ARM_RADIUS;
-        if (owner.distanceToSqr(this) > r * r) {
+        if (owner.level() != serverLevel || owner.distanceToSqr(this) > r * r) {
             this.ownerArmed = true;
         }
     }
@@ -278,13 +293,17 @@ public class InkShadowPortalEntity extends Entity implements GeoEntity {
     private void scanPlayers(ServerLevel serverLevel, long now) {
         pruneArrivalLocks(serverLevel);
         Set<UUID> inside = new HashSet<>();
-        for (Player player : serverLevel.getEntitiesOfClass(Player.class,
+        for (LivingEntity traveler : serverLevel.getEntitiesOfClass(LivingEntity.class,
                 this.getBoundingBox().inflate(1.0D))) {
-            if (!(player instanceof ServerPlayer serverPlayer)) continue;
-            if (!serverPlayer.isAlive() || serverPlayer.isSpectator() || ClaudeBanEffect.banned(serverPlayer)) continue;
+            if (traveler instanceof Player) {
+                if (!(traveler instanceof ServerPlayer)) continue;
+            } else if (!PlayerLikeTargets.isPlayerLike(traveler)) {
+                continue;
+            }
+            if (!traveler.isAlive() || traveler.isSpectator() || ClaudeBanEffect.banned(traveler)) continue;
             // 必须踩在门正上方(水平半径内),贴着门边走过不算
-            if (!isStandingOn(serverPlayer)) continue;
-            UUID id = serverPlayer.getUUID();
+            if (!isStandingOn(traveler)) continue;
+            UUID id = traveler.getUUID();
             inside.add(id);
             // 踩上去就播粒子(与是否在 5s 冷却、门主人保险是否解除无关),给「正在生效」的即时反馈
             spawnStandParticles(serverLevel);
@@ -303,7 +322,7 @@ public class InkShadowPortalEntity extends Entity implements GeoEntity {
                 this.standingTicks.put(id, stand);
                 continue;
             }
-            if (!teleportToPair(serverLevel, serverPlayer)) {
+            if (!teleportToPair(serverLevel, traveler)) {
                 this.standingTicks.remove(id);
                 continue;
             }
@@ -313,22 +332,33 @@ public class InkShadowPortalEntity extends Entity implements GeoEntity {
             if (this.visitedUuids.add(id)) {
                 grantOwnerStack(serverLevel);
             }
-            WarpEngineChipItem.onPortalOrWaystoneTeleport(serverPlayer);
+            if (traveler instanceof ServerPlayer serverPlayer) {
+                WarpEngineChipItem.onPortalOrWaystoneTeleport(serverPlayer);
+            }
         }
         // 离开门的玩家站定进度清零（下一次进来重新计时）
         this.standingTicks.keySet().retainAll(inside);
     }
 
-    /** 传送到配对门坐标；对方维度解析失败 ⇒ false（不消耗冷却、不记已穿越）。 */
-    private boolean teleportToPair(ServerLevel fromLevel, ServerPlayer player) {
+    /** 传送到配对门坐标；对方维度解析失败或非玩家尝试跨维度 ⇒ false（不消耗冷却、不记已穿越）。 */
+    private boolean teleportToPair(ServerLevel fromLevel, LivingEntity traveler) {
         if (this.pairUuid == null || this.pairDim.isEmpty()) return false;
-        MinecraftServer server = player.level().getServer();
+        MinecraftServer server = fromLevel.getServer();
         if (server == null) return false;
         ServerLevel target = dimensionLevel(server, this.pairDim);
         if (target == null) return false;
-        Vec3 from = player.position();
+        Vec3 from = traveler.position();
         Vec3 to = new Vec3(this.pairX, this.pairY + 0.05D, this.pairZ);
         boolean crossDimension = target != fromLevel;
+        if (!(traveler instanceof ServerPlayer player)) {
+            if (crossDimension || traveler.isPassenger() || traveler.isVehicle()) return false;
+            playTeleportParticles(fromLevel, from);
+            traveler.teleportTo(this.pairX, this.pairY + 0.05D, this.pairZ);
+            traveler.resetFallDistance();
+            playTeleportParticles(target, to);
+            playPortalSound(target, to, SoundEvents.PORTAL_TRAVEL, 0.56F);
+            return true;
+        }
         // 起点侧：跨维度时补一次「出下界传送门」音效（目标维度的声音传不过来）
         playTeleportParticles(fromLevel, from);
         if (crossDimension) {
@@ -384,27 +414,23 @@ public class InkShadowPortalEntity extends Entity implements GeoEntity {
      */
     private void pruneArrivalLocks(ServerLevel serverLevel) {
         if (this.arrivalLocked.isEmpty()) return;
-        MinecraftServer server = serverLevel.getServer();
-        if (server == null) return;
         double r = InkShadowSignItem.PORTAL_EXIT_RADIUS;
         double r2 = r * r;
         this.arrivalLocked.removeIf(id -> {
-            ServerPlayer player = server.getPlayerList().getPlayer(id);
+            LivingEntity traveler = findLiving(serverLevel, id);
             // 离线/换维度时保留锁：跨维度传送的落点可能还没切到目标维度，
             // 此时清锁会让落点门立刻重新可传送，正是「到点后被弹回」的来源。
-            if (player == null) return false;
-            if (player.level() != serverLevel) return false;
-            double dx = player.getX() - this.getX();
-            double dz = player.getZ() - this.getZ();
+            if (traveler == null) return false;
+            if (traveler.level() != serverLevel) return false;
+            double dx = traveler.getX() - this.getX();
+            double dz = traveler.getZ() - this.getZ();
             return dx * dx + dz * dz > r2;
         });
     }
 
     private void grantOwnerStack(ServerLevel serverLevel) {
         if (this.ownerUuid == null) return;
-        MinecraftServer server = serverLevel.getServer();
-        if (server == null) return;
-        ServerPlayer owner = server.getPlayerList().getPlayer(this.ownerUuid);
+        LivingEntity owner = findLiving(serverLevel, this.ownerUuid);
         if (owner != null) {
             InkShadowSignManager.addStack(owner);
         }

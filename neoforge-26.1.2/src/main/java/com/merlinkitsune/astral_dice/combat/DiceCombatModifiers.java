@@ -820,13 +820,11 @@ public final class DiceCombatModifiers {
         // (所以不需要第二条链路)。临时牌**同样计入**它只是一张普通战斗牌,只是被打了标记;
         // 被动防御力(+2/防御牌)走真实护甲折算,见 NardisSignItem#onCurioTick。
         BUILTIN_ATTACK_MODIFIERS.add((ctx, ap) -> {
-            Player __g6p = playerOrNull(ctx);
-            if (__g6p == null) return ap;
-            if (skipOnClient(ctx)) return ap;
-            if (!NardisSignItem.isEquipped(__g6p)) return ap;
+            if (ctx.attacker == null || skipOnClient(ctx)) return ap;
+            if (!NardisSignItem.isEquipped(ctx.attacker)) return ap;
             WeaponEnhancement enh = ctx.enhancement != null
                     ? ctx.enhancement
-                    : NardisSignItem.equippedEnhancement(__g6p);
+                    : NardisSignItem.equippedEnhancement(ctx.attacker);
             return ap + NardisSignItem.BONUS_PER_CARD * NardisSignItem.countStones(enh, false);
         });
 

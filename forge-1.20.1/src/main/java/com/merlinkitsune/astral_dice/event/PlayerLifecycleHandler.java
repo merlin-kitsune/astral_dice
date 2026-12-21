@@ -51,7 +51,13 @@ public class PlayerLifecycleHandler {
                 com.merlinkitsune.astral_dice.item.sign.PadmanSignItem.onWearerDeath(dying, padman.get().stack());
             }
         });
-        if (!(dying instanceof Player player)) return;
+        if (!(dying instanceof Player player)) {
+            TemporaryCardUtil.purgeAll(dying);
+            dying.removeEffect(ModEffects.NARDIS_PRIVILEGE.get());
+            com.merlinkitsune.astral_dice.item.sign.LukaRide.cancel(dying);
+            com.merlinkitsune.astral_dice.item.sign.SignChoiceSessions.clear(dying.getUUID());
+            return;
+        }
         if (player instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
             com.merlinkitsune.astral_dice.item.sign.HiroSignItem.captureDeath(serverPlayer);
         }

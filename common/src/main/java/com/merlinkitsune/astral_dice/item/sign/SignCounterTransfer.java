@@ -148,7 +148,11 @@ public final class SignCounterTransfer {
                 || GptSignItem.class.isAssignableFrom(signClass)
                 || GeminiSignItem.class.isAssignableFrom(signClass)
                 || ClaudeSignItem.class.isAssignableFrom(signClass)
-                || DeepseekSignItem.class.isAssignableFrom(signClass);
+                || DeepseekSignItem.class.isAssignableFrom(signClass)
+                || NardisSignItem.class.isAssignableFrom(signClass)
+                || JillSignItem.class.isAssignableFrom(signClass)
+                || EmaSignItem.class.isAssignableFrom(signClass)
+                || LukaSignItem.class.isAssignableFrom(signClass);
     }
 
     private static boolean isDirectCleanupSign(BaseSignItem sign) {

@@ -96,6 +96,7 @@ public class DiceCurioItem extends Item implements AstralCurioItem {
             refreshChipSlotCount(player, chipSlotsFor(player, stack), true, false);
         } else {
             reconcileEquippedDice(slotContext, stack);
+            com.merlinkitsune.astral_dice.item.card.TemporaryCardUtil.onEntityDiceEquipped(holder);
         }
         if (!isDiceItem(prevStack)) {
             setRetainedChipAttributes(holder, true);
@@ -134,6 +135,7 @@ public class DiceCurioItem extends Item implements AstralCurioItem {
                 || com.merlinkitsune.astral_dice.combat.DiceCombatParticipants.isParticipant(slotContext.entity())) {
             // 注册生物没有玩家的登录与同步回调，定期核对槽数。
             refreshChipSlotCountForEntity(slotContext.entity());
+            com.merlinkitsune.astral_dice.item.card.TemporaryCardUtil.tickEntity(actor);
         }
     }
 

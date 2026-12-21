@@ -6,11 +6,15 @@ import com.merlinkitsune.astral_dice.item.sign.InkShadowSignManager;
 import com.merlinkitsune.astral_dice.item.sign.SignActionBar;
 import com.merlinkitsune.starengine.event.SignActiveTriggeredEvent;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.player.AttackEntityEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
@@ -72,6 +76,16 @@ public final class InkShadowSignEvents {
     }
 
     @SubscribeEvent
+    public static void onLivingAttack(LivingAttackEvent event) {
+        if (event.getSource().getEntity() instanceof LivingEntity attacker
+                && !(attacker instanceof Player)
+                && !attacker.level().isClientSide()
+                && InkShadowSignManager.hasPending(attacker)) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
     public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
         blockWhilePlacing(event);
     }
@@ -96,10 +110,12 @@ public final class InkShadowSignEvents {
         blockWhilePlacing(event);
     }
 
-    @SubscribeEvent
+    @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onLivingDeath(LivingDeathEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) {
-            InkShadowSignManager.voidPortal(player);
+        if (event.isCanceled()) return;
+        LivingEntity entity = event.getEntity();
+        if (entity != null && !entity.level().isClientSide()) {
+            InkShadowSignManager.voidPortal(entity);
         }
     }
 

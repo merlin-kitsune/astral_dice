@@ -5,7 +5,6 @@ import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -20,7 +19,7 @@ abstract class NancyLuInvisibilityMixin {
             target = "Lnet/minecraft/world/entity/LivingEntity;hasEffect(Lnet/minecraft/world/effect/MobEffect;)Z"))
     private boolean astralDice$includeCloakInInvisibility(LivingEntity entity, MobEffect effect) {
         return entity.hasEffect(effect) || astralDice$hasCloak()
-                || (Object) this instanceof Player player && player.hasEffect(ModEffects.INKSHADOW_PLACING.get());
+                || (Object) this instanceof LivingEntity living && living.hasEffect(ModEffects.INKSHADOW_PLACING.get());
     }
 
     @ModifyArg(method = "updateInvisibilityStatus", at = @At(value = "INVOKE",

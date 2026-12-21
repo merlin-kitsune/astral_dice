@@ -108,7 +108,15 @@ public final class SignDiceState {
             ModEffectRemoval.remove(holder, ModEffects.NANCY_LU_HACK);
             LinglingSignManager.clearAll(holder);
             AiSignRuntime.unequip(holder);
+            LukaRide.cancel(holder);
             SignActiveTargetLocks.endCastsOnDiceRemoval(holder);
+            JillSignItem.endOwnSwiftness(holder);
+            SignChoiceSessions.clear(holder.getUUID());
+            if (!com.merlinkitsune.astral_dice.component.ModAttachments.getInkShadowPendingUuid(holder).isEmpty()) {
+                InkShadowSignManager.voidPortal(holder);
+                ActorSigns.unlockInkShadow(holder);
+            }
+            InkShadowSignManager.refreshStacks(holder);
             ZhaoSignItem.untrackCompanion(holder);
             TeruSignItem.untrackEntityCaster(holder);
             com.merlinkitsune.astral_dice.component.ModAttachments.setTeruAtkBonusCache(holder, 0);
@@ -120,6 +128,7 @@ public final class SignDiceState {
             com.merlinkitsune.astral_dice.effect.KangelFanIndicatorEffect.clear(holder);
             KangelSignItem.untrackCompanion(holder);
             AmeSignItem.untrackCompanion(holder);
+            AlSignItem.clearStarlightAttributes(holder);
             DorothySignItem.refreshWarmthModifier(holder);
             DorothySignItem.refreshAttackBonus(holder);
             Z3000SignItem.refreshAttackBonus(holder);
@@ -131,6 +140,7 @@ public final class SignDiceState {
             SignAttributeUtil.remove(holder, Attributes.MOVEMENT_SPEED, "padman_active_speed");
             SignAttributeUtil.remove(holder, Attributes.ARMOR, "papara_def_armor");
             SignAttributeUtil.remove(holder, Attributes.ARMOR, "nancy_lu_def_armor");
+            SignAttributeUtil.remove(holder, Attributes.ARMOR, NardisSignItem.DEFENSE_ARMOR_KEY);
             KangelSignItem.refreshTeamDefense(holder);
             com.merlinkitsune.astral_dice.item.chip.AdrenalineChipItem.reconcileArmor(holder);
             if (holder.getMaxHealth() < oldMaximum && holder.getHealth() > holder.getMaxHealth()) {

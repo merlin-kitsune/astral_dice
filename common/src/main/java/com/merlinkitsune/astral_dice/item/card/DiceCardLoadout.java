@@ -150,9 +150,8 @@ public final class DiceCardLoadout {
      * 卸下全部卡牌并把它们还原成物品栈交还宿主。
      *
      * <p>玩家走 {@link CardReturnHelper#returnCards}（进包 / 满包掉地，与原版归还逻辑一致）；
-     * 其他类玩家宿主走 {@link AstralDiceApi#giveItemTo}，再退化为原地掉落。
-     * 非玩家宿主重建的临时牌**无法补回临时标记**（标记 API 需要 {@link Player}），
-     * 会还原成普通卡牌 —— 这是类玩家宿主当前的已知边界。
+     * 其他类玩家宿主走 {@link AstralDiceApi#giveItemTo}，普通牌退化为原地掉落；
+     * 非玩家宿主的临时牌仅在持有特权且归属合法时重新打标并回收，绝不掉落到地面。
      *
      * @return 实际归还张数
      */
@@ -174,6 +173,16 @@ public final class DiceCardLoadout {
                 if (stack.isEmpty()) continue;
                 if (!CardRegistry.DODGE_COUNTER_TYPE.equals(stone.type())) {
                     DiceLoadoutAccess.restoreCardUses(stack, stone);
+                }
+                if (stone.temporary()) {
+                    if (!TemporaryCardUtil.hasPrivilege(holder) || !TemporaryCardUtil.isLegalStoneOwner(stone, holder)) {
+                        continue;
+                    }
+                    TemporaryCardUtil.mark(holder, stack, stone.ownerId());
+                    if (AstralDiceApi.giveItemTo(holder, stack)) {
+                        returned++;
+                    }
+                    continue;
                 }
                 if (!AstralDiceApi.giveItemTo(holder, stack)) {
                     DiceLoadoutAccess.drop(holder, stack);

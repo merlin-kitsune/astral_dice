@@ -552,8 +552,7 @@ public final class AstralDiceServiceImpl implements AstralDiceService {
      * 卸下骰子卡牌栏里的全部卡牌并还原成物品栈交还宿主（服务端）。
      *
      * <p>玩家走原版归还逻辑（进包，满包掉地）；其他类玩家宿主走 {@link #giveItemTo}，
-     * 再退化为原地掉落。非玩家宿主重建的临时牌无法补回临时标记（标记 API 需要
-     * {@link Player}），会还原成普通卡牌。
+     * 再退化为原地掉落。临时牌统一保留临时标记与原持有者（受女王特权时长与自毁巡查约束）。
      *
      * @return 实际归还张数
      */

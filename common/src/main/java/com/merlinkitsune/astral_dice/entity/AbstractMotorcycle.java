@@ -40,12 +40,15 @@ public abstract class AbstractMotorcycle extends Entity {
     private float previousPitch, pitch;
     private float previousLift, lift;
     private static final double MAX_SPEED = CIRCUMFERENCE / 8;
-    private static final double SEAT_HEIGHT = 0.22;
+    public static final double SEAT_HEIGHT = 0.22;
     private static final float TURN_DEGREES = 4;
     private double speed;
     private Vec3 previousPosition;
     private double turns;
     private double turnDelta;
+    private float aiForward;
+    private float aiStrafe;
+    private long aiSteerUntil;
 
     protected AbstractMotorcycle(EntityType<?> type, Level level) {
         super(type, level);
@@ -56,12 +59,22 @@ public abstract class AbstractMotorcycle extends Entity {
         entityData.set(SKILL_RIDE, true);
     }
 
+    public final LukaRide activeRide() {
+        return ride;
+    }
+
+    public final void setAiSteering(float forward, float strafe, long untilTick) {
+        aiForward = Float.isFinite(forward) ? Mth.clamp(forward, -1.0F, 1.0F) : 0.0F;
+        aiStrafe = Float.isFinite(strafe) ? Mth.clamp(strafe, -1.0F, 1.0F) : 0.0F;
+        aiSteerUntil = untilTick;
+    }
+
     public final boolean isSkillRide() {
         return entityData.get(SKILL_RIDE);
     }
 
-    public final AABB seatedBox(Player player) {
-        return player.getBoundingBox().move(position().subtract(player.position()).add(0, SEAT_HEIGHT, 0));
+    public final AABB seatedBox(LivingEntity rider) {
+        return rider.getBoundingBox().move(position().subtract(rider.position()).add(0, SEAT_HEIGHT, 0));
     }
 
     @Override
@@ -79,14 +92,17 @@ public abstract class AbstractMotorcycle extends Entity {
     }
 
     @Override
-    public Player getControllingPassenger() {
-        return getFirstPassenger() instanceof Player player ? player : null;
+    public LivingEntity getControllingPassenger() {
+        return getFirstPassenger() instanceof LivingEntity living ? living : null;
     }
 
     @Override
     protected boolean canAddPassenger(Entity passenger) {
-        return passenger instanceof Player player && !isVehicle()
-                && (!isSkillRide() || (ride != null && ride.owns(player)));
+        if (isVehicle()) return false;
+        if (isSkillRide()) {
+            return passenger instanceof LivingEntity living && ride != null && ride.owns(living);
+        }
+        return passenger instanceof Player;
     }
 
     protected final InteractionResult board(Player player) {
@@ -165,7 +181,7 @@ public abstract class AbstractMotorcycle extends Entity {
         return maxUpStep() + descent;
     }
 
-    private boolean hasHeadroom(Player rider, double dx, double dz, double rise) {
+    private boolean hasHeadroom(LivingEntity rider, double dx, double dz, double rise) {
         double half = rider.getBbWidth() * 0.5;
         double eye = getY() + SEAT_HEIGHT + rider.getEyeHeight();
         AABB head = new AABB(getX() - half, eye - 0.1, getZ() - half,
@@ -309,11 +325,21 @@ public abstract class AbstractMotorcycle extends Entity {
 
     protected final void rideTickFromInput(boolean authoritative) {
         if (authoritative) {
-            Player driver = getControllingPassenger();
+            LivingEntity driver = getControllingPassenger();
             float throttle = 0;
-            if (driver != null) {
-                throttle = Mth.clamp(driver.zza, -1, 1);
-                setYRot(getYRot() - Mth.clamp(driver.xxa, -1, 1) * TURN_DEGREES);
+            if (driver instanceof Player player) {
+                throttle = Mth.clamp(player.zza, -1, 1);
+                setYRot(getYRot() - Mth.clamp(player.xxa, -1, 1) * TURN_DEGREES);
+            } else if (driver != null && !level().isClientSide()) {
+                float turn = 0;
+                if (level().getGameTime() <= aiSteerUntil) {
+                    throttle = aiForward;
+                    turn = aiStrafe;
+                }
+                setYRot(getYRot() - turn * TURN_DEGREES);
+                driver.setYRot(getYRot());
+                driver.setYHeadRot(getYRot());
+                driver.yBodyRot = getYRot();
             }
             double limit = MAX_SPEED;
             if (isSkillRide()) {

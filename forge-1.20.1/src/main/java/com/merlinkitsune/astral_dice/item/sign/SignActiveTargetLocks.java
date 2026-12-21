@@ -322,13 +322,20 @@ public final class SignActiveTargetLocks {
                 TeruSignItem.trackEntityDescent(target);
             }
         }
+        if (target.hasEffect(ModEffects.JILL_MIXED.get()) && !hasActiveCast(target, JILL)) {
+            PlayerEffectProtection.removeNow(target, ModEffects.JILL_MIXED.get());
+            JillSignItem.clearMixedModifiers(target);
+        }
     }
 
     @SubscribeEvent
     public static void onEntityLeaveLevel(EntityLeaveLevelEvent event) {
         if (!event.getLevel().isClientSide() && event.getEntity() instanceof LivingEntity living) {
             var reason = living.getRemovalReason();
-            if (reason != null && reason.shouldDestroy()) endTargetCasts(living);
+            if (reason != null && reason.shouldDestroy()) {
+                endTargetCasts(living);
+                SignChoiceSessions.clear(living.getUUID());
+            }
         }
     }
 

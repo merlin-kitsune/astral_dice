@@ -62,6 +62,14 @@ public final class ActorCards {
         return new Ability(Aim.ENTITY, Optional.of(action.targetType()), self.allowSelf(), action.radius());
     }
 
+    public static boolean isExclusiveToOther(LivingEntity actor, ItemStack stack) {
+        if (actor == null || stack == null || stack.isEmpty() || !(stack.getItem() instanceof BaseEffectCardItem card)) {
+            return false;
+        }
+        var id = actor.getUUID();
+        return card.isExclusive() && !ExclusiveCardUtil.ownerOf(stack).orElse(id).equals(id);
+    }
+
     public static CardCycle cycle(LivingEntity actor) { return ActorCardRound.read(actor); }
 
     public static Result run(LivingEntity actor, ItemStack stack, Target target, boolean commit) {
@@ -69,8 +77,7 @@ public final class ActorCards {
         ServerLevel level = (ServerLevel) actor.level();
         var id = actor.getUUID();
         if (card.isExclusive() && !ExclusiveCardUtil.ownerOf(stack).orElse(id).equals(id)) return result(Reason.NOT_OWNED);
-        if (TemporaryCardUtil.isTemporary(stack) && (!id.equals(TemporaryCardUtil.ownerOf(stack))
-                || TemporaryCardUtil.isExpired(stack, level.getGameTime()))) return result(Reason.NOT_OWNED);
+        if (!TemporaryCardUtil.isUsableByActor(actor, stack)) return result(Reason.NOT_OWNED);
         LivingEntity other = target.entity() == null ? actor : target.entity();
         if ((card instanceof RallyCardItem || card instanceof DonutCardItem) && !PartyRelations.isSameTeam(actor, other))
             return result(Reason.INVALID_TARGET);
@@ -111,6 +118,8 @@ public final class ActorCards {
             ActorCardRound.resetExpiredRound(actor);
         }
         int ordinary = ActorCardRound.ordinary(actor);
+        boolean emaExtraPlay = com.merlinkitsune.astral_dice.item.sign.EmaSignItem.qualifiesForExtraPlay(actor);
+        boolean emaHealEligible = com.merlinkitsune.astral_dice.item.sign.EmaSignItem.hasEnoughEffectCards(actor);
         // Effects can kill the caster or put a gift in the newly freed slot. Reserve before either callback.
         ItemStack payment = stack.split(1);
         boolean regular = !card.isExclusive() && !TemporaryCardUtil.isTemporary(payment)
@@ -126,7 +135,7 @@ public final class ActorCards {
             try {
                 accepted = com.merlinkitsune.astral_dice.item.sign.Permissions.tryPlay(
                         actor, before.played(), ordinary, () -> {
-                            Reason outcome = execute(card, level, actor, other, payment, resolvedPlace, resolvedLanding);
+                            Reason outcome = execute(card, level, actor, other, payment, resolvedPlace, resolvedLanding, emaHealEligible);
                             outcomeBox[0] = outcome;
                             return outcome == Reason.APPLIED || outcome == Reason.SCHEDULED;
                         });
@@ -136,7 +145,7 @@ public final class ActorCards {
             if (!accepted) return result(outcomeBox[0]);
             if (!stack.isEmpty() && card.isExclusive() && ExclusiveCardUtil.ownerOf(stack).isEmpty())
                 ExclusiveCardUtil.setActorOwner(stack, actor);
-            long ticks = ActorCardRound.commit(actor, before, card);
+            long ticks = ActorCardRound.commit(actor, before, card, emaExtraPlay);
             CardSettlement.after("ai effect card hooks", () -> {
                 com.merlinkitsune.astral_dice.item.sign.Outsourcing.usedCard(actor);
                 if (card instanceof HamburgerCardItem || card instanceof ChocolateCakeCardItem
@@ -175,7 +184,7 @@ public final class ActorCards {
     }
 
     private static Reason execute(BaseEffectCardItem card, ServerLevel level, LivingEntity actor, LivingEntity other,
-                                  ItemStack stack, BlockPos place, Vec3 landing) {
+                                  ItemStack stack, BlockPos place, Vec3 landing, boolean emaHealEligible) {
         if (card instanceof LivingPageItem)
             return LivingPageFlightScheduler.launch(level, actor, other, stack) ? Reason.SCHEDULED : Reason.REJECTED;
         var kind = projectile(card);
@@ -187,10 +196,12 @@ public final class ActorCards {
             CardSettlement.after("express delivery cooldown", () -> ActorSigns.expressDelivery(actor));
             return Reason.APPLIED;
         }
-        if (card instanceof DonutCardItem) return applied(heal(actor, other, DonutCardItem.amount(other)));
-        if (card instanceof HamburgerCardItem) return applied(food(actor, HamburgerCardItem.HEAL_RATIO));
-        if (card instanceof ChocolateCakeCardItem) return applied(food(actor, ChocolateCakeCardItem.HEAL_RATIO));
-        if (card instanceof LuxuryFeastCardItem) return applied(feast(actor, other, true));
+        if (card instanceof DonutCardItem)
+            return applied(heal(actor, other, DonutCardItem.amount(other)
+                    + com.merlinkitsune.astral_dice.item.sign.EmaSignItem.cardHealingBonus(actor, other, emaHealEligible)));
+        if (card instanceof HamburgerCardItem) return applied(food(actor, HamburgerCardItem.HEAL_RATIO, emaHealEligible));
+        if (card instanceof ChocolateCakeCardItem) return applied(food(actor, ChocolateCakeCardItem.HEAL_RATIO, emaHealEligible));
+        if (card instanceof LuxuryFeastCardItem) return applied(feast(actor, other, true, emaHealEligible));
         if (card instanceof RallyCardItem) return applied(RallyCardItem.rallyAll(level, actor, other));
         if (card instanceof AssaultChallengeCardItem) return applied(SkillTeleport.moveActor(actor, level, landing));
         if (card instanceof BarricadeCardItem) return applied(BarricadeCardItem.place(level, actor, place));
@@ -198,7 +209,8 @@ public final class ActorCards {
         if (card instanceof YouHaveIHaveCardItem) return applied(deal(actor, (ServerPlayer) other));
         if (card instanceof HuoCardItem) return applied(HuoCardItem.cast(level, actor, other, stack));
         if (card instanceof FuCardItem) {
-            heal(actor, other, FuCardItem.HEAL_AMOUNT);
+            heal(actor, other, FuCardItem.HEAL_AMOUNT
+                    + com.merlinkitsune.astral_dice.item.sign.EmaSignItem.cardHealingBonus(actor, other, emaHealEligible));
             return Reason.APPLIED; // The bonus play is part of commit, including when the recipient is at full health.
         }
         if (card instanceof FateGuidanceCardItem) {
@@ -231,8 +243,9 @@ public final class ActorCards {
         return null;
     }
 
-    private static boolean food(LivingEntity actor, float ratio) {
-        return heal(actor, actor, Math.max(1, (int) (actor.getMaxHealth() * ratio)));
+    private static boolean food(LivingEntity actor, float ratio, boolean emaHealEligible) {
+        return heal(actor, actor, Math.max(1, (int) (actor.getMaxHealth() * ratio))
+                + com.merlinkitsune.astral_dice.item.sign.EmaSignItem.cardHealingBonus(actor, actor, emaHealEligible));
     }
 
     static boolean heal(LivingEntity actor, LivingEntity target, float amount) {
@@ -240,23 +253,33 @@ public final class ActorCards {
     }
 
     private static boolean feast(LivingEntity actor, LivingEntity center, boolean commit) {
+        return feast(actor, center, commit, false);
+    }
+
+    private static boolean feast(LivingEntity actor, LivingEntity center, boolean commit, boolean emaHealEligible) {
         int amount = Math.max(1, (int) (actor.getMaxHealth() * LuxuryFeastCardItem.HEAL_RATIO));
         var allies = RadiusTargets.find(actor.level(), LivingEntity.class, center.position(), LuxuryFeastCardItem.RANGE,
                 candidate -> candidate != center && candidate.isAlive() && !candidate.isSpectator()
                         && PartyRelations.isSameTeam(actor, candidate));
-        boolean applied = feastTarget(actor, center, amount, commit);
+        boolean applied = feastTarget(actor, center, amount, commit, emaHealEligible);
         if (applied && !commit) return true;
         for (var ally : allies) {
-            if (applied) CardSettlement.after("additional feast target", () -> feastTarget(actor, ally, amount, true));
-            else applied = feastTarget(actor, ally, amount, commit);
+            if (applied) CardSettlement.after("additional feast target",
+                    () -> feastTarget(actor, ally, amount, true, emaHealEligible));
+            else applied = feastTarget(actor, ally, amount, commit, emaHealEligible);
             if (applied && !commit) return true;
         }
         return applied;
     }
 
-    private static boolean feastTarget(LivingEntity actor, LivingEntity target, int amount, boolean commit) {
-        if (LuxuryFeastCardItem.isUndead(target) && !ActorTargets.mayDamage(actor, target)) return false;
-        return !commit || LuxuryFeastCardItem.applyFeast(actor, target, amount);
+    private static boolean feastTarget(LivingEntity actor, LivingEntity target, int amount, boolean commit,
+                                       boolean emaHealEligible) {
+        if (LuxuryFeastCardItem.isUndead(target)) {
+            if (!ActorTargets.mayDamage(actor, target)) return false;
+            return !commit || LuxuryFeastCardItem.applyFeast(actor, target, amount);
+        }
+        return !commit || heal(actor, target, amount
+                + com.merlinkitsune.astral_dice.item.sign.EmaSignItem.cardHealingBonus(actor, target, emaHealEligible));
     }
 
     private static boolean deal(LivingEntity actor, ServerPlayer other) {

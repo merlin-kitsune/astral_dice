@@ -44,6 +44,7 @@ public final class AstralDataReloadHandler {
     @SubscribeEvent
     public static void onServerStopped(ServerStoppedEvent event) {
         DamageRuleReloadListener.deactivate();
+        com.merlinkitsune.astral_dice.item.sign.SignChoiceSessions.clearAll();
     }
 
 }

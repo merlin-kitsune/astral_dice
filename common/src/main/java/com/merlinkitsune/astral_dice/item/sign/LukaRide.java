@@ -31,9 +31,9 @@ import java.util.UUID;
 
 /** Server-only cast state, owned by one temporary motorcycle. */
 public final class LukaRide {
-    // A manual dismount detaches the player before the lock machine runs. Keep only
-    // the count until settlement, with no strong references to players or vehicles.
-    private static final Map<Player, Integer> PENDING_HITS = new WeakHashMap<>();
+    // A manual dismount detaches the rider before the lock machine runs. Keep only
+    // the count until settlement, with no strong references to riders or vehicles.
+    private static final Map<LivingEntity, Integer> PENDING_HITS = new WeakHashMap<>();
     private final UUID rider;
     private final int duration;
     private final int bonus;
@@ -50,13 +50,17 @@ public final class LukaRide {
     private long lastMovementTick;
     private double spareTicks = 1;
 
-    private LukaRide(Player player, ItemStack sign, ItemStack dice) {
-        rider = player.getUUID();
-        previous = player.position();
-        lastMovementTick = player.level().getGameTime();
+    private LukaRide(LivingEntity riderEntity, ItemStack sign, ItemStack dice) {
+        rider = riderEntity.getUUID();
+        previous = riderEntity.position();
+        lastMovementTick = riderEntity.level().getGameTime();
         var cards = DiceCardLoadout.read(dice);
         duration = LukaSkill.durationTicks(minimumSeconds(sign), cards.usedAttackCost(), cards.usedDefenseCost());
         bonus = damageBonus(sign);
+        if (!(riderEntity instanceof Player)) {
+            // Non-player riders cannot keep an idle skill motorcycle alive indefinitely.
+            endTick = lastMovementTick + duration;
+        }
     }
 
     public static int minimumSeconds(ItemStack sign) {
@@ -67,54 +71,88 @@ public final class LukaRide {
         return SignSkillUpgrade.LUKA_DAMAGE_BONUS.value(sign, 0);
     }
 
-    public static boolean canStartOnLand(Player player) {
-        return player.isAlive() && !player.isSpectator() && !ClaudeBanEffect.banned(player)
-                && !player.isPassenger() && player.onGround()
-                && !player.getAbilities().flying && !player.isInWater() && !player.isInLava();
+    public static boolean canStartOnLand(LivingEntity rider) {
+        return rider != null && rider.isAlive() && !rider.isSpectator() && !ClaudeBanEffect.banned(rider)
+                && !rider.isPassenger() && !rider.isVehicle() && rider.onGround()
+                && !(rider instanceof Player player && player.getAbilities().flying)
+                && !rider.isInWater() && !rider.isInLava();
     }
 
-    static boolean start(Player player, ItemStack sign) {
-        if (!(player.level() instanceof ServerLevel level) || !canStartOnLand(player)) return false;
-        ItemStack dice = TemporaryCardUtil.findEquippedDice(player);
+    /** Read-only placement check without spawning a motorcycle entity. */
+    public static boolean canPlaceBike(LivingEntity rider) {
+        if (rider == null || !(rider.level() instanceof ServerLevel level) || !canStartOnLand(rider)) return false;
+        ItemStack dice = TemporaryCardUtil.findEquippedDice(rider);
+        if (dice.isEmpty()) return false;
+        AABB bikeBox = ModEntityTypes.MOTORCYCLE.get().getDimensions().makeBoundingBox(rider.position());
+        AABB seatedBox = rider.getBoundingBox().move(0, AbstractMotorcycle.SEAT_HEIGHT, 0);
+        return !touchesFluid(level, bikeBox, false)
+                && level.noCollision(rider, bikeBox)
+                && level.noCollision(rider, seatedBox)
+                && level.getWorldBorder().isWithinBounds(bikeBox);
+    }
+
+    public static boolean start(LivingEntity rider, ItemStack sign) {
+        if (rider == null || !(rider.level() instanceof ServerLevel level) || !canStartOnLand(rider)) return false;
+        ItemStack dice = TemporaryCardUtil.findEquippedDice(rider);
         if (dice.isEmpty()) return false;
         var bike = new MotorcycleEntity(ModEntityTypes.MOTORCYCLE.get(), level);
-        bike.setPos(player.getX(), player.getY(), player.getZ());
-        bike.setYRot(player.getYRot());
+        bike.setPos(rider.getX(), rider.getY(), rider.getZ());
+        bike.setYRot(rider.getYRot());
         if (touchesFluid(level, bike.getBoundingBox(), false)
-                || !level.noCollision(bike, bike.getBoundingBox()) || !level.noCollision(player, bike.seatedBox(player))
+                || !level.noCollision(bike, bike.getBoundingBox()) || !level.noCollision(rider, bike.seatedBox(rider))
                 || !level.getWorldBorder().isWithinBounds(bike.getBoundingBox())) return false;
-        bike.bindRide(new LukaRide(player, sign, dice));
+        bike.bindRide(new LukaRide(rider, sign, dice));
         if (!level.addFreshEntity(bike)) return false;
-        if (player.startRiding(bike)) {
-            PENDING_HITS.remove(player);
+        if (rider.startRiding(bike)) {
+            PENDING_HITS.remove(rider);
             return true;
         }
         bike.discard();
         return false;
     }
 
-    public boolean owns(Player player) {
-        return rider.equals(player.getUUID());
+    public boolean owns(LivingEntity entity) {
+        return entity != null && rider.equals(entity.getUUID());
     }
 
-    static boolean isRiding(Player player) {
-        return player.getVehicle() instanceof AbstractMotorcycle bike && bike.isAlive() && bike.isSkillRide();
+    public static boolean isRiding(LivingEntity rider) {
+        return rider != null && rider.getVehicle() instanceof AbstractMotorcycle bike && bike.isAlive() && bike.isSkillRide();
     }
 
-    static void cancel(Player player) {
-        if (!LukaSkill.SIGN_ID.equals(BaseSignItem.getSignActiveLockSignId(player))) return;
-        if (isRiding(player)) player.getVehicle().discard();
-        BaseSignItem.tickSignActiveLock(player);
+    public static int remainingTicks(LivingEntity rider) {
+        if (!isRiding(rider)) return 0;
+        LukaRide ride = ((AbstractMotorcycle) rider.getVehicle()).activeRide();
+        if (ride == null || !ride.owns(rider)) return 0;
+        if (ride.endTick == 0L) return Math.max(1, ride.duration);
+        long left = ride.endTick - rider.level().getGameTime();
+        return left <= 0L ? 0 : (int) Math.min(Integer.MAX_VALUE, left);
     }
 
-    static int takeHostileCount(Player player) {
-        Integer count = PENDING_HITS.remove(player);
+    public static void cancel(LivingEntity rider) {
+        if (rider == null) return;
+        if (rider instanceof Player player) {
+            if (!LukaSkill.SIGN_ID.equals(BaseSignItem.getSignActiveLockSignId(player))) return;
+            if (isRiding(player)) player.getVehicle().discard();
+            BaseSignItem.tickSignActiveLock(player);
+            return;
+        }
+        if (isRiding(rider)) rider.getVehicle().discard();
+        LukaSignItem.clearTimer(rider);
+        if (ActorSigns.isLockActive(rider, ModItems.LUKA_SIGN.get())) {
+            ActorSigns.unlockLuka(rider);
+        }
+    }
+
+    public static int takeHostileCount(LivingEntity rider) {
+        if (rider == null) return 0;
+        Integer count = PENDING_HITS.remove(rider);
         return count == null ? 0 : count;
     }
 
-    static void dismiss(Player player) {
-        if (isRiding(player)) player.getVehicle().discard();
-        LukaSignItem.clearTimer(player);
+    public static void dismiss(LivingEntity rider) {
+        if (rider == null) return;
+        if (isRiding(rider)) rider.getVehicle().discard();
+        LukaSignItem.clearTimer(rider);
     }
 
     private static boolean touchesFluid(ServerLevel level, AABB box, boolean lavaOnly) {
@@ -130,26 +168,29 @@ public final class LukaRide {
         return false;
     }
 
-    private static boolean inHazard(ServerLevel level, AbstractMotorcycle bike, Player player, Vec3 point) {
+    private static boolean inHazard(ServerLevel level, AbstractMotorcycle bike, LivingEntity rider, Vec3 point) {
         Vec3 offset = point.subtract(bike.position());
         if (touchesFluid(level, bike.getBoundingBox().move(offset), true)) return true;
-        double head = bike.seatedBox(player).maxY + offset.y - 1.0E-4;
+        double head = bike.seatedBox(rider).maxY + offset.y - 1.0E-4;
         BlockPos pos = BlockPos.containing(point.x, head, point.z);
         var fluid = level.getFluidState(pos);
         return fluid.is(FluidTags.WATER) && pos.getY() + fluid.getHeight(level, pos) >= head;
     }
 
     public void tick(ServerLevel level, AbstractMotorcycle bike) {
-        Player player = bike.getControllingPassenger();
-        if (player == null || !owns(player) || !LukaSkill.SIGN_ID.equals(BaseSignItem.getSignActiveLockSignId(player))) {
+        LivingEntity riderEntity = bike.getControllingPassenger();
+        boolean locked = riderEntity instanceof Player player
+                ? LukaSkill.SIGN_ID.equals(BaseSignItem.getSignActiveLockSignId(player))
+                : riderEntity != null && ActorSigns.isLockActive(riderEntity, ModItems.LUKA_SIGN.get());
+        if (riderEntity == null || !owns(riderEntity) || !locked) {
             bike.discard();
             return;
         }
         long now = level.getGameTime();
-        if (!player.isAlive() || player.isSpectator() || !SignEquipCheck.isEquipped(player, ModItems.LUKA_SIGN.get())
-                || bike.isInLava() || player.isInLava()
+        if (!riderEntity.isAlive() || riderEntity.isSpectator() || !SignEquipCheck.isEquipped(riderEntity, ModItems.LUKA_SIGN.get())
+                || bike.isInLava() || riderEntity.isInLava()
                 || (endTick != 0 && now >= endTick)) {
-            cancel(player);
+            cancel(riderEntity);
             return;
         }
         // Sample the accepted position *before* each subsequent vanilla vehicle move,
@@ -157,15 +198,15 @@ public final class LukaRide {
         double available = Math.min(MAX_PATH_STEPS, spareTicks + now - lastMovementTick);
         while (!waypoints.isEmpty()) {
             Vec3 point = waypoints.removeFirst();
-            if (inHazard(level, bike, player, point)) {
-                cancel(player);
+            if (inHazard(level, bike, riderEntity, point)) {
+                cancel(riderEntity);
                 return;
             }
-            available = travel(level, bike, player, point, now, available);
-            if (!bike.isAlive() || !player.isAlive() || player.getVehicle() != bike) return;
+            available = travel(level, bike, riderEntity, point, now, available);
+            if (!bike.isAlive() || !riderEntity.isAlive() || riderEntity.getVehicle() != bike) return;
         }
-        if (overflowHazard || inHazard(level, bike, player, bike.position())) {
-            cancel(player);
+        if (overflowHazard || inHazard(level, bike, riderEntity, bike.position())) {
+            cancel(riderEntity);
             return;
         }
         startTimerIfMoved(bike.position(), now);
@@ -175,13 +216,13 @@ public final class LukaRide {
             lastMovementTick = now;
             available = 0;
             pathOverflow = false;
-            if (!touching.isEmpty()) collide(level, bike, player, previous, false);
+            if (!touching.isEmpty()) collide(level, bike, riderEntity, previous, false);
         } else {
-            available = travel(level, bike, player, bike.position(), now, available);
+            available = travel(level, bike, riderEntity, bike.position(), now, available);
         }
         if (lastMovementTick == now) spareTicks = Math.min(1, available);
-        if (endTick != 0 && player.getVehicle() == bike && player.isAlive()) {
-            LukaSignItem.showTimer(player, (int) (endTick - now));
+        if (endTick != 0 && riderEntity.getVehicle() == bike && riderEntity.isAlive()) {
+            LukaSignItem.showTimer(riderEntity, (int) Math.max(1L, endTick - now));
         }
     }
 
@@ -202,12 +243,12 @@ public final class LukaRide {
             waypoints.addLast(position);
         } else {
             pathOverflow = true;
-            Player player = bike.getControllingPassenger();
-            if (!overflowHazard && player != null) overflowHazard = inHazard(level, bike, player, position);
+            LivingEntity riderEntity = bike.getControllingPassenger();
+            if (!overflowHazard && riderEntity != null) overflowHazard = inHazard(level, bike, riderEntity, position);
         }
     }
 
-    private double travel(ServerLevel level, AbstractMotorcycle bike, Player player, Vec3 to, long now, double available) {
+    private double travel(ServerLevel level, AbstractMotorcycle bike, LivingEntity riderEntity, Vec3 to, long now, double available) {
         Vec3 from = previous;
         previous = to;
         Vec3 delta = to.subtract(from);
@@ -219,16 +260,16 @@ public final class LukaRide {
             lastMovementTick = now;
             if (used > available + 1.0E-5 || used > 4.0 + 1.0E-5) {
                 // Reconcile existing contact at the endpoint without sweeping a teleport.
-                if (!touching.isEmpty()) collide(level, bike, player, to, false);
+                if (!touching.isEmpty()) collide(level, bike, riderEntity, to, false);
                 return 0;
             }
             available = Math.max(0, available - used);
         }
-        if (moved || !touching.isEmpty()) collide(level, bike, player, from, moved);
+        if (moved || !touching.isEmpty()) collide(level, bike, riderEntity, from, moved);
         return available;
     }
 
-    private void collide(ServerLevel level, AbstractMotorcycle bike, Player player, Vec3 from, boolean moved) {
+    private void collide(ServerLevel level, AbstractMotorcycle bike, LivingEntity riderEntity, Vec3 from, boolean moved) {
         // Sweep the bike's collision box along the server-observed path. The broad phase
         // alone would hit targets beside diagonal movement and on the floors below stairs.
         double radius = bike.getBbWidth() * 0.5;
@@ -237,7 +278,7 @@ public final class LukaRide {
                 .expandTowards(from.subtract(previous));
         next.clear();
         for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, sweep)) {
-            if (target == player || !target.isAlive() || target.isSpectator()) continue;
+            if (target == riderEntity || !target.isAlive() || target.isSpectator()) continue;
             AABB contact = target.getBoundingBox().inflate(radius, 0, radius).expandTowards(0, -height, 0);
             UUID id = target.getUUID();
             boolean inside = contact.contains(previous);
@@ -246,22 +287,26 @@ public final class LukaRide {
                     && contact.clip(from, previous).isEmpty())) continue;
             // The combat predicate includes neutral mobs. The damage-card selector
             // additionally includes passive animals, which are not valid for this skill.
-            if (!TeamTargets.isHostileTo(player, target)
-                    || (target instanceof Player rival && !player.canHarmPlayer(rival))) continue;
+            boolean validHostile = riderEntity instanceof Player player
+                    ? (TeamTargets.isHostileTo(player, target)
+                            && !(target instanceof Player rival && !player.canHarmPlayer(rival)))
+                    : com.merlinkitsune.astral_dice.apiimpl.ActorTargets.mayDamage(riderEntity, target)
+                            && TeamTargets.isHostileTo(riderEntity, target);
+            if (!validHostile) continue;
             // Enemy takes precedence for dual-class mobs such as endermen. Neutral
             // mobs and provoked, unowned mounts take the hit without shortening cooldown.
             if (HostileTargets.isHostileMob(target)
                     || (!(target instanceof NeutralMob) && !CreatureTargets.isUntamedTamable(target))) {
                 if (credited.size() * LukaSkill.REDUCTION_PERCENT < 100 && credited.add(id)) {
-                    PENDING_HITS.put(player, credited.size());
+                    PENDING_HITS.put(riderEntity, credited.size());
                 }
             }
-            float damage = LukaSkill.impactDamage(DiceCombatModifiers.attackPowerOf(player), bonus);
+            float damage = LukaSkill.impactDamage(DiceCombatModifiers.attackPowerOf(riderEntity), bonus);
             Vec3 incoming = target.getDeltaMovement();
-            if (LukaSignItem.impact(level, player, target, damage) && target.isAlive() && target.level() == level) {
+            if (LukaSignItem.impact(level, riderEntity, target, damage) && target.isAlive() && target.level() == level) {
                 launch(target, from, previous, incoming);
             }
-            if (!bike.isAlive() || !player.isAlive() || player.getVehicle() != bike) break;
+            if (!bike.isAlive() || !riderEntity.isAlive() || riderEntity.getVehicle() != bike) break;
         }
         Set<UUID> old = touching;
         touching = next;

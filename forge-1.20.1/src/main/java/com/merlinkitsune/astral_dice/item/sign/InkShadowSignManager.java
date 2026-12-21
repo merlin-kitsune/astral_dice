@@ -4,6 +4,7 @@ import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
 import com.merlinkitsune.astral_dice.entity.InkShadowPortalEntity;
 import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
+import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.starengine.event.ModEffectRemoval;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -15,6 +16,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
@@ -53,7 +55,41 @@ public final class InkShadowSignManager {
 
     /** 放置窗口的截止刻（未进入窗口时为 0）。 */
     public static long pendingDeadline(Player player) {
-        return player == null ? 0L : ModAttachments.getInkShadowPendingDeadline(player);
+        return pendingDeadline((LivingEntity) player);
+    }
+
+    public static long pendingDeadline(LivingEntity holder) {
+        return holder == null ? 0L : ModAttachments.getInkShadowPendingDeadline(holder);
+    }
+
+    public static int pendingRemainingTicks(LivingEntity holder) {
+        if (holder == null || ModAttachments.getInkShadowPendingUuid(holder).isEmpty()) return 0;
+        long remaining = ModAttachments.getInkShadowPendingDeadline(holder) - holder.level().getGameTime();
+        return remaining <= 0L ? 0 : (int) Math.min(Integer.MAX_VALUE, remaining);
+    }
+
+    /** 只读校验当前 pending 起点门是否可完成配对（不强制加载卸载区块）。 */
+    public static boolean canPlaceEndPortal(LivingEntity holder) {
+        if (holder == null || !hasPending(holder) || !(holder.level() instanceof ServerLevel sl)) return false;
+        MinecraftServer server = sl.getServer();
+        if (server == null) return false;
+        String uuid = ModAttachments.getInkShadowPendingUuid(holder);
+        if (uuid.isEmpty()) return false;
+        ServerLevel pendingLevel = dimensionLevel(server, ModAttachments.getInkShadowPendingDim(holder));
+        if (pendingLevel == null) return false;
+        UUID id;
+        try {
+            id = UUID.fromString(uuid);
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+        if (pendingLevel.getEntity(id) instanceof InkShadowPortalEntity found && !found.isRemoved()) {
+            return true;
+        }
+        long packed = ModAttachments.getInkShadowPendingPos(holder);
+        if (packed == Long.MIN_VALUE) return false;
+        BlockPos pendingPos = BlockPos.of(packed);
+        return !pendingLevel.hasChunk(pendingPos.getX() >> 4, pendingPos.getZ() >> 4);
     }
 
     /**
@@ -93,27 +129,43 @@ public final class InkShadowSignManager {
         return placeStartPortal(level, player, pos, now);
     }
 
-    private static boolean placeStartPortal(ServerLevel level, ServerPlayer player, BlockPos pos, long now) {
-        InkShadowPortalEntity portal = new InkShadowPortalEntity(level, player.getUUID());
+    /** 实体动作阶段 1：放置起始门进入放置窗口。 */
+    public static boolean placeStartForEntity(ServerLevel level, LivingEntity holder, BlockPos pos) {
+        if (holder == null || level == null || pos == null || hasPending(holder)) return false;
+        if (!ModAttachments.getInkShadowPendingUuid(holder).isEmpty()) {
+            voidPortal(holder);
+        }
+        return placeStartPortal(level, holder, pos, level.getGameTime());
+    }
+
+    /** 实体动作阶段 2：放置终点门并成对激活。 */
+    public static boolean placeEndForEntity(ServerLevel level, LivingEntity holder, BlockPos pos) {
+        if (holder == null || level == null || pos == null || !hasPending(holder)) return false;
+        return placeEndPortal(level, holder, pos, level.getGameTime());
+    }
+
+    private static boolean placeStartPortal(ServerLevel level, LivingEntity holder, BlockPos pos, long now) {
+        InkShadowPortalEntity portal = new InkShadowPortalEntity(level, holder.getUUID());
         portal.setPending(now + InkShadowSignItem.WINDOW_TICKS);
         // 实体锚在地块底面（pos.getY()），模型由渲染器的 GROUND_LIFT 抬到正好贴地
         portal.setPos(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D);
-        portal.setYRot(player.getYRot());
-        level.addFreshEntity(portal);
+        portal.setYRot(holder.getYRot());
+        if (!level.addFreshEntity(portal)) return false;
         // 放置即钉区块：门如果在别的维度/远处，没有玩家 ticket 它连第一次 tick 都跑不到，
-        // 区块一卸载门就丢（2026-11-11 跨维度实机）。实体自己每 tick 也会再钉一次，到期/作废时释放。
-        level.setChunkForced(pos.getX() >> 4, pos.getZ() >> 4, true);
+        // 区块一卸载门就丢（2026-11-11 跨维度实机）。交由实体本身记账，到期/同刻作废时统一释放。
+        portal.forceOwnChunk();
 
-        ModAttachments.setInkShadowPendingUuid(player, portal.getUUID().toString());
-        ModAttachments.setInkShadowPendingDim(player, level.dimension().location().toString());
-        ModAttachments.setInkShadowPendingDeadline(player, now + InkShadowSignItem.WINDOW_TICKS);
-        ModAttachments.setInkShadowPendingPos(player, pos.asLong());
+        ModAttachments.setInkShadowPendingUuid(holder, portal.getUUID().toString());
+        ModAttachments.setInkShadowPendingDim(holder, level.dimension().location().toString());
+        ModAttachments.setInkShadowPendingDeadline(holder, now + InkShadowSignItem.WINDOW_TICKS);
+        ModAttachments.setInkShadowPendingPos(holder, pos.asLong());
         // 放置窗口内锁死快捷栏：切武器走的是 selected 槽位，强行回写即可（背包重排后下一 tick 继续回写）
-        ModAttachments.setInkShadowLockedSlot(player, player.getInventory().selected);
-        SignAttributeUtil.apply(player, Attributes.MOVEMENT_SPEED, InkShadowSignItem.SPEED_MODIFIER_KEY,
+        ModAttachments.setInkShadowLockedSlot(holder, holder instanceof Player player ? player.getInventory().selected : -1);
+        SignAttributeUtil.apply(holder, Attributes.MOVEMENT_SPEED, InkShadowSignItem.SPEED_MODIFIER_KEY,
                 InkShadowSignItem.SPEED_AMPLIFIER, AttributeModifier.Operation.MULTIPLY_TOTAL);
-        if (SignSkillUpgrade.INKSHADOW_INVISIBILITY.value(player, 0) > 0) {
-            PlayerEffectProtection.apply(player, new MobEffectInstance(ModEffects.INKSHADOW_PLACING.get(),
+        if (SignSkillUpgrade.INKSHADOW_INVISIBILITY.value(
+                SignEquipCheck.findActiveSign(holder, ModItems.INKSHADOW_SIGN.get()), 0) > 0) {
+            PlayerEffectProtection.apply(holder, new MobEffectInstance(ModEffects.INKSHADOW_PLACING.get(),
                     InkShadowSignItem.WINDOW_TICKS, 0, false, false, false));
         }
         // 本 tick 的唯一 actionbar 由 event/InkShadowSignEvents#onSignActiveTriggered 走公用
@@ -121,18 +173,20 @@ public final class InkShadowSignManager {
         return true;
     }
 
-    private static boolean placeEndPortal(ServerLevel level, ServerPlayer player, BlockPos pos, long now) {
-        InkShadowPortalEntity start = resolvePendingPortal(player);
-        if (start == null) {
+    private static boolean placeEndPortal(ServerLevel level, LivingEntity holder, BlockPos pos, long now) {
+        InkShadowPortalEntity start = resolvePendingPortal(holder);
+        if (start == null || start.isRemoved()) {
             // 起始门所在区块未加载 ⇒ 无法建立双向引用；保留窗口让玩家回到起始门附近重试
-            SignActionBar.sendSignActionBarColored(player, ChatFormatting.RED, "msg.astral_dice.inkshadow_no_start");
+            if (holder instanceof Player player) {
+                SignActionBar.sendSignActionBarColored(player, ChatFormatting.RED, "msg.astral_dice.inkshadow_no_start");
+            }
             return false;
         }
-        InkShadowPortalEntity end = new InkShadowPortalEntity(level, player.getUUID());
+        InkShadowPortalEntity end = new InkShadowPortalEntity(level, holder.getUUID());
         end.setPos(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D);
-        end.setYRot(player.getYRot());
-        level.addFreshEntity(end);
-        level.setChunkForced(pos.getX() >> 4, pos.getZ() >> 4, true);
+        end.setYRot(holder.getYRot());
+        if (!level.addFreshEntity(end)) return false;
+        end.forceOwnChunk();
 
         long expireTick = now + InkShadowSignItem.PAIR_LIFETIME_TICKS;
         String startDim = start.level().dimension().location().toString();
@@ -141,46 +195,62 @@ public final class InkShadowSignManager {
         Vec3 endPos = new Vec3(end.getX(), end.getY(), end.getZ());
         start.activate(expireTick, end.getUUID(), endDim, endPos);
         end.activate(expireTick, start.getUUID(), startDim, startPos);
-        registerLivePair(player, expireTick);
+        registerLivePair(holder, expireTick);
 
-        clearPending(player);
-        SignActionBar.sendSignActionBar(player, "msg.astral_dice.inkshadow_place_end");
+        clearPending(holder);
+        if (holder instanceof Player player) {
+            SignActionBar.sendSignActionBar(player, "msg.astral_dice.inkshadow_place_end");
+        }
         return true;
     }
 
     /** 窗口/死亡/登出：销毁起始门并清空一切临时状态（幂等）。 */
     public static void voidPortal(Player player) {
-        if (player == null) return;
-        InkShadowPortalEntity start = resolvePendingPortal(player);
-        if (start != null && !start.isRemoved()) start.discard();
-        clearPending(player);
+        voidPortal((LivingEntity) player);
     }
 
-    private static void clearPending(Player player) {
-        ModAttachments.setInkShadowPendingUuid(player, "");
-        ModAttachments.setInkShadowPendingDim(player, "");
-        ModAttachments.setInkShadowPendingDeadline(player, 0L);
-        ModAttachments.setInkShadowPendingPos(player, Long.MIN_VALUE);
-        ModAttachments.setInkShadowLockedSlot(player, -1);
-        SignAttributeUtil.remove(player, Attributes.MOVEMENT_SPEED, InkShadowSignItem.SPEED_MODIFIER_KEY);
-        ModEffectRemoval.remove(player, ModEffects.INKSHADOW_PLACING.get());
+    public static void voidPortal(LivingEntity holder) {
+        if (holder == null) return;
+        if (ModAttachments.getInkShadowPendingUuid(holder).isEmpty()
+                && ModAttachments.getInkShadowPendingDeadline(holder) == 0L
+                && ModAttachments.getInkShadowLockedSlot(holder) < 0
+                && !holder.hasEffect(ModEffects.INKSHADOW_PLACING.get())) {
+            return;
+        }
+        InkShadowPortalEntity start = resolvePendingPortal(holder);
+        if (start != null && !start.isRemoved()) start.discard();
+        clearPending(holder);
+    }
+
+    private static void clearPending(LivingEntity holder) {
+        ModAttachments.setInkShadowPendingUuid(holder, "");
+        ModAttachments.setInkShadowPendingDim(holder, "");
+        ModAttachments.setInkShadowPendingDeadline(holder, 0L);
+        ModAttachments.setInkShadowPendingPos(holder, Long.MIN_VALUE);
+        ModAttachments.setInkShadowLockedSlot(holder, -1);
+        SignAttributeUtil.remove(holder, Attributes.MOVEMENT_SPEED, InkShadowSignItem.SPEED_MODIFIER_KEY);
+        ModEffectRemoval.remove(holder, ModEffects.INKSHADOW_PLACING.get());
     }
 
     /** pending 是否仍在 30s 窗口内（判定含截止刻，服务端/客户端同值）。 */
     public static boolean hasPending(Player player) {
-        if (player == null) return false;
-        if (ModAttachments.getInkShadowPendingUuid(player).isEmpty()) return false;
-        long deadline = ModAttachments.getInkShadowPendingDeadline(player);
-        return deadline > 0L && player.level().getGameTime() < deadline;
+        return hasPending((LivingEntity) player);
     }
 
-    private static InkShadowPortalEntity resolvePendingPortal(Player player) {
-        if (player == null) return null;
-        String uuid = ModAttachments.getInkShadowPendingUuid(player);
+    public static boolean hasPending(LivingEntity holder) {
+        if (holder == null) return false;
+        if (ModAttachments.getInkShadowPendingUuid(holder).isEmpty()) return false;
+        long deadline = ModAttachments.getInkShadowPendingDeadline(holder);
+        return deadline > 0L && holder.level().getGameTime() < deadline;
+    }
+
+    private static InkShadowPortalEntity resolvePendingPortal(LivingEntity holder) {
+        if (holder == null) return null;
+        String uuid = ModAttachments.getInkShadowPendingUuid(holder);
         if (uuid.isEmpty()) return null;
-        MinecraftServer server = player.getServer();
+        MinecraftServer server = holder.level() instanceof ServerLevel sl ? sl.getServer() : null;
         if (server == null) return null;
-        ServerLevel level = dimensionLevel(server, ModAttachments.getInkShadowPendingDim(player));
+        ServerLevel level = dimensionLevel(server, ModAttachments.getInkShadowPendingDim(holder));
         if (level == null) return null;
         UUID id;
         try {
@@ -191,7 +261,7 @@ public final class InkShadowSignManager {
         InkShadowPortalEntity portal = level.getEntity(id) instanceof InkShadowPortalEntity found ? found : null;
         if (portal != null) return portal;
         // 起点门所在区块可能已卸载(玩家跨维度 / 远走)：按记录的坐标强制加载区块后再解析一次
-        long packed = ModAttachments.getInkShadowPendingPos(player);
+        long packed = ModAttachments.getInkShadowPendingPos(holder);
         if (packed == Long.MIN_VALUE) return null;
         BlockPos pendingPos = BlockPos.of(packed);
         level.getChunk(pendingPos.getX() >> 4, pendingPos.getZ() >> 4);
@@ -232,10 +302,28 @@ public final class InkShadowSignManager {
         refreshStacks(player);
     }
 
+    public static void tickEntity(LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide() || holder instanceof Player) return;
+        if (!ModAttachments.getInkShadowPendingUuid(holder).isEmpty() && !hasPending(holder)) {
+            voidPortal(holder);
+            ActorSigns.unlockInkShadow(holder);
+        } else if (hasPending(holder) && !InkShadowSignItem.isEquipped(holder)) {
+            voidPortal(holder);
+            ActorSigns.unlockInkShadow(holder);
+        }
+        if (holder.tickCount % 20 == 0) {
+            refreshStacks(holder);
+        }
+    }
+
     //  被动「双生之影」
 
     /** 门主人 +1 层：层数不再按时间过期，只要主人名下还有存活门对就持续生效（用户 2026-11-10 口径）。 */
     public static void addStack(Player owner) {
+        addStack((LivingEntity) owner);
+    }
+
+    public static void addStack(LivingEntity owner) {
         if (owner == null || owner.level().isClientSide()) return;
         if (!InkShadowSignItem.isEquipped(owner)) return;
         int stacks = ModAttachments.getInkShadowStacks(owner) + 1;
@@ -245,43 +333,51 @@ public final class InkShadowSignManager {
 
     /** 按附件真值重算攻击加成与 HUD 指示器（幂等；没有存活门对 / 立牌离身 ⇒ 移除修饰符与图标）。 */
     public static void refreshStacks(Player player) {
-        if (player == null || player.level().isClientSide()) return;
-        long now = player.level().getGameTime();
-        int stacks = ModAttachments.getInkShadowStacks(player);
-        long deadline = livePairDeadline(player);
+        refreshStacks((LivingEntity) player);
+    }
+
+    public static void refreshStacks(LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide()) return;
+        long now = holder.level().getGameTime();
+        int stacks = ModAttachments.getInkShadowStacks(holder);
+        long deadline = livePairDeadline(holder);
         if (stacks <= 0 || deadline <= 0L) {
             // 门对全部到期 ⇒ 层数清零：被动只在「有属于自己的传送门存在」时生效
-            ModAttachments.setInkShadowStacks(player, 0);
-            SignAttributeUtil.remove(player, Attributes.ATTACK_DAMAGE, InkShadowSignItem.ATTACK_MODIFIER_KEY);
-            refreshStackHud(player, 0, 0L, now);
+            ModAttachments.setInkShadowStacks(holder, 0);
+            SignAttributeUtil.remove(holder, Attributes.ATTACK_DAMAGE, InkShadowSignItem.ATTACK_MODIFIER_KEY);
+            refreshStackHud(holder, 0, 0L, now);
             return;
         }
-        if (!InkShadowSignItem.isEquipped(player)) {
+        if (!InkShadowSignItem.isEquipped(holder)) {
             // 离身只是暂不生效；门对还在，重新装回即恢复当前层数
-            SignAttributeUtil.remove(player, Attributes.ATTACK_DAMAGE, InkShadowSignItem.ATTACK_MODIFIER_KEY);
-            refreshStackHud(player, 0, 0L, now);
+            SignAttributeUtil.remove(holder, Attributes.ATTACK_DAMAGE, InkShadowSignItem.ATTACK_MODIFIER_KEY);
+            refreshStackHud(holder, 0, 0L, now);
             return;
         }
-        SignAttributeUtil.apply(player, Attributes.ATTACK_DAMAGE, InkShadowSignItem.ATTACK_MODIFIER_KEY,
+        SignAttributeUtil.apply(holder, Attributes.ATTACK_DAMAGE, InkShadowSignItem.ATTACK_MODIFIER_KEY,
                 InkShadowSignItem.STACK_ATTACK_BONUS * stacks, AttributeModifier.Operation.ADDITION);
-        refreshStackHud(player, stacks, deadline, now);
+        refreshStackHud(holder, stacks, deadline, now);
     }
 
     /** 门对建立：登记到期刻（同一主人可同时存在多对，逐条记录，过期逐条剪掉）。 */
-    private static void registerLivePair(Player owner, long expireTick) {
+    private static void registerLivePair(LivingEntity owner, long expireTick) {
         List<Long> expiries = parseExpiries(ModAttachments.getInkShadowPairExpiries(owner));
         expiries.add(expireTick);
         writeExpiries(owner, expiries);
     }
 
     /**
-     * 属于该玩家的存活门对的最晚到期刻（0 = 一对都没有）。
+     * 属于该实体的存活门对的最晚到期刻（0 = 一对都没有）。
      * 顺手把已过期的记录剪掉，因此不依赖门实体反过来通知：登出、重启、跨维度都自洽。
      */
     public static long livePairDeadline(Player player) {
-        if (player == null || player.level().isClientSide()) return 0L;
-        long now = player.level().getGameTime();
-        List<Long> all = parseExpiries(ModAttachments.getInkShadowPairExpiries(player));
+        return livePairDeadline((LivingEntity) player);
+    }
+
+    public static long livePairDeadline(LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide()) return 0L;
+        long now = holder.level().getGameTime();
+        List<Long> all = parseExpiries(ModAttachments.getInkShadowPairExpiries(holder));
         List<Long> alive = new ArrayList<>();
         long deadline = 0L;
         for (long expiry : all) {
@@ -290,7 +386,7 @@ public final class InkShadowSignManager {
                 if (expiry > deadline) deadline = expiry;
             }
         }
-        if (alive.size() != all.size()) writeExpiries(player, alive);
+        if (alive.size() != all.size()) writeExpiries(holder, alive);
         return deadline;
     }
 
@@ -309,42 +405,46 @@ public final class InkShadowSignManager {
         return expiries;
     }
 
-    private static void writeExpiries(Player player, List<Long> expiries) {
+    private static void writeExpiries(LivingEntity holder, List<Long> expiries) {
         StringJoiner joiner = new StringJoiner(",");
         for (long expiry : expiries) joiner.add(Long.toString(expiry));
-        ModAttachments.setInkShadowPairExpiries(player, joiner.toString());
+        ModAttachments.setInkShadowPairExpiries(holder, joiner.toString());
     }
 
     /**
      * 被动层数的 HUD 指示器：图标 = 小猎手立牌贴图（{@code textures/mob_effect/inkshadow_stack.png}），
      * amplifier = 层数 - 1，持续时间 = 最晚存活门对的剩余时间；无门对 / 离身 ⇒ 摘掉图标。
      */
-    private static void refreshStackHud(Player player, int stacks, long expire, long now) {
-        boolean present = player.hasEffect(ModEffects.INKSHADOW_STACK.get());
+    private static void refreshStackHud(LivingEntity holder, int stacks, long expire, long now) {
+        boolean present = holder.hasEffect(ModEffects.INKSHADOW_STACK.get());
         int duration = stacks <= 0 || expire <= now ? 0 : (int) Math.max(1L, expire - now);
         if (duration <= 0) {
-            if (present) ModEffectRemoval.remove(player, ModEffects.INKSHADOW_STACK.get());
+            if (present) ModEffectRemoval.remove(holder, ModEffects.INKSHADOW_STACK.get());
             return;
         }
-        MobEffectInstance current = player.getEffect(ModEffects.INKSHADOW_STACK.get());
+        MobEffectInstance current = holder.getEffect(ModEffects.INKSHADOW_STACK.get());
         int amplifier = stacks - 1;
         // 层数不变时只让原效果自然倒计时；差 1 秒以上才重挂，避免每 tick 刷包
         if (current != null && current.getAmplifier() == amplifier && current.getDuration() >= duration - 20) {
             return;
         }
-        if (current != null) ModEffectRemoval.remove(player, ModEffects.INKSHADOW_STACK.get());
-        PlayerEffectProtection.apply(player, new MobEffectInstance(
+        if (current != null) ModEffectRemoval.remove(holder, ModEffects.INKSHADOW_STACK.get());
+        PlayerEffectProtection.apply(holder, new MobEffectInstance(
                 ModEffects.INKSHADOW_STACK.get(), duration, amplifier, false, false, true));
     }
 
     /** 卸下立牌：放置窗口作废 + 被动层数清零（层数是「门主人」身份绑定，离身即失效）。 */
     public static void onUnequip(Player player) {
-        if (player == null || player.level().isClientSide()) return;
-        if (!ModAttachments.getInkShadowPendingUuid(player).isEmpty()) voidPortal(player);
-        if (ModAttachments.getInkShadowStacks(player) > 0) {
-            ModAttachments.setInkShadowStacks(player, 0);
+        onUnequip((LivingEntity) player);
+    }
+
+    public static void onUnequip(LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide()) return;
+        if (!ModAttachments.getInkShadowPendingUuid(holder).isEmpty()) voidPortal(holder);
+        if (ModAttachments.getInkShadowStacks(holder) > 0) {
+            ModAttachments.setInkShadowStacks(holder, 0);
         }
-        SignAttributeUtil.remove(player, Attributes.ATTACK_DAMAGE, InkShadowSignItem.ATTACK_MODIFIER_KEY);
-        refreshStackHud(player, 0, 0L, player.level().getGameTime());
+        SignAttributeUtil.remove(holder, Attributes.ATTACK_DAMAGE, InkShadowSignItem.ATTACK_MODIFIER_KEY);
+        refreshStackHud(holder, 0, 0L, holder.level().getGameTime());
     }
 }

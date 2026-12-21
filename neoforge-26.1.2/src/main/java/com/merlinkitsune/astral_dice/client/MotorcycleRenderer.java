@@ -124,8 +124,8 @@ public final class MotorcycleRenderer extends GeoEntityRenderer<MotorcycleEntity
     public void extractRenderState(MotorcycleEntity bike, EntityRenderState state, float partial) {
         super.extractRenderState(bike, state, partial);
         GeoRenderState geo = (GeoRenderState) state;
-        if (rider == null && !bike.uniform() && bike.getControllingPassenger() != null) {
-            geo.addGeckolibData(LAYERS, MotorcyclePose.visibleLayers(bike.getControllingPassenger()));
+        if (rider == null && !bike.uniform() && bike.getControllingPassenger() instanceof net.minecraft.world.entity.player.Player player) {
+            geo.addGeckolibData(LAYERS, MotorcyclePose.visibleLayers(player));
         }
         geo.addGeckolibData(SLOPE, MotorcyclePose.Slope.sample(bike, partial));
         geo.addGeckolibData(PHASE, bike.wheelPhase(partial));

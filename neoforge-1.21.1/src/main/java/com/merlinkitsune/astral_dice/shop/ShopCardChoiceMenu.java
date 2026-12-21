@@ -8,6 +8,7 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleMenuProvider;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -51,26 +52,51 @@ public final class ShopCardChoiceMenu extends AbstractContainerMenu {
         return open(player, () -> true, card -> deliverToPlayer(player, card));
     }
 
-    /** Keeps the caller's delivery rule paired with the three server-owned offers. */
-    public static boolean open(ServerPlayer player, BooleanSupplier available, Consumer<ItemStack> deliver) {
-        if (!available.getAsBoolean() || !player.isAlive() || player.isSpectator() || player.containerMenu instanceof ShopCardChoiceMenu) {
-            return false;
+    /** Read-only check that at least {@link #CHOICE_COUNT} distinct sellable cards exist for the holder's star level. */
+    public static boolean canOfferChoices(LivingEntity holder) {
+        if (holder == null || !holder.isAlive() || holder.isSpectator()) return false;
+        var pool = CardShopCatalog.availableEntries(CardShopShelf.currentStarLevel(holder));
+        java.util.Set<Item> distinct = new java.util.HashSet<>();
+        for (var entry : pool) {
+            Item item = entry.item().get();
+            ItemStack candidate = new ItemStack(item);
+            if (ModItems.isCardItem(candidate) && CardTradeFilter.isSellable(candidate) && distinct.add(item)) {
+                if (distinct.size() >= CHOICE_COUNT) return true;
+            }
         }
+        return false;
+    }
 
-        var pool = CardShopCatalog.availableEntries(CardShopShelf.currentStarLevel(player));
+    /** Rolls {@link #CHOICE_COUNT} distinct sellable shop cards using the holder's star level and RNG. */
+    public static List<Item> rollChoices(LivingEntity holder) {
+        if (holder == null || !holder.isAlive() || holder.isSpectator()) return List.of();
+        var pool = CardShopCatalog.availableEntries(CardShopShelf.currentStarLevel(holder));
         pool.removeIf(entry -> {
             ItemStack candidate = new ItemStack(entry.item().get());
             return !ModItems.isCardItem(candidate) || !CardTradeFilter.isSellable(candidate);
         });
         List<Item> cards = new ArrayList<>(CHOICE_COUNT);
         for (int i = 0; i < CHOICE_COUNT; i++) {
-            var picked = CardShopCatalog.pickWeighted(player.getRandom(), pool);
+            var picked = CardShopCatalog.pickWeighted(holder.getRandom(), pool);
             if (picked == null) {
-                return false;
+                return List.of();
             }
             Item card = picked.item().get();
             cards.add(card);
             pool.removeIf(entry -> entry.item().get() == card);
+        }
+        return List.copyOf(cards);
+    }
+
+    /** Keeps the caller's delivery rule paired with the three server-owned offers. */
+    public static boolean open(ServerPlayer player, BooleanSupplier available, Consumer<ItemStack> deliver) {
+        if (!available.getAsBoolean() || !player.isAlive() || player.isSpectator() || player.containerMenu instanceof ShopCardChoiceMenu) {
+            return false;
+        }
+
+        List<Item> cards = rollChoices(player);
+        if (cards.size() < CHOICE_COUNT) {
+            return false;
         }
 
         var menu = new SimpleMenuProvider(

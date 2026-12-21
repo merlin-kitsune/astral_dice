@@ -38,25 +38,41 @@ public final class LukaSignItem extends BaseSignItem {
     }
 
     @Override
+    protected int actorLockTicks(LivingEntity owner) {
+        return LukaRide.remainingTicks(owner);
+    }
+
+    @Override
     protected void clearSignData(Player player, ItemStack stack) {
         LukaRide.cancel(player);
     }
 
-    static void showTimer(Player player, int ticks) {
-        if (!player.hasEffect(ModEffects.LUKA_UNSTOPPABLE)) {
-            player.addEffect(new MobEffectInstance(ModEffects.LUKA_UNSTOPPABLE, ticks, 0, false, false, true));
+    @Override
+    public void clearEntitySignData(LivingEntity owner, ItemStack stack) {
+        super.clearEntitySignData(owner, stack);
+        LukaRide.cancel(owner);
+    }
+
+    @Override
+    protected boolean activateForEntity(LivingEntity owner) {
+        return LukaRide.start(owner, SignEquipCheck.findActiveSign(owner, this));
+    }
+
+    static void showTimer(LivingEntity rider, int ticks) {
+        if (!rider.hasEffect(ModEffects.LUKA_UNSTOPPABLE)) {
+            rider.addEffect(new MobEffectInstance(ModEffects.LUKA_UNSTOPPABLE, ticks, 0, false, false, true));
         }
     }
 
-    static void clearTimer(Player player) {
-        ModEffectRemoval.remove(player, ModEffects.LUKA_UNSTOPPABLE);
+    static void clearTimer(LivingEntity rider) {
+        ModEffectRemoval.remove(rider, ModEffects.LUKA_UNSTOPPABLE);
     }
 
     static LivingKnockBackEvent impactKnockback(LivingEntity target, double x, double z) {
         return CommonHooks.onLivingKnockBack(target, (float) LukaSkill.IMPACT_KNOCKBACK, x, z);
     }
 
-    static boolean impact(ServerLevel level, Player rider, LivingEntity target, float damage) {
+    static boolean impact(ServerLevel level, LivingEntity rider, LivingEntity target, float damage) {
         return target.hurt(ModDamageTypes.skillDamage(level, rider), damage);
     }
 }

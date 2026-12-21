@@ -5,6 +5,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -93,9 +94,18 @@ public class InkShadowSignItem extends BaseSignItem {
         super(properties);
     }
 
-    /** 玩家是否佩戴小猎手立牌（Curios stand 槽 + 骰子前置） */
+    /** 佩戴者是否佩戴小猎手立牌（Curios stand 槽 + 骰子前置） */
     public static boolean isEquipped(Player player) {
-        return SignEquipCheck.isEquipped(player, ModItems.INKSHADOW_SIGN.get());
+        return isEquipped((LivingEntity) player);
+    }
+
+    public static boolean isEquipped(LivingEntity holder) {
+        return SignEquipCheck.isEquipped(holder, ModItems.INKSHADOW_SIGN.get());
+    }
+
+    @Override
+    protected int actorLockTicks(LivingEntity owner) {
+        return InkShadowSignManager.pendingRemainingTicks(owner);
     }
 
     /** 放置窗口 = 主动「生效中」：锁定机据此在窗口结束/终点门落地后自动转入冷却。 */
@@ -142,9 +152,14 @@ public class InkShadowSignItem extends BaseSignItem {
 
     @Override
     protected void onCurioTick(top.theillusivec4.curios.api.SlotContext slotContext, ItemStack stack) {
-        if (slotContext.entity() instanceof Player player && !player.level().isClientSide()
-                && player.tickCount % 20 == 0) {
-            InkShadowSignManager.refreshStacks(player);
+        LivingEntity holder = slotContext.entity();
+        if (holder == null || holder.level().isClientSide()) return;
+        if (holder instanceof Player player) {
+            if (player.tickCount % 20 == 0) {
+                InkShadowSignManager.refreshStacks(player);
+            }
+        } else {
+            InkShadowSignManager.tickEntity(holder);
         }
     }
 
@@ -155,9 +170,17 @@ public class InkShadowSignItem extends BaseSignItem {
         }
     }
 
-    // 暗影之门依赖 ServerPlayer 会话（准星射线 + 门对记录），类玩家宿主不可复刻。
     @Override
-    protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
-        return SignEntitySkills.deny("inkshadow", owner, "needs_player_session");
+    public void clearEntitySignData(LivingEntity owner, ItemStack stack) {
+        super.clearEntitySignData(owner, stack);
+        if (owner != null && !owner.level().isClientSide()) {
+            InkShadowSignManager.onUnequip(owner);
+        }
+    }
+
+    // 暗影之门需经 EntityActions(Aim.BLOCK) 显式传入起点/终点方块目标。
+    @Override
+    protected boolean activateForEntity(LivingEntity owner) {
+        return SignEntitySkills.deny("inkshadow", owner, "needs_block_target");
     }
 }

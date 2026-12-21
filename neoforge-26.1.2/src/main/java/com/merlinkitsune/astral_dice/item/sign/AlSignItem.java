@@ -1,8 +1,9 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
 import com.merlinkitsune.astral_dice.advancement.ShopGoals;
-
+import com.merlinkitsune.astral_dice.apiimpl.ActorAuthority;
 import com.merlinkitsune.astral_dice.choice.CardChoiceManager;
+import com.merlinkitsune.astral_dice.resource.ResourceConversion;
 import com.merlinkitsune.starengine.api.astral.choice.CardChoiceType;
 import com.merlinkitsune.astral_dice.combat.DiceCombatModifiers;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
@@ -177,9 +178,7 @@ public class AlSignItem extends BaseSignItem {
         ChipShopDiscounts.grant(target, ChipShopDiscounts.DISCOUNT, ChipShopDiscounts.DURATION_TICKS);
         ShopGoals.discount(caster, target, categories);
         grantRefresh(caster);
-        if (target instanceof ServerPlayer other) {
-            grantRefresh(other);
-        }
+        grantRefresh(target);
 
         recordActiveCooldown(caster, "astral_dice:al_sign");
         CurrentCoreChipItem.onActiveSkillUsed(caster);
@@ -188,11 +187,11 @@ public class AlSignItem extends BaseSignItem {
                 target.getName().getString(), given, coins);
     }
 
-    /** 授予一次筹码商店刷新（玩家专属：{@link ChipShopState} 是玩家存档态）。 */
-    private static void grantRefresh(Player player) {
-        if (player == null) return;
-        ChipShopState next = ChipShopState.get(player).withRefreshGranted();
-        ChipShopState.store(player, next);
+    /** 授予一次筹码商店刷新（支持玩家与类玩家生物）。 */
+    private static void grantRefresh(LivingEntity holder) {
+        if (holder == null) return;
+        ChipShopState next = ChipShopState.get(holder).withRefreshGranted();
+        ChipShopState.store(holder, next);
     }
 
     /** 按 UUID 找任意活体（先查在线玩家，再扫各维度；跨维度给予也要成立）。 */
@@ -229,8 +228,8 @@ public class AlSignItem extends BaseSignItem {
     }
 
     /** 佩戴者是否装备了本立牌。 */
-    public static boolean isEquipped(Player player) {
-        return SignEquipCheck.isEquipped(player, ModItems.AL_SIGN.get());
+    public static boolean isEquipped(LivingEntity holder) {
+        return SignEquipCheck.isEquipped(holder, ModItems.AL_SIGN.get());
     }
 
     /**
@@ -272,27 +271,73 @@ public class AlSignItem extends BaseSignItem {
 
     //  被动「星光」：每 4 层星光 +1 攻/+1 防
 
-    private static void refreshStarlightAttributes(Player player) {
-        int stars = StarLightManager.get(player);
+    private static void refreshStarlightAttributes(LivingEntity holder) {
+        int stars = StarLightManager.get(holder);
         int steps = Math.max(0, stars / STARLIGHT_PER_ATTRIBUTE);
-        SignAttributeUtil.apply(player, Attributes.ATTACK_DAMAGE, ATTACK_KEY, steps,
+        SignAttributeUtil.apply(holder, Attributes.ATTACK_DAMAGE, ATTACK_KEY, steps,
                 AttributeModifier.Operation.ADD_VALUE);
-        SignAttributeUtil.apply(player, Attributes.ARMOR, ARMOR_KEY,
-                steps * DiceCombatModifiers.PLAYER_ARMOR_PER_DEFENSE,
+        SignAttributeUtil.apply(holder, Attributes.ARMOR, ARMOR_KEY,
+                DiceCombatModifiers.armorValueForDefensePoints(steps, holder),
                 AttributeModifier.Operation.ADD_VALUE);
     }
 
-    static void clearStarlightAttributes(Player player) {
-        SignAttributeUtil.remove(player, Attributes.ATTACK_DAMAGE, ATTACK_KEY);
-        SignAttributeUtil.remove(player, Attributes.ARMOR, ARMOR_KEY);
+    static void clearStarlightAttributes(LivingEntity holder) {
+        if (holder == null) return;
+        SignAttributeUtil.remove(holder, Attributes.ATTACK_DAMAGE, ATTACK_KEY);
+        SignAttributeUtil.remove(holder, Attributes.ARMOR, ARMOR_KEY);
+    }
+
+    /** 实体动作前置校验：要求 1~3 张非临时实卡（禁止送出临时牌或落地逃逸）。 */
+    public static boolean canApplyGiftForEntity(LivingEntity caster, LivingEntity target, List<ItemStack> chosen) {
+        if (caster == null || target == null || target == caster || caster.level().isClientSide()
+                || chosen == null || chosen.isEmpty() || chosen.size() > 3
+                || !PlayerLikeTargets.isPlayerLike(target)) {
+            return false;
+        }
+        for (ItemStack card : chosen) {
+            if (card == null || card.isEmpty() || !ModItems.isCardItem(card)
+                    || com.merlinkitsune.astral_dice.item.card.TemporaryCardUtil.isTemporary(card)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** 实体动作入口：调用方已扣除 1~3 张实卡，此处送牌、发星币给主人并结算双方「双赢」折扣/刷新。 */
+    public static boolean applyGiftForEntity(LivingEntity caster, LivingEntity target, List<ItemStack> chosen) {
+        if (!canApplyGiftForEntity(caster, target, chosen)) {
+            return false;
+        }
+        int given = 0;
+        for (ItemStack card : chosen) {
+            ItemStack one = card.copyWithCount(1);
+            if (!PlayerLikeTargets.giveCardFrom(caster, target, one)
+                    && target.level() instanceof ServerLevel serverLevel) {
+                target.spawnAtLocation(serverLevel, one);
+            }
+            given++;
+        }
+        if (given <= 0) return false;
+        int coins = given * COIN_PER_CARD;
+        ServerPlayer owner = ActorAuthority.owner(caster);
+        if (owner != null) {
+            ResourceConversion.giveStarCoins(owner, coins);
+        }
+        ChipShopDiscounts.grant(caster, ChipShopDiscounts.DISCOUNT, ChipShopDiscounts.DURATION_TICKS);
+        ChipShopDiscounts.grant(target, ChipShopDiscounts.DISCOUNT, ChipShopDiscounts.DURATION_TICKS);
+        grantRefresh(caster);
+        grantRefresh(target);
+        LOGGER.info("AP_AL_GIFT_ENTITY: actor={}:target={}:given={}:coins={}",
+                caster.getName().getString(), target.getName().getString(), given, coins);
+        return true;
     }
 
     @Override
     protected void onCurioTick(SlotContext slotContext, ItemStack stack) {
-        if (!(slotContext.entity() instanceof Player player)) return;
-        if (player.level().isClientSide()) return;
+        LivingEntity holder = slotContext.entity();
+        if (holder == null || holder.level().isClientSide()) return;
         // SignAttributeUtil 同 id 覆盖式写入：值没变时是纯查表，逐 tick 调用可接受
-        refreshStarlightAttributes(player);
+        refreshStarlightAttributes(holder);
     }
 
     @Override
@@ -302,7 +347,14 @@ public class AlSignItem extends BaseSignItem {
     }
 
     @Override
+    public void clearEntitySignData(LivingEntity owner, ItemStack stack) {
+        super.clearEntitySignData(owner, stack);
+        if (owner == null || owner.level().isClientSide()) return;
+        clearStarlightAttributes(owner);
+    }
+
+    @Override
     protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
-        return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.deny("al", owner, "needs_player_session");
+        return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.deny("al", owner, "needs_cards_input");
     }
 }

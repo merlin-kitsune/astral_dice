@@ -166,8 +166,8 @@ public final class MotorcycleRenderer extends GeoEntityRenderer<MotorcycleEntity
 
         @Override
         public void setCustomAnimations(MotorcycleEntity bike, long id, AnimationState<MotorcycleEntity> state) {
-            if (rider && !bike.uniform() && bike.getControllingPassenger() != null) {
-                int flags = MotorcyclePose.visibleLayers(bike.getControllingPassenger());
+            if (rider && !bike.uniform() && bike.getControllingPassenger() instanceof net.minecraft.world.entity.player.Player player) {
+                int flags = MotorcyclePose.visibleLayers(player);
                 MotorcyclePose.OVERLAYS.forEach((name, part) -> {
                     var overlay = getAnimationProcessor().getBone(name);
                     if (overlay != null) overlay.setHidden((flags & part.getMask()) == 0);

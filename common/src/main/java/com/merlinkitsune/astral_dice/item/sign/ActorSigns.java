@@ -15,9 +15,12 @@ import com.merlinkitsune.starengine.api.astral.EntityActions.Target;
 import com.merlinkitsune.starengine.api.target.TargetType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
+import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 import static com.merlinkitsune.astral_dice.apiimpl.EntityActionService.result;
 
@@ -76,6 +79,23 @@ public final class ActorSigns {
             return skill == null ? null : new Ability(Aim.ENTITY, Optional.of(TargetType.PLAYER_OR_REGISTERED),
                     true, skill.radius());
         }
+        if (sign instanceof JillSignItem) {
+            var skill = com.merlinkitsune.starengine.target.TargetSelectionRegistry.get(sign.selectorActionId());
+            return skill == null ? null : new Ability(Aim.ENTITY, Optional.of(TargetType.PLAYER_OR_REGISTERED),
+                    true, skill.radius());
+        }
+        if (sign instanceof AlSignItem) {
+            var skill = com.merlinkitsune.starengine.target.TargetSelectionRegistry.get(sign.selectorActionId());
+            return skill == null ? null : new Ability(Aim.ENTITY, Optional.of(TargetType.PLAYER_OR_REGISTERED),
+                    false, skill.radius());
+        }
+        if (sign instanceof EmaSignItem) {
+            var skill = com.merlinkitsune.starengine.target.TargetSelectionRegistry.get(sign.selectorActionId());
+            return skill == null ? null : new Ability(Aim.ENTITY, Optional.of(TargetType.PLAYER_OR_REGISTERED),
+                    false, skill.radius());
+        }
+        if (sign instanceof InkShadowSignItem)
+            return new Ability(Aim.BLOCK, Optional.empty(), false, InkShadowSignItem.PLACE_RANGE);
         if (sign instanceof JasmineSignItem || sign instanceof AlanaSignItem || sign instanceof RinSignItem
                 || sign instanceof PadmanSignItem || sign instanceof PaparaSignItem
                 || sign instanceof HannaSignItem || sign instanceof AmeSignItem
@@ -83,7 +103,8 @@ public final class ActorSigns {
                 || sign instanceof PandamanSignItem || sign instanceof SherrySignItem
                 || sign instanceof LinglingSignItem || sign instanceof MimiSignItem
                 || sign instanceof MamushiSignItem || sign instanceof KangelSignItem
-                || sign instanceof GeminiSignItem)
+                || sign instanceof GeminiSignItem || sign instanceof NardisSignItem
+                || sign instanceof LukaSignItem)
             return new Ability(Aim.SELF, Optional.empty(), true, 0);
         return null;
     }
@@ -149,6 +170,7 @@ public final class ActorSigns {
                     && ModAttachments.actorDeadline(current, genKey) == gen) {
                 current.getPersistentData().putLong(tickKey, level.getGameTime());
                 if (sign instanceof KomachiSignItem) KomachiSignItem.tickActorLock(current);
+                if (sign instanceof InkShadowSignItem) InkShadowSignManager.tickEntity(current);
                 if (!unlock(current, sign)) scheduleFollow(current, sign, gen);
             }
         });
@@ -164,6 +186,15 @@ public final class ActorSigns {
         }
     }
 
+    public static boolean isLockActive(LivingEntity actor, Item item) {
+        return actor != null && item instanceof BaseSignItem sign && ModAttachments.actorDeadline(actor, key(sign)) < 0;
+    }
+
+    public static LivingEntity findTarget(LivingEntity actor, UUID targetId) {
+        if (actor == null || targetId == null || !(actor.level() instanceof ServerLevel)) return null;
+        return SignActiveTargetLocks.findTarget(actor, targetId);
+    }
+
     public static void unlockKomachiIfExpired(LivingEntity actor) {
         if (actor == null || actor instanceof net.minecraft.world.entity.player.Player || actor.level().isClientSide()) return;
         if (ModItems.KOMACHI_SIGN.get() instanceof BaseSignItem komachi) {
@@ -172,6 +203,25 @@ public final class ActorSigns {
                 unlock(actor, komachi);
             }
         }
+    }
+
+    public static void unlockInkShadow(LivingEntity actor) {
+        if (actor == null || actor instanceof net.minecraft.world.entity.player.Player || actor.level().isClientSide()) return;
+        if (ModItems.INKSHADOW_SIGN.get() instanceof BaseSignItem ink && ModAttachments.actorDeadline(actor, key(ink)) < 0) {
+            unlock(actor, ink);
+        }
+    }
+
+    public static void unlockLuka(LivingEntity actor) {
+        if (actor == null || actor instanceof net.minecraft.world.entity.player.Player || actor.level().isClientSide()) return;
+        if (ModItems.LUKA_SIGN.get() instanceof BaseSignItem luka && ModAttachments.actorDeadline(actor, key(luka)) < 0) {
+            unlock(actor, luka);
+        }
+    }
+
+    static long lukaCooldownAfterHits(long stored, int hostileHits) {
+        if (stored >= 0) return 0L;
+        return LukaSkill.cooldownTicks(-stored - 1L, hostileHits);
     }
 
     static long afterEffect(long stored, int effectTicks, long now) {
@@ -190,6 +240,10 @@ public final class ActorSigns {
         long stored = ModAttachments.actorDeadline(actor, id);
         if (stored >= 0) return true;
         if (sign instanceof KomachiSignItem) KomachiSignItem.reconcileActorLock(actor);
+        if (sign instanceof InkShadowSignItem && !InkShadowSignManager.hasPending(actor)
+                && !ModAttachments.getInkShadowPendingUuid(actor).isEmpty()) {
+            InkShadowSignManager.voidPortal(actor);
+        }
         String signId = BuiltInRegistries.ITEM.getKey(sign).toString();
         boolean targetLocked = SignActiveTargetLocks.tracks(signId);
         if (shouldReconcileAbsenceInUnlock(sign.getClass(), targetLocked) && sign.actorLockTicks(actor) > 0) {
@@ -201,9 +255,19 @@ public final class ActorSigns {
             } else if (action == Tier1SignLogic.UnequipAction.CLEAR_SIGN_DATA) {
                 sign.clearEntitySignData(actor, ItemStack.EMPTY);
             }
+            stored = ModAttachments.actorDeadline(actor, id);
+            if (stored >= 0) return true;
         }
         int lockTicks = sign.actorLockTicks(actor);
         long now = actor.level().getGameTime();
+        if (sign instanceof LukaSignItem) {
+            if (lockTicks > 0) return false;
+            int hits = LukaRide.takeHostileCount(actor);
+            long adjusted = lukaCooldownAfterHits(stored, hits);
+            LukaRide.dismiss(actor);
+            actor.getPersistentData().putLong(id, now + adjusted);
+            return true;
+        }
         long endTick = targetLocked && lockTicks <= 0
                 ? SignActiveTargetLocks.consumeEndTime(actor, signId, now)
                 : now;
@@ -228,7 +292,10 @@ public final class ActorSigns {
                 (BaseSignItem) ModItems.ZHAO_SIGN.get(),
                 (BaseSignItem) ModItems.TERU_SIGN.get(),
                 (BaseSignItem) ModItems.GEMINI_SIGN.get(),
-                (BaseSignItem) ModItems.DEEPSEEK_SIGN.get());
+                (BaseSignItem) ModItems.DEEPSEEK_SIGN.get(),
+                (BaseSignItem) ModItems.JILL_SIGN.get(),
+                (BaseSignItem) ModItems.INKSHADOW_SIGN.get(),
+                (BaseSignItem) ModItems.LUKA_SIGN.get());
     }
 
     public static void resume(LivingEntity actor) {
@@ -262,6 +329,16 @@ public final class ActorSigns {
         if (com.merlinkitsune.astral_dice.item.RenShieldManager.isShielded(actor)) {
             com.merlinkitsune.astral_dice.item.RenShieldManager.trackEntity(actor);
         }
+        if (com.merlinkitsune.astral_dice.target.PlayerLikeTargets.isPlayerLike(actor)) {
+            if (com.merlinkitsune.astral_dice.item.card.TemporaryCardUtil.hasPrivilege(actor)) {
+                com.merlinkitsune.astral_dice.item.card.TemporaryCardUtil.realignExpiry(actor);
+            } else if (com.merlinkitsune.astral_dice.item.card.TemporaryCardUtil.countTemporaryTotal(actor) > 0) {
+                com.merlinkitsune.astral_dice.item.card.TemporaryCardUtil.purgeAll(actor);
+            }
+        }
+        if (!ModAttachments.getInkShadowPendingUuid(actor).isEmpty() || InkShadowSignItem.isEquipped(actor)) {
+            InkShadowSignManager.tickEntity(actor);
+        }
         AiSignRuntime.resumeCompanion(actor);
         for (BaseSignItem sign : lockableSigns()) {
             if (ModAttachments.actorDeadline(actor, key(sign)) < 0) follow(actor, sign);
@@ -280,6 +357,9 @@ public final class ActorSigns {
         if (sign instanceof PandamanSignItem) SignControls.release(actor, "pandaman_sign");
         if (sign instanceof HiroSignItem) SignControls.release(actor, "hiro_sign");
         if (sign instanceof ClaudeSignItem) SignControls.release(actor, "claude_sign");
+        if (sign instanceof EmaSignItem) SignChoiceSessions.clear(actor.getUUID());
+        if (sign instanceof InkShadowSignItem) InkShadowSignManager.onUnequip(actor);
+        if (sign instanceof LukaSignItem) LukaRide.cancel(actor);
         unlock(actor, sign);
     }
 
@@ -327,11 +407,102 @@ public final class ActorSigns {
         if (stored != next) actor.getPersistentData().putLong(id, next);
     }
 
-    public static Result run(LivingEntity actor, ItemStack stack, Target target, boolean commit) {
+    private static void unlockOtherTargetLocks(LivingEntity actor, BaseSignItem current) {
+        for (Item item : List.of(ModItems.ZHAO_SIGN.get(), ModItems.TERU_SIGN.get(), ModItems.JILL_SIGN.get())) {
+            if (item instanceof BaseSignItem other && other != current
+                    && ModAttachments.actorDeadline(actor, key(other)) < 0) {
+                unlock(actor, other);
+            }
+        }
+    }
+
+    private static List<ItemStack> copySingleCards(List<ItemStack> cards) {
+        List<ItemStack> copies = new java.util.ArrayList<>(cards.size());
+        for (ItemStack card : cards) {
+            copies.add(card.copyWithCount(1));
+        }
+        return copies;
+    }
+
+    public static Result runWithCards(LivingEntity actor, ItemStack stack, Target target,
+                                      List<ItemStack> cards, boolean commit, Runnable consumeCards) {
         BaseSignItem sign = (BaseSignItem) stack.getItem();
         long left = remaining(actor, sign);
         if (left > 0) return new Result(Reason.COOLDOWN, left, 0);
         LivingEntity other = target.entity() == null ? actor : target.entity();
+        if (sign instanceof JillSignItem) {
+            if (SignActiveTargetLocks.hasOtherActiveCast(actor, SignActiveTargetLocks.JILL)) {
+                return result(Reason.REJECTED);
+            }
+            if (sign.actorLockTicks(actor) > 0) return result(Reason.REJECTED);
+            if (!JillSignItem.canApplyMixForEntity(actor, other, cards)) {
+                return result(Reason.UNSUPPORTED);
+            }
+            if (!commit) return result(Reason.READY);
+            List<ItemStack> spentCopies = copySingleCards(cards);
+            if (consumeCards != null) consumeCards.run();
+            unlockOtherTargetLocks(actor, sign);
+            boolean applied = JillSignItem.applyMixForEntity(actor, other, spentCopies);
+            return applied ? new Result(Reason.APPLIED, startCooldown(actor, sign), spentCopies.size()) : result(Reason.REJECTED);
+        }
+        if (sign instanceof AlSignItem) {
+            if (other == actor || !com.merlinkitsune.astral_dice.target.PlayerLikeTargets.isPlayerLike(other)) {
+                return result(Reason.INVALID_TARGET);
+            }
+            if (!AlSignItem.canApplyGiftForEntity(actor, other, cards)) {
+                return result(Reason.UNSUPPORTED);
+            }
+            if (!commit) return result(Reason.READY);
+            List<ItemStack> spentCopies = copySingleCards(cards);
+            if (consumeCards != null) consumeCards.run();
+            boolean applied = AlSignItem.applyGiftForEntity(actor, other, spentCopies);
+            return applied ? new Result(Reason.APPLIED, startCooldown(actor, sign), spentCopies.size()) : result(Reason.REJECTED);
+        }
+        return result(Reason.UNSUPPORTED);
+    }
+
+    public static Result run(LivingEntity actor, ItemStack stack, Target target, boolean commit) {
+        BaseSignItem sign = (BaseSignItem) stack.getItem();
+        if (sign instanceof JillSignItem || sign instanceof AlSignItem || sign instanceof EmaSignItem) {
+            return result(Reason.UNSUPPORTED);
+        }
+        // InkShadow step 2: placing the end portal completes the active lock and transitions into cooldown.
+        if (sign instanceof InkShadowSignItem && InkShadowSignManager.hasPending(actor)) {
+            if (target.block() == null) return result(Reason.TARGET_REQUIRED);
+            if (!InkShadowSignManager.canPlaceEndPortal(actor)) return result(Reason.REJECTED);
+            if (!commit) return result(Reason.READY);
+            boolean placed = InkShadowSignManager.placeEndForEntity(
+                    (ServerLevel) actor.level(), actor, target.block().relative(target.face()));
+            if (!placed) return result(Reason.REJECTED);
+            unlockInkShadow(actor);
+            return new Result(Reason.APPLIED, remaining(actor, sign), 0);
+        }
+        long left = remaining(actor, sign);
+        if (left > 0) return new Result(Reason.COOLDOWN, left, 0);
+        LivingEntity other = target.entity() == null ? actor : target.entity();
+        if (sign instanceof NardisSignItem) {
+            NardisCardGrant cards = NardisCardGrant.check(actor, stack);
+            if (cards.atLimit() || !cards.hasSpace()) return result(Reason.LIMIT);
+            if (!commit) return result(Reason.READY);
+            return NardisSignItem.activateForEntity(actor, stack)
+                    ? new Result(Reason.APPLIED, startCooldown(actor, sign), 0) : result(Reason.REJECTED);
+        }
+        if (sign instanceof LukaSignItem) {
+            if (!LukaRide.canStartOnLand(actor)) return result(Reason.REJECTED);
+            if (!LukaRide.canPlaceBike(actor)) return result(Reason.OBSTRUCTED);
+            if (sign.actorLockTicks(actor) > 0) return result(Reason.REJECTED);
+            if (!commit) return result(Reason.READY);
+            return LukaRide.start(actor, stack)
+                    ? new Result(Reason.SCHEDULED, startCooldown(actor, sign), 0) : result(Reason.OBSTRUCTED);
+        }
+        if (sign instanceof InkShadowSignItem) {
+            if (target.block() == null) return result(Reason.TARGET_REQUIRED);
+            if (sign.actorLockTicks(actor) > 0) return result(Reason.REJECTED);
+            if (!commit) return result(Reason.READY);
+            return InkShadowSignManager.placeStartForEntity(
+                    (ServerLevel) actor.level(), actor, target.block().relative(target.face()))
+                    ? new Result(Reason.SCHEDULED, startCooldown(actor, sign), 0) : result(Reason.REJECTED);
+        }
         if (sign instanceof LuluSignItem && !com.merlinkitsune.astral_dice.item.FriendlyHealing.canReceive(other))
             return result(Reason.INVALID_TARGET);
         if (sign instanceof MosesSignItem && !MosesSignItem.canApplyBroken(actor, other))
@@ -424,14 +595,10 @@ public final class ActorSigns {
         else if (sign instanceof BonnieSignItem) applied = BonnieSignItem.castUndercover(actor, other);
         else if (sign instanceof RenSignItem) applied = RenSignItem.activateAt(actor, other);
         else if (sign instanceof ZhaoSignItem) {
-            if (ModItems.TERU_SIGN.get() instanceof BaseSignItem teru && ModAttachments.actorDeadline(actor, key(teru)) < 0) {
-                unlock(actor, teru);
-            }
+            unlockOtherTargetLocks(actor, sign);
             applied = ZhaoSignItem.applyBlessing(actor, other);
         } else if (sign instanceof TeruSignItem) {
-            if (ModItems.ZHAO_SIGN.get() instanceof BaseSignItem zhao && ModAttachments.actorDeadline(actor, key(zhao)) < 0) {
-                unlock(actor, zhao);
-            }
+            unlockOtherTargetLocks(actor, sign);
             applied = TeruSignItem.castDescent(actor, other);
         }
         else if (sign instanceof NancyLuSignItem) applied = NancyLuSignItem.activateAt(actor, other);

@@ -2,8 +2,11 @@ package com.merlinkitsune.astral_dice.item.sign;
 
 import com.merlinkitsune.astral_dice.advancement.Adv;
 import com.merlinkitsune.astral_dice.advancement.Attempt;
-
+import com.merlinkitsune.astral_dice.apiimpl.ActorAuthority;
+import com.merlinkitsune.astral_dice.combat.DiceCombatModifiers;
 import com.merlinkitsune.astral_dice.item.FriendlyHealing;
+import com.merlinkitsune.astral_dice.resource.ResourceConversion;
+import com.merlinkitsune.astral_dice.target.PlayerLikeTargets;
 
 import com.merlinkitsune.astral_dice.combat.CardRegistry;
 import com.merlinkitsune.astral_dice.effect.StandSwiftnessEffect;
@@ -234,7 +237,7 @@ public class JillSignItem extends BaseSignItem {
     }
 
     /** 清除当前受惠目标身上的 jill 攻/防修饰符,并复位目标/到期刻记录(改投新目标前、到期、卸下时调用)。 */
-    private static void giveSwiftness(Player caster, Player recipient, int ticks) {
+    private static void giveSwiftness(LivingEntity caster, LivingEntity recipient, int ticks) {
         if (PlayerEffectProtection.apply(recipient,
                 new MobEffectInstance(ModEffects.JILL_SWIFTNESS.get(), ticks, 0, false, false, false))) {
             ModAttachments.setJillSwiftnessCaster(recipient, Optional.of(caster.getUUID()));
@@ -242,8 +245,8 @@ public class JillSignItem extends BaseSignItem {
         }
     }
 
-    public static boolean isSwiftnessEnabled(Player recipient) {
-        if (!recipient.hasEffect(ModEffects.JILL_SWIFTNESS.get())) return false;
+    public static boolean isSwiftnessEnabled(LivingEntity recipient) {
+        if (recipient == null || !recipient.hasEffect(ModEffects.JILL_SWIFTNESS.get())) return false;
         UUID source = ModAttachments.getJillSwiftnessCaster(recipient).orElse(null);
         if (source == null || !(recipient.level() instanceof ServerLevel)) return false;
         if (!source.equals(recipient.getUUID())) return true;
@@ -251,34 +254,34 @@ public class JillSignItem extends BaseSignItem {
                 && ModAttachments.getJillSwiftnessTarget(recipient).isPresent();
     }
 
-    static void endOwnSwiftness(Player caster) {
-        removeOwnedSwiftness(caster, caster.getUUID());
+    static void endOwnSwiftness(LivingEntity caster) {
+        if (caster != null) removeOwnedSwiftness(caster, caster.getUUID());
     }
 
-    private static void endSwiftnessCast(Player caster) {
+    private static void endSwiftnessCast(LivingEntity caster) {
         var targetId = ModAttachments.getJillSwiftnessTarget(caster);
         if (targetId.isEmpty()) return;
         ModAttachments.setJillSwiftnessTarget(caster, Optional.empty());
         removeOwnedSwiftness(caster, caster.getUUID());
-        if (caster.level() instanceof ServerLevel level) {
-            Player target = level.getServer().getPlayerList().getPlayer(targetId.get());
+        if (caster.level() instanceof ServerLevel) {
+            LivingEntity target = SignActiveTargetLocks.findTarget(caster, targetId.get());
             if (target != null && target != caster) removeOwnedSwiftness(target, caster.getUUID());
         }
     }
 
-    private static void removeOwnedSwiftness(Player recipient, UUID caster) {
+    private static void removeOwnedSwiftness(LivingEntity recipient, UUID caster) {
         if (ModAttachments.getJillSwiftnessCaster(recipient).filter(caster::equals).isEmpty()) return;
         PlayerEffectProtection.removeNow(recipient, ModEffects.JILL_SWIFTNESS.get());
         ModAttachments.setJillSwiftnessCaster(recipient, Optional.empty());
         StandSwiftnessEffect.refreshSpeed(recipient);
     }
 
-    private static void clearTargetBuff(Player caster) {
+    private static void clearTargetBuff(LivingEntity caster) {
         String uuid = ModAttachments.getJillBuffTarget(caster);
         ModAttachments.setJillBuffTarget(caster, "");
         ModAttachments.setJillBuffEnd(caster, 0L);
         if (uuid.isEmpty()) return;
-        Player target = resolveTarget(caster, uuid);
+        LivingEntity target = resolveLivingTarget(caster, uuid);
         if (target == null) return;
         if (SignActiveTargetLocks.ownsActiveCast(caster, target, SignActiveTargetLocks.JILL)) {
             SignActiveTargetLocks.endEffect(target, SignActiveTargetLocks.JILL);
@@ -289,10 +292,9 @@ public class JillSignItem extends BaseSignItem {
     }
 
     static void clearMixedModifiers(LivingEntity target) {
-        if (target instanceof Player player) {
-            SignAttributeUtil.remove(player, Attributes.ATTACK_DAMAGE, TARGET_ATTACK_KEY);
-            SignAttributeUtil.remove(player, Attributes.ARMOR, TARGET_ARMOR_KEY);
-        }
+        if (target == null) return;
+        SignAttributeUtil.remove(target, Attributes.ATTACK_DAMAGE, TARGET_ATTACK_KEY);
+        SignAttributeUtil.remove(target, Attributes.ARMOR, TARGET_ARMOR_KEY);
     }
 
     private static Player resolveTarget(Player caster, String uuid) {
@@ -304,14 +306,138 @@ public class JillSignItem extends BaseSignItem {
         }
     }
 
+    private static LivingEntity resolveLivingTarget(LivingEntity caster, String uuid) {
+        if (caster == null || uuid == null || uuid.isEmpty() || !(caster.level() instanceof ServerLevel)) return null;
+        try {
+            return SignActiveTargetLocks.findTarget(caster, UUID.fromString(uuid));
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
+    }
+
+    private static void depositCoinsForActor(LivingEntity recipient, int amount) {
+        if (recipient == null || amount <= 0) return;
+        if (recipient instanceof ServerPlayer player) {
+            StarEngineEconomy.deposit(player, amount);
+            return;
+        }
+        ServerPlayer owner = ActorAuthority.owner(recipient);
+        if (owner != null) {
+            ResourceConversion.giveStarCoins(owner, amount);
+        }
+    }
+
+    private static void grantRandomCardsForEntity(LivingEntity actor, int count) {
+        List<CardShopCatalog.PoolEntry> pool = new ArrayList<>();
+        for (CardShopCatalog.PoolEntry entry : CardShopCatalog.entries()) {
+            ItemStack probe = new ItemStack(entry.item().get());
+            if (CardTradeFilter.isSellable(probe)) pool.add(entry);
+        }
+        if (pool.isEmpty()) return;
+        for (int i = 0; i < count; i++) {
+            CardShopCatalog.PoolEntry pick = CardShopCatalog.pickWeighted(actor.getRandom(), pool);
+            if (pick == null) return;
+            ItemStack stack = new ItemStack(pick.item().get());
+            if (!PlayerLikeTargets.giveCardFrom(null, actor, stack) && !stack.isEmpty()) {
+                actor.spawnAtLocation(stack);
+            }
+        }
+    }
+
+    /** 实体动作前置校验：要求 3 张非临时实卡（与玩家选卡槽口径一致，禁止洗白临时牌）。 */
+    public static boolean canApplyMixForEntity(LivingEntity caster, LivingEntity target, List<ItemStack> chosen) {
+        if (caster == null || target == null || caster.level().isClientSide() || chosen == null || chosen.size() != 3) {
+            return false;
+        }
+        int total = 0;
+        for (ItemStack stack : chosen) {
+            if (stack == null || stack.isEmpty()
+                    || com.merlinkitsune.astral_dice.item.card.TemporaryCardUtil.isTemporary(stack)) {
+                return false;
+            }
+            if (CardRegistry.itemToType(stack) != null || ModItems.isEffectCard(stack)) {
+                total++;
+            }
+        }
+        return total == 3;
+    }
+
+    /** 实体动作入口：调用方已完成 3 张实卡扣除，此处按与玩家同口径结算调制、被动与补牌。 */
+    public static boolean applyMixForEntity(LivingEntity caster, LivingEntity target, List<ItemStack> chosen) {
+        if (!canApplyMixForEntity(caster, target, chosen)) {
+            return false;
+        }
+        int attack = 0, defense = 0, effect = 0;
+        for (ItemStack stack : chosen) {
+            String type = CardRegistry.itemToType(stack);
+            if (type != null) {
+                if (CardRegistry.isDefense(type)) defense++;
+                else attack++;
+            } else if (ModItems.isEffectCard(stack)) {
+                effect++;
+            }
+        }
+        if (attack + defense + effect != 3) return false;
+
+        boolean allEffect = effect == 3;
+        boolean allSame = attack == 3 || defense == 3 || effect == 3;
+
+        clearTargetBuff(caster);
+        boolean mixed = !allEffect && PlayerEffectProtection.apply(target,
+                new MobEffectInstance(ModEffects.JILL_MIXED.get(), DURATION_TICKS, 0, false, true, true));
+        if (mixed) {
+            clearMixedModifiers(target);
+            if (attack > 0) {
+                SignAttributeUtil.apply(target, Attributes.ATTACK_DAMAGE, TARGET_ATTACK_KEY, attack * 2.0D,
+                        net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADDITION);
+            }
+            if (defense > 0) {
+                SignAttributeUtil.apply(target, Attributes.ARMOR, TARGET_ARMOR_KEY,
+                        DiceCombatModifiers.armorValueForDefensePoints(defense * 2, target),
+                        net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADDITION);
+            }
+            ModAttachments.setJillBuffTarget(caster, target.getUUID().toString());
+            ModAttachments.setJillBuffEnd(caster, target.level().getGameTime() + DURATION_TICKS);
+            SignActiveTargetLocks.begin(caster, target, SignActiveTargetLocks.JILL);
+        }
+        if (effect > 0) {
+            for (int i = 0; i < effect; i++) {
+                FriendlyHealing.heal(caster, target, HEAL_AMOUNT);
+            }
+        }
+        if (allSame) {
+            int speedTicks = SignSkillUpgrade.JILL_SPEED_TICKS.value(
+                    SignEquipCheck.findActiveSign(caster, ModItems.JILL_SIGN.get()), 1200);
+            endSwiftnessCast(caster);
+            ModAttachments.setJillSwiftnessTarget(caster, Optional.of(target.getUUID()));
+            giveSwiftness(caster, caster, speedTicks);
+            if (target != caster) giveSwiftness(caster, target, speedTicks);
+        } else {
+            boolean allDifferent = attack == 1 && defense == 1 && effect == 1;
+            depositCoinsForActor(caster, COIN_PER_PROC + (allDifferent ? THREE_TYPE_BONUS : 0));
+            depositCoinsForActor(target, COIN_PER_PROC);
+        }
+
+        grantRandomCardsForEntity(caster, 3);
+        LOGGER.info("AP_JILL_ENTITY: actor={}:target={}:atk={}:def={}:eff={}:same={}:allEffect={}",
+                caster.getName().getString(), target.getName().getString(), attack, defense, effect, allSame, allEffect);
+        return true;
+    }
+
+    @Override
+    protected int actorLockTicks(LivingEntity owner) {
+        return SignActiveTargetLocks.actorLockTicks(owner, SignActiveTargetLocks.JILL);
+    }
+
     @Override
     protected void onCurioTick(SlotContext slotContext, ItemStack stack) {
-        if (!(slotContext.entity() instanceof Player caster)) return;
+        LivingEntity caster = slotContext.entity();
+        if (caster == null) return;
         Level level = caster.level();
         if (level.isClientSide()) return;
         long end = ModAttachments.getJillBuffEnd(caster);
         if (end > 0L && level.getGameTime() >= end) {
-            Player target = resolveTarget(caster, ModAttachments.getJillBuffTarget(caster));
+            LivingEntity target = resolveLivingTarget(caster, ModAttachments.getJillBuffTarget(caster));
             if (target == null || !SignActiveTargetLocks.ownsActiveCast(caster, target, SignActiveTargetLocks.JILL)) {
                 clearTargetBuff(caster);
             }
@@ -325,7 +451,15 @@ public class JillSignItem extends BaseSignItem {
     }
 
     @Override
+    public void clearEntitySignData(LivingEntity owner, ItemStack stack) {
+        super.clearEntitySignData(owner, stack);
+        if (owner == null || owner.level().isClientSide()) return;
+        if (owner.getUUID().toString().equals(ModAttachments.getJillBuffTarget(owner))) clearTargetBuff(owner);
+        endOwnSwiftness(owner);
+    }
+
+    @Override
     protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
-        return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.deny("jill", owner, "needs_player_session");
+        return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.deny("jill", owner, "needs_cards_input");
     }
 }

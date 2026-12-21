@@ -53,7 +53,7 @@ public final class StandSwiftnessEffect extends MobEffect {
 
         boolean hasBonus = speed.getModifier(SPEED_ID) != null;
         boolean fen = holder.hasEffect(ModEffects.FEN_SWIFTNESS.get()) && CurioSlotUtil.hasDiceEquipped(holder);
-        boolean jill = holder instanceof Player player && JillSignItem.isSwiftnessEnabled(player);
+        boolean jill = JillSignItem.isSwiftnessEnabled(holder);
         boolean canGrant = (fen || jill) && !holder.hasEffect(MobEffects.MOVEMENT_SPEED);
         if (canGrant && !hasBonus) {
             speed.addTransientModifier(SPEED);

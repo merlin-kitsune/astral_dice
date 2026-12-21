@@ -56,14 +56,14 @@ public final class EmaSignItem extends BaseSignItem {
         return ACTION_ID;
     }
 
-    public static boolean isEquipped(Player player) {
-        return player != null && SignEquipCheck.isEquipped(player, ModItems.EMA_SIGN.get());
+    public static boolean isEquipped(LivingEntity holder) {
+        return holder != null && SignEquipCheck.isEquipped(holder, ModItems.EMA_SIGN.get());
     }
 
-    public static boolean canTarget(Player player, LivingEntity target) {
-        return target != null && target != player && target.isAlive() && !target.isSpectator()
-                && target.level() == player.level() && PlayerLikeTargets.isPlayerLike(target)
-                && TeamTargets.isFriendly(player, target);
+    public static boolean canTarget(LivingEntity actor, LivingEntity target) {
+        return actor != null && target != null && target != actor && target.isAlive() && !target.isSpectator()
+                && target.level() == actor.level() && PlayerLikeTargets.isPlayerLike(target)
+                && TeamTargets.isFriendly(actor, target);
     }
 
     private static final class GiftAction implements TargetSelectionAction {
@@ -114,17 +114,53 @@ public final class EmaSignItem extends BaseSignItem {
         CurrentCoreChipItem.onActiveSkillUsed(giver);
     }
 
-    public static boolean giftActive(Player player) {
-        return player.hasEffect(ModEffects.EMA_BATTLE_GIFT) || player.hasEffect(ModEffects.EMA_SWIFT_GIFT);
+    /** 实体动作赠卡结算（服务端，由选择会话确认后触发）。 */
+    public static boolean giveGiftForEntity(LivingEntity giver, LivingEntity target, ItemStack card) {
+        if (giver == null || target == null || giver.level().isClientSide() || card == null || card.isEmpty()
+                || !canTarget(giver, target)) {
+            return false;
+        }
+        ItemStack gift = card.copyWithCount(1);
+        boolean battle = ModItems.isCombatCard(gift);
+        if (target instanceof Player recipient && VitaminPillChipItem.wouldDiscardCreativeCard(recipient, gift)) {
+            recipient.drop(gift, false);
+        } else if (!PlayerLikeTargets.giveCardFrom(giver, target, gift)) {
+            target.spawnAtLocation(gift);
+        }
+        if (battle) {
+            PlayerEffectProtection.apply(target, new MobEffectInstance(ModEffects.EMA_BATTLE_GIFT, GIFT_DURATION_TICKS));
+        } else {
+            FriendlyHealing.heal(giver, target, GIFT_HEALING);
+            PlayerEffectProtection.apply(target, new MobEffectInstance(ModEffects.EMA_SWIFT_GIFT, GIFT_DURATION_TICKS));
+        }
+        return true;
+    }
+
+    public static boolean giftActive(LivingEntity holder) {
+        return holder != null && (holder.hasEffect(ModEffects.EMA_BATTLE_GIFT)
+                || holder.hasEffect(ModEffects.EMA_SWIFT_GIFT));
     }
     public static float giftDamageBonus(LivingEntity attacker) {
         return attacker.hasEffect(ModEffects.EMA_BATTLE_GIFT) ? BATTLE_DAMAGE_BONUS : 0.0F;
     }
 
     /** The hand stack is still present when a card is applied and its play is recorded. */
-    public static boolean hasEnoughEffectCards(Player player) {
+    public static boolean hasEnoughEffectCards(LivingEntity holder) {
+        if (holder == null) return false;
         int count = 0;
-        for (ItemStack item : player.getInventory().items) {
+        if (holder instanceof Player player) {
+            for (ItemStack item : player.getInventory().items) {
+                if (ModItems.isEffectCard(item)) {
+                    count += item.getCount();
+                    if (count > EFFECT_CARD_THRESHOLD) return true;
+                }
+            }
+            return false;
+        }
+        var handler = PlayerLikeTargets.find(holder);
+        Iterable<ItemStack> slots = handler != null ? handler.inventory(holder)
+                : java.util.List.of(holder.getMainHandItem(), holder.getOffhandItem());
+        for (ItemStack item : slots) {
             if (ModItems.isEffectCard(item)) {
                 count += item.getCount();
                 if (count > EFFECT_CARD_THRESHOLD) return true;
@@ -133,18 +169,23 @@ public final class EmaSignItem extends BaseSignItem {
         return false;
     }
 
-    public static boolean qualifiesForExtraPlay(Player player) {
-        return isEquipped(player) && hasEnoughEffectCards(player);
+    public static boolean qualifiesForExtraPlay(LivingEntity holder) {
+        return isEquipped(holder) && hasEnoughEffectCards(holder);
     }
 
-    public static int extraPlaysThisRound(Player player) {
-        int bonus = ModAttachments.getEmaCycleBonus(player);
-        return bonus > 0 && isEquipped(player) ? bonus : 0;
+    public static int extraPlaysThisRound(LivingEntity holder) {
+        int bonus = ModAttachments.getEmaCycleBonus(holder);
+        return bonus > 0 && isEquipped(holder) ? bonus : 0;
     }
 
-    public static float cardHealingBonus(Player player, LivingEntity target) {
-        int bonus = SignSkillUpgrade.EMA_CARD_HEALING.value(player, 0);
-        return bonus > 0 && TeamTargets.isFriendly(player, target) && hasEnoughEffectCards(player) ? bonus : 0.0F;
+    public static float cardHealingBonus(LivingEntity holder, LivingEntity target) {
+        return cardHealingBonus(holder, target, hasEnoughEffectCards(holder));
+    }
+
+    public static float cardHealingBonus(LivingEntity holder, LivingEntity target, boolean enoughEffectCards) {
+        if (holder == null || target == null || !enoughEffectCards) return 0.0F;
+        int bonus = SignSkillUpgrade.EMA_CARD_HEALING.value(SignEquipCheck.findActiveSign(holder, ModItems.EMA_SIGN.get()), 0);
+        return bonus > 0 && TeamTargets.isFriendly(holder, target) ? bonus : 0.0F;
     }
 
     public static void copyDeliveredCards(LivingEntity giver, LivingEntity receiver, ItemStack delivered,
@@ -152,22 +193,33 @@ public final class EmaSignItem extends BaseSignItem {
         copyDeliveredCards(giver, receiver, delivered, fullAudienceEvent, null);
     }
 
+    private static boolean inGlobalEventRecipients(LivingEntity giver, java.util.Set<Player> globalEventRecipients) {
+        if (globalEventRecipients == null) return true;
+        if (giver instanceof Player player) return globalEventRecipients.contains(player);
+        Player owner = com.merlinkitsune.astral_dice.apiimpl.ActorAuthority.owner(giver);
+        return owner != null && globalEventRecipients.contains(owner);
+    }
+
     static void copyDeliveredCards(LivingEntity giver, LivingEntity receiver, ItemStack delivered,
                                    boolean fullAudienceEvent, java.util.Set<Player> globalEventRecipients) {
         if (delivered.isEmpty() || !ModItems.isCardItem(delivered)) return;
         if (globalEventRecipients != null && !globalEventRecipients.contains(receiver)) return;
-        if (giver instanceof Player player && receiver != player && isEquipped(player)
-                && (globalEventRecipients == null || globalEventRecipients.contains(player))
-                && TeamTargets.isFriendly(player, receiver)) {
+        if (giver != null && receiver != giver && isEquipped(giver)
+                && inGlobalEventRecipients(giver, globalEventRecipients)
+                && TeamTargets.isFriendly(giver, receiver)) {
             var copy = delivered.copy();
-            boolean canReceive = !VitaminPillChipItem.wouldDiscardCreativeCard(player, copy);
-            VitaminPillChipItem.giveCopiedCard(player, copy);
-            if (canReceive && copy.isEmpty()) {
-                var respawn = Attempt.find(receiver, "revival");
-                if (respawn != null && player.getUUID().equals(respawn.source)) Adv.pair(player, receiver, "h21");
-                var gift = Attempt.find(receiver, "giving");
-                if (gift != null && player.getUUID().equals(gift.source))
-                    Attempt.begin(receiver, "gift").forTicks(GIFT_DURATION_TICKS).source = player.getUUID();
+            if (giver instanceof Player player) {
+                boolean canReceive = !VitaminPillChipItem.wouldDiscardCreativeCard(player, copy);
+                VitaminPillChipItem.giveCopiedCard(player, copy);
+                if (canReceive && copy.isEmpty()) {
+                    var respawn = Attempt.find(receiver, "revival");
+                    if (respawn != null && player.getUUID().equals(respawn.source)) Adv.pair(player, receiver, "h21");
+                    var gift = Attempt.find(receiver, "giving");
+                    if (gift != null && player.getUUID().equals(gift.source))
+                        Attempt.begin(receiver, "gift").forTicks(GIFT_DURATION_TICKS).source = player.getUUID();
+                }
+            } else {
+                com.merlinkitsune.astral_dice.item.card.CardSettlement.giveCopiedToActor(giver, copy);
             }
         }
         if (!fullAudienceEvent || !(receiver instanceof Player recipient)) return;
@@ -203,5 +255,19 @@ public final class EmaSignItem extends BaseSignItem {
         Attempt.take(player, "blessing");
         Attempt.take(player, "reasoning");
         ModAttachments.setEmaTeammateEquip(player, 0);
+    }
+
+    @Override
+    public void clearEntitySignData(LivingEntity owner, ItemStack stack) {
+        super.clearEntitySignData(owner, stack);
+        if (owner != null && !owner.level().isClientSide()) {
+            SignChoiceSessions.clear(owner.getUUID());
+            ModAttachments.setEmaCycleBonus(owner, 0);
+        }
+    }
+
+    @Override
+    protected boolean activateForEntity(LivingEntity owner) {
+        return SignEntitySkills.deny("ema", owner, "needs_choice_session");
     }
 }

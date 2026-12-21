@@ -251,12 +251,12 @@ public class ModAttachments {
                     .sync(ByteBufCodecs.VAR_INT)
                     .build());
 
-    public static int getEmaCycleBonus(net.minecraft.world.entity.player.Player player) {
-        return player.getData(EMA_CYCLE_BONUS.get());
+    public static int getEmaCycleBonus(net.minecraft.world.entity.LivingEntity holder) {
+        return holder.hasData(EMA_CYCLE_BONUS.get()) ? holder.getData(EMA_CYCLE_BONUS.get()) : 0;
     }
 
-    public static void setEmaCycleBonus(net.minecraft.world.entity.player.Player player, int count) {
-        player.setData(EMA_CYCLE_BONUS.get(), count);
+    public static void setEmaCycleBonus(net.minecraft.world.entity.LivingEntity holder, int count) {
+        holder.setData(EMA_CYCLE_BONUS.get(), count);
     }
 
     public static final DeferredHolder<AttachmentType<?>, AttachmentType<Integer>> EMA_TEAMMATE_EQUIP =
@@ -265,12 +265,12 @@ public class ModAttachments {
                     .copyOnDeath()
                     .build());
 
-    public static int getEmaTeammateEquip(net.minecraft.world.entity.player.Player player) {
-        return player.getData(EMA_TEAMMATE_EQUIP.get());
+    public static int getEmaTeammateEquip(net.minecraft.world.entity.LivingEntity holder) {
+        return holder.hasData(EMA_TEAMMATE_EQUIP.get()) ? holder.getData(EMA_TEAMMATE_EQUIP.get()) : 0;
     }
 
-    public static void setEmaTeammateEquip(net.minecraft.world.entity.player.Player player, int count) {
-        player.setData(EMA_TEAMMATE_EQUIP.get(), count);
+    public static void setEmaTeammateEquip(net.minecraft.world.entity.LivingEntity holder, int count) {
+        holder.setData(EMA_TEAMMATE_EQUIP.get(), count);
     }
 
 
@@ -547,12 +547,12 @@ public class ModAttachments {
                     .serialize(UUIDUtil.CODEC.optionalFieldOf("id").codec().fieldOf("value"))
                     .build());
 
-    public static Optional<UUID> getJillSwiftnessCaster(net.minecraft.world.entity.player.Player player) {
-        return player.getData(JILL_SWIFTNESS_CASTER.get());
+    public static Optional<UUID> getJillSwiftnessCaster(net.minecraft.world.entity.LivingEntity holder) {
+        return holder.hasData(JILL_SWIFTNESS_CASTER.get()) ? holder.getData(JILL_SWIFTNESS_CASTER.get()) : Optional.empty();
     }
 
-    public static void setJillSwiftnessCaster(net.minecraft.world.entity.player.Player player, Optional<UUID> value) {
-        player.setData(JILL_SWIFTNESS_CASTER.get(), value);
+    public static void setJillSwiftnessCaster(net.minecraft.world.entity.LivingEntity holder, Optional<UUID> value) {
+        holder.setData(JILL_SWIFTNESS_CASTER.get(), value);
     }
 
     public static final DeferredHolder<AttachmentType<?>, AttachmentType<Optional<UUID>>> JILL_SWIFTNESS_TARGET =
@@ -560,12 +560,12 @@ public class ModAttachments {
                     .serialize(UUIDUtil.CODEC.optionalFieldOf("id").codec().fieldOf("value"))
                     .build());
 
-    public static Optional<UUID> getJillSwiftnessTarget(net.minecraft.world.entity.player.Player player) {
-        return player.getData(JILL_SWIFTNESS_TARGET.get());
+    public static Optional<UUID> getJillSwiftnessTarget(net.minecraft.world.entity.LivingEntity holder) {
+        return holder.hasData(JILL_SWIFTNESS_TARGET.get()) ? holder.getData(JILL_SWIFTNESS_TARGET.get()) : Optional.empty();
     }
 
-    public static void setJillSwiftnessTarget(net.minecraft.world.entity.player.Player player, Optional<UUID> value) {
-        player.setData(JILL_SWIFTNESS_TARGET.get(), value);
+    public static void setJillSwiftnessTarget(net.minecraft.world.entity.LivingEntity holder, Optional<UUID> value) {
+        holder.setData(JILL_SWIFTNESS_TARGET.get(), value);
     }
 
     // 保留旧存档的反击来源和护盾分项注册，避免加载时丢失已注册的附件类型。
@@ -2557,67 +2557,67 @@ public class ModAttachments {
                     .serialize(Codec.STRING.fieldOf("value"))
                     .build());
 
-    public static String getInkShadowPendingUuid(net.minecraft.world.entity.player.Player player) {
-        return player.getData(INKSHADOW_PENDING_UUID.get());
+    public static String getInkShadowPendingUuid(net.minecraft.world.entity.LivingEntity holder) {
+        return holder.hasData(INKSHADOW_PENDING_UUID.get()) ? holder.getData(INKSHADOW_PENDING_UUID.get()) : "";
     }
 
-    public static void setInkShadowPendingUuid(net.minecraft.world.entity.player.Player player, String value) {
-        player.setData(INKSHADOW_PENDING_UUID.get(), value == null ? "" : value);
+    public static void setInkShadowPendingUuid(net.minecraft.world.entity.LivingEntity holder, String value) {
+        holder.setData(INKSHADOW_PENDING_UUID.get(), value == null ? "" : value);
     }
 
-    public static String getInkShadowPendingDim(net.minecraft.world.entity.player.Player player) {
-        return player.getData(INKSHADOW_PENDING_DIM.get());
+    public static String getInkShadowPendingDim(net.minecraft.world.entity.LivingEntity holder) {
+        return holder.hasData(INKSHADOW_PENDING_DIM.get()) ? holder.getData(INKSHADOW_PENDING_DIM.get()) : "";
     }
 
-    public static void setInkShadowPendingDim(net.minecraft.world.entity.player.Player player, String value) {
-        player.setData(INKSHADOW_PENDING_DIM.get(), value == null ? "" : value);
+    public static void setInkShadowPendingDim(net.minecraft.world.entity.LivingEntity holder, String value) {
+        holder.setData(INKSHADOW_PENDING_DIM.get(), value == null ? "" : value);
     }
 
-    public static long getInkShadowPendingDeadline(net.minecraft.world.entity.player.Player player) {
-        return player.getData(INKSHADOW_PENDING_DEADLINE.get());
+    public static long getInkShadowPendingDeadline(net.minecraft.world.entity.LivingEntity holder) {
+        return holder.hasData(INKSHADOW_PENDING_DEADLINE.get()) ? holder.getData(INKSHADOW_PENDING_DEADLINE.get()) : 0L;
     }
 
-    public static void setInkShadowPendingDeadline(net.minecraft.world.entity.player.Player player, long value) {
-        player.setData(INKSHADOW_PENDING_DEADLINE.get(), Math.max(0L, value));
+    public static void setInkShadowPendingDeadline(net.minecraft.world.entity.LivingEntity holder, long value) {
+        holder.setData(INKSHADOW_PENDING_DEADLINE.get(), Math.max(0L, value));
     }
-    public static long getInkShadowPendingPos(net.minecraft.world.entity.player.Player player) {
-        return player.getData(INKSHADOW_PENDING_POS.get());
-    }
-
-    public static void setInkShadowPendingPos(net.minecraft.world.entity.player.Player player, long value) {
-        player.setData(INKSHADOW_PENDING_POS.get(), value);
+    public static long getInkShadowPendingPos(net.minecraft.world.entity.LivingEntity holder) {
+        return holder.hasData(INKSHADOW_PENDING_POS.get()) ? holder.getData(INKSHADOW_PENDING_POS.get()) : Long.MIN_VALUE;
     }
 
-    public static int getInkShadowLockedSlot(net.minecraft.world.entity.player.Player player) {
-        return player.getData(INKSHADOW_LOCKED_SLOT.get());
+    public static void setInkShadowPendingPos(net.minecraft.world.entity.LivingEntity holder, long value) {
+        holder.setData(INKSHADOW_PENDING_POS.get(), value);
     }
 
-    public static void setInkShadowLockedSlot(net.minecraft.world.entity.player.Player player, int value) {
-        player.setData(INKSHADOW_LOCKED_SLOT.get(), value < 0 ? -1 : value);
+    public static int getInkShadowLockedSlot(net.minecraft.world.entity.LivingEntity holder) {
+        return holder.hasData(INKSHADOW_LOCKED_SLOT.get()) ? holder.getData(INKSHADOW_LOCKED_SLOT.get()) : -1;
     }
 
-    public static int getInkShadowStacks(net.minecraft.world.entity.player.Player player) {
-        return player.getData(INKSHADOW_STACKS.get());
+    public static void setInkShadowLockedSlot(net.minecraft.world.entity.LivingEntity holder, int value) {
+        holder.setData(INKSHADOW_LOCKED_SLOT.get(), value < 0 ? -1 : value);
     }
 
-    public static void setInkShadowStacks(net.minecraft.world.entity.player.Player player, int value) {
-        player.setData(INKSHADOW_STACKS.get(), Math.max(0, value));
+    public static int getInkShadowStacks(net.minecraft.world.entity.LivingEntity holder) {
+        return holder.hasData(INKSHADOW_STACKS.get()) ? holder.getData(INKSHADOW_STACKS.get()) : 0;
     }
 
-    public static long getInkShadowStacksExpire(net.minecraft.world.entity.player.Player player) {
-        return player.getData(INKSHADOW_STACKS_EXPIRE.get());
+    public static void setInkShadowStacks(net.minecraft.world.entity.LivingEntity holder, int value) {
+        holder.setData(INKSHADOW_STACKS.get(), Math.max(0, value));
     }
 
-    public static void setInkShadowStacksExpire(net.minecraft.world.entity.player.Player player, long value) {
-        player.setData(INKSHADOW_STACKS_EXPIRE.get(), Math.max(0L, value));
+    public static long getInkShadowStacksExpire(net.minecraft.world.entity.LivingEntity holder) {
+        return holder.hasData(INKSHADOW_STACKS_EXPIRE.get()) ? holder.getData(INKSHADOW_STACKS_EXPIRE.get()) : 0L;
     }
 
-    public static String getInkShadowPairExpiries(net.minecraft.world.entity.player.Player player) {
-        return player.getData(INKSHADOW_PAIR_EXPIRIES.get());
+    public static void setInkShadowStacksExpire(net.minecraft.world.entity.LivingEntity holder, long value) {
+        holder.setData(INKSHADOW_STACKS_EXPIRE.get(), Math.max(0L, value));
     }
 
-    public static void setInkShadowPairExpiries(net.minecraft.world.entity.player.Player player, String value) {
-        player.setData(INKSHADOW_PAIR_EXPIRIES.get(), value == null ? "" : value);
+    public static String getInkShadowPairExpiries(net.minecraft.world.entity.LivingEntity holder) {
+        return holder.hasData(INKSHADOW_PAIR_EXPIRIES.get()) ? holder.getData(INKSHADOW_PAIR_EXPIRIES.get()) : "";
+    }
+
+    public static void setInkShadowPairExpiries(net.minecraft.world.entity.LivingEntity holder, String value) {
+        holder.setData(INKSHADOW_PAIR_EXPIRIES.get(), value == null ? "" : value);
     }
 
     /**
@@ -3175,20 +3175,20 @@ public class ModAttachments {
         player.setData(JILL_PENDING_TARGET.get(), value == null ? "" : value);
     }
 
-    public static String getJillBuffTarget(net.minecraft.world.entity.player.Player player) {
-        return player.getData(JILL_BUFF_TARGET.get());
+    public static String getJillBuffTarget(net.minecraft.world.entity.LivingEntity holder) {
+        return holder.hasData(JILL_BUFF_TARGET.get()) ? holder.getData(JILL_BUFF_TARGET.get()) : "";
     }
 
-    public static void setJillBuffTarget(net.minecraft.world.entity.player.Player player, String value) {
-        player.setData(JILL_BUFF_TARGET.get(), value == null ? "" : value);
+    public static void setJillBuffTarget(net.minecraft.world.entity.LivingEntity holder, String value) {
+        holder.setData(JILL_BUFF_TARGET.get(), value == null ? "" : value);
     }
 
-    public static long getJillBuffEnd(net.minecraft.world.entity.player.Player player) {
-        return player.getData(JILL_BUFF_END.get());
+    public static long getJillBuffEnd(net.minecraft.world.entity.LivingEntity holder) {
+        return holder.hasData(JILL_BUFF_END.get()) ? holder.getData(JILL_BUFF_END.get()) : 0L;
     }
 
-    public static void setJillBuffEnd(net.minecraft.world.entity.player.Player player, long value) {
-        player.setData(JILL_BUFF_END.get(), value);
+    public static void setJillBuffEnd(net.minecraft.world.entity.LivingEntity holder, long value) {
+        holder.setData(JILL_BUFF_END.get(), value);
     }
 
     public static long getDorothyWindowEnd(net.minecraft.world.entity.player.Player player) {

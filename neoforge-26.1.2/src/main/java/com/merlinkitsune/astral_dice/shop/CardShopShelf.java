@@ -286,7 +286,7 @@ public record CardShopShelf(List<Identifier> items, List<Integer> prices, List<B
     }
 
     /** 装备骰子的星级（DiceCurioItem.configStarLevel：下界之星骰子恒 3，否则 clamp 0..3） */
-    static int currentStarLevel(Player player) {
+    public static int currentStarLevel(net.minecraft.world.entity.LivingEntity player) {
         var curios = CuriosApi.getCuriosInventory(player);
         if (curios.isEmpty()) {
             return 0;

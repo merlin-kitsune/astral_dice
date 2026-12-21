@@ -38,6 +38,11 @@ public final class PlayerLikeTargetsAdapter implements PlayerLikeTargets.Handler
     }
 
     @Override
+    public int freeSlots(LivingEntity actor) {
+        return actor == null ? 0 : Math.max(0, delegate.freeSlots(actor));
+    }
+
+    @Override
     public boolean ownsStack(LivingEntity actor, ItemStack stack) {
         return actor != null && stack != null && !stack.isEmpty() && delegate.ownsStack(actor, stack);
     }

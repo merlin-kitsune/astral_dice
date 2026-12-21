@@ -90,6 +90,31 @@ public final class CardSettlement {
         received(copied ? null : giver, receiver, delivered, inserted, attack);
     }
 
+    /** Delivers a copied card to a non-player actor without re-firing delivery copy or giver hooks. */
+    public static void giveCopiedToActor(LivingEntity receiver, ItemStack card) {
+        if (receiver == null || receiver.level().isClientSide() || card == null || card.isEmpty()) return;
+        if (receiver instanceof Player player) {
+            give(null, player, card, true);
+            return;
+        }
+        int inserted = card.getCount();
+        boolean attack = TeruSignItem.isAttackCard(card);
+        boolean huo = card.is(ModItems.HUO_CARD.get());
+        var handler = PlayerLikeTargets.find(receiver);
+        if (handler != null && handler.giveCard(null, receiver, card)) {
+            if (huo) {
+                HuoCardItem.trackEntity(receiver);
+            }
+            received(null, receiver, ItemStack.EMPTY, inserted, attack);
+            return;
+        }
+        if (!card.isEmpty()) {
+            var drop = new ItemEntity(receiver.level(), receiver.getX(), receiver.getY(), receiver.getZ(), card);
+            drop.setDefaultPickUpDelay();
+            receiver.level().addFreshEntity(drop);
+        }
+    }
+
     /** The handler has accepted the entire card. Never retry after calling a passive. */
     public static void receivedByActor(LivingEntity giver, LivingEntity receiver, ItemStack delivered) {
         if (receiver == null || receiver.level().isClientSide() || delivered == null || delivered.isEmpty()) return;

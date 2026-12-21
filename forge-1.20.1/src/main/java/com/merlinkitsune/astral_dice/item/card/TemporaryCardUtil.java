@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.item.card;
 
+import com.merlinkitsune.astral_dice.apiimpl.ActorAuthority;
 import com.merlinkitsune.astral_dice.screen.CardInventoryMenu;
 import com.merlinkitsune.astral_dice.combat.RadiusTargets;
 import com.merlinkitsune.astral_dice.component.AppliedStone;
@@ -10,8 +11,10 @@ import com.merlinkitsune.astral_dice.effect.ModEffects;
 import com.merlinkitsune.astral_dice.effect.NardisPrivilegeEffect;
 import com.merlinkitsune.astral_dice.item.chip.VitaminPillChipItem;
 import com.merlinkitsune.astral_dice.item.dice.DiceCurioItem;
+import com.merlinkitsune.astral_dice.target.PlayerLikeTargets;
 import com.merlinkitsune.starengine.item.CuriosCompat;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.Slot;
@@ -126,10 +129,10 @@ public final class TemporaryCardUtil {
         }
     }
 
-    /** 打上标记,并把到期刻对齐到「现在 + 效果剩余」(效果不在时按满时长兜底),获得者 = 该玩家 */
-    public static void mark(Player player, ItemStack stack) {
-        if (player == null) return;
-        mark(player, stack, player.getUUID());
+    /** 打上标记,并把到期刻对齐到「现在 + 效果剩余」(效果不在时按满时长兜底),获得者 = 该实体 */
+    public static void mark(LivingEntity holder, ItemStack stack) {
+        if (holder == null) return;
+        mark(holder, stack, holder.getUUID());
     }
 
     /**
@@ -139,9 +142,9 @@ public final class TemporaryCardUtil {
      * 那份获得者真值在 {@link AppliedStone#owner()} 里 —— 若这里沿用「当前玩家」,把骰子转手给
      * 别人再卸下就能把别人的牌洗成自己的(2026-10-27 用户裁决要堵的正是这条路)。
      */
-    public static void mark(Player player, ItemStack stack, UUID owner) {
-        if (player == null || stack == null || stack.isEmpty()) return;
-        mark(stack, player.level().getGameTime() + remainingTicks(player), owner);
+    public static void mark(LivingEntity holder, ItemStack stack, UUID owner) {
+        if (holder == null || stack == null || stack.isEmpty()) return;
+        mark(stack, holder.level().getGameTime() + remainingTicks(holder), owner);
     }
 
     /** 打上标记,并把到期刻与**获得者**一起写下({@code owner == null} ⇒ 清掉获得者 = 无主牌) */
@@ -167,27 +170,35 @@ public final class TemporaryCardUtil {
         return owner == null ? "" : owner.toString();
     }
 
-    /** 这张临时牌是否属于该玩家(无主牌不属于任何人) */
-    public static boolean isOwnedBy(ItemStack stack, Player player) {
-        if (player == null) return false;
+    /** 这张临时牌是否属于该实体(无主牌不属于任何人) */
+    public static boolean isOwnedBy(ItemStack stack, LivingEntity holder) {
+        if (holder == null) return false;
         UUID owner = ownerOf(stack);
-        return owner != null && owner.equals(player.getUUID());
+        return owner != null && owner.equals(holder.getUUID());
+    }
+
+    /** 是否处于女王特权有效期内 */
+    public static boolean hasPrivilege(LivingEntity holder) {
+        return holder != null && holder.hasEffect(ModEffects.NARDIS_PRIVILEGE.get());
+    }
+
+    /** 非玩家实体能否使用/装配该卡牌栈（普通卡恒真；临时卡需本人持有、未过期且女王特权仍在） */
+    public static boolean isUsableByActor(LivingEntity actor, ItemStack stack) {
+        if (!isTemporary(stack)) return true;
+        return actor != null && hasPrivilege(actor) && isOwnedBy(stack, actor)
+                && !isExpired(stack, actor.level().getGameTime());
     }
 
     /**
-     * 是否**非法持有**:是临时牌,但不是本玩家的(他人发放 / 他人经第三方存储转手 / 老存档无主牌)。
-     *
-     * <p>临时牌只能由**获得者**持有与使用 —— 其他玩家即使自己也处于女王特权
-     * 状态,拿到别人的临时牌也一律到手即清除。全部「持有 / 使用」闸门(物品栏巡查 / 卡牌栏槽位 /
-     * 效果牌出牌 / 骰子装配巡查)都收敛到本判据。
+     * 是否**非法持有**:是临时牌,但不是本实体的(他人发放 / 他人经第三方存储转手 / 老存档无主牌)。
      */
-    public static boolean isIllegalHold(ItemStack stack, Player player) {
-        return isTemporary(stack) && !isOwnedBy(stack, player);
+    public static boolean isIllegalHold(ItemStack stack, LivingEntity holder) {
+        return isTemporary(stack) && !isOwnedBy(stack, holder);
     }
 
     /** 女王特权的剩余 tick;效果不在时返回满时长({@link NardisPrivilegeEffect#DURATION_TICKS}) */
-    private static int remainingTicks(Player player) {
-        MobEffectInstance fx = player == null ? null : player.getEffect(ModEffects.NARDIS_PRIVILEGE.get());
+    private static int remainingTicks(LivingEntity holder) {
+        MobEffectInstance fx = holder == null ? null : holder.getEffect(ModEffects.NARDIS_PRIVILEGE.get());
         return fx != null ? Math.max(1, fx.getDuration()) : NardisPrivilegeEffect.DURATION_TICKS;
     }
 
@@ -212,11 +223,26 @@ public final class TemporaryCardUtil {
      * 非法位置的牌不对齐(交给 {@link #purgeOutOfPlace} 直接销毁)。
      * 只写组件不标脏槽位:该组件不上网,客户端看不到差异,不需要发包。
      */
-    public static int realignExpiry(Player player) {
-        if (player == null || player.level().isClientSide()) return 0;
-        if (!player.hasEffect(ModEffects.NARDIS_PRIVILEGE.get())) return 0;        // 无效果 ⇒ 牌马上会被 tick 清掉,不对齐
-        long deadline = player.level().getGameTime() + remainingTicks(player);
+    public static int realignExpiry(LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide()) return 0;
+        if (!hasPrivilege(holder)) return 0;        // 无效果 ⇒ 牌马上会被 tick 清掉,不对齐
+        long deadline = holder.level().getGameTime() + remainingTicks(holder);
         int touched = 0;
+        if (!(holder instanceof Player player)) {
+            var handler = PlayerLikeTargets.find(holder);
+            Iterable<ItemStack> slots = handler != null ? handler.inventory(holder)
+                    : List.of(holder.getMainHandItem(), holder.getOffhandItem());
+            for (ItemStack stack : slots) {
+                if (isTemporary(stack) && isOwnedBy(stack, holder)) {
+                    mark(stack, deadline);
+                    touched++;
+                }
+            }
+            if (touched > 0 && handler != null) {
+                ActorAuthority.changed(handler, holder);
+            }
+            return touched;
+        }
         try {
             var menu = player.containerMenu;
             if (menu != null) {
@@ -352,8 +378,8 @@ public final class TemporaryCardUtil {
      *       不为此新增触发。</li>
      * </ol>
      */
-    public static int grantRandom(Player player, int maxCount) {
-        return grantRandom(player, RandomCardHandler.CardCategory.ALL, maxCount);
+    public static int grantRandom(LivingEntity holder, int maxCount) {
+        return grantRandom(holder, RandomCardHandler.CardCategory.ALL, maxCount);
     }
 
     /**
@@ -362,71 +388,51 @@ public final class TemporaryCardUtil {
      * <p>专属牌由既有池构建逻辑({@code RandomCardHandler#getCardPool} 末尾的
      * {@code items.removeIf(... EXCLUSIVE_CARDS ...)})自动排除,**不要**在这里另写专属牌过滤。
      */
-    public static int grantRandom(Player player, RandomCardHandler.CardCategory category, int maxCount) {
-        if (player == null || player.level().isClientSide()) return 0;
+    public static int grantRandom(LivingEntity holder, RandomCardHandler.CardCategory category, int maxCount) {
+        if (holder == null || holder.level().isClientSide()) return 0;
         if (maxCount <= 0) return 0;
-        int toGrant = Math.min(maxCount, countFreeSlots(player));
+        int toGrant = Math.min(maxCount, countFreeSlots(holder));
         int granted = 0;
         for (int i = 0; i < toGrant; i++) {
             ItemStack card = RandomCardHandler.randomCard(category);
             if (card.isEmpty()) break;
             // 到期刻初值与获得者 UUID 一起写下(2026-10-27 用户裁决:临时牌只能由获得者持有与使用);
             // 释放流程随后会用 realignExpiry 按效果实际剩余再写一次到期刻(owner 不变)
-            mark(card, player.level().getGameTime()
+            mark(card, holder.level().getGameTime()
                     + com.merlinkitsune.astral_dice.effect.NardisPrivilegeEffect.DURATION_TICKS,
-                    player.getUUID());
-            VitaminPillChipItem.giveCard(player, card);
-            granted++;
+                    holder.getUUID());
+            if (holder instanceof Player player) {
+                VitaminPillChipItem.giveCard(player, card);
+                granted++;
+            } else if (PlayerLikeTargets.giveCardFrom(null, holder, card)) {
+                granted++;
+            }
         }
         return granted;
     }
 
-    /**
-     * 女王特权主动的发放(2026-09-27 用户裁决①;上限口径见裁决⑦):**先 2 张战斗牌,再 1 张效果牌**
-     * (战斗牌优先),返回实际发放张数。
-     *
-     * <p><b>上限夹取(2026-09-27 用户裁决⑦)</b>:本轮预算
-     * {@code budget = MAX_TEMPORARY_CARDS − countTemporaryTotal(player)},实际发放 {@code ≤ budget}
-     * ⇒ 与既有临时牌叠加后总数**永不超过 9 张**。例:当前 7 张 ⇒ 最多补 2 张;当前 8 张 ⇒ 最多补 1 张;
-     * 当前 ≥ 9 张 ⇒ 一张都不发({@code NardisSignItem#handleUse} 第 0 步已先按同一判据拒绝整次释放)。
-     *
-     * <p>顺序与"只剩 N 格"的行为(硬约束,两线逐字一致):
-     * <ol>
-     *   <li>先发 {@code min(}{@value #GRANT_BATTLE_COUNT}{@code , budget)} 张战斗牌(池 = {@code CardCategory.BATTLE},
-     *       攻击 + 防御混合随机,两张各自独立 ⇒ 允许两张同类);</li>
-     *   <li>再发 {@code min(}{@value #GRANT_EFFECT_COUNT}{@code , budget − 实际已发战斗牌)} 张效果牌
-     *       (池 = {@code CardCategory.EFFECT});② 的可用格数是**调用时重新统计**的(战斗牌已先占格)
-     *       ⇒ 只剩 1 格时只发 1 张战斗牌、效果牌因无空格而不发;0 格时一张都不发 —— **绝不落地**。
-     *       正常情况下这条"少发"路径不可达
-     *       ({@code NardisSignItem#handleUse} 第 1 步的安全门已要求空槽 ≥ {@value #MIN_FREE_SLOTS_TO_CAST}),
-     *       它只是安全网(2026-09-27 用户裁决⑦第 5 条:保留不删)。</li>
-     * </ol>
-     *
-     * <p>⚠️ 卡牌**可堆叠**({@code stacksTo(16)},见 ModItems —— 2026-09-27 一度取消、同日已恢复)
-     * ⇒ 两张战斗牌若随机到**同一张**牌,{@code Inventory#add} 会走合并分支把第二张并进既有堆,
-     * 实际占用格数可能少于发放张数(这不影响"发满一整套"的语义)。
-     *
-     * <p>⚠️ 本方法**不清空**任何既有临时牌(2026-09-27 用户裁决:叠加补给,取消「先清空再发」)。
-     */
-    public static int grantNardisPrivilege(Player player) {
-        return grantNardisPrivilege(player, 0);
+    public static int grantNardisPrivilege(LivingEntity holder) {
+        return grantNardisPrivilege(holder, 0);
     }
 
-    public static int grantNardisPrivilege(Player player, int extraBattleCards) {
-        if (player == null || player.level().isClientSide()) return 0;
-        int budget = MAX_TEMPORARY_CARDS - countTemporaryTotal(player);
+    public static int grantNardisPrivilege(LivingEntity holder, int extraBattleCards) {
+        if (holder == null || holder.level().isClientSide()) return 0;
+        int budget = MAX_TEMPORARY_CARDS - countTemporaryTotal(holder);
         if (budget <= 0) return 0;                    // 已达上限:一张都不发(与 handleUse 的拒绝同一判据)
-        int granted = grantRandom(player, RandomCardHandler.CardCategory.BATTLE,
+        int granted = grantRandom(holder, RandomCardHandler.CardCategory.BATTLE,
                 Math.min(GRANT_BATTLE_COUNT, budget));
         int effectBudget = Math.min(GRANT_EFFECT_COUNT, Math.max(0, budget - granted));
-        granted += grantRandom(player, RandomCardHandler.CardCategory.EFFECT, effectBudget);
-        return granted + grantRandom(player, RandomCardHandler.CardCategory.BATTLE,
+        granted += grantRandom(holder, RandomCardHandler.CardCategory.EFFECT, effectBudget);
+        return granted + grantRandom(holder, RandomCardHandler.CardCategory.BATTLE,
                 Math.min(extraBattleCards, budget - granted));
     }
 
-    /** 物品栏(主物品栏 0..35)可用空槽数;{@code giveCard} 的入包路径只使用这一段 */
-    public static int countFreeSlots(Player player) {
-        if (player == null) return 0;
+    /** 物品栏可用空槽数;玩家查主物品栏 0..35，注册非玩家生物走 PlayerLikeTargets.freeSlots */
+    public static int countFreeSlots(LivingEntity holder) {
+        if (holder == null) return 0;
+        if (!(holder instanceof Player player)) {
+            return PlayerLikeTargets.freeSlots(holder);
+        }
         int free = 0;
         for (ItemStack stack : player.getInventory().items) {
             if (stack.isEmpty()) free++;
@@ -436,9 +442,19 @@ public final class TemporaryCardUtil {
 
     //  计数(读时现算,不落附件)
 
-    /** 当前玩家**身上**(主物品栏 0..35 + 副手;主手是物品栏中的一格)带临时标记的卡牌总张数 */
-    public static int countTemporary(Player player) {
-        if (player == null) return 0;
+    /** 当前实体**身上**带临时标记的卡牌总张数 */
+    public static int countTemporary(LivingEntity holder) {
+        if (holder == null) return 0;
+        if (!(holder instanceof Player player)) {
+            var handler = PlayerLikeTargets.find(holder);
+            Iterable<ItemStack> slots = handler != null ? handler.inventory(holder)
+                    : List.of(holder.getMainHandItem(), holder.getOffhandItem());
+            int count = 0;
+            for (ItemStack stack : slots) {
+                if (isTemporary(stack)) count += stack.getCount();
+            }
+            return count;
+        }
         int count = 0;
         for (ItemStack stack : player.getInventory().items) {
             if (isTemporary(stack)) count += stack.getCount();
@@ -450,9 +466,9 @@ public final class TemporaryCardUtil {
     }
 
     /** 装备中骰子的 {@code weapon_enhancement.appliedStones} 里 {@code temporary()==true} 的卡牌张数 */
-    public static int countTemporaryEquipped(Player player) {
-        if (player == null) return 0;
-        ItemStack dice = findEquippedDice(player);
+    public static int countTemporaryEquipped(LivingEntity holder) {
+        if (holder == null) return 0;
+        ItemStack dice = findEquippedDice(holder);
         if (dice.isEmpty()) return 0;
         WeaponEnhancement enh = ModDataComponents.WEAPON_ENHANCEMENT.getOrDefault(dice, WeaponEnhancement.EMPTY);
         int count = 0;
@@ -463,12 +479,11 @@ public final class TemporaryCardUtil {
     }
 
     /**
-     * 当前临时牌**总张数**(上限判据):{@link #countTemporary(Player)} + {@link #countTemporaryEquipped(Player)}
-     * —— 与玩家级 tick 自检的"还有没有牌"用的是**同一对**计数方法,口径完全一致。
+     * 当前临时牌**总张数**(上限判据):{@link #countTemporary(LivingEntity)} + {@link #countTemporaryEquipped(LivingEntity)}
      */
-    public static int countTemporaryTotal(Player player) {
-        if (player == null) return 0;
-        return countTemporary(player) + countTemporaryEquipped(player);
+    public static int countTemporaryTotal(LivingEntity holder) {
+        if (holder == null) return 0;
+        return countTemporary(holder) + countTemporaryEquipped(holder);
     }
 
     /** 玩家当前佩戴的骰子(骰子饰品槽只有 1 个,不存在多骰子) */
@@ -542,23 +557,25 @@ public final class TemporaryCardUtil {
      * <p>全程 try/catch(Throwable) 只记日志:本方法会被 tick 自检与死亡流程调用,
      * 不允许把异常抛进那些路径。
      */
-    public static int purgeAll(Player player) {
-        if (player == null || player.level().isClientSide()) return 0;
+    public static int purgeAll(LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide()) return 0;
         int removed = 0;
         try {
-            removed += purgeInventory(player);
+            removed += purgeInventory(holder);
         } catch (Throwable t) {
             LOGGER.error("[Astral Dice][TemporaryCard] 清空物品栏临时牌失败", t);
         }
         try {
-            removed += purgeEquipped(player);
+            removed += purgeEquipped(holder);
         } catch (Throwable t) {
             LOGGER.error("[Astral Dice][TemporaryCard] 清空骰子装配栏临时牌失败", t);
         }
-        try {
-            removed += purgeCursor(player);
-        } catch (Throwable t) {
-            LOGGER.error("[Astral Dice][TemporaryCard] 清空打开的容器/光标临时牌失败", t);
+        if (holder instanceof Player player) {
+            try {
+                removed += purgeCursor(player);
+            } catch (Throwable t) {
+                LOGGER.error("[Astral Dice][TemporaryCard] 清空打开的容器/光标临时牌失败", t);
+            }
         }
         return removed;
     }
@@ -574,9 +591,23 @@ public final class TemporaryCardUtil {
         return removed;
     }
 
-    // 主物品栏 0..35 + 副手
-    private static int purgeInventory(Player player) {
+    // 主物品栏 0..35 + 副手（或注册非玩家生物的可访问栏位）
+    private static int purgeInventory(LivingEntity holder) {
         int removed = 0;
+        if (!(holder instanceof Player player)) {
+            var handler = PlayerLikeTargets.find(holder);
+            Iterable<ItemStack> slots = handler != null ? handler.inventory(holder)
+                    : List.of(holder.getMainHandItem(), holder.getOffhandItem());
+            for (ItemStack stack : slots) {
+                if (!isTemporary(stack)) continue;
+                removed += stack.getCount();
+                stack.setCount(0);
+            }
+            if (removed > 0 && handler != null) {
+                ActorAuthority.changed(handler, holder);
+            }
+            return removed;
+        }
         List<ItemStack> items = player.getInventory().items;
         for (int i = 0; i < items.size(); i++) {
             ItemStack stack = items.get(i);
@@ -595,18 +626,12 @@ public final class TemporaryCardUtil {
     }
 
     // 骰子已装配的临时牌:过滤 + 按被移除卡的费用重算 usedCost/usedDefenseCost(maxCost 不变)
-    private static int purgeEquipped(Player player) {
-        return purgeEquippedWhere(player, stone -> stone.temporary());
+    private static int purgeEquipped(LivingEntity holder) {
+        return purgeEquippedWhere(holder, stone -> stone.temporary());
     }
 
-    /**
-     * 骰子已装配牌里满足 {@code match} 的项一律移除,费用重算口径与 {@link #purgeEquipped(Player)} 相同。
-     *
-     * <p>两条判据都走这里:① {@code temporary()}(效果结束 / 死亡 ⇒ 整体清空);
-     * ② {@link #purgeIllegalEquipped(Player)} 的「非本人持有」。
-     */
-    private static int purgeEquippedWhere(Player player, Predicate<AppliedStone> match) {
-        ItemStack dice = findEquippedDice(player);
+    private static int purgeEquippedWhere(LivingEntity holder, Predicate<AppliedStone> match) {
+        ItemStack dice = findEquippedDice(holder);
         if (dice.isEmpty()) return 0;
         WeaponEnhancement enh = ModDataComponents.WEAPON_ENHANCEMENT.getOrDefault(dice, WeaponEnhancement.EMPTY);
         List<AppliedStone> stones = enh.appliedStones();
@@ -620,7 +645,7 @@ public final class TemporaryCardUtil {
                 kept.add(stone);
                 continue;
             }
-            int cost = CardRegistry.cost(stone.type(), player);
+            int cost = CardRegistry.equipmentCost(stone.type(), holder);
             if (CardRegistry.isDefense(stone.type())) {
                 freedDefenseCost += cost;
             } else {
@@ -639,43 +664,45 @@ public final class TemporaryCardUtil {
         return removed;
     }
 
-    /** 骰子已装配里的一条记录是否仍属于该玩家(非临时牌恒合法;无主 / 他人 ⇒ 非法) */
-    public static boolean isLegalStoneOwner(AppliedStone stone, Player player) {
+    /** 骰子已装配里的一条记录是否仍属于该实体(非临时牌恒合法;无主 / 他人 ⇒ 非法) */
+    public static boolean isLegalStoneOwner(AppliedStone stone, LivingEntity holder) {
         if (stone == null || !stone.temporary()) return true;
         UUID owner = stone.ownerId();
-        return owner != null && player != null && owner.equals(player.getUUID());
+        return owner != null && holder != null && owner.equals(holder.getUUID());
     }
 
-    /**
-     * 清掉「骰子已装配」里的**非本人**临时牌,返回移除张数(幂等)。
-     *
-     * <p>为什么装配态要单独一条:牌一旦装进骰子就**销毁了物品栈**,获得者只存在
-     * {@link AppliedStone#owner()} 里 ⇒ 物品栏巡查({@link #purgeIllegalHoldings(Player)})够不着它。
-     * 覆盖的三条路:① 他人经第三方存储把临时牌塞进你的骰子;② 洗白后又被别人卸下;
-     * ③ 老存档里没有 owner 的装配态牌。
-     */
-    public static int purgeIllegalEquipped(Player player) {
-        if (player == null || player.level().isClientSide) return 0;
+    public static int purgeIllegalEquipped(LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide) return 0;
         try {
-            return purgeEquippedWhere(player, stone -> stone.temporary() && !isLegalStoneOwner(stone, player));
+            return purgeEquippedWhere(holder, stone -> stone.temporary() && !isLegalStoneOwner(stone, holder));
         } catch (Throwable t) {
             LOGGER.error("[Astral Dice][TemporaryCard] 清空骰子装配栏里非本人临时牌失败", t);
             return 0;
         }
     }
 
-    /**
-     * 扫**玩家当前持有**的全部位置,清掉「非法持有」的临时牌
-     * (判据 = {@link #isIllegalHold(ItemStack, Player)}:他人发放 / 他人转手 / 老存档无主),
-     * 返回移除张数(幂等)。
-     *
-     * <p>扫描面 = 主物品栏 0..35 + 副手 + 鼠标光标 + 本模组卡牌栏(打开了才扫)。
-     * 获得者**本人**的牌一律不动 —— 与「无效果 ⇒ 整体清空」({@link #purgeAll(Player)})是两条独立收口:
-     * 那条管「本人的牌失去依附」,这条管「不是本人的牌」。
-     */
-    public static int purgeIllegalHoldings(Player player) {
-        if (player == null || player.level().isClientSide) return 0;
+    public static int purgeIllegalHoldings(LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide) return 0;
         int removed = 0;
+        if (!(holder instanceof Player player)) {
+            long now = holder.level().getGameTime();
+            var handler = PlayerLikeTargets.find(holder);
+            Iterable<ItemStack> slots = handler != null ? handler.inventory(holder)
+                    : List.of(holder.getMainHandItem(), holder.getOffhandItem());
+            try {
+                for (ItemStack stack : slots) {
+                    if (!isIllegalHold(stack, holder) && !(isTemporary(stack) && isExpired(stack, now))) continue;
+                    removed += stack.getCount();
+                    stack.setCount(0);
+                }
+                if (removed > 0 && handler != null) {
+                    ActorAuthority.changed(handler, holder);
+                }
+            } catch (Throwable t) {
+                LOGGER.error("[Astral Dice][TemporaryCard] 清空非玩家非法临时牌失败", t);
+            }
+            return removed;
+        }
         try {
             List<ItemStack> items = player.getInventory().items;
             for (int i = 0; i < items.size(); i++) {
@@ -707,6 +734,36 @@ public final class TemporaryCardUtil {
                     player.getName().getString(), removed);
         }
         return removed;
+    }
+
+    /** 非玩家佩戴/更换骰子时立即校验骰子装配栏与随身临时牌（防止他人骰子携带的临时牌残留）。 */
+    public static void onEntityDiceEquipped(LivingEntity actor) {
+        if (actor == null || actor instanceof Player || actor.level().isClientSide()) return;
+        try {
+            purgeIllegalEquipped(actor);
+            tickEntity(actor);
+        } catch (Throwable t) {
+            LOGGER.error("[Astral Dice][TemporaryCard] 非玩家佩戴骰子时自检临时牌失败", t);
+        }
+    }
+
+    /** 非玩家实体级临时牌 tick 自检（由 NardisSignItem / DiceCurioItem 调用） */
+    public static void tickEntity(LivingEntity actor) {
+        if (actor == null || actor instanceof Player || actor.level().isClientSide()) return;
+        try {
+            if (actor.tickCount % 20 == 0) {
+                purgeIllegalEquipped(actor);
+            }
+            if (!hasPrivilege(actor)) {
+                if (countTemporary(actor) > 0 || countTemporaryEquipped(actor) > 0) {
+                    purgeAll(actor);
+                }
+                return;
+            }
+            purgeIllegalHoldings(actor);
+        } catch (Throwable t) {
+            LOGGER.error("[Astral Dice][TemporaryCard] 非玩家临时牌自检失败", t);
+        }
     }
 
     /**

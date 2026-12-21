@@ -57,6 +57,7 @@ public final class ActorCardRound {
                     fixed += ModAttachments.getEffectCardBonusPlays(actor);
                 fixed += SignSkillUpgrade.KOMACHI_EXTRA_PLAYS.value(sign, 0);
                 if (sign.is(ModItems.LINGLING_SIGN.get())) bonus += ModAttachments.getRepulsionCycleBonus(actor);
+                bonus += com.merlinkitsune.astral_dice.item.sign.EmaSignItem.extraPlaysThisRound(actor);
             }
             if (PlayerLikeTargets.supports(actor, PlayerLikeTargets.Capability.CHIPS)) {
                 if (BattleChipItem.equipped(actor, ModItems.BIG_BACKPACK_CHIP)) fixed++;
@@ -76,6 +77,7 @@ public final class ActorCardRound {
         ModAttachments.setLivingPageCycleBonus(actor, 0);
         ModAttachments.setRepulsionCycleBonus(actor, 0);
         ModAttachments.setEffectCardBonusPlays(actor, 0);
+        ModAttachments.setEmaCycleBonus(actor, 0);
     }
 
     public static boolean grantCycleBonus(LivingEntity actor, int plays) {
@@ -91,11 +93,26 @@ public final class ActorCardRound {
         return true;
     }
 
+    public static int nextEmaCycleBonus(int current, boolean emaExtraPlay) {
+        return emaExtraPlay && current <= 0
+                ? com.merlinkitsune.astral_dice.item.sign.EmaSignItem.EXTRA_EFFECT_CARD_PLAYS
+                : current;
+    }
+
     static long commit(LivingEntity actor, CardCycle before, BaseEffectCardItem card) {
+        return commit(actor, before, card, false);
+    }
+
+    static long commit(LivingEntity actor, CardCycle before, BaseEffectCardItem card, boolean emaExtraPlay) {
         com.merlinkitsune.astral_dice.item.sign.ActorSigns.unlockKomachiIfExpired(actor);
         if (before.remainingTicks() == 0
                 && !keepsGrant(ModAttachments.getEffectCardCooldownEnd(actor), actor.level().getGameTime())) {
             resetExpiredRound(actor);
+        }
+        int currentEma = ModAttachments.getEmaCycleBonus(actor);
+        int nextEma = nextEmaCycleBonus(currentEma, emaExtraPlay);
+        if (nextEma != currentEma) {
+            ModAttachments.setEmaCycleBonus(actor, Math.min(CAP, nextEma));
         }
         if (card instanceof FuCardItem)
             ModAttachments.setFuCardCycleBonus(actor, Math.min(CAP, ModAttachments.getFuCardCycleBonus(actor) + 1));

@@ -6,9 +6,13 @@ import com.merlinkitsune.astral_dice.item.sign.InkShadowSignManager;
 import com.merlinkitsune.astral_dice.item.sign.SignActionBar;
 import com.merlinkitsune.starengine.event.SignActiveTriggeredEvent;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
@@ -60,6 +64,16 @@ public final class InkShadowSignEvents {
     }
 
     @SubscribeEvent
+    public static void onLivingIncomingDamage(LivingIncomingDamageEvent event) {
+        if (event.getSource().getEntity() instanceof LivingEntity attacker
+                && !(attacker instanceof Player)
+                && !attacker.level().isClientSide()
+                && InkShadowSignManager.hasPending(attacker)) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
     public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
         // 右键方块会连带打开方块实体界面（箱子/工作台等），窗口内必须一并挡住
         if (InkShadowSignManager.hasPending(event.getEntity())) {
@@ -95,11 +109,13 @@ public final class InkShadowSignEvents {
         }
     }
 
-    @SubscribeEvent
+    @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onLivingDeath(LivingDeathEvent event) {
         // 放置窗口内死亡：起始门作废、移速/槽位锁解除（终点门不存在，无需配对清理）
-        if (event.getEntity() instanceof ServerPlayer player) {
-            InkShadowSignManager.voidPortal(player);
+        if (event.isCanceled()) return;
+        LivingEntity entity = event.getEntity();
+        if (entity != null && !entity.level().isClientSide()) {
+            InkShadowSignManager.voidPortal(entity);
         }
     }
 

@@ -39,12 +39,14 @@ public final class ActorLockTest {
         verifyBatch2a1Contracts();
         verifyBatch2a2Contracts();
         verifyBatch2bContracts();
+        verifyBatch3Contracts();
         verifyTier1Behavior();
         verifyBatch1bBehavior();
         verifyBatch1cBehavior();
         verifyBatch2a2Behavior();
         verifyBatch2bBehavior();
-        System.out.println("PASS entity sign effect locks, full ABI descriptors, Tier 1, Batch 1B, 1C, 2A-1, 2A-2 & 2B lifecycle tests");
+        verifyBatch3Behavior();
+        System.out.println("PASS entity sign effect locks, full ABI descriptors, Tier 1, Batch 1B, 1C, 2A-1, 2A-2, 2B & Batch 3 lifecycle tests");
     }
 
     private static boolean isNeoForgeRuntime() {
@@ -1531,6 +1533,210 @@ public final class ActorLockTest {
         var matched = tracker.consume(victim, srcA, 101L);
         if (matched == null || matched.damage() != 14.0F || tracker.size() != 0) {
             throw new AssertionError("Papara bite tracker failed valid same-tick match");
+        }
+    }
+
+    private static void verifyBatch3Contracts() {
+        try {
+            Class<?> living = net.minecraft.world.entity.LivingEntity.class;
+            Class<?> player = net.minecraft.world.entity.player.Player.class;
+            Class<?> stack = net.minecraft.world.item.ItemStack.class;
+            Class<?> serverLevel = net.minecraft.server.level.ServerLevel.class;
+            Class<?> blockPos = net.minecraft.core.BlockPos.class;
+            Class<?> list = java.util.List.class;
+
+            for (Class<?> sign : new Class<?>[]{
+                    NardisSignItem.class, JillSignItem.class, AlSignItem.class,
+                    EmaSignItem.class, InkShadowSignItem.class, LukaSignItem.class}) {
+                Method clear = sign.getDeclaredMethod("clearEntitySignData", living, stack);
+                if (!Modifier.isPublic(clear.getModifiers()) || clear.getReturnType() != void.class) {
+                    throw new AssertionError(sign.getSimpleName() + ".clearEntitySignData must be public void");
+                }
+                if (!SignCounterTransfer.isDirectCleanupSign(sign)) {
+                    throw new AssertionError(sign.getSimpleName() + " must be in SignCounterTransfer.isDirectCleanupSign");
+                }
+            }
+            for (Class<?> sign : new Class<?>[]{JillSignItem.class, InkShadowSignItem.class, LukaSignItem.class}) {
+                Method m = sign.getDeclaredMethod("actorLockTicks", living);
+                if (m.getReturnType() != int.class) {
+                    throw new AssertionError(sign.getSimpleName() + ".actorLockTicks return type mismatch");
+                }
+            }
+
+            // Nardis + TemporaryCardUtil
+            assertStaticMethod(NardisSignItem.class, "isEquipped", boolean.class, living);
+            assertStaticMethod(NardisSignItem.class, "activateForEntity", boolean.class, living, stack);
+            assertStaticMethod(com.merlinkitsune.astral_dice.item.card.TemporaryCardUtil.class, "hasPrivilege", boolean.class, living);
+            assertStaticMethod(com.merlinkitsune.astral_dice.item.card.TemporaryCardUtil.class, "isUsableByActor", boolean.class, living, stack);
+            assertStaticMethod(com.merlinkitsune.astral_dice.item.card.TemporaryCardUtil.class, "tickEntity", void.class, living);
+            assertStaticMethod(com.merlinkitsune.astral_dice.item.card.TemporaryCardUtil.class, "onEntityDiceEquipped", void.class, living);
+            assertStaticMethod(com.merlinkitsune.astral_dice.target.PlayerLikeTargets.class, "freeSlots", int.class, living);
+
+            // Jill + Al + Ema
+            assertStaticMethod(JillSignItem.class, "canApplyMixForEntity", boolean.class, living, living, list);
+            assertStaticMethod(JillSignItem.class, "applyMixForEntity", boolean.class, living, living, list);
+            assertStaticMethod(JillSignItem.class, "isSwiftnessEnabled", boolean.class, living);
+            assertStaticMethod(AlSignItem.class, "canApplyGiftForEntity", boolean.class, living, living, list);
+            assertStaticMethod(AlSignItem.class, "applyGiftForEntity", boolean.class, living, living, list);
+            assertStaticMethod(AlSignItem.class, "isEquipped", boolean.class, living);
+            assertStaticMethod(EmaSignItem.class, "isEquipped", boolean.class, living);
+            assertStaticMethod(EmaSignItem.class, "canTarget", boolean.class, living, living);
+            assertStaticMethod(EmaSignItem.class, "giveGiftForEntity", boolean.class, living, living, stack);
+            assertStaticMethod(com.merlinkitsune.astral_dice.shop.ShopCardChoiceMenu.class, "canOfferChoices", boolean.class, living);
+            assertStaticMethod(com.merlinkitsune.astral_dice.shop.ShopCardChoiceMenu.class, "rollChoices", list, living);
+            assertStaticMethod(com.merlinkitsune.astral_dice.shop.CardShopShelf.class, "currentStarLevel", int.class, living);
+
+            // InkShadow
+            assertStaticMethod(InkShadowSignItem.class, "isEquipped", boolean.class, player);
+            assertStaticMethod(InkShadowSignItem.class, "isEquipped", boolean.class, living);
+            assertStaticMethod(InkShadowSignManager.class, "pendingRemainingTicks", int.class, living);
+            assertStaticMethod(InkShadowSignManager.class, "canPlaceEndPortal", boolean.class, living);
+            assertStaticMethod(InkShadowSignManager.class, "placeStartForEntity", boolean.class, serverLevel, living, blockPos);
+            assertStaticMethod(InkShadowSignManager.class, "placeEndForEntity", boolean.class, serverLevel, living, blockPos);
+            assertStaticMethod(InkShadowSignManager.class, "tickEntity", void.class, living);
+            assertStaticMethod(InkShadowSignManager.class, "hasPending", boolean.class, living);
+            assertStaticMethod(InkShadowSignManager.class, "voidPortal", void.class, living);
+
+            // Luka + AbstractMotorcycle
+            assertStaticMethod(LukaRide.class, "canStartOnLand", boolean.class, living);
+            assertStaticMethod(LukaRide.class, "canPlaceBike", boolean.class, living);
+            assertStaticMethod(LukaRide.class, "start", boolean.class, living, stack);
+            assertStaticMethod(LukaRide.class, "isRiding", boolean.class, living);
+            assertStaticMethod(LukaRide.class, "remainingTicks", int.class, living);
+            assertStaticMethod(LukaRide.class, "cancel", void.class, living);
+            assertStaticMethod(LukaRide.class, "takeHostileCount", int.class, living);
+            assertStaticMethod(LukaRide.class, "dismiss", void.class, living);
+            assertInstanceMethod(com.merlinkitsune.astral_dice.entity.AbstractMotorcycle.class,
+                    "setAiSteering", void.class, float.class, float.class, long.class);
+            assertInstanceMethod(com.merlinkitsune.astral_dice.entity.AbstractMotorcycle.class,
+                    "getControllingPassenger", living);
+
+            // EntityActionService Batch 3 API methods
+            Class<?> eas = com.merlinkitsune.astral_dice.apiimpl.EntityActionService.class;
+            Class<?> target = com.merlinkitsune.starengine.api.astral.EntityActions.Target.class;
+            Class<?> result = com.merlinkitsune.starengine.api.astral.EntityActions.Result.class;
+            assertInstanceMethod(eas, "cardRequirement", java.util.Optional.class, stack);
+            assertInstanceMethod(eas, "previewSignWithCards", result, living, stack, target, list);
+            assertInstanceMethod(eas, "activateSignWithCards", result, living, stack, target, list);
+            assertInstanceMethod(eas, "requiresSignChoice", boolean.class, stack);
+            assertInstanceMethod(eas, "previewSignChoice", result, living, stack, target);
+            assertInstanceMethod(eas, "offerSignChoice", java.util.Optional.class, living, stack, target);
+            assertInstanceMethod(eas, "chooseSignOption", result, living, long.class, int.class);
+            assertInstanceMethod(eas, "cancelSignChoice", boolean.class, living, long.class);
+            assertInstanceMethod(eas, "hasPendingSign", boolean.class, living);
+            assertInstanceMethod(eas, "cancelPendingSign", boolean.class, living);
+            assertInstanceMethod(eas, "isRidingSignMount", boolean.class, living);
+            assertInstanceMethod(eas, "steerSignMount", boolean.class, living, float.class, float.class);
+            assertInstanceMethod(eas, "dismountSignMount", boolean.class, living);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("Batch 3 entity sign contract missing", e);
+        }
+    }
+
+    private static void verifyBatch3Behavior() {
+        // 1. SignChoiceSessions.Store anti-reroll, target mismatch rejection, expiry, token consumption & cancel.
+        var store = new SignChoiceSessions.Store<String>();
+        UUID actor = UUID.randomUUID();
+        UUID targetA = UUID.randomUUID();
+        UUID targetB = UUID.randomUUID();
+        AtomicInteger rolls = new AtomicInteger();
+        var first = store.offer(actor, "astral_dice:ema_sign", targetA, 100L, 3, () -> {
+            rolls.incrementAndGet();
+            return java.util.List.of("card_a", "card_b", "card_c");
+        }).orElseThrow(() -> new AssertionError("Initial choice offer failed"));
+        if (rolls.get() != 1 || first.expiresAt() != 100L + SignChoiceSessions.TIMEOUT_TICKS) {
+            throw new AssertionError("Initial choice offer metadata wrong");
+        }
+        // Same sign & same target before expiry returns identical offer without re-rolling.
+        var replay = store.offer(actor, "astral_dice:ema_sign", targetA, 250L, 3, () -> {
+            rolls.incrementAndGet();
+            return java.util.List.of("card_x", "card_y", "card_z");
+        }).orElseThrow(() -> new AssertionError("Anti-reroll replay failed"));
+        if (rolls.get() != 1 || replay.token() != first.token() || !replay.options().equals(first.options())) {
+            throw new AssertionError("Anti-reroll re-rolled or mutated existing choice offer");
+        }
+        // Switching target while unexpired is rejected (and preview detects conflicting session).
+        if (!store.hasConflictingOffer(actor, "astral_dice:ema_sign", targetB, 250L)
+                || store.hasConflictingOffer(actor, "astral_dice:ema_sign", targetA, 250L)
+                || store.hasConflictingOffer(actor, "astral_dice:ema_sign", targetB, first.expiresAt())) {
+            throw new AssertionError("Choice session conflicting-offer predicate broken");
+        }
+        if (store.offer(actor, "astral_dice:ema_sign", targetB, 250L, 3, () -> {
+            rolls.incrementAndGet();
+            return java.util.List.of("card_x", "card_y", "card_z");
+        }).isPresent() || rolls.get() != 1) {
+            throw new AssertionError("Unexpired session allowed switching target/rerolling");
+        }
+        // Wrong token rejected; valid token peekable before expiry, rejected at/after expiry.
+        if (store.peekValid(actor, first.token() + 99, 250L).isPresent()
+                || store.peekValid(actor, first.token(), 250L).isEmpty()
+                || store.peekValid(actor, first.token(), first.expiresAt()).isPresent()) {
+            throw new AssertionError("Choice session peek/expiry check broken");
+        }
+        // Fresh roll succeeds after expiry and can be removed by token once only.
+        var second = store.offer(actor, "astral_dice:ema_sign", targetB, first.expiresAt() + 1L, 3, () -> {
+            rolls.incrementAndGet();
+            return java.util.List.of("card_1", "card_2", "card_3");
+        }).orElseThrow(() -> new AssertionError("Post-expiry offer failed"));
+        if (rolls.get() != 2 || second.token() == first.token()
+                || store.removeIfToken(actor, first.token()).isPresent()
+                || store.removeIfToken(actor, second.token()).isEmpty()
+                || store.removeIfToken(actor, second.token()).isPresent()) {
+            throw new AssertionError("Choice session token consumption broken");
+        }
+        // Cancel validates token and expiry.
+        var third = store.offer(actor, "astral_dice:ema_sign", targetA, 2000L, 3,
+                () -> java.util.List.of("c1", "c2", "c3")).orElseThrow();
+        if (store.cancel(actor, third.token() + 1, 2010L)
+                || !store.cancel(actor, third.token(), 2010L)
+                || store.cancel(actor, third.token(), 2010L)) {
+            throw new AssertionError("Choice session cancel semantics broken");
+        }
+        // clearAll wipes active sessions across server stop / world switch.
+        var fourth = store.offer(actor, "astral_dice:ema_sign", targetA, 2100L, 3,
+                () -> java.util.List.of("d1", "d2", "d3")).orElseThrow();
+        store.clearAll();
+        if (store.peekValid(actor, fourth.token(), 2110L).isPresent()
+                || store.hasConflictingOffer(actor, "astral_dice:ema_sign", targetB, 2110L)) {
+            throw new AssertionError("Choice session clearAll failed to clear active sessions");
+        }
+
+        // 2. Ema extra effect-card play bonus grants +1 at most once per round (never stacks per card).
+        if (com.merlinkitsune.astral_dice.item.card.ActorCardRound.nextEmaCycleBonus(0, false) != 0
+                || com.merlinkitsune.astral_dice.item.card.ActorCardRound.nextEmaCycleBonus(0, true) != 1
+                || com.merlinkitsune.astral_dice.item.card.ActorCardRound.nextEmaCycleBonus(1, true) != 1
+                || com.merlinkitsune.astral_dice.item.card.ActorCardRound.nextEmaCycleBonus(1, false) != 1) {
+            throw new AssertionError("ActorCardRound.nextEmaCycleBonus stacked beyond once-per-round cap");
+        }
+
+        // 2. Luka cooldown reduction from stored lock value and hostile hits.
+        long baseCd = 3600L;
+        long stored = -(baseCd + 1L);
+        if (ActorSigns.lukaCooldownAfterHits(stored, 0) != 3600L
+                || ActorSigns.lukaCooldownAfterHits(stored, 3) != LukaSkill.cooldownTicks(3600L, 3)
+                || ActorSigns.lukaCooldownAfterHits(stored, 10) != 0L
+                || ActorSigns.lukaCooldownAfterHits(stored, 15) != 0L
+                || ActorSigns.lukaCooldownAfterHits(100L, 2) != 0L) {
+            throw new AssertionError("ActorSigns.lukaCooldownAfterHits broken");
+        }
+
+        // 3. EntityActionService.fitsCardCounts identity-duplicate stack count verification.
+        Object stackTwo = new Object();
+        Object stackOne = new Object();
+        java.util.function.ToIntFunction<Object> counts = s -> s == stackTwo ? 2 : s == stackOne ? 1 : 0;
+        if (!com.merlinkitsune.astral_dice.apiimpl.EntityActionService.fitsCardCounts(
+                        3, 3, java.util.List.of(stackTwo, stackTwo, stackOne), counts)
+                || com.merlinkitsune.astral_dice.apiimpl.EntityActionService.fitsCardCounts(
+                        3, 3, java.util.List.of(stackTwo, stackTwo, stackTwo), counts)
+                || com.merlinkitsune.astral_dice.apiimpl.EntityActionService.fitsCardCounts(
+                        3, 3, java.util.List.of(stackOne, stackOne, stackTwo), counts)
+                || com.merlinkitsune.astral_dice.apiimpl.EntityActionService.fitsCardCounts(
+                        1, 3, java.util.List.of(), counts)
+                || !com.merlinkitsune.astral_dice.apiimpl.EntityActionService.fitsCardCounts(
+                        1, 3, java.util.List.of(stackOne), counts)
+                || com.merlinkitsune.astral_dice.apiimpl.EntityActionService.fitsCardCounts(
+                        1, 3, java.util.List.of(stackTwo, stackTwo, stackOne, stackOne), counts)) {
+            throw new AssertionError("EntityActionService.fitsCardCounts identity-duplicate validation broken");
         }
     }
 }
