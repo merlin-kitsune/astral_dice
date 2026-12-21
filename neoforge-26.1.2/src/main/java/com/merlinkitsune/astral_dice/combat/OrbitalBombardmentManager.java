@@ -115,11 +115,15 @@ public final class OrbitalBombardmentManager {
      */
     public static void schedule(ServerPlayer caster, LivingEntity primaryTarget,
                                 int totalStrikes, float perStrikeDamage, boolean precision) {
-        if (caster == null || primaryTarget == null || caster.level().isClientSide()) return;
+        schedule((LivingEntity) caster, primaryTarget, totalStrikes, perStrikeDamage, precision);
+    }
+
+    public static void schedule(LivingEntity caster, LivingEntity primaryTarget,
+                                int totalStrikes, float perStrikeDamage, boolean precision) {
+        if (caster == null || primaryTarget == null || !(caster.level() instanceof ServerLevel serverLevel)) return;
         if (primaryTarget.isRemoved() || !primaryTarget.isAlive()) return;
         if (totalStrikes <= 0) return;
-        // 26.1.2 平台差异:ServerPlayer#serverLevel() 已删;ServerPlayer#level() 的返回类型即 ServerLevel
-        JOBS.add(new Job(caster.level(), caster, primaryTarget,
+        JOBS.add(new Job(serverLevel, caster, primaryTarget,
                 totalStrikes, perStrikeDamage, precision));
     }
 
@@ -212,7 +216,9 @@ public final class OrbitalBombardmentManager {
      */
     private static LivingEntity pickTarget(Job job) {
         List<LivingEntity> candidates = RadiusTargets.find(job.level, LivingEntity.class, job.primary.position(),
-                RADIUS, e -> e != job.caster && e.isAlive() && !e.isRemoved() && PartyRelations.isHostileTo(job.caster, e));
+                RADIUS, e -> e != job.caster && e.isAlive() && !e.isRemoved() && PartyRelations.isHostileTo(job.caster, e)
+                        && (job.caster instanceof net.minecraft.world.entity.player.Player
+                                || com.merlinkitsune.astral_dice.apiimpl.ActorTargets.mayDamage(job.caster, e)));
         if (candidates.isEmpty()) return null;
 
         // 高威胁偏好：精英/Boss 与高血量获得更高权重，但低威胁仍保留 1 的基准权重（低概率被选中）
@@ -249,6 +255,10 @@ public final class OrbitalBombardmentManager {
     }
 
     private static void impact(Job job, LivingEntity target, Vec3 center) {
+        if (!(job.caster instanceof net.minecraft.world.entity.player.Player)
+                && !com.merlinkitsune.astral_dice.apiimpl.ActorTargets.mayDamage(job.caster, target)) {
+            return;
+        }
         job.falling.cue.impact(target, center);
         SoundPlayback.playAt(job.level, center.x, center.y, center.z,
                 ModSounds.MEGAS_BLAST.get());
@@ -300,7 +310,7 @@ public final class OrbitalBombardmentManager {
 
     private static final class Job {
         final ServerLevel level;
-        final ServerPlayer caster;
+        final LivingEntity caster;
         final LivingEntity primary;
         final int totalStrikes;
         final float perStrikeDamage;
@@ -316,7 +326,7 @@ public final class OrbitalBombardmentManager {
         long strikeStartAt = 0L;
         FallState falling = null;
 
-        Job(ServerLevel level, ServerPlayer caster, LivingEntity primary,
+        Job(ServerLevel level, LivingEntity caster, LivingEntity primary,
             int totalStrikes, float perStrikeDamage, boolean precision) {
             this.level = level;
             this.caster = caster;

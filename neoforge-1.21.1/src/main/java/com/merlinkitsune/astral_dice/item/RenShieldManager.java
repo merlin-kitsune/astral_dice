@@ -18,6 +18,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -25,12 +26,16 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Set;
+import java.util.WeakHashMap;
 import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
 
 /**
@@ -76,23 +81,43 @@ public final class RenShieldManager {
     public static final int PASSIVE_INTERVAL_TICKS = 20 * 60 * 5;
     /** 被动/刷新类检查的间隔(tick) */
     private static final int SLOW_INTERVAL_TICKS = 20;
+    private static final Set<LivingEntity> ACTIVE_ENTITY_SHIELDS = Collections.newSetFromMap(new WeakHashMap<>());
 
     private RenShieldManager() {
     }
 
+    public static void trackEntity(LivingEntity entity) {
+        if (entity != null && !(entity instanceof Player) && !entity.level().isClientSide()
+                && ACTIVE_ENTITY_SHIELDS.add(entity) && isShielded(entity)) {
+            broadcastShieldStates(entity);
+        }
+    }
+
     /** 玩家当前是否持有鼠鼠护盾(效果实例是唯一真值) */
     public static boolean isShielded(Player player) {
-        return player != null && player.hasEffect(ModEffects.REN_SHIELD);
+        return isShielded((LivingEntity) player);
+    }
+
+    public static boolean isShielded(LivingEntity holder) {
+        return holder != null && holder.hasEffect(ModEffects.REN_SHIELD);
     }
 
     /** 护盾发放后独立结算，普通吸收不参与护盾额度。 */
     public static float remainingShieldAbsorption(Player player) {
-        if (!isShielded(player)) return 0.0F;
-        return RenShieldHealth.remaining(player);
+        return remainingShieldAbsorption((LivingEntity) player);
+    }
+
+    public static float remainingShieldAbsorption(LivingEntity holder) {
+        if (!isShielded(holder)) return 0.0F;
+        return RenShieldHealth.remaining(holder);
     }
 
     public static void grantShield(Player player) {
-        grantShield(player, true);
+        grantShield((LivingEntity) player, true);
+    }
+
+    public static void grantShield(LivingEntity target) {
+        grantShield(target, true);
     }
 
     /**
@@ -102,38 +127,54 @@ public final class RenShieldManager {
      *               故由调用方决定,避免同 tick 两条 actionbar 互相覆盖)
      */
     public static void grantShield(Player player, boolean notify) {
-        grantShield(player, player, notify);
+        grantShield((LivingEntity) player, (LivingEntity) player, notify);
+    }
+
+    public static void grantShield(LivingEntity target, boolean notify) {
+        grantShield(target, target, notify);
     }
 
     public static void grantShield(Player player, Player caster, boolean notify) {
-        if (!CurioSlotUtil.hasDiceEquipped(caster)) return;
-        if (player == null || player.level().isClientSide() || !player.isAlive()) return;
-        SignDiceState.reconcile(caster, true);
-        boolean already = isShielded(player);
-        float ordinary = RenShieldHealth.ordinary(player);
-        ModAttachments.setRenShieldCaster(player, Optional.of(caster.getUUID()));
+        grantShield((LivingEntity) player, (LivingEntity) caster, notify);
+    }
+
+    public static void grantShield(LivingEntity target, LivingEntity caster, boolean notify) {
+        if (caster == null || !CurioSlotUtil.hasDiceEquipped(caster)) return;
+        if (target == null || target.level().isClientSide() || !target.isAlive()) return;
+        if (caster instanceof Player playerCaster) SignDiceState.reconcile(playerCaster, true);
+        boolean already = isShielded(target);
+        float ordinary = RenShieldHealth.ordinary(target);
 
         // 顺序要紧:先施加护盾效果(1.21.1 由它提供 +6 的 MAX_ABSORPTION 上限),再写吸收值
         // —— 否则 1.21.1 的 setAbsorptionAmount 会把 10 钳回 0(属性基础值为 0)。
         // 六参构造 = (效果, 时长, 等级, ambient, visible, showIcon) ⇒ 关粒子、**保留 HUD 图标**(模组强制口径)
         MobEffectInstance shield = shieldInstance();
-        player.addEffect(shield);
-        RenShieldHealth.refill(player, ordinary);
+        target.addEffect(shield);
+        if (!isShielded(target)) return;
+        ModAttachments.setRenShieldCaster(target, Optional.of(caster.getUUID()));
+        RenShieldHealth.refill(target, ordinary);
         // 显式记一次计时守卫的结束刻(守卫按 max 取,延长语义不受影响)
-        EffectTimerGuard.record(player, shield);
+        if (target instanceof Player playerTarget) {
+            EffectTimerGuard.record(playerTarget, shield);
+        }
 
-        applyOrRefreshResistance(player, true);
+        applyOrRefreshResistance(target, true);
 
-        CounterStateManager.grant(player, 1);
-        ModAttachments.setRenShieldLastSeenTick(player, player.level().getGameTime());
+        if (target instanceof Player playerTarget) {
+            CounterStateManager.grant(playerTarget, 1);
+        } else {
+            CounterStateManager.grantEntity(target, 1);
+            ACTIVE_ENTITY_SHIELDS.add(target);
+        }
+        ModAttachments.setRenShieldLastSeenTick(target, target.level().getGameTime());
 
-        if (notify) {
-            notifyShieldGained(player);
+        if (notify && target instanceof Player playerTarget) {
+            notifyShieldGained(playerTarget);
         }
         // 护盾状态变化 ⇒ 广播可见性（原版不同步 mob effect 给他人，见 broadcastShieldStates）
-        broadcastShieldStates(player);
-        LOGGER.debug("[Astral Dice][RenShield] granted player={} absorb={} ordinary={} already={} notify={}",
-                player.getName().getString(), player.getAbsorptionAmount(), ordinary, already, notify);
+        broadcastShieldStates(target);
+        LOGGER.debug("[Astral Dice][RenShield] granted target={} absorb={} ordinary={} already={} notify={}",
+                target.getName().getString(), target.getAbsorptionAmount(), ordinary, already, notify);
     }
 
     /** 给获得者发 actionbar「鼠鼠护盾已生效」(主动技能对他人施放时由动作单独调用) */
@@ -147,31 +188,37 @@ public final class RenShieldManager {
      * @param reason 仅用于日志(吸收打空 / 效果缺失清理等)
      */
     public static void voidShield(Player player, String reason) {
-        if (player == null || player.level().isClientSide()) return;
-        float before = player.getAbsorptionAmount();
-        RenShieldHealth.release(player);
-        if (player.hasEffect(ModEffects.REN_SHIELD)) {
-            ModEffectRemoval.remove(player, ModEffects.REN_SHIELD);
+        voidShield((LivingEntity) player, reason);
+    }
+
+    public static void voidShield(LivingEntity holder, String reason) {
+        if (holder == null || holder.level().isClientSide()) return;
+        float before = holder.getAbsorptionAmount();
+        RenShieldHealth.release(holder);
+        if (holder.hasEffect(ModEffects.REN_SHIELD)) {
+            ModEffectRemoval.remove(holder, ModEffects.REN_SHIELD);
         }
         // 1.21.1:护盾效果移除后 MAX_ABSORPTION 回落,再钳一次避免留下无来源的隐形黄心
         // (1.20.1 的 setter 只把负值钳到 0,这一行在两线都是安全空操作)
-        player.setAbsorptionAmount(player.getAbsorptionAmount());
-        removeOwnResistance(player);
-        ModAttachments.setRenShieldCaster(player, Optional.empty());
+        holder.setAbsorptionAmount(holder.getAbsorptionAmount());
+        removeOwnResistance(holder);
+        ModAttachments.setRenShieldCaster(holder, Optional.empty());
+        if (!(holder instanceof Player)) ACTIVE_ENTITY_SHIELDS.remove(holder);
         // 护盾清空 ⇒ 广播可见性（首次清空后才需要，重复广播同一状态幂等）
-        broadcastShieldStates(player);
-        LOGGER.debug("[Astral Dice][RenShield] voided player={} reason={} absorb={} -> {}",
-                player.getName().getString(), reason, before, player.getAbsorptionAmount());
+        broadcastShieldStates(holder);
+        LOGGER.debug("[Astral Dice][RenShield] voided holder={} reason={} absorb={} -> {}",
+                holder.getName().getString(), reason, before, holder.getAbsorptionAmount());
     }
 
     /** 效果已经消失时只收回未消耗的护盾，保留其他吸收。 */
-    private static void cleanupStale(Player player) {
-        removeOwnResistance(player);
-        RenShieldHealth.release(player);
-        ModAttachments.setRenShieldCaster(player, Optional.empty());
+    private static void cleanupStale(LivingEntity holder) {
+        removeOwnResistance(holder);
+        RenShieldHealth.release(holder);
+        ModAttachments.setRenShieldCaster(holder, Optional.empty());
+        if (!(holder instanceof Player)) ACTIVE_ENTITY_SHIELDS.remove(holder);
         // 效果被外部路径移除（/effect clear、牛奶、死亡等）时**不会**经过 voidShield
         // ⇒ 客户端镜像会残留「他有护盾」，故这里必须补一次广播。
-        broadcastShieldStates(player);
+        broadcastShieldStates(holder);
     }
 
     /**
@@ -189,9 +236,9 @@ public final class RenShieldManager {
      * 玩家 ⇒ 无需按维度/追踪范围裁剪；而按追踪范围裁剪反而会在「登录时目标在视野外」漏发。
      * 开销可忽略：本方法只在护盾授予/清空/清理时调用（低频），列表长度 = 当前持有者人数。
      */
-    private static void broadcastShieldStates(Player trigger) {
-        if (!(trigger instanceof ServerPlayer player)) return;
-        MinecraftServer server = player.level().getServer();
+    private static void broadcastShieldStates(LivingEntity trigger) {
+        if (trigger == null || trigger.level().isClientSide()) return;
+        MinecraftServer server = trigger.level().getServer();
         if (server == null) return;
         PacketDistributor.sendToAllPlayers(collectShieldedPayload(server));
     }
@@ -202,6 +249,11 @@ public final class RenShieldManager {
         for (ServerPlayer other : server.getPlayerList().getPlayers()) {
             if (isShielded(other)) {
                 ids.add(other.getId());
+            }
+        }
+        for (LivingEntity entity : List.copyOf(ACTIVE_ENTITY_SHIELDS)) {
+            if (entity != null && !entity.isRemoved() && entity.isAlive() && isShielded(entity)) {
+                ids.add(entity.getId());
             }
         }
         return new RenShieldStatePayload(List.copyOf(ids));
@@ -224,6 +276,67 @@ public final class RenShieldManager {
     @SubscribeEvent
     public static void onPlayerTick(PlayerTickEvent.Post event) {
         tick(event.getEntity());
+    }
+
+    @SubscribeEvent
+    public static void onServerTick(ServerTickEvent.Post event) {
+        if (ACTIVE_ENTITY_SHIELDS.isEmpty()) return;
+        boolean pruned = false;
+        for (LivingEntity entity : List.copyOf(ACTIVE_ENTITY_SHIELDS)) {
+            if (entity == null || entity.isRemoved() || !entity.isAlive()) {
+                ACTIVE_ENTITY_SHIELDS.remove(entity);
+                pruned = true;
+                continue;
+            }
+            tickEntityShield(entity);
+        }
+        if (pruned && event.getServer() != null) {
+            PacketDistributor.sendToAllPlayers(collectShieldedPayload(event.getServer()));
+        }
+    }
+
+    public static void tickPassive(LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide() || holder instanceof Player) return;
+        if (holder.isSpectator() || !holder.isAlive()) return;
+        if (isShielded(holder)) {
+            trackEntity(holder);
+            return;
+        }
+        if (holder.tickCount % SLOW_INTERVAL_TICKS != 0) return;
+        if (!RenSignItem.isEquipped(holder)) return;
+        long now = holder.level().getGameTime();
+        long last = ModAttachments.getRenShieldLastSeenTick(holder);
+        if (last <= 0L) {
+            ModAttachments.setRenShieldLastSeenTick(holder, now);
+            return;
+        }
+        int waitTicks = SignSkillUpgrade.REN_SHIELD_WAIT_TICKS.value(holder, PASSIVE_INTERVAL_TICKS);
+        if (now - last < waitTicks) return;
+        ModAttachments.setRenShieldLastSeenTick(holder, now);
+        RenSignItem.onPassiveTriggered(holder);
+    }
+
+    private static void tickEntityShield(LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide()) return;
+        CounterStateManager.reconcile(holder);
+        if (isShielded(holder)) {
+            if (RenShieldHealth.remaining(holder) <= 0.0F) {
+                voidShield(holder, "absorption_empty");
+                return;
+            }
+            if (holder.tickCount % SLOW_INTERVAL_TICKS != 0) return;
+            ModAttachments.setRenShieldLastSeenTick(holder, holder.level().getGameTime());
+            refreshShieldEffects(holder);
+            return;
+        }
+        if (ModAttachments.isRenShieldOwnResistance(holder)
+                || ModAttachments.getRenShieldCaster(holder).isPresent()
+                || ModAttachments.getRenShieldHealth(holder) > 0.0F
+                || ModAttachments.getRenShieldBaselineAbsorption(holder) != 0.0F) {
+            cleanupStale(holder);
+        } else if (ACTIVE_ENTITY_SHIELDS.remove(holder)) {
+            broadcastShieldStates(holder);
+        }
     }
 
     /** 每 tick 维护(服务端) */
@@ -263,19 +376,20 @@ public final class RenShieldManager {
         }
         int waitTicks = SignSkillUpgrade.REN_SHIELD_WAIT_TICKS.value(player, PASSIVE_INTERVAL_TICKS);
         if (now - last < waitTicks) return;
+        ModAttachments.setRenShieldLastSeenTick(player, now);
         // 被动与主动口径一致 = 1 张随机卡牌 + 鼠鼠护盾
         RenSignItem.onPassiveTriggered(player);
     }
 
     /** 护盾存续期间维持护盾/抗性时长(剩余低于阈值时延长回满) */
-    private static void refreshShieldEffects(Player player) {
-        MobEffectInstance shield = player.getEffect(ModEffects.REN_SHIELD);
+    private static void refreshShieldEffects(LivingEntity holder) {
+        MobEffectInstance shield = holder.getEffect(ModEffects.REN_SHIELD);
         if (shield != null && shield.getDuration() <= SHIELD_REFRESH_THRESHOLD_TICKS) {
             MobEffectInstance extended = shieldInstance();
-            player.addEffect(extended);
-            EffectTimerGuard.record(player, extended);
+            holder.addEffect(extended);
+            if (holder instanceof Player player) EffectTimerGuard.record(player, extended);
         }
-        applyOrRefreshResistance(player, false);
+        applyOrRefreshResistance(holder, false);
     }
 
     private static MobEffectInstance shieldInstance() {
@@ -295,42 +409,43 @@ public final class RenShieldManager {
      *
      * @param force 护盾刚获得时无条件检查一次(与 refresh 共用)
      */
-    private static void applyOrRefreshResistance(Player player, boolean force) {
-        MobEffectInstance resistance = player.getEffect(MobEffects.DAMAGE_RESISTANCE);
+    private static void applyOrRefreshResistance(LivingEntity holder, boolean force) {
+        MobEffectInstance resistance = holder.getEffect(MobEffects.DAMAGE_RESISTANCE);
         if (resistance == null) {
-            PlayerEffectProtection.apply(player, new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE,
+            PlayerEffectProtection.apply(holder, new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE,
                     RESISTANCE_DURATION_TICKS, 0, false, false, false));
-            ModAttachments.setRenShieldOwnResistance(player, true);
+            ModAttachments.setRenShieldOwnResistance(holder, true);
             return;
         }
         if (force) return;
-        if (ModAttachments.isRenShieldOwnResistance(player)
+        if (ModAttachments.isRenShieldOwnResistance(holder)
                 && resistance.getDuration() <= RESISTANCE_REFRESH_THRESHOLD_TICKS) {
-            PlayerEffectProtection.apply(player, new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE,
+            PlayerEffectProtection.apply(holder, new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE,
                     RESISTANCE_DURATION_TICKS, 0, false, false, false));
         }
     }
 
     /** 只移除「我们施加的那份」抗性提升(放大器 0 且带我方标记),玩家的药水/更高等级一律保留 */
-    private static void removeOwnResistance(Player player) {
-        if (!ModAttachments.isRenShieldOwnResistance(player)) return;
-        MobEffectInstance resistance = player.getEffect(MobEffects.DAMAGE_RESISTANCE);
+    private static void removeOwnResistance(LivingEntity holder) {
+        if (!ModAttachments.isRenShieldOwnResistance(holder)) return;
+        MobEffectInstance resistance = holder.getEffect(MobEffects.DAMAGE_RESISTANCE);
         if (resistance != null && resistance.getAmplifier() == 0) {
-            PlayerEffectProtection.removeNow(player, MobEffects.DAMAGE_RESISTANCE);
+            PlayerEffectProtection.removeNow(holder, MobEffects.DAMAGE_RESISTANCE);
         }
-        ModAttachments.setRenShieldOwnResistance(player, false);
+        ModAttachments.setRenShieldOwnResistance(holder, false);
     }
 
-    /** 最终伤害仅扣护盾剩余生命，超额部分不消耗普通吸收。实际抵扣由玩家受击桥记录。 */
+    /** 最终伤害仅扣护盾剩余生命，超额部分不消耗普通吸收。实际抵扣由受击桥记录。 */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onRenShieldAbsorb(LivingDamageEvent.Pre event) {
-        if (!(event.getEntity() instanceof Player player)) return;
-        if (player.level().isClientSide()) return;
-        float remaining = remainingShieldAbsorption(player);
+        LivingEntity target = event.getEntity();
+        if (target == null || target.level().isClientSide()) return;
+        float remaining = remainingShieldAbsorption(target);
         if (remaining <= 0.0F) return;
+        if (!(target instanceof Player)) trackEntity(target);
         float damage = event.getNewDamage();
         if (damage <= remaining) return;
-        var hit = DamageRuleRegistry.currentHit(event.getSource(), player);
+        var hit = DamageRuleRegistry.currentHit(event.getSource(), target);
         if (hit != null && remaining <= 2) hit.goals().shieldBreak = true;
         event.setNewDamage(remaining);
     }

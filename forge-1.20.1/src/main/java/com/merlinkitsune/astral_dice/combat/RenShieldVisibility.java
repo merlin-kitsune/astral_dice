@@ -55,6 +55,10 @@ public final class RenShieldVisibility {
         return SHIELDED.contains(entityId);
     }
 
+    public static java.util.List<Integer> snapshot() {
+        return java.util.List.copyOf(SHIELDED);
+    }
+
     /** 断开连接 / 切换服务器时清空（entityId 只在单个服务端会话内唯一） */
     public static void clear() {
         SHIELDED.clear();

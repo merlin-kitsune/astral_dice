@@ -74,6 +74,7 @@ public final class ChipDamageHandler {
         if (entity.level().isClientSide()) return;
         if (!(entity instanceof Player player)) {
             try {
+                if (RenShieldManager.remainingShieldAbsorption(entity) > 0.0F) return;
                 // 圣剑守护对经 DiceCombatParticipants 注册的非玩家生物同样生效(如骰战女仆)
                 if (com.merlinkitsune.astral_dice.combat.DiceCombatParticipants.isParticipant(entity)
                         && DamageRuleRegistry.allowsBuiltinReduction(event.getSource())) {

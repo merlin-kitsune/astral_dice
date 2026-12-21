@@ -510,7 +510,7 @@ public class DiceCombatEvents {
 
         // 攻击其他目标只恢复索敌，隐匿的数值增益保留至到期。
         if (!target.level().isClientSide()
-                && source.getEntity() instanceof Player concealBreaker
+                && source.getEntity() instanceof LivingEntity concealBreaker
                 && concealBreaker != target) {
             com.merlinkitsune.astral_dice.effect.ConcealmentEffect.breakOnAttack(concealBreaker);
         }
@@ -1476,13 +1476,14 @@ public class DiceCombatEvents {
             event.setCanceled(true);
             return;
         }
-        if (!(newTarget instanceof Player player)) return;
-        if (player.level().isClientSide()) return;
         // 尚未攻击时，隐匿阻止生物索敌。
-        if (com.merlinkitsune.astral_dice.effect.ConcealmentEffect.blocksMobTargeting(player)) {
+        if (newTarget != null && !newTarget.level().isClientSide()
+                && com.merlinkitsune.astral_dice.effect.ConcealmentEffect.blocksMobTargeting(newTarget)) {
             event.setCanceled(true);
             return;
         }
+        if (!(newTarget instanceof Player player)) return;
+        if (player.level().isClientSide()) return;
         if (!player.hasEffect(ModEffects.DICE_BLESSING.get())) return;
         var curios = CuriosCompat.getCuriosInventory(player);
         if (curios.isEmpty()) return;

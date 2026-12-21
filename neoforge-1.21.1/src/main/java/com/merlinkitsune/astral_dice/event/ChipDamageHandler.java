@@ -72,6 +72,7 @@ public final class ChipDamageHandler {
         if (entity.level().isClientSide()) return;
         // 石中剑-精良:非玩家骰战参与者(如车万女仆)同样享受「圣剑守护」的固定 -2
         if (!(entity instanceof Player)) {
+            if (RenShieldManager.remainingShieldAbsorption(entity) > 0.0F) return;
             if (com.merlinkitsune.astral_dice.combat.DiceCombatParticipants.isParticipant(entity)
                     && DamageRuleRegistry.allowsBuiltinReduction(event.getSource())) {
                 float cut = BattleChipItem.snakeReduction(entity);

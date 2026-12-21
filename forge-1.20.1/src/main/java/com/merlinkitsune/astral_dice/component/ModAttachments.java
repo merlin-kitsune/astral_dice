@@ -389,11 +389,19 @@ public class ModAttachments {
             register(AttachedDataKey.builder("ren_shield_counter_charges", Codec.INT, () -> 0).build());
 
     public static Optional<UUID> getRenShieldCaster(net.minecraft.world.entity.player.Player player) {
-        return REN_SHIELD_CASTER.get(player);
+        return getRenShieldCaster((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static Optional<UUID> getRenShieldCaster(net.minecraft.world.entity.LivingEntity holder) {
+        return REN_SHIELD_CASTER.get(holder);
     }
 
     public static void setRenShieldCaster(net.minecraft.world.entity.player.Player player, Optional<UUID> caster) {
-        REN_SHIELD_CASTER.set(player, caster);
+        setRenShieldCaster((net.minecraft.world.entity.LivingEntity) player, caster);
+    }
+
+    public static void setRenShieldCaster(net.minecraft.world.entity.LivingEntity holder, Optional<UUID> caster) {
+        REN_SHIELD_CASTER.set(holder, caster);
     }
 
 
@@ -492,11 +500,19 @@ public class ModAttachments {
     }
 
     public static int getInvestigationStage(net.minecraft.world.entity.player.Player player) {
-        return Math.max(1, Math.min(4, INVESTIGATION_STAGE.get(player)));
+        return getInvestigationStage((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static int getInvestigationStage(net.minecraft.world.entity.LivingEntity holder) {
+        return Math.max(1, Math.min(4, INVESTIGATION_STAGE.get(holder)));
     }
 
     public static void setInvestigationStage(net.minecraft.world.entity.player.Player player, int value) {
-        INVESTIGATION_STAGE.set(player, Math.max(1, Math.min(4, value)));
+        setInvestigationStage((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setInvestigationStage(net.minecraft.world.entity.LivingEntity holder, int value) {
+        INVESTIGATION_STAGE.set(holder, Math.max(1, Math.min(4, value)));
     }
 
     public static int getStarlight(net.minecraft.world.entity.LivingEntity living) {
@@ -1295,11 +1311,19 @@ public class ModAttachments {
     }
 
     public static int getMimiReturnedCardCount(net.minecraft.world.entity.player.Player player) {
-        return MIMI_RETURNED_CARD_COUNT.get(player);
+        return getMimiReturnedCardCount((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static int getMimiReturnedCardCount(net.minecraft.world.entity.LivingEntity holder) {
+        return MIMI_RETURNED_CARD_COUNT.get(holder);
     }
 
     public static void setMimiReturnedCardCount(net.minecraft.world.entity.player.Player player, int value) {
-        MIMI_RETURNED_CARD_COUNT.set(player, Math.max(0, value));
+        setMimiReturnedCardCount((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setMimiReturnedCardCount(net.minecraft.world.entity.LivingEntity holder, int value) {
+        MIMI_RETURNED_CARD_COUNT.set(holder, Math.max(0, value));
     }
 
     public static long getNancyLuEnderPearlImmuneUntil(net.minecraft.world.entity.player.Player player) {
@@ -1860,11 +1884,19 @@ public class ModAttachments {
             register(AttachedDataKey.builder("megas_resupply_next_tick", Codec.LONG, () -> 0L).build());
 
     public static long getMegasResupplyNextTick(net.minecraft.world.entity.player.Player player) {
-        return MEGAS_RESUPPLY_NEXT_TICK.get(player);
+        return getMegasResupplyNextTick((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static long getMegasResupplyNextTick(net.minecraft.world.entity.LivingEntity holder) {
+        return MEGAS_RESUPPLY_NEXT_TICK.get(holder);
     }
 
     public static void setMegasResupplyNextTick(net.minecraft.world.entity.player.Player player, long value) {
-        MEGAS_RESUPPLY_NEXT_TICK.set(player, Math.max(0L, value));
+        setMegasResupplyNextTick((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setMegasResupplyNextTick(net.minecraft.world.entity.LivingEntity holder, long value) {
+        MEGAS_RESUPPLY_NEXT_TICK.set(holder, Math.max(0L, value));
     }
 
     /** synced 键快照发送(登录/重生/切维度时)。 */
@@ -1927,35 +1959,67 @@ public class ModAttachments {
     }
 
     public static long getRenShieldLastSeenTick(net.minecraft.world.entity.player.Player player) {
-        return REN_SHIELD_LAST_SEEN_TICK.get(player);
+        return getRenShieldLastSeenTick((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static long getRenShieldLastSeenTick(net.minecraft.world.entity.LivingEntity holder) {
+        return REN_SHIELD_LAST_SEEN_TICK.get(holder);
     }
 
     public static void setRenShieldLastSeenTick(net.minecraft.world.entity.player.Player player, long value) {
-        REN_SHIELD_LAST_SEEN_TICK.set(player, Math.max(0L, value));
+        setRenShieldLastSeenTick((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setRenShieldLastSeenTick(net.minecraft.world.entity.LivingEntity holder, long value) {
+        REN_SHIELD_LAST_SEEN_TICK.set(holder, Math.max(0L, value));
     }
 
     public static float getRenShieldBaselineAbsorption(net.minecraft.world.entity.player.Player player) {
-        return REN_SHIELD_BASELINE_ABSORPTION.get(player);
+        return getRenShieldBaselineAbsorption((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static float getRenShieldBaselineAbsorption(net.minecraft.world.entity.LivingEntity holder) {
+        return REN_SHIELD_BASELINE_ABSORPTION.get(holder);
     }
 
     public static void setRenShieldBaselineAbsorption(net.minecraft.world.entity.player.Player player, float value) {
-        REN_SHIELD_BASELINE_ABSORPTION.set(player, Math.max(0.0F, value));
+        setRenShieldBaselineAbsorption((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setRenShieldBaselineAbsorption(net.minecraft.world.entity.LivingEntity holder, float value) {
+        REN_SHIELD_BASELINE_ABSORPTION.set(holder, Math.max(0.0F, value));
     }
 
     public static float getRenShieldHealth(net.minecraft.world.entity.player.Player player) {
-        return REN_SHIELD_HEALTH.get(player);
+        return getRenShieldHealth((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static float getRenShieldHealth(net.minecraft.world.entity.LivingEntity holder) {
+        return REN_SHIELD_HEALTH.get(holder);
     }
 
     public static void setRenShieldHealth(net.minecraft.world.entity.player.Player player, float value) {
-        REN_SHIELD_HEALTH.set(player, Math.max(0.0F, value));
+        setRenShieldHealth((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setRenShieldHealth(net.minecraft.world.entity.LivingEntity holder, float value) {
+        REN_SHIELD_HEALTH.set(holder, Math.max(0.0F, value));
     }
 
     public static boolean isRenShieldOwnResistance(net.minecraft.world.entity.player.Player player) {
-        return REN_SHIELD_OWN_RESISTANCE.get(player);
+        return isRenShieldOwnResistance((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static boolean isRenShieldOwnResistance(net.minecraft.world.entity.LivingEntity holder) {
+        return REN_SHIELD_OWN_RESISTANCE.get(holder);
     }
 
     public static void setRenShieldOwnResistance(net.minecraft.world.entity.player.Player player, boolean value) {
-        REN_SHIELD_OWN_RESISTANCE.set(player, value);
+        setRenShieldOwnResistance((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setRenShieldOwnResistance(net.minecraft.world.entity.LivingEntity holder, boolean value) {
+        REN_SHIELD_OWN_RESISTANCE.set(holder, value);
     }
 
     // 登录时合并旧版闪避反击牌的余额。新授予的层数统一写入 REN_COUNTER_CHARGES。

@@ -267,15 +267,13 @@ public final class RenShieldRenderer {
         SubmitNodeCollector collector = event.getSubmitNodeCollector();
         if (collector == null) return;
 
-        List<Player> shielded = new ArrayList<>();
-        for (Player player : mc.level.players()) {
-            // 条件源 = 服务端广播的全量镜像(见类头:原版不同步 mob effect 给他人)
-            if (!RenShieldVisibility.isShielded(player.getId())) continue;
-            // 防拿上一 tick 的已移除实体
-            if (mc.level.getEntity(player.getId()) != player) continue;
-            if (player.distanceToSqr(mc.player) > MAX_DISTANCE * MAX_DISTANCE) continue;
-            if (isFirstPersonSelf(mc, player)) continue;
-            shielded.add(player);
+        List<net.minecraft.world.entity.LivingEntity> shielded = new ArrayList<>();
+        for (int entityId : RenShieldVisibility.snapshot()) {
+            net.minecraft.world.entity.Entity raw = mc.level.getEntity(entityId);
+            if (!(raw instanceof net.minecraft.world.entity.LivingEntity entity) || !entity.isAlive()) continue;
+            if (entity.distanceToSqr(mc.player) > MAX_DISTANCE * MAX_DISTANCE) continue;
+            if (isFirstPersonSelf(mc, entity)) continue;
+            shielded.add(entity);
         }
         if (shielded.isEmpty()) return;
 
@@ -286,13 +284,13 @@ public final class RenShieldRenderer {
         poseStack.translate(-cam.x, -cam.y, -cam.z);
         try {
             // 先提交外层加色辉光壳、再提交本体:两层都不写深度,合成次序见类注释「无法等价项」
-            for (Player player : shielded) {
+            for (net.minecraft.world.entity.LivingEntity entity : shielded) {
                 collector.submitCustomGeometry(poseStack, GLOW,
-                        (pose, buffer) -> emitSphere(buffer, pose, player, RADIUS * GLOW_RADIUS_FACTOR, true, partialTick));
+                        (pose, buffer) -> emitSphere(buffer, pose, entity, RADIUS * GLOW_RADIUS_FACTOR, true, partialTick));
             }
-            for (Player player : shielded) {
+            for (net.minecraft.world.entity.LivingEntity entity : shielded) {
                 collector.submitCustomGeometry(poseStack, DOME,
-                        (pose, buffer) -> emitSphere(buffer, pose, player, RADIUS, false, partialTick));
+                        (pose, buffer) -> emitSphere(buffer, pose, entity, RADIUS, false, partialTick));
             }
         } finally {
             poseStack.popPose();
@@ -300,8 +298,8 @@ public final class RenShieldRenderer {
     }
 
     /** 第一人称下不画自己那一个:相机在球内,外壳会糊满整屏 */
-    private static boolean isFirstPersonSelf(Minecraft mc, Player player) {
-        return player == mc.getCameraEntity() && mc.options.getCameraType().isFirstPerson();
+    private static boolean isFirstPersonSelf(Minecraft mc, net.minecraft.world.entity.LivingEntity entity) {
+        return entity == mc.getCameraEntity() && mc.options.getCameraType().isFirstPerson();
     }
 
     /**
@@ -312,20 +310,20 @@ public final class RenShieldRenderer {
      * @param pulse 呼吸脉动 0..1
      */
     private record Phase(float time, float wave, float pulse) {
-        static Phase of(Player player, float partialTick) {
-            float t = player.tickCount + partialTick + (player.getId() & 15) * PHASE_ENTITY_STRIDE;
+        static Phase of(net.minecraft.world.entity.LivingEntity entity, float partialTick) {
+            float t = entity.tickCount + partialTick + (entity.getId() & 15) * PHASE_ENTITY_STRIDE;
             return new Phase(t, (t * SURGE_SPEED) % 1.0F,
                     0.5F + 0.5F * (float) Math.sin(t * PULSE_SPEED));
         }
     }
 
-    /** 完整球面(θ ∈ [0, π],上极 → 下极;闭合球体把玩家整个包在里面) */
-    private static void emitSphere(VertexConsumer vc, PoseStack.Pose pose, Player player,
+    /** 完整球面(θ ∈ [0, π],上极 → 下极;闭合球体把实体整个包在里面) */
+    private static void emitSphere(VertexConsumer vc, PoseStack.Pose pose, net.minecraft.world.entity.LivingEntity entity,
                                    double radius, boolean shell, float partialTick) {
-        double cx = player.getX();
-        double cy = player.getY() + player.getBbHeight() * CENTER_HEIGHT_FACTOR;
-        double cz = player.getZ();
-        Phase phase = Phase.of(player, partialTick);
+        double cx = entity.getX();
+        double cy = entity.getY() + entity.getBbHeight() * CENTER_HEIGHT_FACTOR;
+        double cz = entity.getZ();
+        Phase phase = Phase.of(entity, partialTick);
         float scrollU = (shell ? UV_SCROLL_U * 1.35F : UV_SCROLL_U) * phase.time();
         float scrollV = (shell ? UV_SCROLL_V * 1.35F : UV_SCROLL_V) * phase.time();
         for (int i = 0; i < LAT_STEPS; i++) {

@@ -89,15 +89,65 @@ public final class InvestigationEventUtil {
 
     private static Player resolveKillTriggerer(ServerLevel level, Entity entity) {
         if (entity instanceof Player player) return player;
-        if (entity instanceof LivingEntity living && MaidHealing.isMaid(living) && entity instanceof OwnableEntity ownable) {
-            UUID ownerId = ownable.getOwnerUUID();
-            return ownerId != null ? GlobalEventAudience.findEligible(level, ownerId) : null;
+        if (entity instanceof LivingEntity living) {
+            ServerPlayer companionOwner = com.merlinkitsune.astral_dice.apiimpl.ActorAuthority.owner(living);
+            if (companionOwner != null) return GlobalEventAudience.findEligible(level, companionOwner.getUUID());
+            if (MaidHealing.isMaid(living) && entity instanceof OwnableEntity ownable) {
+                UUID ownerId = ownable.getOwnerUUID();
+                return ownerId != null ? GlobalEventAudience.findEligible(level, ownerId) : null;
+            }
         }
         return null;
     }
 
     private static boolean isMaidKill(Entity entity) {
-        return entity instanceof LivingEntity living && MaidHealing.isMaid(living) && entity instanceof OwnableEntity;
+        return entity instanceof LivingEntity living
+                && (com.merlinkitsune.astral_dice.target.PlayerLikeTargets.isPlayerLike(living)
+                        || (MaidHealing.isMaid(living) && entity instanceof OwnableEntity));
+    }
+
+    private static LivingEntity resolveLiving(ServerLevel level, UUID id) {
+        if (level == null || id == null) return null;
+        if (level.getEntity(id) instanceof LivingEntity living) return living;
+        for (ServerLevel world : level.getServer().getAllLevels()) {
+            if (world != level && world.getEntity(id) instanceof LivingEntity living) return living;
+        }
+        return null;
+    }
+
+    private static void applyStageToLiving(LivingEntity target, int stage, int duration) {
+        if (target == null || !target.isAlive() || !(target.level() instanceof ServerLevel level)) return;
+        int concealmentAmp;
+        double markRadius;
+        int markStacks;
+        if (stage <= 1) {
+            concealmentAmp = 0;
+            markRadius = 0.0D;
+            markStacks = 0;
+        } else if (stage == 2) {
+            concealmentAmp = 1;
+            markRadius = 6.0D;
+            markStacks = 1;
+        } else if (stage == 3) {
+            concealmentAmp = 1;
+            markRadius = 12.0D;
+            markStacks = 2;
+        } else {
+            concealmentAmp = 2;
+            markRadius = 16.0D;
+            markStacks = 3;
+        }
+        ConcealmentEffect.apply(target, duration, concealmentAmp);
+        target.addEffect(new MobEffectInstance(ModEffects.INVESTIGATION_BONUS,
+                duration, Math.max(0, Math.min(3, stage - 1)), false, false, true));
+        if (markStacks > 0 && markRadius > 0.0D) {
+            for (LivingEntity hostile : RadiusTargets.find(level, LivingEntity.class, target.position(), markRadius,
+                    e -> e != target && e.isAlive() && !e.isSpectator() && PartyRelations.isHostileTo(target, e))) {
+                for (int i = 0; i < markStacks; i++) {
+                    MarkManager.apply(hostile);
+                }
+            }
+        }
     }
 
     @SubscribeEvent
@@ -113,8 +163,28 @@ public final class InvestigationEventUtil {
         Optional<UUID> source = ModAttachments.getUndercoverSource(target);
         if (source.isEmpty()) return;
         Player applier = level.getServer().getPlayerList().getPlayer(source.get());
-        if (applier == null || !SignEquipCheck.isEquipped(applier, ModItems.BONNIE_SIGN.get())) return;
-        triggerByKill(killer != null ? killer : applier, applier);
+        if (applier != null) {
+            if (!SignEquipCheck.isEquipped(applier, ModItems.BONNIE_SIGN.get())) return;
+            triggerByKill(killer != null ? killer : applier, applier);
+            ModAttachments.setUndercoverSource(target, Optional.empty());
+            return;
+        }
+        LivingEntity applierEntity = resolveLiving(level, source.get());
+        if (applierEntity == null || !applierEntity.isAlive()
+                || !SignEquipCheck.isEquipped(applierEntity, ModItems.BONNIE_SIGN.get())) return;
+        int stage = ModAttachments.getInvestigationStage(applierEntity);
+        int next = stage >= 4 ? 1 : stage + 1;
+        ModAttachments.setInvestigationStage(applierEntity, next);
+        applyStageToLiving(applierEntity, stage, CONCEALMENT_TICKS);
+        if (sourceEntity instanceof LivingEntity killerLiving && killerLiving != applierEntity
+                && killerLiving.isAlive() && PartyRelations.isSameTeam(applierEntity, killerLiving)) {
+            applyStageToLiving(killerLiving, stage, CONCEALMENT_TICKS);
+        }
+        if (stage >= 4) {
+            for (Player ally : com.merlinkitsune.astral_dice.combat.TeamTargets.collectTeamPlayers(applierEntity)) {
+                if (ally != sourceEntity) applyStageToLiving(ally, stage, CONCEALMENT_TICKS);
+            }
+        }
         ModAttachments.setUndercoverSource(target, Optional.empty());
     }
 

@@ -68,12 +68,12 @@ public class RenSignItem extends BaseSignItem {
 
         @Override
         public void apply(ServerPlayer player, LivingEntity target) {
-            if (!(target instanceof Player receiver)) return;
+            if (target == null || !com.merlinkitsune.astral_dice.target.PlayerLikeTargets.isPlayerLike(target)) return;
             // 1 张随机卡牌(战斗牌 + 效果牌;专属牌不在池内)
-            RandomCardHandler.giveCardTo(receiver, RandomCardHandler.CardCategory.ALL);
+            RandomCardHandler.giveCardTo(player, target, RandomCardHandler.CardCategory.ALL);
             // 鼠鼠护盾(+1 层反击);护盾提示由下面的分支按对象分别发送,避免同 tick 两条 actionbar 互相覆盖
-            RenShieldManager.grantShield(receiver, player, false);
-            if (receiver != player) {
+            RenShieldManager.grantShield(target, player, false);
+            if (target instanceof Player receiver && receiver != player) {
                 RenShieldManager.notifyShieldGained(receiver);
             }
             recordActiveCooldown(player, "astral_dice:ren_sign");
@@ -101,6 +101,22 @@ public class RenSignItem extends BaseSignItem {
         return ACTION_ID;
     }
 
+    @Override
+    protected void onCurioTick(top.theillusivec4.curios.api.SlotContext slotContext, net.minecraft.world.item.ItemStack stack) {
+        LivingEntity holder = slotContext.entity();
+        if (holder == null || holder.level().isClientSide() || holder instanceof Player) return;
+        RenShieldManager.tickPassive(holder);
+    }
+
+    public static boolean activateAt(LivingEntity caster, LivingEntity receiver) {
+        if (caster == null || receiver == null || caster.level().isClientSide()) return false;
+        if (!caster.isAlive() || !receiver.isAlive() || !CurioSlotUtil.hasDiceEquipped(caster)) return false;
+        if (!com.merlinkitsune.astral_dice.target.PlayerLikeTargets.isPlayerLike(receiver)) return false;
+        RandomCardHandler.giveCardTo(caster, receiver, RandomCardHandler.CardCategory.ALL);
+        RenShieldManager.grantShield(receiver, caster, receiver instanceof Player && receiver != caster);
+        return true;
+    }
+
     /**
      * 被动「鼠鼠救我」触发(佩戴者超过 5:00 没有鼠鼠护盾):获得 1 张随机卡牌 + 鼠鼠护盾。
      *
@@ -108,19 +124,27 @@ public class RenSignItem extends BaseSignItem {
      * 仍只有**佩戴者本人**(由 {@link RenShieldManager} 的佩戴判定决定,文案不再写「仅佩戴者本人」)。
      */
     public static void onPassiveTriggered(Player player) {
-        if (player == null || player.level().isClientSide() || !player.isAlive()) return;
+        onPassiveTriggered((LivingEntity) player);
+    }
+
+    public static void onPassiveTriggered(LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide() || !holder.isAlive()) return;
         // 1 张随机卡牌(战斗牌 + 效果牌;专属牌不在池内)
-        RandomCardHandler.giveCardTo(player, RandomCardHandler.CardCategory.ALL);
+        RandomCardHandler.giveCardTo(holder, RandomCardHandler.CardCategory.ALL);
         // 鼠鼠护盾(+1 层反击);提示用被动专属文案,与主动的汇总提示区分
-        RenShieldManager.grantShield(player, false);
-        if (player instanceof ServerPlayer serverPlayer) {
+        RenShieldManager.grantShield(holder, holder, false);
+        if (holder instanceof ServerPlayer serverPlayer) {
             ActionBars.notice(serverPlayer, "msg.astral_dice.ren_passive_granted");
         }
     }
 
     /** 玩家是否佩戴游戏大师立牌(被动「鼠鼠救我」的佩戴判定) */
     public static boolean isEquipped(Player player) {
-        return SignEquipCheck.isEquipped(player, ModItems.REN_SIGN.get());
+        return isEquipped((LivingEntity) player);
+    }
+
+    public static boolean isEquipped(LivingEntity holder) {
+        return SignEquipCheck.isEquipped(holder, ModItems.REN_SIGN.get());
     }
 
     @Override

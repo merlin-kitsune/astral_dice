@@ -34,6 +34,22 @@ public abstract class LivingDamageHitMixin implements DamageRuleRegistry.HitLook
     protected abstract void blockUsingShield(LivingEntity attacker);
 
     // Forge posts LivingHurtEvent after the vanilla cooldown comparison.
+    @ModifyVariable(method = "setAbsorptionAmount(F)V", at = @At("HEAD"), argsOnly = true, ordinal = 0)
+    private float astralDice$preserveEntityRenShield(float amount) {
+        LivingEntity self = (LivingEntity) (Object) this;
+        if (self instanceof net.minecraft.world.entity.player.Player) return amount;
+        return ForgeMeleeSettlement.isApplyingDamageTo(self)
+                ? amount : com.merlinkitsune.astral_dice.item.RenShieldHealth.protectExternalWrite(self, amount);
+    }
+
+    @Inject(method = "onEffectRemoved", at = @At("HEAD"))
+    private void astralDice$releaseEntityRenShield(net.minecraft.world.effect.MobEffectInstance effect,
+                                                   org.spongepowered.asm.mixin.injection.callback.CallbackInfo callback) {
+        if (effect != null && effect.getEffect() instanceof com.merlinkitsune.astral_dice.effect.RenShieldEffect) {
+            com.merlinkitsune.astral_dice.item.RenShieldHealth.release((LivingEntity) (Object) this);
+        }
+    }
+
     @ModifyVariable(method = "hurt", argsOnly = true, ordinal = 0,
             at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;isSleeping()Z"))
     private float astralDice$prepareIncomingDamage(float amount, DamageSource source) {

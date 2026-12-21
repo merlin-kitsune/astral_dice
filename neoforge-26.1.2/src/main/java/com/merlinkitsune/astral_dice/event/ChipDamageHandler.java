@@ -71,6 +71,7 @@ public final class ChipDamageHandler {
         LivingEntity entity = event.getEntity();
         if (entity.level().isClientSide()) return;
         if (!(entity instanceof Player player)) {
+            if (RenShieldManager.remainingShieldAbsorption(entity) > 0.0F) return;
             if (com.merlinkitsune.astral_dice.combat.DiceCombatParticipants.isParticipant(entity)
                     && DamageRuleRegistry.allowsBuiltinReduction(event.getSource())) {
                 float cut = BattleChipItem.snakeReduction(entity);

@@ -81,8 +81,8 @@ public final class ForgeMeleeSettlement {
             hit.applyingDamage = false;
         }
         // 原版先扣吸收，骰战会覆盖这笔预扣。只按修正后的最终抵扣结算一次。
-        if (target instanceof Player player && hit.absorbedDamage > 0.0F) {
-            RenShieldHealth.onAbsorbed(player, hit.absorbedDamage);
+        if (hit.absorbedDamage > 0.0F) {
+            RenShieldHealth.onAbsorbed(target, hit.absorbedDamage);
         }
         if (hit.healthDamage > 0.0F || hit.absorbedDamage > 0.0F) {
             hit.inflictedDamage = Math.max(0.0F, hit.settledHealthDamage) + hit.absorbedDamage;
@@ -120,7 +120,7 @@ public final class ForgeMeleeSettlement {
         Hit hit = currentHit(target, source);
         if (hit == null || !(amount > 0.0F)) return;
         if (hit.damage.meleeAttacker() == null) return;
-        float shield = target instanceof Player player ? RenShieldManager.remainingShieldAbsorption(player) : 0.0F;
+        float shield = RenShieldManager.remainingShieldAbsorption(target);
         hit.snapshot = new Snapshot(target.getAbsorptionAmount(), shield, hit.rawDamage);
     }
 
@@ -136,7 +136,7 @@ public final class ForgeMeleeSettlement {
                 + DiceCombatModifiers.concealmentMarkDamageBonus(target, source)) * hit.victimFactor);
         float damage = DamageRuleRegistry.reduce(target, source, adjusted + bonus);
         // 与近战一致，非近战也在减免完成后按独立的护盾余额截断。
-        float shield = target instanceof Player player ? RenShieldManager.remainingShieldAbsorption(player) : 0.0F;
+        float shield = RenShieldManager.remainingShieldAbsorption(target);
         if (shield > 0 && shield <= 2 && damage > shield) hit.damage.goals().shieldBreak = true;
         return shield > 0.0F ? Math.min(shield, damage) : damage;
     }

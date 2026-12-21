@@ -36,10 +36,11 @@ public final class ActorLockTest {
         verifyBatch1aContracts();
         verifyBatch1bContracts();
         verifyBatch1cContracts();
+        verifyBatch2a1Contracts();
         verifyTier1Behavior();
         verifyBatch1bBehavior();
         verifyBatch1cBehavior();
-        System.out.println("PASS entity sign effect locks, full ABI descriptors, Tier 1, Batch 1B & Batch 1C lifecycle tests");
+        System.out.println("PASS entity sign effect locks, full ABI descriptors, Tier 1, Batch 1B, 1C & 2A-1 lifecycle tests");
     }
 
     private static boolean isNeoForgeRuntime() {
@@ -568,6 +569,109 @@ public final class ActorLockTest {
                 || ActorSigns.reducedPercent(now - 50L, 50, now) != now - 50L
                 || ActorSigns.reducedPercent(-500L, 50, now) != -500L) {
             throw new AssertionError("ActorSigns.reducedPercent computation broken");
+        }
+    }
+
+    private static void verifyBatch2a1Contracts() {
+        try {
+            Class<?> living = net.minecraft.world.entity.LivingEntity.class;
+            Class<?> player = net.minecraft.world.entity.player.Player.class;
+            Class<?> serverPlayer = net.minecraft.server.level.ServerPlayer.class;
+            Class<?> stack = net.minecraft.world.item.ItemStack.class;
+
+            for (Class<?> sign : new Class<?>[]{BonnieSignItem.class, MimiSignItem.class, MegasSignItem.class}) {
+                Method clear = sign.getDeclaredMethod("clearEntitySignData", living, stack);
+                if (!Modifier.isPublic(clear.getModifiers()) || clear.getReturnType() != void.class) {
+                    throw new AssertionError(sign.getSimpleName() + ".clearEntitySignData must be public void");
+                }
+                if (!SignCounterTransfer.isDirectCleanupSign(sign)) {
+                    throw new AssertionError(sign.getSimpleName() + " must be in SignCounterTransfer.isDirectCleanupSign");
+                }
+            }
+            for (Class<?> sign : new Class<?>[]{
+                    BonnieSignItem.class, MimiSignItem.class, RenSignItem.class, MegasSignItem.class}) {
+                try {
+                    sign.getDeclaredMethod("onUnequip",
+                            top.theillusivec4.curios.api.SlotContext.class, stack, stack);
+                    throw new AssertionError(sign.getSimpleName() + " must not override onUnequip");
+                } catch (NoSuchMethodException expected) {
+                    // Expected: inherits BaseSignItem.onUnequip guard.
+                }
+            }
+
+            // Bonnie & Concealment
+            assertStaticMethod(BonnieSignItem.class, "canTarget", boolean.class, living);
+            assertStaticMethod(BonnieSignItem.class, "castUndercover", boolean.class, living, living);
+            assertStaticMethod(com.merlinkitsune.astral_dice.effect.ConcealmentEffect.class, "apply",
+                    void.class, player, int.class, int.class);
+            assertStaticMethod(com.merlinkitsune.astral_dice.effect.ConcealmentEffect.class, "apply",
+                    void.class, living, int.class, int.class);
+            assertStaticMethod(com.merlinkitsune.astral_dice.effect.ConcealmentEffect.class, "blocksMobTargeting",
+                    boolean.class, player);
+            assertStaticMethod(com.merlinkitsune.astral_dice.effect.ConcealmentEffect.class, "blocksMobTargeting",
+                    boolean.class, living);
+            assertStaticMethod(com.merlinkitsune.astral_dice.effect.ConcealmentEffect.class, "breakOnAttack",
+                    void.class, player);
+            assertStaticMethod(com.merlinkitsune.astral_dice.effect.ConcealmentEffect.class, "breakOnAttack",
+                    void.class, living);
+
+            // Mimi & DiceCurioItem
+            assertStaticMethod(MimiSignItem.class, "isEquipped", boolean.class, player);
+            assertStaticMethod(MimiSignItem.class, "isEquipped", boolean.class, living);
+            assertStaticMethod(MimiSignItem.class, "onBattleCardGained", void.class, player);
+            assertStaticMethod(MimiSignItem.class, "onBattleCardGained", void.class, living);
+            assertStaticMethod(MimiSignItem.class, "onBattleCardsReturned", void.class, player, int.class);
+            assertStaticMethod(MimiSignItem.class, "onBattleCardsReturned", void.class, living, int.class);
+            Method mimiActivate = MimiSignItem.class.getDeclaredMethod("activateForEntity", living);
+            if (mimiActivate.getReturnType() != boolean.class) {
+                throw new AssertionError("MimiSignItem.activateForEntity return type mismatch");
+            }
+            assertStaticMethod(com.merlinkitsune.astral_dice.item.dice.DiceCurioItem.class, "onMimiUnequipped",
+                    void.class, player);
+            assertStaticMethod(com.merlinkitsune.astral_dice.item.dice.DiceCurioItem.class, "onMimiUnequipped",
+                    void.class, living);
+
+            // Ren, RenShieldManager & RenShieldHealth
+            assertStaticMethod(RenSignItem.class, "isEquipped", boolean.class, player);
+            assertStaticMethod(RenSignItem.class, "isEquipped", boolean.class, living);
+            assertStaticMethod(RenSignItem.class, "activateAt", boolean.class, living, living);
+            assertStaticMethod(RenSignItem.class, "onPassiveTriggered", void.class, player);
+            assertStaticMethod(RenSignItem.class, "onPassiveTriggered", void.class, living);
+            Class<?> shieldMgr = com.merlinkitsune.astral_dice.item.RenShieldManager.class;
+            assertStaticMethod(shieldMgr, "isShielded", boolean.class, player);
+            assertStaticMethod(shieldMgr, "isShielded", boolean.class, living);
+            assertStaticMethod(shieldMgr, "remainingShieldAbsorption", float.class, player);
+            assertStaticMethod(shieldMgr, "remainingShieldAbsorption", float.class, living);
+            assertStaticMethod(shieldMgr, "grantShield", void.class, player, player, boolean.class);
+            assertStaticMethod(shieldMgr, "grantShield", void.class, living, living, boolean.class);
+            assertStaticMethod(shieldMgr, "voidShield", void.class, player, String.class);
+            assertStaticMethod(shieldMgr, "voidShield", void.class, living, String.class);
+            assertStaticMethod(shieldMgr, "trackEntity", void.class, living);
+            assertStaticMethod(shieldMgr, "tickPassive", void.class, living);
+            Class<?> shieldHp = com.merlinkitsune.astral_dice.item.RenShieldHealth.class;
+            assertStaticMethod(shieldHp, "remaining", float.class, player);
+            assertStaticMethod(shieldHp, "remaining", float.class, living);
+            assertStaticMethod(shieldHp, "ordinary", float.class, player);
+            assertStaticMethod(shieldHp, "ordinary", float.class, living);
+            assertStaticMethod(shieldHp, "protectExternalWrite", float.class, player, float.class);
+            assertStaticMethod(shieldHp, "protectExternalWrite", float.class, living, float.class);
+            assertStaticMethod(shieldHp, "onAbsorbed", void.class, player, float.class);
+            assertStaticMethod(shieldHp, "onAbsorbed", void.class, living, float.class);
+            assertStaticMethod(shieldHp, "release", void.class, player);
+            assertStaticMethod(shieldHp, "release", void.class, living);
+
+            // Megas & OrbitalBombardmentManager
+            assertStaticMethod(MegasSignItem.class, "isEquipped", boolean.class, player);
+            assertStaticMethod(MegasSignItem.class, "isEquipped", boolean.class, living);
+            assertStaticMethod(MegasSignItem.class, "countHandCards", int.class, player);
+            assertStaticMethod(MegasSignItem.class, "countHandCards", int.class, living);
+            assertStaticMethod(MegasSignItem.class, "performOrbitalBombardment", boolean.class, serverPlayer, living);
+            assertStaticMethod(MegasSignItem.class, "performOrbitalBombardment", boolean.class, living, living);
+            Class<?> orbital = com.merlinkitsune.astral_dice.combat.OrbitalBombardmentManager.class;
+            assertStaticMethod(orbital, "schedule", void.class, serverPlayer, living, int.class, float.class, boolean.class);
+            assertStaticMethod(orbital, "schedule", void.class, living, living, int.class, float.class, boolean.class);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("Batch 2A-1 entity sign contract missing", e);
         }
     }
 

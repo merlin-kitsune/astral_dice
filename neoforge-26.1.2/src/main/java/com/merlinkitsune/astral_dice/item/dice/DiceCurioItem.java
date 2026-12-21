@@ -154,7 +154,7 @@ public class DiceCurioItem extends Item implements AstralCurioItem {
             var dice = inventory.getStacksHandler("dice").orElse(null);
             if (dice == null || dice.getStacks().getSlots() == 0 || dice.getStacks().getStackInSlot(0) != stack) return;
             inventory.getStacksHandler("chip").ifPresent(chip ->
-                    setSlotCount(holder, chip, targetChipSlots(stack), true));
+                    setSlotCount(holder, chip, chipSlotsFor(holder, stack), true));
         });
     }
 
@@ -172,7 +172,7 @@ public class DiceCurioItem extends Item implements AstralCurioItem {
                     .map(handler -> handler.getStacks().getStackInSlot(0))
                     .orElse(ItemStack.EMPTY);
             inventory.getStacksHandler("chip").ifPresent(chip ->
-                    setSlotCount(holder, chip, targetChipSlots(dice), false));
+                    setSlotCount(holder, chip, chipSlotsFor(holder, dice), false));
         });
     }
 
@@ -227,10 +227,10 @@ public class DiceCurioItem extends Item implements AstralCurioItem {
      *
      * <p>看板娘立牌被动的 +1 只在其「已佩戴骰子」的前提下生效，故放在骰子非空分支内。
      */
-    private static int chipSlotsFor(Player player, ItemStack dice) {
+    private static int chipSlotsFor(LivingEntity holder, ItemStack dice) {
         if (dice == null || dice.isEmpty()) return CHIP_NO_DICE_SLOTS;
         int target = targetChipSlots(dice);
-        if (MimiSignItem.isEquipped(player)) {
+        if (MimiSignItem.isEquipped(holder)) {
             target += 1;
         }
         return target;
@@ -312,9 +312,39 @@ public class DiceCurioItem extends Item implements AstralCurioItem {
 
     /** 真正卸下看板娘时收回额外槽。摘骰期间保留的物品等下一次装骰时再核对。 */
     public static void onMimiUnequipped(Player player) {
-        if (CurioSlotUtil.hasDiceEquipped(player) && !MimiSignItem.isEquipped(player)) {
-            refreshChipSlotCount(player, null, true, false);
-        }
+        onMimiUnequipped((LivingEntity) player, ItemStack.EMPTY);
+    }
+
+    public static void onMimiUnequipped(LivingEntity holder) {
+        onMimiUnequipped(holder, ItemStack.EMPTY);
+    }
+
+    public static void onMimiUnequipped(LivingEntity holder, ItemStack removedStack) {
+        if (holder == null || holder.level().isClientSide()) return;
+        if (!CurioSlotUtil.hasDiceEquipped(holder)) return;
+        if (hasOtherActiveMimi(holder, removedStack)) return;
+        CuriosApi.getCuriosInventory(holder).ifPresent(inventory -> {
+            ItemStack dice = inventory.getStacksHandler("dice")
+                    .map(handler -> handler.getStacks().getStackInSlot(0))
+                    .orElse(ItemStack.EMPTY);
+            inventory.getStacksHandler("chip").ifPresent(chip ->
+                    setSlotCount(holder, chip, targetChipSlots(dice), true));
+        });
+    }
+
+    private static boolean hasOtherActiveMimi(LivingEntity holder, ItemStack excluded) {
+        if (excluded == null || excluded.isEmpty()) return MimiSignItem.isEquipped(holder);
+        if (!CurioSlotUtil.hasDiceEquipped(holder)) return false;
+        return CuriosApi.getCuriosInventory(holder).map(inventory -> {
+            var stand = inventory.getStacksHandler("stand").orElse(null);
+            if (stand == null) return false;
+            var stacks = stand.getStacks();
+            for (int i = 0; i < stacks.getSlots(); i++) {
+                ItemStack s = stacks.getStackInSlot(i);
+                if (s != excluded && !s.isEmpty() && s.is(ModItems.MIMI_SIGN.get())) return true;
+            }
+            return false;
+        }).orElse(false);
     }
 
     // 通用槽位调整:

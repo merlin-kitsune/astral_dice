@@ -30,43 +30,69 @@ public class ConcealmentEffect extends MobEffect {
 
     /** 施加/刷新隐匿（默认 I 级）。 */
     public static void apply(Player player, int durationTicks) {
-        apply(player, durationTicks, 0);
+        apply((LivingEntity) player, durationTicks, 0);
+    }
+
+    public static void apply(LivingEntity holder, int durationTicks) {
+        apply(holder, durationTicks, 0);
     }
 
     /** 施加/刷新指定等级的隐匿（amplifier 0/1/2），并重置为未被索敌状态。 */
     public static void apply(Player player, int durationTicks, int amplifier) {
-        if (player == null || player.level().isClientSide()) return;
+        apply((LivingEntity) player, durationTicks, amplifier);
+    }
+
+    public static void apply(LivingEntity holder, int durationTicks, int amplifier) {
+        if (holder == null || holder.level().isClientSide()) return;
         int clampedAmp = Math.max(0, Math.min(2, amplifier));
-        AGGRO_BROKEN.remove(player.getUUID());
+        AGGRO_BROKEN.remove(holder.getUUID());
         // 避免低级刷新无法覆盖高级时残留状态，直接按本次隐匿隐匿调查施加新实例。
-        MobEffectInstance existing = player.getEffect(ModEffects.CONCEALMENT.get());
+        MobEffectInstance existing = holder.getEffect(ModEffects.CONCEALMENT.get());
         if (existing != null && existing.getAmplifier() > clampedAmp) {
-            com.merlinkitsune.starengine.event.ModEffectRemoval.remove(player, ModEffects.CONCEALMENT.get());
+            com.merlinkitsune.starengine.event.ModEffectRemoval.remove(holder, ModEffects.CONCEALMENT.get());
         }
-        player.addEffect(new MobEffectInstance(ModEffects.CONCEALMENT.get(), durationTicks, clampedAmp, false, true));
+        holder.addEffect(new MobEffectInstance(ModEffects.CONCEALMENT.get(), durationTicks, clampedAmp, false, true));
     }
 
     /** 当前是否持有隐匿效果。 */
     public static boolean has(Player player) {
-        return player != null && player.hasEffect(ModEffects.CONCEALMENT.get());
+        return has((LivingEntity) player);
+    }
+
+    public static boolean has(LivingEntity holder) {
+        return holder != null && holder.hasEffect(ModEffects.CONCEALMENT.get());
     }
 
     /** 当前是否仍阻止敌对生物索敌（持有隐匿且尚未发动攻击破除索敌）。 */
     public static boolean blocksMobTargeting(Player player) {
-        return has(player) && !AGGRO_BROKEN.contains(player.getUUID());
+        return blocksMobTargeting((LivingEntity) player);
+    }
+
+    public static boolean blocksMobTargeting(LivingEntity holder) {
+        return has(holder) && !AGGRO_BROKEN.contains(holder.getUUID());
     }
 
     /** 对任意其他目标发动攻击后恢复敌对生物索敌（保留隐匿效果本身的攻强与追伤增益）。 */
     public static void breakOnAttack(Player player) {
-        if (player == null || player.level().isClientSide()) return;
-        if (!player.hasEffect(ModEffects.CONCEALMENT.get())) return;
-        var stage = Attempt.find(player, "investigation");
-        if (stage != null) stage.ready = true;
-        AGGRO_BROKEN.add(player.getUUID());
+        breakOnAttack((LivingEntity) player);
+    }
+
+    public static void breakOnAttack(LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide()) return;
+        if (!holder.hasEffect(ModEffects.CONCEALMENT.get())) return;
+        if (holder instanceof Player player) {
+            var stage = Attempt.find(player, "investigation");
+            if (stage != null) stage.ready = true;
+        }
+        AGGRO_BROKEN.add(holder.getUUID());
     }
 
     public static void clearAggroBroken(Player player) {
-        if (player != null) AGGRO_BROKEN.remove(player.getUUID());
+        clearAggroBroken((LivingEntity) player);
+    }
+
+    public static void clearAggroBroken(LivingEntity holder) {
+        if (holder != null) AGGRO_BROKEN.remove(holder.getUUID());
     }
 
     public static void clearAggroBroken(UUID uuid) {

@@ -110,15 +110,21 @@ public class MegasSignItem extends BaseSignItem {
 
     @Override
     protected void onCurioTick(SlotContext slotContext, ItemStack stack) {
-        if (!(slotContext.entity() instanceof Player player)) return;
-        if (player.level().isClientSide()) return;
-        tickResupply(player);
+        LivingEntity holder = slotContext.entity();
+        if (holder == null || holder.level().isClientSide()) return;
+        tickResupply(holder);
     }
 
     @Override
     protected void clearSignData(Player player, ItemStack stack) {
         super.clearSignData(player, stack);
         ModAttachments.setMegasResupplyNextTick(player, 0L);
+    }
+
+    @Override
+    public void clearEntitySignData(LivingEntity holder, ItemStack stack) {
+        super.clearEntitySignData(holder, stack);
+        if (holder != null) ModAttachments.setMegasResupplyNextTick(holder, 0L);
     }
 
     /**
@@ -149,25 +155,29 @@ public class MegasSignItem extends BaseSignItem {
     }
 
     public static boolean isEquipped(Player player) {
-        return SignEquipCheck.isEquipped(player, ModItems.MEGAS_SIGN.get());
+        return isEquipped((LivingEntity) player);
+    }
+
+    public static boolean isEquipped(LivingEntity holder) {
+        return SignEquipCheck.isEquipped(holder, ModItems.MEGAS_SIGN.get());
     }
 
     //  被动「物资补充」
 
-    private static void tickResupply(Player player) {
-        long now = player.level().getGameTime();
-        long next = ModAttachments.getMegasResupplyNextTick(player);
+    private static void tickResupply(LivingEntity holder) {
+        long now = holder.level().getGameTime();
+        long next = ModAttachments.getMegasResupplyNextTick(holder);
         if (next == 0L) {
-            ModAttachments.setMegasResupplyNextTick(player, now + RESUPPLY_INTERVAL_TICKS);
+            ModAttachments.setMegasResupplyNextTick(holder, now + RESUPPLY_INTERVAL_TICKS);
             return;
         }
         if (now < next) return;
-        if (countHandCards(player) >= RESUPPLY_MAX_CARDS) {
-            ModAttachments.setMegasResupplyNextTick(player, now + RESUPPLY_INTERVAL_TICKS);
+        if (countHandCards(holder) >= RESUPPLY_MAX_CARDS) {
+            ModAttachments.setMegasResupplyNextTick(holder, now + RESUPPLY_INTERVAL_TICKS);
             return;
         }
-        RandomCardHandler.giveCardTo(player, RandomCardHandler.CardCategory.ALL);
-        ModAttachments.setMegasResupplyNextTick(player, now + RESUPPLY_INTERVAL_TICKS);
+        RandomCardHandler.giveCardTo(holder, RandomCardHandler.CardCategory.ALL);
+        ModAttachments.setMegasResupplyNextTick(holder, now + RESUPPLY_INTERVAL_TICKS);
     }
 
     //  主动「轨道轰炸」
@@ -238,6 +248,84 @@ public class MegasSignItem extends BaseSignItem {
         return true;
     }
 
+    public static boolean performOrbitalBombardment(LivingEntity caster, LivingEntity primaryTarget) {
+        if (caster instanceof ServerPlayer player) return performOrbitalBombardment(player, primaryTarget);
+        if (caster == null || primaryTarget == null || caster.level().isClientSide() || !isEquipped(caster)) return false;
+        if (primaryTarget.isRemoved() || !primaryTarget.isAlive()) return false;
+
+        List<ItemStack> stacks = orderedEntityCardStacks(caster);
+        int taken = 0;
+        int costSum = 0;
+        boolean capped = false;
+        for (ItemStack stack : stacks) {
+            int perCardCost = cardCost(stack, caster);
+            for (int i = 0; i < stack.getCount(); i++) {
+                taken++;
+                costSum += perCardCost;
+                if (estimateDamage(taken, costSum) >= OrbitalBombardmentManager.MAX_TOTAL_DAMAGE_PER_CAST) {
+                    capped = true;
+                    break;
+                }
+            }
+            if (capped) break;
+        }
+        if (taken < MIN_CARDS_TO_ACTIVATE) return false;
+
+        int strikes = Math.min(taken / 2, OrbitalBombardmentManager.MAX_STRIKES);
+        float perStrikeDamage = OrbitalBombardmentManager.BASE_DAMAGE
+                + (float) costSum * OrbitalBombardmentManager.COST_DAMAGE_MULTIPLIER;
+        boolean precision = taken >= SignSkillUpgrade.MEGAS_PRECISION_CARDS.value(caster, OrbitalBombardmentManager.PRECISION_THRESHOLD);
+
+        consumeEntityCards(caster, stacks, taken);
+        OrbitalBombardmentManager.schedule(caster, primaryTarget, strikes, perStrikeDamage, precision);
+        return true;
+    }
+
+    private static List<ItemStack> orderedEntityCardStacks(LivingEntity holder) {
+        List<ItemStack> result = new ArrayList<>();
+        java.util.Set<ItemStack> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        ItemStack main = holder.getMainHandItem();
+        if (main != null && !main.isEmpty() && seen.add(main) && ModItems.isCardItem(main)) result.add(main);
+        ItemStack off = holder.getOffhandItem();
+        if (off != null && !off.isEmpty() && seen.add(off) && ModItems.isCardItem(off)) result.add(off);
+        var handler = com.merlinkitsune.astral_dice.target.PlayerLikeTargets.find(holder);
+        if (handler != null) {
+            for (ItemStack stack : handler.inventory(holder)) {
+                if (stack != null && !stack.isEmpty() && seen.add(stack) && ModItems.isCardItem(stack)) {
+                    result.add(stack);
+                }
+            }
+        }
+        return result;
+    }
+
+    private static void consumeEntityCards(LivingEntity holder, List<ItemStack> stacks, int count) {
+        int remaining = count;
+        ItemStack main = holder.getMainHandItem();
+        ItemStack off = holder.getOffhandItem();
+        boolean bagChanged = false;
+        for (ItemStack stack : stacks) {
+            if (remaining <= 0) break;
+            if (stack.isEmpty()) continue;
+            int take = Math.min(stack.getCount(), remaining);
+            remaining -= take;
+            if (stack == main) {
+                if (take >= stack.getCount()) holder.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+                else stack.shrink(take);
+            } else if (stack == off) {
+                if (take >= stack.getCount()) holder.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, ItemStack.EMPTY);
+                else stack.shrink(take);
+            } else {
+                stack.shrink(take);
+                bagChanged = true;
+            }
+        }
+        if (bagChanged) {
+            var handler = com.merlinkitsune.astral_dice.target.PlayerLikeTargets.find(holder);
+            if (handler != null) com.merlinkitsune.astral_dice.apiimpl.ActorAuthority.changed(handler, holder);
+        }
+    }
+
     /** 统计玩家物品栏内手牌数（主物品栏 0-35 + 副手，判据 {@link ModItems#isCardItem}）。 */
     public static int countHandCards(Player player) {
         int count = 0;
@@ -250,6 +338,16 @@ public class MegasSignItem extends BaseSignItem {
             if (!stack.isEmpty() && ModItems.isCardItem(stack)) {
                 count += stack.getCount();
             }
+        }
+        return count;
+    }
+
+    public static int countHandCards(LivingEntity holder) {
+        if (holder == null) return 0;
+        if (holder instanceof Player player) return countHandCards(player);
+        int count = 0;
+        for (ItemStack stack : orderedEntityCardStacks(holder)) {
+            count += stack.getCount();
         }
         return count;
     }
@@ -318,9 +416,9 @@ public class MegasSignItem extends BaseSignItem {
     }
 
     /** 单张卡牌的费用（解析不出卡牌类型 ⇒ 0）。 */
-    private static int cardCost(ItemStack stack, Player player) {
+    private static int cardCost(ItemStack stack, LivingEntity holder) {
         String typeId = CardRegistry.itemToType(stack);
-        return typeId != null ? CardRegistry.cost(typeId, player) : 0;
+        return typeId != null ? CardRegistry.equipmentCost(typeId, holder) : 0;
     }
 
     /**

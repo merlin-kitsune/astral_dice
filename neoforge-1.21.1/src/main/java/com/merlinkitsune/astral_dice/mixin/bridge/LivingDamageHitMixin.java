@@ -47,17 +47,32 @@ public abstract class LivingDamageHitMixin implements DamageRuleRegistry.HitLook
     // 移除属性修饰器会把黄心钳回普通吸收上限，在此之前只结清一次护盾。
     @Inject(method = "onEffectRemoved", at = @At("HEAD"))
     private void astralDice$releaseRenShield(MobEffectInstance effect, CallbackInfo callback) {
-        if ((Object) this instanceof Player player && effect.getEffect().value() instanceof RenShieldEffect) {
-            RenShieldHealth.release(player);
+        if (effect.getEffect().value() instanceof RenShieldEffect) {
+            RenShieldHealth.release((LivingEntity) (Object) this);
         }
     }
 
     @ModifyVariable(method = "setAbsorptionAmount(F)V", at = @At("HEAD"), argsOnly = true, ordinal = 0)
     private float astralDice$preserveRenShield(float amount) {
-        if ((Object) this instanceof Player player && (damageContainers == null || damageContainers.isEmpty())) {
-            return RenShieldHealth.protectExternalWrite(player, amount);
+        if (damageContainers == null || damageContainers.isEmpty()) {
+            return RenShieldHealth.protectExternalWrite((LivingEntity) (Object) this, amount);
         }
         return amount;
+    }
+
+    @com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(
+            method = "actuallyHurt(Lnet/minecraft/world/damagesource/DamageSource;F)V",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;setAbsorptionAmount(F)V"))
+    private void astralDice$settleEntityRenShield(
+            LivingEntity living, float next,
+            com.llamalad7.mixinextras.injector.wrapoperation.Operation<Void> original) {
+        if (living instanceof Player) {
+            original.call(living, next);
+            return;
+        }
+        float before = living.getAbsorptionAmount();
+        original.call(living, next);
+        RenShieldHealth.onAbsorbed(living, before - living.getAbsorptionAmount());
     }
 
     @Override

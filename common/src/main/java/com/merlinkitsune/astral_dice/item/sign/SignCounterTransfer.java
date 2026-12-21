@@ -137,7 +137,10 @@ public final class SignCounterTransfer {
                 || HiroSignItem.class.isAssignableFrom(signClass)
                 || LinglingSignItem.class.isAssignableFrom(signClass)
                 || Z3000SignItem.class.isAssignableFrom(signClass)
-                || SykesSignItem.class.isAssignableFrom(signClass);
+                || SykesSignItem.class.isAssignableFrom(signClass)
+                || BonnieSignItem.class.isAssignableFrom(signClass)
+                || MimiSignItem.class.isAssignableFrom(signClass)
+                || MegasSignItem.class.isAssignableFrom(signClass);
     }
 
     private static boolean isDirectCleanupSign(BaseSignItem sign) {
@@ -213,6 +216,9 @@ public final class SignCounterTransfer {
         if (isInternalCuriosReconstructionCall()) return;
         if (holder instanceof Player player) {
             SignReequipCooldown.equipped(player, sign);
+        }
+        if (sign instanceof MimiSignItem) {
+            com.merlinkitsune.astral_dice.item.dice.DiceCurioItem.refreshChipSlotCountForEntity(holder);
         }
     }
 

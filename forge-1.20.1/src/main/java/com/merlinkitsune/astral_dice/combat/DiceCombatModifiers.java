@@ -227,13 +227,13 @@ public final class DiceCombatModifiers {
 
     /** Bonus damage from Concealment II (+1.0x Marked) / III (+1.5x Marked, +1.0x extra vs Boss); keeps fractions. */
     static double concealmentMarkDamageBonus(LivingEntity target, DamageSource source) {
-        if (!(source.getEntity() instanceof Player player) || player == target) return 0.0D;
+        if (!(source.getEntity() instanceof LivingEntity attacker) || attacker == target) return 0.0D;
         if (source.is(com.merlinkitsune.astral_dice.damage.ModDamageTypes.EXTRA_DAMAGE)
                 || source.is(com.merlinkitsune.astral_dice.damage.ModDamageTypes.UNREDUCIBLE_DAMAGE)) {
             return 0.0D;
         }
-        double bonus = com.merlinkitsune.astral_dice.effect.ConcealmentEffect.markedBonusDamage(player, target);
-        if (bonus > 0.0D && !player.level().isClientSide()) {
+        double bonus = com.merlinkitsune.astral_dice.effect.ConcealmentEffect.markedBonusDamage(attacker, target);
+        if (bonus > 0.0D && attacker instanceof Player player && !player.level().isClientSide()) {
             var stage = Attempt.find(player, "investigation");
             if (stage != null && stage.ready) stage.target = target.getUUID();
         }
@@ -247,8 +247,11 @@ public final class DiceCombatModifiers {
                 || source.is(com.merlinkitsune.astral_dice.damage.ModDamageTypes.UNREDUCIBLE_DAMAGE)) {
             return 0;
         }
-        int bonus = attacker instanceof Player player && MarkManager.getLevel(target) > 0 && hasCurio(player, ModItems.BONNIE_SIGN.get())
-                ? SignSkillUpgrade.BONNIE_MARK_DAMAGE.value(player, 3) : 0;
+        int bonus = MarkManager.getLevel(target) > 0
+                && (attacker instanceof Player player
+                        ? hasCurio(player, ModItems.BONNIE_SIGN.get())
+                        : SignEquipCheck.isEquipped(attacker, ModItems.BONNIE_SIGN.get()))
+                ? SignSkillUpgrade.BONNIE_MARK_DAMAGE.value(attacker, 3) : 0;
         int abyssStacks = com.merlinkitsune.astral_dice.item.AbyssMarkManager.getStacks(target);
         java.util.UUID abyssOwner = abyssStacks > 0
                 ? com.merlinkitsune.astral_dice.item.AbyssMarkManager.getOwner(target) : null;

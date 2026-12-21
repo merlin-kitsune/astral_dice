@@ -89,6 +89,32 @@ public class BonnieSignItem extends BaseSignItem {
         }
     }
 
+    public static boolean canTarget(LivingEntity target) {
+        return target != null && target.isAlive() && !target.hasEffect(ModEffects.UNDERCOVER_INVESTIGATION);
+    }
+
+    public static boolean castUndercover(LivingEntity actor, LivingEntity target) {
+        if (actor == null || target == null || actor.level().isClientSide()) return false;
+        if (!canTarget(target)) return false;
+        boolean applied = target.addEffect(new MobEffectInstance(ModEffects.UNDERCOVER_INVESTIGATION,
+                MobEffectInstance.INFINITE_DURATION, 0, false, true));
+        if (!applied || !target.hasEffect(ModEffects.UNDERCOVER_INVESTIGATION)) return false;
+        ModAttachments.setUndercoverSource(target, Optional.of(actor.getUUID()));
+        int markLevel = MarkManager.apply(target);
+        int coins = markLevel * 2;
+        if (coins > 0) {
+            if (actor instanceof Player player) {
+                com.merlinkitsune.astral_dice.resource.ResourceConversion.giveStarCoins(player, coins);
+            } else {
+                ServerPlayer owner = com.merlinkitsune.astral_dice.apiimpl.ActorAuthority.owner(actor);
+                if (owner != null) {
+                    com.merlinkitsune.astral_dice.resource.ResourceConversion.giveStarCoins(owner, coins);
+                }
+            }
+        }
+        return true;
+    }
+
     @Override
     protected void clearSignData(Player player, ItemStack stack) {
         super.clearSignData(player, stack);
@@ -98,6 +124,14 @@ public class BonnieSignItem extends BaseSignItem {
             ModAttachments.setInvestigationStage(player, 1);
             ModEffectRemoval.remove(player, ModEffects.INVESTIGATION_BONUS);
         }
+    }
+
+    @Override
+    public void clearEntitySignData(LivingEntity holder, ItemStack stack) {
+        super.clearEntitySignData(holder, stack);
+        if (holder == null) return;
+        ModAttachments.setInvestigationStage(holder, 1);
+        ModEffectRemoval.remove(holder, ModEffects.INVESTIGATION_BONUS);
     }
 
     @Override
@@ -114,6 +148,21 @@ public class BonnieSignItem extends BaseSignItem {
             RandomCardHandler.giveCardTo(killer, RandomCardHandler.CardCategory.BATTLE);
             var run = Attempt.find(killer, "undercover");
             if (run != null && run.targets.remove(killed.getUUID())) Adv.award(killer, "h40");
+        }
+    }
+
+    @Override
+    protected void onKillEntity(LivingEntity killer, LivingEntity killed) {
+        if (killer instanceof Player player) {
+            onKill(player, killed);
+            return;
+        }
+        if (killer == null || killed == null) return;
+        if (MarkManager.getLevel(killed) > 0
+                && !(killed instanceof Player)
+                && PartyRelations.isHostileTo(killer, killed)
+                && killed.getMaxHealth() >= 20) {
+            RandomCardHandler.giveCardTo(killer, RandomCardHandler.CardCategory.BATTLE);
         }
     }
 

@@ -29,7 +29,8 @@ public final class ActorSigns {
         if (sign instanceof MisakiSignItem)
             return new Ability(Aim.ENTITY, Optional.of(TargetType.ENEMY_OR_RIVAL), false, MisakiSkill.ACTIVE_RANGE);
         if (sign instanceof MosesSignItem || sign instanceof HaiqingSignItem
-                || sign instanceof NancyLuSignItem || sign instanceof HiroSignItem) {
+                || sign instanceof NancyLuSignItem || sign instanceof HiroSignItem
+                || sign instanceof BonnieSignItem || sign instanceof MegasSignItem) {
             var skill = com.merlinkitsune.starengine.target.TargetSelectionRegistry.get(sign.selectorActionId());
             return skill == null ? null : new Ability(Aim.ENTITY, Optional.of(skill.targetType()), false, skill.radius());
         }
@@ -44,6 +45,11 @@ public final class ActorSigns {
             return skill == null ? null : new Ability(Aim.ENTITY, Optional.of(TargetType.PLAYER_OR_REGISTERED),
                     true, skill.radius());
         }
+        if (sign instanceof RenSignItem) {
+            var skill = com.merlinkitsune.starengine.target.TargetSelectionRegistry.get(RenSignItem.ACTION_ID);
+            return skill == null ? null : new Ability(Aim.ENTITY, Optional.of(TargetType.PLAYER_OR_REGISTERED),
+                    true, skill.radius());
+        }
         if (sign instanceof DorothySignItem) {
             var skill = com.merlinkitsune.starengine.target.TargetSelectionRegistry.get(DorothySignItem.ACTION_ID);
             return skill == null ? null : new Ability(Aim.ENTITY, Optional.of(TargetType.PLAYER_OR_REGISTERED),
@@ -54,7 +60,7 @@ public final class ActorSigns {
                 || sign instanceof HannaSignItem || sign instanceof AmeSignItem
                 || sign instanceof KomachiSignItem || sign instanceof FenSignItem
                 || sign instanceof PandamanSignItem || sign instanceof SherrySignItem
-                || sign instanceof LinglingSignItem)
+                || sign instanceof LinglingSignItem || sign instanceof MimiSignItem)
             return new Ability(Aim.SELF, Optional.empty(), true, 0);
         return null;
     }
@@ -190,6 +196,9 @@ public final class ActorSigns {
         if (SherrySignItem.isEquipped(actor)) {
             SherrySignItem.trackCompanion(actor);
         }
+        if (com.merlinkitsune.astral_dice.item.RenShieldManager.isShielded(actor)) {
+            com.merlinkitsune.astral_dice.item.RenShieldManager.trackEntity(actor);
+        }
         for (BaseSignItem sign : lockableSigns()) {
             if (ModAttachments.actorDeadline(actor, key(sign)) < 0) follow(actor, sign);
         }
@@ -264,10 +273,14 @@ public final class ActorSigns {
             return result(Reason.INVALID_TARGET);
         if (sign instanceof HaiqingSignItem && !HaiqingSignItem.canApplyWeakMark(other))
             return result(Reason.INVALID_TARGET);
+        if (sign instanceof BonnieSignItem && !BonnieSignItem.canTarget(other))
+            return result(Reason.INVALID_TARGET);
         if (sign instanceof HiroSignItem && !HiroSignItem.canTarget(actor, other))
             return result(Reason.INVALID_TARGET);
         if (sign instanceof Z3000SignItem && !Z3000SignItem.canPull(actor, other))
             return result(Reason.INVALID_TARGET);
+        if (sign instanceof MegasSignItem && MegasSignItem.countHandCards(actor) < MegasSignItem.MIN_CARDS_TO_ACTIVATE)
+            return result(Reason.LIMIT);
         if (sign instanceof DorothySignItem) {
             if (other == actor || !com.merlinkitsune.astral_dice.target.PlayerLikeTargets.isPlayerLike(other)
                     || other.level() != actor.level())
@@ -313,6 +326,10 @@ public final class ActorSigns {
             return Z3000SignItem.castPull(actor, other)
                     ? new Result(Reason.SCHEDULED, startCooldown(actor, sign), 0) : result(Reason.REJECTED);
         }
+        if (sign instanceof MegasSignItem) {
+            return MegasSignItem.performOrbitalBombardment(actor, other)
+                    ? new Result(Reason.SCHEDULED, startCooldown(actor, sign), 0) : result(Reason.REJECTED);
+        }
         boolean applied;
         if (sign instanceof MisakiSignItem misaki) applied = misaki.activateAt(actor, other);
         else if (sign instanceof SouriSignItem souri)
@@ -322,6 +339,8 @@ public final class ActorSigns {
         else if (sign instanceof MosesSignItem) applied = MosesSignItem.applyBroken(actor, other);
         else if (sign instanceof LuluSignItem) applied = LuluSignItem.assist(actor, other);
         else if (sign instanceof HaiqingSignItem) applied = HaiqingSignItem.applyWeakMark(actor, other);
+        else if (sign instanceof BonnieSignItem) applied = BonnieSignItem.castUndercover(actor, other);
+        else if (sign instanceof RenSignItem) applied = RenSignItem.activateAt(actor, other);
         else if (sign instanceof NancyLuSignItem) applied = NancyLuSignItem.activateAt(actor, other);
         else if (sign instanceof DorothySignItem) applied = DorothySignItem.activateAt(actor, other);
         else applied = sign.activateForEntity(actor);

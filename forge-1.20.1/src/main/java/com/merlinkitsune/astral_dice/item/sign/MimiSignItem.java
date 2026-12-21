@@ -44,10 +44,28 @@ public class MimiSignItem extends BaseSignItem {
     }
 
     @Override
+    public void onEquip(top.theillusivec4.curios.api.SlotContext slotContext, ItemStack prevStack, ItemStack stack) {
+        super.onEquip(slotContext, prevStack, stack);
+        net.minecraft.world.entity.LivingEntity holder = slotContext.entity();
+        if (holder != null && !holder.level().isClientSide() && !(holder instanceof Player)
+                && "stand".equals(slotContext.identifier()) && !slotContext.cosmetic()) {
+            DiceCurioItem.refreshChipSlotCountForEntity(holder);
+        }
+    }
+
+    @Override
     protected void clearSignData(Player player, ItemStack stack) {
         super.clearSignData(player, stack);
         ModAttachments.setMimiReturnedCardCount(player, 0);
-        DiceCurioItem.onMimiUnequipped(player);
+        DiceCurioItem.onMimiUnequipped(player, stack);
+    }
+
+    @Override
+    public void clearEntitySignData(net.minecraft.world.entity.LivingEntity holder, ItemStack stack) {
+        super.clearEntitySignData(holder, stack);
+        if (holder == null) return;
+        ModAttachments.setMimiReturnedCardCount(holder, 0);
+        DiceCurioItem.onMimiUnequipped(holder, stack);
     }
 
     @Override
@@ -107,30 +125,52 @@ public class MimiSignItem extends BaseSignItem {
     }
 
     public static boolean isEquipped(Player player) {
-        return SignEquipCheck.isEquipped(player, ModItems.MIMI_SIGN.get());
+        return isEquipped((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static boolean isEquipped(net.minecraft.world.entity.LivingEntity holder) {
+        return SignEquipCheck.isEquipped(holder, ModItems.MIMI_SIGN.get());
     }
 
     // 被动:每获得一张战斗牌时调用(合成或主动返还;与维生素药丸相同触发机制,不包含拾取/奖励/复制)
     public static void onBattleCardGained(Player player) {
-        if (player == null || player.level().isClientSide()) return;
-        if (!isEquipped(player)) return;
-        giveStarCoin(player);
+        onBattleCardGained((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static void onBattleCardGained(net.minecraft.world.entity.LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide()) return;
+        if (!isEquipped(holder)) return;
+        giveStarCoin(holder, 1);
     }
 
     /** 返还战斗牌达到阈值时发放一张兑换券，超出阈值的进度保留。 */
     public static void onBattleCardsReturned(Player player, int returned) {
-        if (player == null || player.level().isClientSide()) return;
+        onBattleCardsReturned((net.minecraft.world.entity.LivingEntity) player, returned);
+    }
+
+    public static void onBattleCardsReturned(net.minecraft.world.entity.LivingEntity holder, int returned) {
+        if (holder == null || holder.level().isClientSide()) return;
         if (returned <= 0) return;
-        if (!isEquipped(player)) return;
-        int counter = ModAttachments.getMimiReturnedCardCount(player) + returned;
-        int threshold = SignSkillUpgrade.MIMI_RETURN_COUNT.value(player, RETURNED_CARD_THRESHOLD);
+        if (!isEquipped(holder)) return;
+        int counter = ModAttachments.getMimiReturnedCardCount(holder) + returned;
+        int threshold = SignSkillUpgrade.MIMI_RETURN_COUNT.value(holder, RETURNED_CARD_THRESHOLD);
         if (counter < threshold) {
-            ModAttachments.setMimiReturnedCardCount(player, counter);
+            ModAttachments.setMimiReturnedCardCount(holder, counter);
             return;
         }
-        ModAttachments.setMimiReturnedCardCount(player, counter - threshold);
-        ChipShopService.grantVouchers(player, 1);
-        Adv.step(player, "h33", "voucher");
+        if (holder instanceof Player player) {
+            ModAttachments.setMimiReturnedCardCount(player, counter - threshold);
+            ChipShopService.grantVouchers(player, 1);
+            Adv.step(player, "h33", "voucher");
+            return;
+        }
+        net.minecraft.server.level.ServerPlayer owner = com.merlinkitsune.astral_dice.apiimpl.ActorAuthority.owner(holder);
+        if (owner == null) {
+            ModAttachments.setMimiReturnedCardCount(holder, counter);
+            return;
+        }
+        ModAttachments.setMimiReturnedCardCount(holder, counter - threshold);
+        ChipShopService.grantVouchers(owner, 1);
     }
 
     // 回收物品栏中所有卡牌(包括专属牌),返回回收数量
@@ -147,14 +187,78 @@ public class MimiSignItem extends BaseSignItem {
         return count;
     }
 
+    private static int recycleAllCards(net.minecraft.world.entity.LivingEntity holder) {
+        if (holder instanceof Player player) return recycleAllCards(player);
+        int count = 0;
+        ItemStack main = holder.getMainHandItem();
+        if (!main.isEmpty() && (ModItems.isCardItem(main) || CardRegistry.itemToType(main) != null)) {
+            count += main.getCount();
+            holder.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        }
+        ItemStack off = holder.getOffhandItem();
+        if (!off.isEmpty() && (ModItems.isCardItem(off) || CardRegistry.itemToType(off) != null)) {
+            count += off.getCount();
+            holder.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, ItemStack.EMPTY);
+        }
+        var handler = com.merlinkitsune.astral_dice.target.PlayerLikeTargets.find(holder);
+        if (handler == null) return count;
+        int bagCount = 0;
+        java.util.Set<ItemStack> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        seen.add(main);
+        seen.add(off);
+        seen.add(holder.getMainHandItem());
+        seen.add(holder.getOffhandItem());
+        for (ItemStack stack : handler.inventory(holder)) {
+            if (stack == null || stack.isEmpty() || !seen.add(stack)) continue;
+            if (ModItems.isCardItem(stack) || CardRegistry.itemToType(stack) != null) {
+                int n = stack.getCount();
+                stack.shrink(n);
+                bagCount += n;
+            }
+        }
+        if (bagCount > 0) com.merlinkitsune.astral_dice.apiimpl.ActorAuthority.changed(handler, holder);
+        return count + bagCount;
+    }
+
     private static void giveStarCoin(Player player) {
-        ItemStack coin = new ItemStack(ModItems.STAR_COIN.get());
-        // 星币发放统一走中央漏斗 ResourceConversion#giveItem(钱包优先)。
-        ResourceConversion.giveItem(player, coin);
+        giveStarCoin(player, 1);
+    }
+
+    private static void giveStarCoin(net.minecraft.world.entity.LivingEntity holder, int amount) {
+        if (holder == null || amount <= 0) return;
+        if (holder instanceof Player player) {
+            ResourceConversion.giveStarCoins(player, amount);
+            return;
+        }
+        net.minecraft.server.level.ServerPlayer owner = com.merlinkitsune.astral_dice.apiimpl.ActorAuthority.owner(holder);
+        if (owner != null) {
+            ResourceConversion.giveStarCoins(owner, amount);
+        }
     }
 
     @Override
     protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
-        return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.deny("mimi", owner, "needs_player_inventory");
+        if (owner == null || owner.level().isClientSide() || !isEquipped(owner)) return false;
+        int recycled = recycleAllCards(owner);
+        int battleGained = 0;
+        List<ItemStack> pool = new java.util.ArrayList<>(RandomCardHandler.getCardPool(RandomCardHandler.CardCategory.EFFECT));
+        pool.addAll(CardRegistry.registeredItems());
+        for (int i = 0; !pool.isEmpty() && i < recycled + 1; i++) {
+            ItemStack returned = pool.get(ThreadLocalRandom.current().nextInt(pool.size())).copy();
+            if (ExclusiveCardUtil.isExclusive(returned) && ExclusiveCardUtil.ownerOf(returned).isEmpty()) {
+                ExclusiveCardUtil.setActorOwner(returned, owner);
+            }
+            if (CardRegistry.itemToType(returned) != null) battleGained++;
+            if (!com.merlinkitsune.astral_dice.target.PlayerLikeTargets.giveCardFrom(owner, owner, returned)
+                    && !returned.isEmpty()) {
+                net.minecraft.world.Containers.dropItemStack(
+                        owner.level(), owner.getX(), owner.getY(), owner.getZ(), returned);
+            }
+        }
+        if (battleGained > 0 && isEquipped(owner)) {
+            giveStarCoin(owner, battleGained);
+        }
+        onBattleCardsReturned(owner, battleGained);
+        return true;
     }
 }
