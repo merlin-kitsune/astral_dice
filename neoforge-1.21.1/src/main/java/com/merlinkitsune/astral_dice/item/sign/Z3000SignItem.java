@@ -54,7 +54,26 @@ public class Z3000SignItem extends BaseSignItem {
 
     /** 抓钩开始拖拽时打到目标身上的标记。 */
     public static String draggedTag(Player dragger) {
+        return draggedTag((LivingEntity) dragger);
+    }
+
+    public static String draggedTag(LivingEntity dragger) {
         return DRAGGED_TAG_PREFIX + dragger.getUUID();
+    }
+
+    public static boolean canPull(LivingEntity caster, LivingEntity target) {
+        if (caster == null || target == null || target == caster || !target.isAlive() || target.isSpectator()
+                || target.level() != caster.level() || target.distanceToSqr(caster) > RANGE * RANGE
+                || !PartyRelations.isHostileTo(caster, target)) return false;
+        return caster instanceof Player || com.merlinkitsune.astral_dice.apiimpl.ActorTargets.mayDamage(caster, target);
+    }
+
+    public static boolean castPull(LivingEntity caster, LivingEntity target) {
+        if (!isEquipped(caster) || !canPull(caster, target)
+                || !(caster.level() instanceof net.minecraft.server.level.ServerLevel serverLevel)) return false;
+        GrapplingHookEntity hook = new GrapplingHookEntity(serverLevel, caster, target,
+                SignSkillUpgrade.Z3000_DRAG_DAMAGE.value(caster, (int) ACTIVE_DAMAGE));
+        return serverLevel.addFreshEntity(hook);
     }
 
     static {
@@ -106,9 +125,9 @@ public class Z3000SignItem extends BaseSignItem {
 
     @Override
     protected void onCurioTick(SlotContext slotContext, ItemStack stack) {
-        if (!(slotContext.entity() instanceof Player player)) return;
-        if (player.level().isClientSide()) return;
-        refreshAttackBonus(player);
+        LivingEntity holder = slotContext.entity();
+        if (holder == null || holder.level().isClientSide()) return;
+        refreshAttackBonus(holder);
     }
 
     @Override
@@ -118,6 +137,43 @@ public class Z3000SignItem extends BaseSignItem {
         ModAttachments.setZ3000HealthyKills(player, 0);
         ModAttachments.setZ3000LastCooldownReduction(player, 0L);
         refreshAttackBonus(player);
+    }
+
+    @Override
+    public void clearEntitySignData(LivingEntity holder, ItemStack stack) {
+        super.clearEntitySignData(holder, stack);
+        ModAttachments.setZ3000AttackStacks(holder, 0);
+        ModAttachments.setZ3000HealthyKills(holder, 0);
+        ModAttachments.setZ3000LastCooldownReduction(holder, 0L);
+        refreshAttackBonus(holder);
+    }
+
+    @Override
+    protected void onKillEntity(LivingEntity killer, LivingEntity killed) {
+        if (killer instanceof Player player) {
+            onKill(player, killed);
+            return;
+        }
+        if (killer == null || killed == null || killed instanceof Player || !PartyRelations.isHostileTo(killer, killed)) return;
+        if (wasDraggedBy(killed, killer)) {
+            CounterStateManager.grantEntity(killer, 1);
+        }
+        if (killed.getMaxHealth() >= HEALTHY_KILL_THRESHOLD) {
+            int progress = ModAttachments.getZ3000HealthyKills(killer) + 1;
+            if (progress >= HEALTHY_KILLS_PER_STACK) {
+                progress = 0;
+                int stacks = Math.min(ATTACK_CAP, ModAttachments.getZ3000AttackStacks(killer) + 1);
+                ModAttachments.setZ3000AttackStacks(killer, stacks);
+                refreshAttackBonus(killer);
+            }
+            ModAttachments.setZ3000HealthyKills(killer, progress);
+        }
+        long now = killer.level().getGameTime();
+        long last = ModAttachments.getZ3000LastCooldownReduction(killer);
+        if (now - last < COOLDOWN_REDUCTION_INTERVAL_TICKS) return;
+        if (ActorSigns.reduceRemainingPercent(killer, this, COOLDOWN_REDUCTION_PERCENT)) {
+            ModAttachments.setZ3000LastCooldownReduction(killer, now);
+        }
     }
 
     @Override
@@ -154,18 +210,26 @@ public class Z3000SignItem extends BaseSignItem {
                 killer.getName().getString(), killed.getName().getString(), remaining, reduced);
     }
 
-    /** 目标是否被该玩家拖拽过；标记写在实体 tags 上，拖拽结束或超时都不会清除。 */
-    private static boolean wasDraggedBy(LivingEntity killed, Player killer) {
+    /** 目标是否被该实体拖拽过；标记写在实体 tags 上，拖拽结束或超时都不会清除。 */
+    private static boolean wasDraggedBy(LivingEntity killed, LivingEntity killer) {
         return killed.getTags().contains(DRAGGED_TAG_PREFIX + killer.getUUID());
     }
 
     public static void refreshAttackBonus(Player player) {
-        if (player == null || player.level().isClientSide()) return;
-        SignAttributeUtil.apply(player, Attributes.ATTACK_DAMAGE, ATTACK_MODIFIER_KEY,
-                isEquipped(player) ? Math.min(ATTACK_CAP, ModAttachments.getZ3000AttackStacks(player)) : 0, AttributeModifier.Operation.ADD_VALUE);
+        refreshAttackBonus((LivingEntity) player);
+    }
+
+    public static void refreshAttackBonus(LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide()) return;
+        SignAttributeUtil.apply(holder, Attributes.ATTACK_DAMAGE, ATTACK_MODIFIER_KEY,
+                isEquipped(holder) ? Math.min(ATTACK_CAP, ModAttachments.getZ3000AttackStacks(holder)) : 0, AttributeModifier.Operation.ADD_VALUE);
     }
 
     public static boolean isEquipped(Player player) {
-        return SignEquipCheck.isEquipped(player, ModItems.Z3000_SIGN.get());
+        return isEquipped((LivingEntity) player);
+    }
+
+    public static boolean isEquipped(LivingEntity holder) {
+        return SignEquipCheck.isEquipped(holder, ModItems.Z3000_SIGN.get());
     }
 }

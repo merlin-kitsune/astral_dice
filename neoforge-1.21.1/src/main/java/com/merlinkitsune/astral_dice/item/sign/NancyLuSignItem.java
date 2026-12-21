@@ -255,7 +255,7 @@ public class NancyLuSignItem extends BaseSignItem implements SignHooks.BlessingE
 
     public static boolean isHidden(LivingEntity actor) {
         if (actor == null || actor.level().isClientSide()) return false;
-        if (actor instanceof Player player && HiroSignItem.isStealthed(player)) return true;
+        if (HiroSignItem.isStealthed(actor)) return true;
         if (!isEquipped(actor)) return false;
         return isHiddenLockActive(actor);
     }

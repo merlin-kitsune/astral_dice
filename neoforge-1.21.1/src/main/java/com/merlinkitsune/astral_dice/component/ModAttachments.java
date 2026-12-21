@@ -2874,11 +2874,19 @@ public class ModAttachments {
                     .build());
 
     public static boolean isLinglingGranted(net.minecraft.world.entity.player.Player player) {
-        return player.getData(LINGLING_GRANTED.get());
+        return isLinglingGranted((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static boolean isLinglingGranted(net.minecraft.world.entity.LivingEntity holder) {
+        return holder.getData(LINGLING_GRANTED.get());
     }
 
     public static void setLinglingGranted(net.minecraft.world.entity.player.Player player, boolean value) {
-        player.setData(LINGLING_GRANTED.get(), value);
+        setLinglingGranted((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setLinglingGranted(net.minecraft.world.entity.LivingEntity holder, boolean value) {
+        holder.setData(LINGLING_GRANTED.get(), value);
     }
 
     /** 调酒师：目标选择确认后暂存的目标 UUID（空串 = 无）。选卡取消即清空。 */
@@ -2989,35 +2997,67 @@ public class ModAttachments {
     }
 
     public static long getDorothyWindowEnd(net.minecraft.world.entity.player.Player player) {
-        return player.getData(DOROTHY_WINDOW_END.get());
+        return getDorothyWindowEnd((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static long getDorothyWindowEnd(net.minecraft.world.entity.LivingEntity holder) {
+        return holder.getData(DOROTHY_WINDOW_END.get());
     }
 
     public static void setDorothyWindowEnd(net.minecraft.world.entity.player.Player player, long value) {
-        player.setData(DOROTHY_WINDOW_END.get(), value);
+        setDorothyWindowEnd((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setDorothyWindowEnd(net.minecraft.world.entity.LivingEntity holder, long value) {
+        holder.setData(DOROTHY_WINDOW_END.get(), value);
     }
 
     public static int getDorothyAttackBonus(net.minecraft.world.entity.player.Player player) {
-        return player.getData(DOROTHY_ATTACK_BONUS.get());
+        return getDorothyAttackBonus((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static int getDorothyAttackBonus(net.minecraft.world.entity.LivingEntity holder) {
+        return holder.getData(DOROTHY_ATTACK_BONUS.get());
     }
 
     public static void setDorothyAttackBonus(net.minecraft.world.entity.player.Player player, int value) {
-        player.setData(DOROTHY_ATTACK_BONUS.get(), Math.max(0, value));
+        setDorothyAttackBonus((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setDorothyAttackBonus(net.minecraft.world.entity.LivingEntity holder, int value) {
+        holder.setData(DOROTHY_ATTACK_BONUS.get(), Math.max(0, value));
     }
 
     public static void addDorothyAttackBonus(net.minecraft.world.entity.player.Player player, int delta) {
-        setDorothyAttackBonus(player, getDorothyAttackBonus(player) + delta);
+        addDorothyAttackBonus((net.minecraft.world.entity.LivingEntity) player, delta);
+    }
+
+    public static void addDorothyAttackBonus(net.minecraft.world.entity.LivingEntity holder, int delta) {
+        setDorothyAttackBonus(holder, getDorothyAttackBonus(holder) + delta);
     }
 
     public static long getDorothyHealCooldownEnd(net.minecraft.world.entity.player.Player player) {
-        return player.getData(DOROTHY_HEAL_COOLDOWN_END.get());
+        return getDorothyHealCooldownEnd((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static long getDorothyHealCooldownEnd(net.minecraft.world.entity.LivingEntity holder) {
+        return holder.getData(DOROTHY_HEAL_COOLDOWN_END.get());
     }
 
     public static void setDorothyHealCooldownEnd(net.minecraft.world.entity.player.Player player, long value) {
-        player.setData(DOROTHY_HEAL_COOLDOWN_END.get(), value);
+        setDorothyHealCooldownEnd((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setDorothyHealCooldownEnd(net.minecraft.world.entity.LivingEntity holder, long value) {
+        holder.setData(DOROTHY_HEAL_COOLDOWN_END.get(), value);
     }
 
     public static void clearDorothyPartners(net.minecraft.world.entity.player.Player player) {
-        player.setData(DOROTHY_PARTNERS_ONCE.get(), "");
+        clearDorothyPartners((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static void clearDorothyPartners(net.minecraft.world.entity.LivingEntity holder) {
+        holder.setData(DOROTHY_PARTNERS_ONCE.get(), "");
     }
 
     /**
@@ -3027,8 +3067,12 @@ public class ModAttachments {
      * 不会出现反复刷的情况）；队友拿到的攻击力改由【交际花】效果承载（固定 1:00，与窗口解耦）。
      */
     public static boolean tryTriggerDorothyPartner(net.minecraft.world.entity.player.Player player, UUID other) {
+        return tryTriggerDorothyPartner((net.minecraft.world.entity.LivingEntity) player, other);
+    }
+
+    public static boolean tryTriggerDorothyPartner(net.minecraft.world.entity.LivingEntity holder, UUID other) {
         String key = other.toString();
-        String onceRaw = player.getData(DOROTHY_PARTNERS_ONCE.get());
+        String onceRaw = holder.getData(DOROTHY_PARTNERS_ONCE.get());
         java.util.Set<String> once = new java.util.LinkedHashSet<>();
         if (onceRaw != null && !onceRaw.isEmpty()) {
             for (String part : onceRaw.split(",")) {
@@ -3043,7 +3087,7 @@ public class ModAttachments {
             if (onceSb.length() > 0) onceSb.append(',');
             onceSb.append(p);
         }
-        player.setData(DOROTHY_PARTNERS_ONCE.get(), onceSb.toString());
+        holder.setData(DOROTHY_PARTNERS_ONCE.get(), onceSb.toString());
         return true;
     }
 
@@ -3165,27 +3209,51 @@ public class ModAttachments {
                     .build());
 
     public static int getZ3000AttackStacks(net.minecraft.world.entity.player.Player player) {
-        return player.getData(Z3000_ATTACK_STACKS.get());
+        return getZ3000AttackStacks((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static int getZ3000AttackStacks(net.minecraft.world.entity.LivingEntity holder) {
+        return holder.getData(Z3000_ATTACK_STACKS.get());
     }
 
     public static void setZ3000AttackStacks(net.minecraft.world.entity.player.Player player, int value) {
-        player.setData(Z3000_ATTACK_STACKS.get(), Math.max(0, value));
+        setZ3000AttackStacks((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setZ3000AttackStacks(net.minecraft.world.entity.LivingEntity holder, int value) {
+        holder.setData(Z3000_ATTACK_STACKS.get(), Math.max(0, value));
     }
 
     public static int getZ3000HealthyKills(net.minecraft.world.entity.player.Player player) {
-        return player.getData(Z3000_HEALTHY_KILLS.get());
+        return getZ3000HealthyKills((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static int getZ3000HealthyKills(net.minecraft.world.entity.LivingEntity holder) {
+        return holder.getData(Z3000_HEALTHY_KILLS.get());
     }
 
     public static void setZ3000HealthyKills(net.minecraft.world.entity.player.Player player, int value) {
-        player.setData(Z3000_HEALTHY_KILLS.get(), Math.max(0, value));
+        setZ3000HealthyKills((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setZ3000HealthyKills(net.minecraft.world.entity.LivingEntity holder, int value) {
+        holder.setData(Z3000_HEALTHY_KILLS.get(), Math.max(0, value));
     }
 
     public static long getZ3000LastCooldownReduction(net.minecraft.world.entity.player.Player player) {
-        return player.getData(Z3000_LAST_COOLDOWN_REDUCTION.get());
+        return getZ3000LastCooldownReduction((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static long getZ3000LastCooldownReduction(net.minecraft.world.entity.LivingEntity holder) {
+        return holder.getData(Z3000_LAST_COOLDOWN_REDUCTION.get());
     }
 
     public static void setZ3000LastCooldownReduction(net.minecraft.world.entity.player.Player player, long value) {
-        player.setData(Z3000_LAST_COOLDOWN_REDUCTION.get(), value);
+        setZ3000LastCooldownReduction((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setZ3000LastCooldownReduction(net.minecraft.world.entity.LivingEntity holder, long value) {
+        holder.setData(Z3000_LAST_COOLDOWN_REDUCTION.get(), value);
     }
 
     /** Read one actor-local deadline with the current platform's NBT API. */

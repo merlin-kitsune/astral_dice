@@ -85,8 +85,8 @@ public final class NewSignEvents {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onLivingHeal(LivingHealEvent event) {
-        if (!(event.getEntity() instanceof Player player)) return;
-        if (player.level().isClientSide()) return;
+        LivingEntity player = event.getEntity();
+        if (player == null || player.level().isClientSide()) return;
         if (!player.isAlive()) return;
         if (event.isCanceled()) return;
         // 过疗 / 空治疗不算有效治疗：满血或治疗量 <= 0 时 heal() 不会改变生命值
@@ -99,7 +99,7 @@ public final class NewSignEvents {
         grantWarmth(player, source == null ? 1 : source.level());
     }
 
-    private static void grantWarmth(Player player, int stacks) {
+    private static void grantWarmth(LivingEntity player, int stacks) {
         int current = DorothySignItem.warmthStacks(player);
         int next = Math.min(DorothyWarmthEffect.MAX_STACKS, current + Math.max(1, stacks));
         if (next <= current) return;

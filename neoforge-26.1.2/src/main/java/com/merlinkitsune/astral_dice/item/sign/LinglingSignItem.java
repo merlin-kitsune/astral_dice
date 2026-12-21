@@ -6,11 +6,13 @@ import com.merlinkitsune.astral_dice.effect.ModEffects;
 import com.merlinkitsune.astral_dice.effect.LinglingSurgeEffect;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import top.theillusivec4.curios.api.SlotContext;
 import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
 
 /**
@@ -45,6 +47,22 @@ public class LinglingSignItem extends BaseSignItem {
     }
 
     @Override
+    protected int actorLockTicks(LivingEntity holder) {
+        MobEffectInstance effect = holder.getEffect(ModEffects.LINGLING_SURGE);
+        return effect == null ? 0 : effect.getDuration();
+    }
+
+    @Override
+    protected void onCurioTick(SlotContext slotContext, ItemStack stack) {
+        LivingEntity holder = slotContext.entity();
+        if (holder == null || holder instanceof Player || holder.level().isClientSide()) return;
+        if (holder.tickCount % LinglingSignManager.REFRESH_INTERVAL_TICKS == 0) {
+            LinglingSignManager.reconcileInventory(holder);
+            LinglingSignManager.tickPassive(holder);
+        }
+    }
+
+    @Override
     protected InteractionResult handleUse(Level level, Player player, ItemStack stack) {
         // 仅服务端权威：发牌 / 上效果 / 刷属性都只在服务端做，客户端只收同步包
         if (level.isClientSide()) return InteractionResult.SUCCESS;
@@ -71,6 +89,20 @@ public class LinglingSignItem extends BaseSignItem {
         LinglingSignManager.onSignLost(player);
     }
 
+    @Override
+    public void clearEntitySignData(LivingEntity holder, ItemStack stack) {
+        super.clearEntitySignData(holder, stack);
+        LinglingSignManager.clearAll(holder);
+        LinglingSignManager.onSignLost(holder);
+    }
+
+    public static boolean canActivateForEntity(LivingEntity owner) {
+        if (owner == null || owner.level().isClientSide() || !LinglingSignManager.isEquipped(owner)) return false;
+        MobEffectInstance surge = new MobEffectInstance(ModEffects.LINGLING_SURGE,
+                LinglingSurgeEffect.DURATION_TICKS, 0, false, true, true);
+        return owner.canBeAffected(surge) && SignControls.replacesActive(owner, surge);
+    }
+
     // 主动技能 ActionBar 注册：自带提示已在 handleUse 内发送，仅阻止默认提示
     @SubscribeEvent
     public static void onSignActiveTriggered(com.merlinkitsune.starengine.event.SignActiveTriggeredEvent event) {
@@ -80,7 +112,13 @@ public class LinglingSignItem extends BaseSignItem {
     }
 
     @Override
-    protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
-        return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.deny("lingling", owner, "needs_player_card_channel");
+    protected boolean activateForEntity(LivingEntity owner) {
+        if (!canActivateForEntity(owner)) return false;
+        MobEffectInstance surge = new MobEffectInstance(ModEffects.LINGLING_SURGE,
+                LinglingSurgeEffect.DURATION_TICKS, 0, false, true, true);
+        if (!PlayerEffectProtection.apply(owner, surge)) return false;
+        LinglingSignManager.giveRepulsion(owner, LinglingSignManager.ACTIVE_GRANT);
+        LinglingSignManager.refreshActiveModifiers(owner);
+        return SignEntitySkills.ok("lingling", owner, LinglingSignManager.effectiveCharge(owner));
     }
 }

@@ -65,10 +65,18 @@ public class GrapplingHookEntity extends Projectile {
     }
 
     public GrapplingHookEntity(Level level, Player owner, LivingEntity target) {
-        this(level, owner, target, 0.0F);
+        this(level, (LivingEntity) owner, target, 0.0F);
     }
 
     public GrapplingHookEntity(Level level, Player owner, LivingEntity target, float impactDamage) {
+        this(level, (LivingEntity) owner, target, impactDamage);
+    }
+
+    public GrapplingHookEntity(Level level, LivingEntity owner, LivingEntity target) {
+        this(level, owner, target, 0.0F);
+    }
+
+    public GrapplingHookEntity(Level level, LivingEntity owner, LivingEntity target, float impactDamage) {
         this(ModEntityTypes.GRAPPLING_HOOK.get(), level);
         this.impactDamage = impactDamage;
         this.setOwner(owner);
@@ -105,7 +113,7 @@ public class GrapplingHookEntity extends Projectile {
             return;
         }
 
-        Player owner = this.getOwner() instanceof Player player ? player : null;
+        LivingEntity owner = this.getOwner() instanceof LivingEntity living ? living : null;
         if (owner == null || owner.isRemoved() || !owner.isAlive()) {
             this.discard();
             return;
@@ -132,7 +140,7 @@ public class GrapplingHookEntity extends Projectile {
         }
     }
 
-    private void fly(Player owner, LivingEntity target) {
+    private void fly(LivingEntity owner, LivingEntity target) {
         Vec3 targetCenter = target.getBoundingBox().getCenter();
         Vec3 delta = targetCenter.subtract(this.position());
         double distance = delta.length();
@@ -150,7 +158,7 @@ public class GrapplingHookEntity extends Projectile {
         this.hasImpulse = true;
     }
 
-    private void attach(Player owner, LivingEntity target, Vec3 targetCenter) {
+    private void attach(LivingEntity owner, LivingEntity target, Vec3 targetCenter) {
         this.setPos(targetCenter.x, targetCenter.y, targetCenter.z);
         this.setDeltaMovement(Vec3.ZERO);
         this.hasImpulse = true;
@@ -160,7 +168,7 @@ public class GrapplingHookEntity extends Projectile {
                 owner.getName().getString(), target.getName().getString(), fmt(target.distanceTo(owner)));
     }
 
-    private void pull(Player owner, LivingEntity target) {
+    private void pull(LivingEntity owner, LivingEntity target) {
         Vec3 targetCenter = target.getBoundingBox().getCenter();
         this.setPos(targetCenter.x, targetCenter.y, targetCenter.z);
         this.setDeltaMovement(Vec3.ZERO);
@@ -185,7 +193,7 @@ public class GrapplingHookEntity extends Projectile {
     }
 
     /** 到达后结算主动技能的撞击伤害；反击层由被拖拽标记在击杀事件里补发。 */
-    private void hitTarget(Player owner, LivingEntity target) {
+    private void hitTarget(LivingEntity owner, LivingEntity target) {
         if (this.impactDamage <= 0.0F) return;
         target.hurt(ModDamageTypes.skillDamage(this.level(), owner), this.impactDamage);
         LOGGER.info("AP_GRAPPLE_DAMAGE owner={} target={} damage={} dead={}",
@@ -207,7 +215,7 @@ public class GrapplingHookEntity extends Projectile {
         target.hurtMarked = true;
     }
 
-    private static Vec3 frontPoint(Player owner) {
+    private static Vec3 frontPoint(LivingEntity owner) {
         Vec3 look = owner.getLookAngle();
         Vec3 flat = new Vec3(look.x, 0.0D, look.z);
         if (flat.lengthSqr() < 1.0E-6D) {
@@ -216,7 +224,7 @@ public class GrapplingHookEntity extends Projectile {
         return owner.position().add(flat.normalize().scale(FRONT_OFFSET));
     }
 
-    private void end(Player owner, String reason) {
+    private void end(LivingEntity owner, String reason) {
         LOGGER.info("AP_GRAPPLE_END owner={} reason={} age={}",
                 owner.getName().getString(), reason, this.age);
         this.discard();

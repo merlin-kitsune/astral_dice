@@ -62,6 +62,17 @@ public final class AbyssMarkManager {
      * <p>绑定规则：目标尚未绑定施印者时，第一个施印者绑定成功（印记自然到期不会解除绑定）；
      * 已有其他玩家的印记时**不改绑定**，但这次施加仍然照常 +1 层（区域/触须加层不会被吞）。
      */
+    private static LivingEntity resolveCaster(net.minecraft.server.level.ServerLevel level, java.util.UUID owner) {
+        if (level == null || owner == null) return null;
+        var player = level.getServer().getPlayerList().getPlayer(owner);
+        if (player != null) return player;
+        if (level.getEntity(owner) instanceof LivingEntity living) return living;
+        for (net.minecraft.server.level.ServerLevel world : level.getServer().getAllLevels()) {
+            if (world != level && world.getEntity(owner) instanceof LivingEntity living) return living;
+        }
+        return null;
+    }
+
     public static int apply(LivingEntity target, java.util.UUID owner) {
         if (target.level().isClientSide() || !target.isAlive()) return 0;
         var existing = target.getEffect(ModEffects.ABYSS_MARK);
@@ -71,7 +82,7 @@ public final class AbyssMarkManager {
         if (applied && owner != null && bound == null) {
             setOwner(target, owner);
             if (target.level() instanceof net.minecraft.server.level.ServerLevel level) {
-                var caster = level.getServer().getPlayerList().getPlayer(owner);
+                LivingEntity caster = resolveCaster(level, owner);
                 if (caster != null && com.merlinkitsune.astral_dice.item.sign.SykesSignItem.wearsSign(caster)) {
                     var data = caster.getPersistentData();
                     data.putInt(BONUS_COUNT, countMarkedFor(caster) + 1);
@@ -151,29 +162,47 @@ public final class AbyssMarkManager {
 
     /** 卸下立牌时清除施印加成及其计时。 */
     public static void clearOwnerBonus(net.minecraft.world.entity.player.Player player) {
-        player.getPersistentData().remove(BONUS_COUNT);
-        player.getPersistentData().remove(BONUS_END);
-        clearAttackBonus(player);
+        clearOwnerBonus((LivingEntity) player);
+    }
+
+    public static void clearOwnerBonus(LivingEntity holder) {
+        if (holder == null) return;
+        holder.getPersistentData().remove(BONUS_COUNT);
+        holder.getPersistentData().remove(BONUS_END);
+        clearAttackBonus(holder);
     }
 
     public static int countMarkedFor(net.minecraft.world.entity.player.Player player) {
-        var data = player.getPersistentData();
-        return player.level().getGameTime() < data.getLong(BONUS_END) ? data.getInt(BONUS_COUNT) : 0;
+        return countMarkedFor((LivingEntity) player);
     }
 
-
+    public static int countMarkedFor(LivingEntity holder) {
+        if (holder == null) return 0;
+        var data = holder.getPersistentData();
+        return holder.level().getGameTime() < data.getLong(BONUS_END) ? data.getInt(BONUS_COUNT) : 0;
+    }
 
     /** 按未到期的施印攻击增益刷新佩戴者攻击力（0 时自动移除修饰符）。 */
     public static void refreshAttackBonus(net.minecraft.world.entity.player.Player player) {
-        int count = com.merlinkitsune.astral_dice.item.sign.SykesSignItem.wearsSign(player) ? countMarkedFor(player) : 0;
-        com.merlinkitsune.astral_dice.item.sign.SignAttributeUtil.apply(player,
+        refreshAttackBonus((LivingEntity) player);
+    }
+
+    public static void refreshAttackBonus(LivingEntity holder) {
+        if (holder == null) return;
+        int count = com.merlinkitsune.astral_dice.item.sign.SykesSignItem.wearsSign(holder) ? countMarkedFor(holder) : 0;
+        com.merlinkitsune.astral_dice.item.sign.SignAttributeUtil.apply(holder,
                 net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE,
                 ATTACK_BONUS_KEY, count, net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE);
     }
 
     /** 卸下立牌 / 骰子失效时清掉攻击力加成。 */
     public static void clearAttackBonus(net.minecraft.world.entity.player.Player player) {
-        com.merlinkitsune.astral_dice.item.sign.SignAttributeUtil.remove(player,
+        clearAttackBonus((LivingEntity) player);
+    }
+
+    public static void clearAttackBonus(LivingEntity holder) {
+        if (holder == null) return;
+        com.merlinkitsune.astral_dice.item.sign.SignAttributeUtil.remove(holder,
                 net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE, ATTACK_BONUS_KEY);
     }
 

@@ -3,12 +3,17 @@ package com.merlinkitsune.astral_dice.item.sign;
 import com.merlinkitsune.astral_dice.damage.DamageRuleRegistry;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import com.merlinkitsune.astral_dice.AstralDiceMod;
+import com.merlinkitsune.astral_dice.apiimpl.ActorAuthority;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
+import com.merlinkitsune.astral_dice.effect.ChargeEffect;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
 import com.merlinkitsune.astral_dice.entity.RepulsionEntity;
 import com.merlinkitsune.astral_dice.item.ChargeManager;
@@ -19,10 +24,12 @@ import com.merlinkitsune.astral_dice.item.card.BaseEffectCardItem;
 import com.merlinkitsune.astral_dice.item.card.ExclusiveCardUtil;
 import com.merlinkitsune.astral_dice.item.card.RepulsionCardItem;
 import com.merlinkitsune.astral_dice.component.AstralGameplayConstants;
+import com.merlinkitsune.astral_dice.target.PlayerLikeTargets;
 import com.merlinkitsune.starengine.event.ModEffectRemoval;
 
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.Containers;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -86,18 +93,55 @@ public final class LinglingSignManager {
      * （与 {@code AmeSignItem#isEquipped} 同一口径 —— 本仓「未佩戴骰子 ⇒ 立牌功能一律不生效」）。
      */
     public static boolean isEquipped(Player player) {
-        return SignEquipCheck.isEquipped(player, ModItems.LINGLING_SIGN.get());
+        return isEquipped((LivingEntity) player);
+    }
+
+    public static boolean isEquipped(LivingEntity holder) {
+        return SignEquipCheck.isEquipped(holder, ModItems.LINGLING_SIGN.get());
     }
 
     /** 发 {@code count} 张强化拒止（背包满则掉在脚下，同 §4.1 口径）；返回实际发放张数。 */
     public static int giveRepulsion(Player player, int count) {
-        if (player == null || player.level().isClientSide() || count <= 0) return 0;
-        ItemStack cards = BaseEffectCardItem.createCopyFor(RepulsionCardItem.CARD_TYPE_ID, player);
-        cards.setCount(count);
-        if (!player.getInventory().add(cards)) {
-            player.drop(cards, false);
+        return giveRepulsion((LivingEntity) player, count);
+    }
+
+    private static void deliverDirectly(LivingEntity holder, ItemStack card) {
+        if (holder == null || card == null || card.isEmpty()) return;
+        var handler = PlayerLikeTargets.find(holder);
+        if (handler != null && handler.giveCard(null, holder, card)) {
+            ActorAuthority.changed(handler, holder);
+            return;
         }
-        return count;
+        if (!card.isEmpty()) {
+            Containers.dropItemStack(holder.level(), holder.getX(), holder.getY(), holder.getZ(), card);
+        }
+    }
+
+    public static int giveRepulsion(LivingEntity holder, int count) {
+        if (holder == null || holder.level().isClientSide() || count <= 0) return 0;
+        if (holder instanceof Player player) {
+            ItemStack cards = BaseEffectCardItem.createCopyFor(RepulsionCardItem.CARD_TYPE_ID, player);
+            cards.setCount(count);
+            if (!player.getInventory().add(cards)) {
+                player.drop(cards, false);
+            }
+            return count;
+        }
+        int given = 0;
+        for (int i = 0; i < count; i++) {
+            ItemStack card = BaseEffectCardItem.createCopyFor(RepulsionCardItem.CARD_TYPE_ID, holder);
+            if (card.isEmpty()) break;
+            deliverDirectly(holder, card);
+            given++;
+        }
+        return given;
+    }
+
+    private static void deliverBarricades(LivingEntity holder, int count) {
+        if (holder == null || holder.level().isClientSide() || count <= 0) return;
+        for (int i = 0; i < count; i++) {
+            deliverDirectly(holder, new ItemStack(ModItems.EFFECT_CARD_BARRICADE.get()));
+        }
     }
 
     /**
@@ -106,10 +150,14 @@ public final class LinglingSignManager {
      * @return 本次是否真的发放了
      */
     public static boolean grantFirstEquip(Player player) {
-        if (player == null || player.level().isClientSide()) return false;
-        if (ModAttachments.isLinglingGranted(player)) return false;
-        giveRepulsion(player, FIRST_EQUIP_GRANT);
-        ModAttachments.setLinglingGranted(player, true);
+        return grantFirstEquip((LivingEntity) player);
+    }
+
+    public static boolean grantFirstEquip(LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide()) return false;
+        if (ModAttachments.isLinglingGranted(holder)) return false;
+        giveRepulsion(holder, FIRST_EQUIP_GRANT);
+        ModAttachments.setLinglingGranted(holder, true);
         return true;
     }
 
@@ -117,8 +165,12 @@ public final class LinglingSignManager {
 
     /** 等张数地把一张路障换成强化拒止（强化拒止是独占牌 ⇒ 顺带绑给 {@code player}）。 */
     public static ItemStack toRepulsion(ItemStack barricade, Player player) {
+        return toRepulsion(barricade, (LivingEntity) player);
+    }
+
+    public static ItemStack toRepulsion(ItemStack barricade, LivingEntity holder) {
         if (barricade == null || barricade.isEmpty()) return ItemStack.EMPTY;
-        ItemStack repulsion = BaseEffectCardItem.createCopyFor(RepulsionCardItem.CARD_TYPE_ID, player);
+        ItemStack repulsion = BaseEffectCardItem.createCopyFor(RepulsionCardItem.CARD_TYPE_ID, holder);
         repulsion.setCount(barricade.getCount());
         return repulsion;
     }
@@ -192,6 +244,41 @@ public final class LinglingSignManager {
         return converted;
     }
 
+    public static int convertBarricadesInInventory(LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide()) return 0;
+        if (holder instanceof Player player) return convertBarricadesInInventory(player);
+        int converted = 0;
+        ItemStack main = holder.getMainHandItem();
+        if (isBarricade(main)) {
+            converted += main.getCount();
+            holder.setItemInHand(InteractionHand.MAIN_HAND, toRepulsion(main, holder));
+        }
+        ItemStack off = holder.getOffhandItem();
+        if (isBarricade(off)) {
+            converted += off.getCount();
+            holder.setItemInHand(InteractionHand.OFF_HAND, toRepulsion(off, holder));
+        }
+        var handler = PlayerLikeTargets.find(holder);
+        if (handler == null) return converted;
+        int bagConverted = 0;
+        Set<ItemStack> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        seen.add(main);
+        seen.add(off);
+        seen.add(holder.getMainHandItem());
+        seen.add(holder.getOffhandItem());
+        for (ItemStack stack : handler.inventory(holder)) {
+            if (stack == null || stack.isEmpty() || !seen.add(stack) || !isBarricade(stack)) continue;
+            int n = stack.getCount();
+            stack.shrink(n);
+            bagConverted += n;
+        }
+        if (bagConverted > 0) {
+            ActorAuthority.changed(handler, holder);
+            giveRepulsion(holder, bagConverted);
+        }
+        return converted + bagConverted;
+    }
+
     /**
      * §4.4 手持自动转换：主手 + 副手各看一格（{@code PlayerTickEvents} 10t 节流调用，幂等）。
      *
@@ -224,6 +311,10 @@ public final class LinglingSignManager {
     }
 
     public static boolean isTrackedByAny(LivingEntity target, Player attacker, DamageRuleRegistry.Hit hit) {
+        return isTrackedByAny(target, (LivingEntity) attacker, hit);
+    }
+
+    public static boolean isTrackedByAny(LivingEntity target, LivingEntity attacker, DamageRuleRegistry.Hit hit) {
         if (target == null || target.level().isClientSide()) return false;
         List<RepulsionEntity> fields = target.level().getEntitiesOfClass(RepulsionEntity.class,
                 target.getBoundingBox().inflate(TRACK_QUERY_RADIUS));
@@ -247,8 +338,12 @@ public final class LinglingSignManager {
      * 「额外加成层」的独立账本 —— 只剩总上限 {@link AstralGameplayConstants#CHARGE_MAX_STACKS} 的夹取。
      */
     public static int effectiveCharge(Player player) {
-        if (player == null) return 0;
-        return Math.min(AstralGameplayConstants.CHARGE_MAX_STACKS, ChargeManager.getStacks(player)) / 2;
+        return effectiveCharge((LivingEntity) player);
+    }
+
+    public static int effectiveCharge(LivingEntity holder) {
+        if (holder == null) return 0;
+        return Math.min(AstralGameplayConstants.CHARGE_MAX_STACKS, ChargeEffect.getStacks(holder)) / 2;
     }
 
     /**
@@ -265,11 +360,27 @@ public final class LinglingSignManager {
         refreshActiveModifiers(player);
     }
 
+    public static void tickPassive(LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide()) return;
+        if (holder instanceof Player player) {
+            tickPassive(player);
+            return;
+        }
+        if (!isEquipped(holder)) return;
+        grantFirstEquip(holder);
+        convertBarricadesInInventory(holder);
+        refreshActiveModifiers(holder);
+    }
+
     //  §5 能量突击的实时属性
 
     /** buff 是否在身上。 */
     public static boolean hasSurge(Player player) {
-        return player != null && player.hasEffect(ModEffects.LINGLING_SURGE);
+        return hasSurge((LivingEntity) player);
+    }
+
+    public static boolean hasSurge(LivingEntity holder) {
+        return holder != null && holder.hasEffect(ModEffects.LINGLING_SURGE);
     }
 
     /**
@@ -278,23 +389,31 @@ public final class LinglingSignManager {
      * （5 点 = 5%）。buff 已不在身上时走清空分支（不留残余修饰符）。
      */
     public static void refreshActiveModifiers(Player player) {
-        if (player == null || player.level().isClientSide()) return;
-        if (!hasSurge(player)) {
-            clearModifiers(player);
+        refreshActiveModifiers((LivingEntity) player);
+    }
+
+    public static void refreshActiveModifiers(LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide()) return;
+        if (!hasSurge(holder)) {
+            clearModifiers(holder);
             return;
         }
-        int charge = effectiveCharge(player);
-        SignAttributeUtil.apply(player, Attributes.ATTACK_DAMAGE, MODIFIER_ATTACK, charge,
+        int charge = effectiveCharge(holder);
+        SignAttributeUtil.apply(holder, Attributes.ATTACK_DAMAGE, MODIFIER_ATTACK, charge,
                 AttributeModifier.Operation.ADD_VALUE);
-        SignAttributeUtil.apply(player, Attributes.MOVEMENT_SPEED, MODIFIER_SPEED, charge / 100.0D,
+        SignAttributeUtil.apply(holder, Attributes.MOVEMENT_SPEED, MODIFIER_SPEED, charge / 100.0D,
                 AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
     }
 
     /** 摘掉 buff 用的全部修饰符（buff 结束 / 卸下 / 死亡都必须走到这里）。 */
     public static void clearModifiers(Player player) {
-        if (player == null) return;
-        SignAttributeUtil.remove(player, Attributes.ATTACK_DAMAGE, MODIFIER_ATTACK);
-        SignAttributeUtil.remove(player, Attributes.MOVEMENT_SPEED, MODIFIER_SPEED);
+        clearModifiers((LivingEntity) player);
+    }
+
+    public static void clearModifiers(LivingEntity holder) {
+        if (holder == null) return;
+        SignAttributeUtil.remove(holder, Attributes.ATTACK_DAMAGE, MODIFIER_ATTACK);
+        SignAttributeUtil.remove(holder, Attributes.MOVEMENT_SPEED, MODIFIER_SPEED);
     }
 
     /**
@@ -304,9 +423,13 @@ public final class LinglingSignManager {
      * 卸下立牌只影响 buff 数值，不得回扣玩家已到账的层数。
      */
     public static void clearAll(Player player) {
-        if (player == null) return;
-        clearModifiers(player);
-        ModEffectRemoval.remove(player, ModEffects.LINGLING_SURGE);
+        clearAll((LivingEntity) player);
+    }
+
+    public static void clearAll(LivingEntity holder) {
+        if (holder == null) return;
+        clearModifiers(holder);
+        ModEffectRemoval.remove(holder, ModEffects.LINGLING_SURGE);
     }
 
     //  立牌依附闸门：强化拒止只在「怪力乱神」立牌**在位**时合法
@@ -319,7 +442,11 @@ public final class LinglingSignManager {
      * 不该把强化拒止销毁；只有立牌离身才算失去依附。
      */
     public static boolean hasSign(Player player) {
-        return SignEquipCheck.hasSign(player, ModItems.LINGLING_SIGN.get());
+        return hasSign((LivingEntity) player);
+    }
+
+    public static boolean hasSign(LivingEntity holder) {
+        return SignEquipCheck.hasSign(holder, ModItems.LINGLING_SIGN.get());
     }
 
     /** 该 stack 是否是**物品形态**的强化拒止（{@code astral_dice:repulsion}，与效果牌区分）。 */
@@ -375,6 +502,64 @@ public final class LinglingSignManager {
         }
     }
 
+    public static void reconcileInventory(LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide()) return;
+        if (holder instanceof Player player) {
+            reconcileInventory(player);
+            return;
+        }
+        boolean attached = hasSign(holder);
+        boolean changed = false;
+        int reverted = 0;
+        ItemStack main = holder.getMainHandItem();
+        if (isRepulsion(main)) {
+            if (attached) {
+                if (ExclusiveCardUtil.ownerOf(main).isEmpty()) {
+                    ExclusiveCardUtil.setActorOwner(main, holder);
+                    changed = true;
+                }
+            } else {
+                holder.setItemInHand(InteractionHand.MAIN_HAND, toBarricade(main));
+                changed = true;
+            }
+        }
+        ItemStack off = holder.getOffhandItem();
+        if (isRepulsion(off)) {
+            if (attached) {
+                if (ExclusiveCardUtil.ownerOf(off).isEmpty()) {
+                    ExclusiveCardUtil.setActorOwner(off, holder);
+                    changed = true;
+                }
+            } else {
+                holder.setItemInHand(InteractionHand.OFF_HAND, toBarricade(off));
+                changed = true;
+            }
+        }
+        var handler = PlayerLikeTargets.find(holder);
+        if (handler == null) return;
+        Set<ItemStack> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        seen.add(main);
+        seen.add(off);
+        seen.add(holder.getMainHandItem());
+        seen.add(holder.getOffhandItem());
+        for (ItemStack stack : handler.inventory(holder)) {
+            if (stack == null || stack.isEmpty() || !seen.add(stack) || !isRepulsion(stack)) continue;
+            if (attached) {
+                if (ExclusiveCardUtil.ownerOf(stack).isEmpty()) {
+                    ExclusiveCardUtil.setActorOwner(stack, holder);
+                    changed = true;
+                }
+            } else {
+                int n = stack.getCount();
+                stack.shrink(n);
+                reverted += n;
+                changed = true;
+            }
+        }
+        if (changed) ActorAuthority.changed(handler, holder);
+        if (reverted > 0) deliverBarricades(holder, reverted);
+    }
+
     /** 卡牌：无 owner ⇒ 绑定当前持有者；已有 owner 且是本人但缺显示名 ⇒ 补名字（老存档）。 */
     private static void bindOwnerSmartly(ItemStack stack, Player player) {
         Optional<UUID> owner = ExclusiveCardUtil.ownerOf(stack);
@@ -407,49 +592,122 @@ public final class LinglingSignManager {
      * 卡牌会在下一个 10t 对账里变回路障，已放置力场由实体侧安全网回收。
      */
     public static void onSignLost(Player player) {
-        if (player == null || player.level().isClientSide()) return;
-        if (player.isDeadOrDying()) return;
-        convertRepulsionCardsToBarricade(player);
-        destroyRepulsionItems(player);
-        destroyOwnedFields(player);
+        onSignLost((LivingEntity) player);
+    }
+
+    public static void onSignLost(LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide()) return;
+        if (holder.isDeadOrDying()) return;
+        convertRepulsionCardsToBarricade(holder);
+        destroyRepulsionItems(holder);
+        destroyOwnedFields(holder);
     }
 
     /** 把玩家持有集合里的强化拒止**卡牌**就地换回等张数路障（物品形态不动）。返回换算张数。 */
     public static int convertRepulsionCardsToBarricade(Player player) {
-        if (player == null || player.level().isClientSide()) return 0;
-        int converted = 0;
-        List<ItemStack> items = player.getInventory().getNonEquipmentItems();
-        for (int i = 0; i < items.size(); i++) {
-            ItemStack stack = items.get(i);
-            if (!isRepulsion(stack)) continue;
-            converted += stack.getCount();
-            player.getInventory().setItem(i, toBarricade(stack));
+        return convertRepulsionCardsToBarricade((LivingEntity) player);
+    }
+
+    public static int convertRepulsionCardsToBarricade(LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide()) return 0;
+        if (holder instanceof Player player) {
+            int converted = 0;
+            List<ItemStack> items = player.getInventory().getNonEquipmentItems();
+            for (int i = 0; i < items.size(); i++) {
+                ItemStack stack = items.get(i);
+                if (!isRepulsion(stack)) continue;
+                converted += stack.getCount();
+                player.getInventory().setItem(i, toBarricade(stack));
+            }
+            ItemStack off = player.getOffhandItem();
+            if (isRepulsion(off)) {
+                converted += off.getCount();
+                player.setItemInHand(InteractionHand.OFF_HAND, toBarricade(off));
+            }
+            return converted;
         }
-        ItemStack off = player.getOffhandItem();
+        int converted = 0;
+        ItemStack main = holder.getMainHandItem();
+        if (isRepulsion(main)) {
+            converted += main.getCount();
+            holder.setItemInHand(InteractionHand.MAIN_HAND, toBarricade(main));
+        }
+        ItemStack off = holder.getOffhandItem();
         if (isRepulsion(off)) {
             converted += off.getCount();
-            player.setItemInHand(InteractionHand.OFF_HAND, toBarricade(off));
+            holder.setItemInHand(InteractionHand.OFF_HAND, toBarricade(off));
         }
-        return converted;
+        var handler = PlayerLikeTargets.find(holder);
+        if (handler == null) return converted;
+        int bagConverted = 0;
+        Set<ItemStack> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        seen.add(main);
+        seen.add(off);
+        seen.add(holder.getMainHandItem());
+        seen.add(holder.getOffhandItem());
+        for (ItemStack stack : handler.inventory(holder)) {
+            if (stack == null || stack.isEmpty() || !seen.add(stack) || !isRepulsion(stack)) continue;
+            int n = stack.getCount();
+            stack.shrink(n);
+            bagConverted += n;
+        }
+        if (bagConverted > 0) {
+            ActorAuthority.changed(handler, holder);
+            deliverBarricades(holder, bagConverted);
+        }
+        return converted + bagConverted;
     }
 
     /** 销毁玩家持有集合里的强化拒止**物品**（立牌离身时调用）。返回销毁个数。 */
     public static int destroyRepulsionItems(Player player) {
-        if (player == null || player.level().isClientSide()) return 0;
-        int destroyed = 0;
-        List<ItemStack> items = player.getInventory().getNonEquipmentItems();
-        for (int i = 0; i < items.size(); i++) {
-            ItemStack stack = items.get(i);
-            if (!isRepulsionItem(stack)) continue;
-            destroyed += stack.getCount();
-            player.getInventory().setItem(i, ItemStack.EMPTY);
+        return destroyRepulsionItems((LivingEntity) player);
+    }
+
+    public static int destroyRepulsionItems(LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide()) return 0;
+        if (holder instanceof Player player) {
+            int destroyed = 0;
+            List<ItemStack> items = player.getInventory().getNonEquipmentItems();
+            for (int i = 0; i < items.size(); i++) {
+                ItemStack stack = items.get(i);
+                if (!isRepulsionItem(stack)) continue;
+                destroyed += stack.getCount();
+                player.getInventory().setItem(i, ItemStack.EMPTY);
+            }
+            ItemStack off = player.getOffhandItem();
+            if (isRepulsionItem(off)) {
+                destroyed += off.getCount();
+                player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+            }
+            return destroyed;
         }
-        ItemStack off = player.getOffhandItem();
+        int destroyed = 0;
+        ItemStack main = holder.getMainHandItem();
+        if (isRepulsionItem(main)) {
+            destroyed += main.getCount();
+            holder.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        }
+        ItemStack off = holder.getOffhandItem();
         if (isRepulsionItem(off)) {
             destroyed += off.getCount();
-            player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+            holder.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
         }
-        return destroyed;
+        var handler = PlayerLikeTargets.find(holder);
+        if (handler == null) return destroyed;
+        int bagDestroyed = 0;
+        Set<ItemStack> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        seen.add(main);
+        seen.add(off);
+        seen.add(holder.getMainHandItem());
+        seen.add(holder.getOffhandItem());
+        for (ItemStack stack : handler.inventory(holder)) {
+            if (stack == null || stack.isEmpty() || !seen.add(stack) || !isRepulsionItem(stack)) continue;
+            int n = stack.getCount();
+            stack.shrink(n);
+            bagDestroyed += n;
+        }
+        if (bagDestroyed > 0) ActorAuthority.changed(handler, holder);
+        return destroyed + bagDestroyed;
     }
 
     /**
@@ -459,10 +717,14 @@ public final class LinglingSignManager {
      * （同 {@code AstralPartyCommand} 的口径）。
      */
     public static int destroyOwnedFields(Player player) {
-        if (player == null || player.level().isClientSide()) return 0;
-        var server = player.level().getServer();
+        return destroyOwnedFields((LivingEntity) player);
+    }
+
+    public static int destroyOwnedFields(LivingEntity holder) {
+        if (holder == null || holder.level().isClientSide()) return 0;
+        var server = holder.level() instanceof ServerLevel sl ? sl.getServer() : null;
         if (server == null) return 0;
-        UUID owner = player.getUUID();
+        UUID owner = holder.getUUID();
         List<RepulsionEntity> doomed = new ArrayList<>();
         for (ServerLevel level : server.getAllLevels()) {
             for (Entity entity : level.getAllEntities()) {

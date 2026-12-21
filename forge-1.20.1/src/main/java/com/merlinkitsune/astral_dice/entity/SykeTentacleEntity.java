@@ -196,9 +196,20 @@ public class SykeTentacleEntity extends LivingEntity implements GeoEntity {
         }
     }
 
+    private static LivingEntity resolveOwner(ServerLevel serverLevel, UUID id) {
+        if (serverLevel == null || id == null) return null;
+        Player player = serverLevel.getServer().getPlayerList().getPlayer(id);
+        if (player != null) return player;
+        if (serverLevel.getEntity(id) instanceof LivingEntity living) return living;
+        for (ServerLevel world : serverLevel.getServer().getAllLevels()) {
+            if (world != serverLevel && world.getEntity(id) instanceof LivingEntity living) return living;
+        }
+        return null;
+    }
+
     private boolean ownerLostDice() {
         if (ownerId == null || !(level() instanceof ServerLevel serverLevel)) return false;
-        Player owner = serverLevel.getServer().getPlayerList().getPlayer(ownerId);
+        LivingEntity owner = resolveOwner(serverLevel, ownerId);
         return owner != null && !CurioSlotUtil.hasDiceEquipped(owner);
     }
 
@@ -334,11 +345,12 @@ public class SykeTentacleEntity extends LivingEntity implements GeoEntity {
         if (markOwner == null) {
             return;
         }
-        ServerPlayer player = serverLevel.getServer().getPlayerList().getPlayer(markOwner);
-        if (!SykesSignItem.wearsSign(player) || !player.isAlive() || !player.level().dimension().equals(serverLevel.dimension())) {
+        LivingEntity owner = resolveOwner(serverLevel, markOwner);
+        if (owner == null || !SykesSignItem.wearsSign(owner) || !owner.isAlive()
+                || !owner.level().dimension().equals(serverLevel.dimension())) {
             return;
         }
-        mob.setTarget(player);
+        mob.setTarget(owner);
     }
 
     @Override

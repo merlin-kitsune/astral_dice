@@ -1,8 +1,10 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
 import com.merlinkitsune.astral_dice.advancement.SocialGoals;
-
+import com.merlinkitsune.astral_dice.combat.RadiusTargets;
+import com.merlinkitsune.astral_dice.event.SkillTeleport;
 import com.merlinkitsune.astral_dice.item.FriendlyHealing;
+import com.merlinkitsune.astral_dice.target.PlayerLikeTargets;
 
 import com.merlinkitsune.astral_dice.effect.ClaudeBanEffect;
 import com.merlinkitsune.astral_dice.item.ModItems;
@@ -58,50 +60,70 @@ public class DorothySignItem extends BaseSignItem {
 
     /** 是否佩戴本立牌（温暖叠层的前提）。 */
     public static boolean isEquippedForWarmth(Player player) {
-        return SignEquipCheck.isEquipped(player, ModItems.DOROTHY_SIGN.get());
+        return isEquippedForWarmth((LivingEntity) player);
+    }
+
+    public static boolean isEquippedForWarmth(LivingEntity holder) {
+        return SignEquipCheck.isEquipped(holder, ModItems.DOROTHY_SIGN.get());
     }
 
     /** 层数 = 温暖效果 amplifier + 1（唯一事实源）。 */
     public static int warmthStacks(Player player) {
-        MobEffectInstance instance = player.getEffect(ModEffects.DOROTHY_WARMTH);
+        return warmthStacks((LivingEntity) player);
+    }
+
+    public static int warmthStacks(LivingEntity holder) {
+        MobEffectInstance instance = holder.getEffect(ModEffects.DOROTHY_WARMTH);
         return instance == null ? 0 : Math.min(DorothyWarmthEffect.MAX_STACKS, instance.getAmplifier() + 1);
     }
 
     /** 按层数刷写防御修饰符（层数变化 / 卸下 / 效果结束时都要走）。 */
     public static void refreshWarmthModifier(Player player) {
+        refreshWarmthModifier((LivingEntity) player);
+    }
+
+    public static void refreshWarmthModifier(LivingEntity player) {
         int stacks = isEquippedForWarmth(player) ? warmthStacks(player) : 0;
-        // 文案「每层防御力 +1」⇒ 护甲按玩家系数倒数折算(2026-10-25 口径修正)
+        // 文案「每层防御力 +1」⇒ 护甲按护甲系数倒数折算(2026-10-25 口径修正)
         SignAttributeUtil.apply(player, Attributes.ARMOR, "dorothy_warmth_armor",
-                stacks * com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.PLAYER_ARMOR_PER_DEFENSE,
+                stacks * (player instanceof Player
+                        ? com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.PLAYER_ARMOR_PER_DEFENSE
+                        : com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.MOB_ARMOR_PER_DEFENSE),
                 AttributeModifier.Operation.ADD_VALUE);
     }
 
     @Override
     protected void onCurioTick(SlotContext slotContext, net.minecraft.world.item.ItemStack stack) {
-        if (!(slotContext.entity() instanceof Player player)) return;
+        LivingEntity player = slotContext.entity();
+        if (player == null) return;
         Level level = player.level();
         if (level.isClientSide()) return;
         refreshWarmthModifier(player);
         long now = level.getGameTime();
 
-        // 被动：3 格内友方玩家 ⇒ 双方 +2 生命（10 秒一次）
+        java.util.List<LivingEntity> nearbyAllies = null;
+        // 被动：3 格内友方玩家/已注册随从 ⇒ 双方 +2 生命（10 秒一次）
         long nextHeal = ModAttachments.getDorothyHealCooldownEnd(player);
         if (now >= nextHeal) {
-            for (Player other : level.players()) {
-                if (other == player || !PartyRelations.isSameTeam(player, other)) continue;
-                if (player.distanceToSqr(other) > PASSIVE_RADIUS * PASSIVE_RADIUS) continue;
+            nearbyAllies = RadiusTargets.find(level, LivingEntity.class, player.position(), PASSIVE_RADIUS,
+                    other -> other != player && other.isAlive() && !other.isSpectator()
+                            && PlayerLikeTargets.isPlayerLike(other) && PartyRelations.isSameTeam(player, other));
+            for (LivingEntity other : nearbyAllies) {
                 healPassingPair(player, other, SignSkillUpgrade.DOROTHY_PASS_HEAL.value(stack, 2));
                 ModAttachments.setDorothyHealCooldownEnd(player, now + PASSIVE_HEAL_COOLDOWN);
                 break;
             }
         }
 
-        // 主动窗口：3 格内友方玩家首次进入 ⇒ 自身 +1 攻（可叠）、队友挂【交际花】1:00
+        // 主动窗口：3 格内友方玩家/已注册随从首次进入 ⇒ 自身 +1 攻（可叠）、队友挂【交际花】1:00
         long windowEnd = ModAttachments.getDorothyWindowEnd(player);
         if (windowEnd > now) {
-            for (Player other : level.players()) {
-                if (other == player || !PartyRelations.isSameTeam(player, other)) continue;
-                if (player.distanceToSqr(other) > PASSIVE_RADIUS * PASSIVE_RADIUS) continue;
+            if (nearbyAllies == null) {
+                nearbyAllies = RadiusTargets.find(level, LivingEntity.class, player.position(), PASSIVE_RADIUS,
+                        other -> other != player && other.isAlive() && !other.isSpectator()
+                                && PlayerLikeTargets.isPlayerLike(other) && PartyRelations.isSameTeam(player, other));
+            }
+            for (LivingEntity other : nearbyAllies) {
                 if (!ModAttachments.tryTriggerDorothyPartner(player, other.getUUID())) continue;
                 ModAttachments.addDorothyAttackBonus(player, 1);
                 refreshAttackBonus(player);
@@ -121,12 +143,16 @@ public class DorothySignItem extends BaseSignItem {
     }
 
     /** 攻击加成 = 窗口内每人 1 点 + 满层转化值；统一刷写同一个修饰符。 */
-    private static void healPassingPair(Player player, Player other, int amount) {
+    private static void healPassingPair(LivingEntity player, LivingEntity other, int amount) {
         player.heal(amount);
         FriendlyHealing.heal(player, other, amount);
     }
 
     public static void refreshAttackBonus(Player player) {
+        refreshAttackBonus((LivingEntity) player);
+    }
+
+    public static void refreshAttackBonus(LivingEntity player) {
         int bonus = isEquippedForWarmth(player)
                 && ModAttachments.getDorothyWindowEnd(player) > player.level().getGameTime()
                 ? ModAttachments.getDorothyAttackBonus(player) : 0;
@@ -146,7 +172,7 @@ public class DorothySignItem extends BaseSignItem {
                 && ModAttachments.getDorothyAttackBonus(d) > 0
                 && ModAttachments.getJillBuffTarget(jill).equals(d.getUUID().toString());
     }
-    private static void applySocialite(Player other) {
+    private static void applySocialite(LivingEntity other) {
         if (other == null || other.level().isClientSide()) return;
         other.addEffect(new MobEffectInstance(ModEffects.DOROTHY_SOCIALITE,
                 DorothySocialiteEffect.DURATION_TICKS, 0, false, true, true));
@@ -160,6 +186,56 @@ public class DorothySignItem extends BaseSignItem {
         ModAttachments.setDorothyWindowEnd(player, 0L);
         ModAttachments.setDorothyAttackBonus(player, 0);
         ModAttachments.clearDorothyPartners(player);
+    }
+
+    @Override
+    public void clearEntitySignData(LivingEntity holder, net.minecraft.world.item.ItemStack stack) {
+        super.clearEntitySignData(holder, stack);
+        SignAttributeUtil.remove(holder, Attributes.ARMOR, "dorothy_warmth_armor");
+        SignAttributeUtil.remove(holder, Attributes.ATTACK_DAMAGE, "dorothy_bond_attack");
+        ModAttachments.setDorothyWindowEnd(holder, 0L);
+        ModAttachments.setDorothyAttackBonus(holder, 0);
+        ModAttachments.clearDorothyPartners(holder);
+    }
+
+    public static boolean activateAt(LivingEntity player, LivingEntity other) {
+        if (player == null || other == null || player == other
+                || !(other.level() instanceof net.minecraft.server.level.ServerLevel destLevel)
+                || player.level() != destLevel || !isEquippedForWarmth(player)
+                || !PlayerLikeTargets.isPlayerLike(other)
+                || ClaudeBanEffect.banned(player) || player.isPassenger() || player.isVehicle()) return false;
+        BlockPos safe = findSafeSpot(other);
+        if (safe == null) return false;
+        if (!SkillTeleport.moveActor(player, destLevel,
+                new net.minecraft.world.phys.Vec3(safe.getX() + 0.5D, safe.getY(), safe.getZ() + 0.5D), false)) {
+            return false;
+        }
+        long now = player.level().getGameTime();
+        if (ModAttachments.getDorothyWindowEnd(player) <= now) {
+            ModAttachments.setDorothyAttackBonus(player, 0);
+        }
+        ModAttachments.setDorothyWindowEnd(player, now + WINDOW_TICKS);
+        ModAttachments.clearDorothyPartners(player);
+        healPassingPair(player, other, SignSkillUpgrade.DOROTHY_PASS_HEAL.value(player, 2));
+        if (PartyRelations.isSameTeam(player, other)
+                && ModAttachments.tryTriggerDorothyPartner(player, other.getUUID())) {
+            ModAttachments.addDorothyAttackBonus(player, 1);
+            refreshAttackBonus(player);
+            applySocialite(other);
+        }
+        if (warmthStacks(player) >= DorothyWarmthEffect.MAX_STACKS) {
+            com.merlinkitsune.starengine.event.ModEffectRemoval.remove(player, ModEffects.DOROTHY_WARMTH);
+            double armor = player.getAttributeValue(Attributes.ARMOR);
+            int converted = (int) Math.floor(
+                    com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.defensePointsForArmor(
+                            armor, player instanceof Player) + 1.0E-6D);
+            if (converted > 0) {
+                ModAttachments.addDorothyAttackBonus(player, converted);
+            }
+            refreshAttackBonus(player);
+            refreshWarmthModifier(player);
+        }
+        return true;
     }
 
     private static final class DorothyBondAction implements TargetSelectionAction {
@@ -184,7 +260,8 @@ public class DorothySignItem extends BaseSignItem {
                 com.merlinkitsune.starengine.target.SignSelectionGate.clear(player);
                 return;
             }
-            if (!(target instanceof Player other)) return;
+            if (target == null || target == player || !PlayerLikeTargets.isPlayerLike(target)) return;
+            LivingEntity other = target;
             BlockPos safe = findSafeSpot(other);
             if (safe == null) {
                 sendSignActionBarColored(player, net.minecraft.ChatFormatting.RED,
@@ -194,6 +271,9 @@ public class DorothySignItem extends BaseSignItem {
             player.teleportTo((net.minecraft.server.level.ServerLevel) other.level(), safe.getX() + 0.5D, safe.getY(), safe.getZ() + 0.5D,
                     player.getYRot(), player.getXRot());
             long now = player.level().getGameTime();
+            if (ModAttachments.getDorothyWindowEnd(player) <= now) {
+                ModAttachments.setDorothyAttackBonus(player, 0);
+            }
             ModAttachments.setDorothyWindowEnd(player, now + WINDOW_TICKS);
             int warmthBefore = warmthStacks(player);
             float healthBefore = player.getHealth();
@@ -218,7 +298,9 @@ public class DorothySignItem extends BaseSignItem {
                         com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.defensePointsForArmor(armor, true)
                                 + 1.0E-6D);
                 if (converted > 0) {
-                    SocialGoals.teleported(player, other, warmthBefore, player.getHealth() > healthBefore, converted, social);
+                    if (other instanceof Player otherPlayer) {
+                        SocialGoals.teleported(player, otherPlayer, warmthBefore, player.getHealth() > healthBefore, converted, social);
+                    }
                     ModAttachments.addDorothyAttackBonus(player, converted);
                 }
                 refreshAttackBonus(player);

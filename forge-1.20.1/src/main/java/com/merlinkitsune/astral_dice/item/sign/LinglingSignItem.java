@@ -7,10 +7,12 @@ import com.merlinkitsune.astral_dice.item.ModItems;
 
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
+import top.theillusivec4.curios.api.SlotContext;
 import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
 
 /**
@@ -39,6 +41,22 @@ public class LinglingSignItem extends BaseSignItem {
     }
 
     @Override
+    protected int actorLockTicks(LivingEntity holder) {
+        MobEffectInstance effect = holder.getEffect(ModEffects.LINGLING_SURGE.get());
+        return effect == null ? 0 : effect.getDuration();
+    }
+
+    @Override
+    protected void onCurioTick(SlotContext slotContext, ItemStack stack) {
+        LivingEntity holder = slotContext.entity();
+        if (holder == null || holder instanceof Player || holder.level().isClientSide()) return;
+        if (holder.tickCount % LinglingSignManager.REFRESH_INTERVAL_TICKS == 0) {
+            LinglingSignManager.reconcileInventory(holder);
+            LinglingSignManager.tickPassive(holder);
+        }
+    }
+
+    @Override
     protected InteractionResultHolder<ItemStack> handleUse(Level level, Player player, ItemStack stack) {
         if (level.isClientSide) {
             return InteractionResultHolder.success(stack);
@@ -62,6 +80,20 @@ public class LinglingSignItem extends BaseSignItem {
         LinglingSignManager.onSignLost(player);
     }
 
+    @Override
+    public void clearEntitySignData(LivingEntity holder, ItemStack stack) {
+        super.clearEntitySignData(holder, stack);
+        LinglingSignManager.clearAll(holder);
+        LinglingSignManager.onSignLost(holder);
+    }
+
+    public static boolean canActivateForEntity(LivingEntity owner) {
+        if (owner == null || owner.level().isClientSide() || !LinglingSignManager.isEquipped(owner)) return false;
+        MobEffectInstance surge = new MobEffectInstance(ModEffects.LINGLING_SURGE.get(),
+                LinglingSurgeEffect.DURATION_TICKS, 0, false, true, true);
+        return owner.canBeAffected(surge) && SignControls.replacesActive(owner, surge);
+    }
+
     /**
      * 本立牌自己发动作栏文案 ⇒ 把基类默认的「立牌主动技能已触发」压掉
      * (与蓝本 {@code event.setHandled()} 同口径,照 NancyLuSignItem 先例)。
@@ -71,10 +103,16 @@ public class LinglingSignItem extends BaseSignItem {
         if (event.getSignStack().is(ModItems.LINGLING_SIGN.get())) {
             event.setHandled();
         }
-    
-}
+    }
+
     @Override
-    protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
-        return com.merlinkitsune.astral_dice.item.sign.SignEntitySkills.deny("lingling", owner, "needs_player_card_channel");
+    protected boolean activateForEntity(LivingEntity owner) {
+        if (!canActivateForEntity(owner)) return false;
+        MobEffectInstance surge = new MobEffectInstance(ModEffects.LINGLING_SURGE.get(),
+                LinglingSurgeEffect.DURATION_TICKS, 0, false, true, true);
+        if (!PlayerEffectProtection.apply(owner, surge)) return false;
+        LinglingSignManager.giveRepulsion(owner, LinglingSignManager.ACTIVE_GRANT);
+        LinglingSignManager.refreshActiveModifiers(owner);
+        return SignEntitySkills.ok("lingling", owner, LinglingSignManager.effectiveCharge(owner));
     }
 }

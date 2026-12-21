@@ -91,6 +91,7 @@ public final class SignDiceState {
             CounterStateManager.reconcile(holder);
             SouriSignManager.suspend(holder);
             suspendSelfEffects(holder);
+            ModEffectRemoval.remove(holder, ModEffects.HIRO_START_OVER);
             var reasoning = holder.getEffect(ModEffects.SHERRY_REASONING);
             if (reasoning != null && reasoning.isInfiniteDuration()) {
                 ModEffectRemoval.remove(holder, ModEffects.SHERRY_REASONING);
@@ -105,7 +106,12 @@ public final class SignDiceState {
             NancyLuSignItem.clearActiveInvisibility(holder);
             ModEffectRemoval.remove(holder, ModEffects.HIRO_STEALTH);
             ModEffectRemoval.remove(holder, ModEffects.NANCY_LU_HACK);
+            LinglingSignManager.clearAll(holder);
+            DorothySignItem.refreshWarmthModifier(holder);
+            DorothySignItem.refreshAttackBonus(holder);
+            Z3000SignItem.refreshAttackBonus(holder);
             AmeSignItem.clearModifiers(holder);
+            AbyssMarkManager.clearAttackBonus(holder);
             PandamanSignItem.refreshMaxHealthBonus(holder);
             SignAttributeUtil.remove(holder, Attributes.ARMOR, "fen_def_armor");
             SignAttributeUtil.remove(holder, Attributes.ARMOR, "padman_def_armor");

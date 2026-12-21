@@ -133,7 +133,11 @@ public final class SignCounterTransfer {
                 || FenSignItem.class.isAssignableFrom(signClass)
                 || NancyLuSignItem.class.isAssignableFrom(signClass)
                 || PandamanSignItem.class.isAssignableFrom(signClass)
-                || SherrySignItem.class.isAssignableFrom(signClass);
+                || SherrySignItem.class.isAssignableFrom(signClass)
+                || HiroSignItem.class.isAssignableFrom(signClass)
+                || LinglingSignItem.class.isAssignableFrom(signClass)
+                || Z3000SignItem.class.isAssignableFrom(signClass)
+                || SykesSignItem.class.isAssignableFrom(signClass);
     }
 
     private static boolean isDirectCleanupSign(BaseSignItem sign) {

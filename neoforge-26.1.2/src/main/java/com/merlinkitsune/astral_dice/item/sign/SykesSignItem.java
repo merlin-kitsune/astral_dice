@@ -49,19 +49,54 @@ public class SykesSignItem extends BaseSignItem {
     public static final String SIGN_ID = AstralDiceMod.MODID + ":sykes_sign";
 
     /** 主动施放距离（格）。 */
-    private static final int PLACE_RANGE = 12;
+    public static final int PLACE_RANGE = 12;
 
     public SykesSignItem(Properties properties) {
         super(properties);
     }
 
     public static boolean wearsSign(Player player) {
-        return SignEquipCheck.isEquipped(player, ModItems.SYKES_SIGN.get());
+        return wearsSign((LivingEntity) player);
+    }
+
+    public static boolean wearsSign(LivingEntity holder) {
+        return SignEquipCheck.isEquipped(holder, ModItems.SYKES_SIGN.get());
     }
 
     /** 供振动拦截 mixin 使用：该实体的振动不应触发幽匿感测体 / 尖啸体。 */
     public static boolean isSilencedVibrationSource(Entity entity) {
-        return entity instanceof Player player && wearsSign(player);
+        return entity instanceof LivingEntity living && wearsSign(living);
+    }
+
+    public static boolean canPlaceTentacle(LivingEntity caster, BlockPos pos) {
+        if (caster == null || pos == null || !(caster.level() instanceof ServerLevel level)) return false;
+        if (!level.isLoaded(pos) || !level.getWorldBorder().isWithinBounds(pos)) return false;
+        if (!level.getBlockState(pos).canBeReplaced()) return false;
+        BlockPos below = pos.below();
+        if (!level.getBlockState(below).isFaceSturdy(level, below, Direction.UP)) return false;
+        return caster.distanceToSqr(pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D)
+                <= (double) (PLACE_RANGE * PLACE_RANGE);
+    }
+
+    public boolean placeTentacle(LivingEntity caster, BlockPos pos, ItemStack stack) {
+        if (!canPlaceTentacle(caster, pos)) return false;
+        Level level = caster.level();
+        SykeTentacleEntity tentacle = ModEntityTypes.SYKE_TENTACLE.get().create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        if (tentacle == null) return false;
+        tentacle.bindTo(pos, caster.getUUID(),
+                SignSkillUpgrade.SYKES_TENTACLE_TICKS.value(stack, SykeTentacleEntity.ATTACK_INTERVAL_TICKS),
+                SignSkillUpgrade.SYKES_AGGRO_RADIUS.value(stack, (int) SykeTentacleEntity.AGGRO_RADIUS));
+        BlockState previous = level.getBlockState(pos);
+        level.setBlockAndUpdate(pos, ModBlocks.ABYSS_TENTACLE_COLLISION.get().defaultBlockState());
+        if (!level.addFreshEntity(tentacle)) {
+            if (level.getBlockState(pos).is(ModBlocks.ABYSS_TENTACLE_COLLISION.get())) {
+                level.setBlockAndUpdate(pos, previous);
+            }
+            return false;
+        }
+        level.playSound(null, pos, net.minecraft.sounds.SoundEvents.SCULK_CATALYST_BLOOM,
+                net.minecraft.sounds.SoundSource.BLOCKS, 1.0F, 0.8F);
+        return true;
     }
 
     @Override
@@ -73,41 +108,20 @@ public class SykesSignItem extends BaseSignItem {
             return InteractionResult.FAIL;
         }
         BlockPos pos = hit.getBlockPos().relative(hit.getDirection());
-        BlockState target = level.getBlockState(pos);
-        if (!target.canBeReplaced()) {
+        if (!canPlaceTentacle(player, pos)) {
             sendSignActionBarColored(player, SignActionBar.DENY_COLOR, "msg.astral_dice.abyss_no_ground");
             return InteractionResult.FAIL;
         }
-        BlockPos below = pos.below();
-        if (!level.getBlockState(below).isFaceSturdy(level, below, Direction.UP)) {
-            sendSignActionBarColored(player, SignActionBar.DENY_COLOR, "msg.astral_dice.abyss_no_ground");
+        if (!placeTentacle(player, pos, stack)) {
             return InteractionResult.FAIL;
         }
-        if (player.distanceToSqr(pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D)
-                > (double) (PLACE_RANGE * PLACE_RANGE)) {
-            sendSignActionBarColored(player, SignActionBar.DENY_COLOR, "msg.astral_dice.abyss_no_ground");
-            return InteractionResult.FAIL;
-        }
-
-        SykeTentacleEntity tentacle = ModEntityTypes.SYKE_TENTACLE.get().create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
-        if (tentacle == null) {
-            return InteractionResult.FAIL;
-        }
-        tentacle.bindTo(pos, player.getUUID(),
-                SignSkillUpgrade.SYKES_TENTACLE_TICKS.value(stack, SykeTentacleEntity.ATTACK_INTERVAL_TICKS),
-                SignSkillUpgrade.SYKES_AGGRO_RADIUS.value(stack, (int) SykeTentacleEntity.AGGRO_RADIUS));
-        level.setBlockAndUpdate(pos, ModBlocks.ABYSS_TENTACLE_COLLISION.get().defaultBlockState());
-        level.addFreshEntity(tentacle);
-
-        level.playSound(null, pos, net.minecraft.sounds.SoundEvents.SCULK_CATALYST_BLOOM,
-                net.minecraft.sounds.SoundSource.BLOCKS, 1.0F, 0.8F);
         sendSignActionBar(player, "msg.astral_dice.abyss_summoned");
         return InteractionResult.CONSUME;
     }
 
     /** 监守者的伤害减半，沿用同一次命中的受击方倍率。 */
     public static double wardenDamageFactor(LivingEntity victim, net.minecraft.world.damagesource.DamageSource source) {
-        return source.getEntity() instanceof Warden && victim instanceof Player player && wearsSign(player) ? 0.5D : 1.0D;
+        return source.getEntity() instanceof Warden && victim != null && wearsSign(victim) ? 0.5D : 1.0D;
     }
 
     /**
@@ -137,7 +151,7 @@ public class SykesSignItem extends BaseSignItem {
         MobEffectInstance instance = event.getEffectInstance();
         if (instance == null) return;
         if (instance.getEffect().value() != MobEffects.DARKNESS.value()) return;
-        if (Boolean.TRUE.equals(SHRIEKER_DARKNESS.get()) && event.getEntity() instanceof Player player && wearsSign(player)) {
+        if (Boolean.TRUE.equals(SHRIEKER_DARKNESS.get()) && wearsSign(event.getEntity())) {
             event.setResult(MobEffectEvent.Applicable.Result.DO_NOT_APPLY);
         }
     }
@@ -145,15 +159,21 @@ public class SykesSignItem extends BaseSignItem {
     @Override
     public void curioTick(SlotContext slotContext, ItemStack stack) {
         super.curioTick(slotContext, stack);
-        if (!(slotContext.entity() instanceof Player player)) return;
-        if (player.level().isClientSide()) return;
-        if (!wearsSign(player)) {
-            AbyssMarkManager.clearOwnerBonus(player);
-        super.clearSignData(player, stack);
+        LivingEntity holder = slotContext.entity();
+        if (holder == null || holder.level().isClientSide()) return;
+        if (holder instanceof Player player) {
+            if (!wearsSign(player)) {
+                AbyssMarkManager.clearOwnerBonus(player);
+                super.clearSignData(player, stack);
+                return;
+            }
+            if (player.tickCount % 20 == 0) {
+                AbyssMarkManager.refreshAttackBonus(player);
+            }
             return;
         }
-        if (player.tickCount % 20 == 0) {
-            AbyssMarkManager.refreshAttackBonus(player);
+        if (wearsSign(holder) && holder.tickCount % 20 == 0) {
+            AbyssMarkManager.refreshAttackBonus(holder);
         }
     }
 
@@ -161,6 +181,12 @@ public class SykesSignItem extends BaseSignItem {
     protected void clearSignData(Player player, ItemStack stack) {
         AbyssMarkManager.clearOwnerBonus(player);
         super.clearSignData(player, stack);
+    }
+
+    @Override
+    public void clearEntitySignData(LivingEntity holder, ItemStack stack) {
+        AbyssMarkManager.clearOwnerBonus(holder);
+        super.clearEntitySignData(holder, stack);
     }
 
 

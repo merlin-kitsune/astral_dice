@@ -251,19 +251,19 @@ public final class DiceCombatModifiers {
 
     /** Fixed damage from signs that reward attacking marked targets. */
     static int markedTargetDamageBonus(LivingEntity target, DamageSource source) {
-        if (!(source.getEntity() instanceof Player player) || player == target) return 0;
+        if (!(source.getEntity() instanceof LivingEntity attacker) || attacker == target) return 0;
         if (source.is(com.merlinkitsune.astral_dice.damage.ModDamageTypes.EXTRA_DAMAGE)
                 || source.is(com.merlinkitsune.astral_dice.damage.ModDamageTypes.UNREDUCIBLE_DAMAGE)) {
             return 0;
         }
-        int bonus = MarkManager.getLevel(target) > 0 && hasCurio(player, ModItems.BONNIE_SIGN.get())
+        int bonus = attacker instanceof Player player && MarkManager.getLevel(target) > 0 && hasCurio(player, ModItems.BONNIE_SIGN.get())
                 ? SignSkillUpgrade.BONNIE_MARK_DAMAGE.value(player, 3) : 0;
         int abyssStacks = com.merlinkitsune.astral_dice.item.AbyssMarkManager.getStacks(target);
         java.util.UUID abyssOwner = abyssStacks > 0
                 ? com.merlinkitsune.astral_dice.item.AbyssMarkManager.getOwner(target) : null;
         if (abyssOwner != null
-                && abyssOwner.equals(player.getUUID())
-                && com.merlinkitsune.astral_dice.item.sign.SykesSignItem.wearsSign(player)) {
+                && abyssOwner.equals(attacker.getUUID())
+                && com.merlinkitsune.astral_dice.item.sign.SykesSignItem.wearsSign(attacker)) {
             bonus += abyssStacks;
         }
         return bonus;

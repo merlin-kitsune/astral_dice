@@ -1055,6 +1055,10 @@ public class DiceCombatEvents {
         finalDmg += DiceCombatModifiers.markedTargetDamageBonus(target, source)
                 + DiceCombatModifiers.concealmentMarkDamageBonus(target, source);
         finalDmg *= (float) victimFactor;
+        if (opposed && com.merlinkitsune.astral_dice.item.sign.LinglingSignManager.isEquipped(mob)
+                && com.merlinkitsune.astral_dice.item.sign.LinglingSignManager.isTrackedByAny(target)) {
+            finalDmg += com.merlinkitsune.astral_dice.item.sign.LinglingSignManager.TRACKED_TARGET_BONUS_DAMAGE;
+        }
         finalDmg = (float) applyMeleeWeakMark(finalDmg, target, mob);
         finalDmg *= hit.firstCurseMultiplier();
         finalDmg = DamageRuleRegistry.reduce(target, source, finalDmg);

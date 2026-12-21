@@ -42,7 +42,7 @@ abstract class HiroBrainTargetMixin {
     private void astralDice$keepMarkedTarget(MemoryModuleType<?> type, CallbackInfo ci) {
         if (astralDice$settingHiroMemory || astralDice$markedMob == null || !astralDice$markedMob.isAlive()
                 || (type != MemoryModuleType.ATTACK_TARGET && type != MemoryModuleType.ANGRY_AT)) return;
-        ServerPlayer target = HiroSignItem.markedTarget(astralDice$markedMob);
+        LivingEntity target = HiroSignItem.markedTarget(astralDice$markedMob);
         astralDice$settingHiroMemory = true;
         try {
             if (target == null) eraseMemory(type);

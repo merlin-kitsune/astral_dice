@@ -73,14 +73,21 @@ public final class HiroSignItem extends BaseSignItem {
     }
 
     public static boolean isEquipped(Player player) {
-        return SignEquipCheck.isEquipped(player, ModItems.HIRO_SIGN.get());
+        return isEquipped((LivingEntity) player);
+    }
+
+    public static boolean isEquipped(LivingEntity holder) {
+        return SignEquipCheck.isEquipped(holder, ModItems.HIRO_SIGN.get());
     }
 
     @Override
     protected void onCurioTick(SlotContext slotContext, ItemStack stack) {
-        if (!(slotContext.entity() instanceof ServerPlayer player)) return;
-        if (EmaSignItem.beginTeammateEquip(player)) addStartOver(player, EmaSignItem.HIRO_INITIAL_LAYERS);
-        mirrorStartOver(player);
+        LivingEntity holder = slotContext.entity();
+        if (holder == null || holder.level().isClientSide()) return;
+        if (holder instanceof ServerPlayer player && EmaSignItem.beginTeammateEquip(player)) {
+            addStartOver(player, EmaSignItem.HIRO_INITIAL_LAYERS);
+        }
+        mirrorStartOver(holder);
     }
 
     @Override
@@ -88,6 +95,12 @@ public final class HiroSignItem extends BaseSignItem {
         EmaSignItem.endTeammateEquip(player);
         ModEffectRemoval.remove(player, ModEffects.HIRO_START_OVER.get());
         super.clearSignData(player, stack);
+    }
+
+    @Override
+    public void clearEntitySignData(LivingEntity holder, ItemStack stack) {
+        ModEffectRemoval.remove(holder, ModEffects.HIRO_START_OVER.get());
+        super.clearEntitySignData(holder, stack);
     }
 
     private static final class JudgmentAction implements TargetSelectionAction {
@@ -120,49 +133,75 @@ public final class HiroSignItem extends BaseSignItem {
         }
     }
 
-    private static boolean canTarget(Player player, LivingEntity target) {
-        return target.isAlive() && !target.isSpectator() && player.level() == target.level()
-                && TeamTargets.isHostileTo(player, target);
+    public static boolean canTarget(LivingEntity caster, LivingEntity target) {
+        if (caster == null || target == null || target == caster || !target.isAlive() || target.isSpectator()
+                || caster.level() != target.level() || !TeamTargets.isHostileTo(caster, target)) return false;
+        return caster instanceof Player || com.merlinkitsune.astral_dice.apiimpl.ActorTargets.mayDamage(caster, target);
     }
 
-    private static void strike(ServerLevel level, ServerPlayer player, LivingEntity target, int hit) {
-        if (!player.isAlive() || player.isRemoved() || player.level() != level
-                || !isEquipped(player) || !canTarget(player, target)) return;
+    public static boolean castJudgment(LivingEntity caster, LivingEntity target) {
+        if (caster == null || target == null || !(caster.level() instanceof ServerLevel level)
+                || !caster.isAlive() || caster.isRemoved() || !isEquipped(caster) || !canTarget(caster, target)
+                || caster.distanceToSqr(target) > JUDGMENT_RANGE * JUDGMENT_RANGE) return false;
+        addStartOver(caster, 1);
+        strike(level, caster, target, 0);
+        return true;
+    }
+
+    private static void strike(ServerLevel level, LivingEntity caster, LivingEntity target, int hit) {
+        if (!caster.isAlive() || caster.isRemoved() || caster.level() != level
+                || !isEquipped(caster) || !canTarget(caster, target)) return;
         float hp = target.getHealth() + target.getAbsorptionAmount();
-        target.hurt(ModDamageTypes.skillDamage(level, player), JUDGMENT_DAMAGE);
-        if (target.getHealth() + target.getAbsorptionAmount() < hp) TrialGoals.judgment(player, target);
+        target.hurt(ModDamageTypes.skillDamage(level, caster), JUDGMENT_DAMAGE);
+        if (caster instanceof ServerPlayer player && target.getHealth() + target.getAbsorptionAmount() < hp) {
+            TrialGoals.judgment(player, target);
+        }
         if (hit + 1 < JUDGMENT_HITS) {
-            EventCardService.schedule(level, HIT_SPACING_TICKS, current -> strike(current, player, target, hit + 1));
+            EventCardService.schedule(level, HIT_SPACING_TICKS, current -> strike(current, caster, target, hit + 1));
         } else if (target.isAlive() && markOwner(target).isPresent()) {
-            var landing = SkillTeleport.findLanding(level, player, target, SAFE_LANDING_RADIUS);
-            if (landing != null && SkillTeleport.move(player, level, landing, true)
-                    && markOwner(target).filter(player.getUUID()::equals).isPresent())
-                Attempt.begin(player, "chase").target = target.getUUID();
+            var landing = SkillTeleport.findLanding(level, caster, target, SAFE_LANDING_RADIUS);
+            if (landing != null) {
+                if (caster instanceof ServerPlayer player) {
+                    if (SkillTeleport.move(player, level, landing, true)
+                            && markOwner(target).filter(player.getUUID()::equals).isPresent())
+                        Attempt.begin(player, "chase").target = target.getUUID();
+                } else {
+                    SkillTeleport.moveActor(caster, level, landing, true);
+                }
+            }
         }
     }
 
     public static int startOver(Player player) {
-        return Math.max(0, Math.min(MAX_START_OVER, ModAttachments.HIRO_START_OVER.get(player)));
+        return startOver((LivingEntity) player);
     }
 
-    private static void addStartOver(Player player, int amount) {
-        ModAttachments.HIRO_START_OVER.set(player, Math.max(0, Math.min(MAX_START_OVER, startOver(player) + amount)));
-        if (isEquipped(player)) mirrorStartOver(player);
+    public static int startOver(LivingEntity holder) {
+        return Math.max(0, Math.min(MAX_START_OVER, ModAttachments.HIRO_START_OVER.get(holder)));
     }
 
-    private static void mirrorStartOver(Player player) {
-        int count = startOver(player);
-        MobEffectInstance current = player.getEffect(ModEffects.HIRO_START_OVER.get());
+    private static void addStartOver(LivingEntity holder, int amount) {
+        ModAttachments.HIRO_START_OVER.set(holder, Math.max(0, Math.min(MAX_START_OVER, startOver(holder) + amount)));
+        if (isEquipped(holder)) mirrorStartOver(holder);
+    }
+
+    private static void mirrorStartOver(LivingEntity holder) {
+        int count = startOver(holder);
+        MobEffectInstance current = holder.getEffect(ModEffects.HIRO_START_OVER.get());
         if (current != null) {
             if (current.getAmplifier() + 1 == count) return;
-            ModEffectRemoval.remove(player, ModEffects.HIRO_START_OVER.get());
+            ModEffectRemoval.remove(holder, ModEffects.HIRO_START_OVER.get());
         }
-        if (count > 0) player.addEffect(new MobEffectInstance(ModEffects.HIRO_START_OVER.get(),
+        if (count > 0) holder.addEffect(new MobEffectInstance(ModEffects.HIRO_START_OVER.get(),
                 MobEffectInstance.INFINITE_DURATION, count - 1, false, false, true));
     }
 
     public static int revivalBonus(Player player) {
-        return Math.max(0, Math.min(MAX_REVIVAL_BONUS, ModAttachments.HIRO_GROWTH.get(player)));
+        return revivalBonus((LivingEntity) player);
+    }
+
+    public static int revivalBonus(LivingEntity holder) {
+        return Math.max(0, Math.min(MAX_REVIVAL_BONUS, ModAttachments.HIRO_GROWTH.get(holder)));
     }
 
     public static void captureDeath(ServerPlayer player) {
@@ -226,12 +265,12 @@ public final class HiroSignItem extends BaseSignItem {
     }
 
     public static void onHealthDamage(LivingEntity victim, DamageSource source) {
-        if (!(victim instanceof ServerPlayer player) || !(source.getEntity() instanceof LivingEntity attacker)
-                || !canTarget(player, attacker) || !isEquipped(player)) return;
-        mark(player, attacker);
+        if (victim == null || victim.level().isClientSide() || !(source.getEntity() instanceof LivingEntity attacker)
+                || !canTarget(victim, attacker) || !isEquipped(victim)) return;
+        mark(victim, attacker);
     }
 
-    private static void mark(ServerPlayer owner, LivingEntity target) {
+    private static void mark(LivingEntity owner, LivingEntity target) {
         if (markOwner(target).isPresent()) return;
         ModAttachments.HIRO_MARK_OWNER.set(target, Optional.of(owner.getUUID()));
         restoreMark(target);
@@ -256,7 +295,7 @@ public final class HiroSignItem extends BaseSignItem {
         return markOwner(target).isPresent();
     }
 
-    public static ServerPlayer markedTarget(Mob mob) {
+    public static LivingEntity markedTarget(Mob mob) {
         return markOwner(mob).map(owner -> lockedTarget(mob, owner)).orElse(null);
     }
 
@@ -270,16 +309,18 @@ public final class HiroSignItem extends BaseSignItem {
     }
 
     public static float markedDamageBonus(LivingEntity attacker, LivingEntity target) {
-        if (!(attacker instanceof Player player)
-                || !markOwner(target).filter(player.getUUID()::equals).isPresent()) return 0.0F;
-        return isEquipped(player) ? INCORRECT_DAMAGE_BONUS : 0.0F;
+        if (attacker == null || !markOwner(target).filter(attacker.getUUID()::equals).isPresent()) return 0.0F;
+        return isEquipped(attacker) ? INCORRECT_DAMAGE_BONUS : 0.0F;
     }
 
-    private static ServerPlayer lockedTarget(Mob mob, UUID owner) {
+    private static LivingEntity lockedTarget(Mob mob, UUID owner) {
         if (!(mob.level() instanceof ServerLevel level)) return null;
-        ServerPlayer player = level.getServer().getPlayerList().getPlayer(owner);
-        return player != null && player.level() == mob.level() && player.isAlive()
-                && !player.isSpectator() && !NancyLuSignItem.isHidden(player) ? player : null;
+        LivingEntity target = level.getServer().getPlayerList().getPlayer(owner);
+        if (target == null && level.getEntity(owner) instanceof LivingEntity living) {
+            target = living;
+        }
+        return target != null && target.level() == mob.level() && target.isAlive()
+                && !target.isSpectator() && !NancyLuSignItem.isHidden(target) ? target : null;
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
@@ -292,7 +333,7 @@ public final class HiroSignItem extends BaseSignItem {
     public static void enforceMarkedTarget(Mob mob) {
         UUID owner = markOwner(mob).orElse(null);
         if (owner == null || !(mob.level() instanceof ServerLevel)) return;
-        ServerPlayer target = lockedTarget(mob, owner);
+        LivingEntity target = lockedTarget(mob, owner);
         if (mob.getTarget() != target) mob.setTarget(target);
         var brain = mob.getBrain();
         if (brain.checkMemory(MemoryModuleType.ATTACK_TARGET, MemoryStatus.REGISTERED)
@@ -310,12 +351,17 @@ public final class HiroSignItem extends BaseSignItem {
     }
 
     public static boolean isStealthed(Player player) {
-        return player != null && player.hasEffect(ModEffects.HIRO_STEALTH.get());
+        return isStealthed((LivingEntity) player);
+    }
+
+    public static boolean isStealthed(LivingEntity holder) {
+        return holder != null && holder.hasEffect(ModEffects.HIRO_STEALTH.get());
     }
 
     public static void breakStealth(Entity attacker) {
-        if (attacker instanceof ServerPlayer player && isStealthed(player)) {
-            PlayerEffectProtection.removeNow(player, ModEffects.HIRO_STEALTH.get());
+        if (attacker instanceof LivingEntity living && !living.level().isClientSide() && isStealthed(living)) {
+            if (NancyLuSignItem.isEquipped(living) && ModAttachments.getNancyLuHiddenUntil(living) > 0) return;
+            PlayerEffectProtection.removeNow(living, ModEffects.HIRO_STEALTH.get());
         }
     }
 }

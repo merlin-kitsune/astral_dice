@@ -35,9 +35,11 @@ public final class ActorLockTest {
         }
         verifyBatch1aContracts();
         verifyBatch1bContracts();
+        verifyBatch1cContracts();
         verifyTier1Behavior();
         verifyBatch1bBehavior();
-        System.out.println("PASS entity sign effect locks, full ABI descriptors, Tier 1 & Batch 1B lifecycle tests");
+        verifyBatch1cBehavior();
+        System.out.println("PASS entity sign effect locks, full ABI descriptors, Tier 1, Batch 1B & Batch 1C lifecycle tests");
     }
 
     private static boolean isNeoForgeRuntime() {
@@ -417,6 +419,155 @@ public final class ActorLockTest {
                 || ActorSigns.shouldRestartFollow(100L, 102L)
                 || !ActorSigns.shouldRestartFollow(100L, 103L)) {
             throw new AssertionError("ActorSigns.shouldRestartFollow stall detection broken");
+        }
+    }
+
+    private static void verifyBatch1cContracts() {
+        try {
+            Class<?> living = net.minecraft.world.entity.LivingEntity.class;
+            Class<?> player = net.minecraft.world.entity.player.Player.class;
+            Class<?> entity = net.minecraft.world.entity.Entity.class;
+            Class<?> mob = net.minecraft.world.entity.Mob.class;
+            Class<?> stack = net.minecraft.world.item.ItemStack.class;
+            Class<?> level = net.minecraft.world.level.Level.class;
+            Class<?> blockPos = net.minecraft.core.BlockPos.class;
+
+            Method linglingLock = LinglingSignItem.class.getDeclaredMethod("actorLockTicks", living);
+            if (linglingLock.getReturnType() != int.class) {
+                throw new AssertionError("LinglingSignItem.actorLockTicks return type mismatch");
+            }
+            Method linglingActivate = LinglingSignItem.class.getDeclaredMethod("activateForEntity", living);
+            if (linglingActivate.getReturnType() != boolean.class) {
+                throw new AssertionError("LinglingSignItem.activateForEntity return type mismatch");
+            }
+            for (Class<?> sign : new Class<?>[]{
+                    HiroSignItem.class, LinglingSignItem.class, Z3000SignItem.class,
+                    DorothySignItem.class, SykesSignItem.class}) {
+                Method clear = sign.getDeclaredMethod("clearEntitySignData", living, stack);
+                if (!Modifier.isPublic(clear.getModifiers()) || clear.getReturnType() != void.class) {
+                    throw new AssertionError(sign.getSimpleName() + ".clearEntitySignData must be public void");
+                }
+                if (!SignCounterTransfer.isDirectCleanupSign(sign)) {
+                    throw new AssertionError(sign.getSimpleName() + " must be in SignCounterTransfer.isDirectCleanupSign");
+                }
+                try {
+                    sign.getDeclaredMethod("onUnequip",
+                            top.theillusivec4.curios.api.SlotContext.class, stack, stack);
+                    throw new AssertionError(sign.getSimpleName() + " must not override onUnequip (use clearSignData)");
+                } catch (NoSuchMethodException expected) {
+                    // Expected: inherits BaseSignItem.onUnequip guard.
+                }
+            }
+
+            // Hiro
+            assertStaticMethod(HiroSignItem.class, "isEquipped", boolean.class, player);
+            assertStaticMethod(HiroSignItem.class, "isEquipped", boolean.class, living);
+            assertStaticMethod(HiroSignItem.class, "startOver", int.class, player);
+            assertStaticMethod(HiroSignItem.class, "startOver", int.class, living);
+            assertStaticMethod(HiroSignItem.class, "revivalBonus", int.class, player);
+            assertStaticMethod(HiroSignItem.class, "revivalBonus", int.class, living);
+            assertStaticMethod(HiroSignItem.class, "canTarget", boolean.class, living, living);
+            assertStaticMethod(HiroSignItem.class, "castJudgment", boolean.class, living, living);
+            assertStaticMethod(HiroSignItem.class, "markedTarget", living, mob);
+            assertStaticMethod(HiroSignItem.class, "markedDamageBonus", float.class, living, living);
+            assertStaticMethod(HiroSignItem.class, "isStealthed", boolean.class, player);
+            assertStaticMethod(HiroSignItem.class, "isStealthed", boolean.class, living);
+            assertStaticMethod(HiroSignItem.class, "breakStealth", void.class, entity);
+
+            // Lingling
+            assertStaticMethod(LinglingSignItem.class, "canActivateForEntity", boolean.class, living);
+            assertStaticMethod(LinglingSignManager.class, "isEquipped", boolean.class, player);
+            assertStaticMethod(LinglingSignManager.class, "isEquipped", boolean.class, living);
+            assertStaticMethod(LinglingSignManager.class, "hasSign", boolean.class, player);
+            assertStaticMethod(LinglingSignManager.class, "hasSign", boolean.class, living);
+            assertStaticMethod(LinglingSignManager.class, "hasSurge", boolean.class, player);
+            assertStaticMethod(LinglingSignManager.class, "hasSurge", boolean.class, living);
+            assertStaticMethod(LinglingSignManager.class, "effectiveCharge", int.class, player);
+            assertStaticMethod(LinglingSignManager.class, "effectiveCharge", int.class, living);
+            Class<?> linglingPlayerCountRet = isNeoForgeRuntime() ? int.class : void.class;
+            assertStaticMethod(LinglingSignManager.class, "giveRepulsion", linglingPlayerCountRet, player, int.class);
+            assertStaticMethod(LinglingSignManager.class, "giveRepulsion", int.class, living, int.class);
+            assertStaticMethod(LinglingSignManager.class, "grantFirstEquip", boolean.class, player);
+            assertStaticMethod(LinglingSignManager.class, "grantFirstEquip", boolean.class, living);
+            assertStaticMethod(LinglingSignManager.class, "convertBarricadesInInventory", linglingPlayerCountRet, player);
+            assertStaticMethod(LinglingSignManager.class, "convertBarricadesInInventory", int.class, living);
+            assertStaticMethod(LinglingSignManager.class, "isTrackedByAny", boolean.class, living);
+            assertStaticMethod(LinglingSignManager.class, "tickPassive", void.class, player);
+            assertStaticMethod(LinglingSignManager.class, "tickPassive", void.class, living);
+            assertStaticMethod(LinglingSignManager.class, "clearAll", void.class, player);
+            assertStaticMethod(LinglingSignManager.class, "clearAll", void.class, living);
+            assertStaticMethod(LinglingSignManager.class, "reconcileInventory", void.class, player);
+            assertStaticMethod(LinglingSignManager.class, "reconcileInventory", void.class, living);
+            assertStaticMethod(LinglingSignManager.class, "onSignLost", void.class, player);
+            assertStaticMethod(LinglingSignManager.class, "onSignLost", void.class, living);
+
+            // Z3000 & GrapplingHookEntity
+            assertStaticMethod(Z3000SignItem.class, "isEquipped", boolean.class, player);
+            assertStaticMethod(Z3000SignItem.class, "isEquipped", boolean.class, living);
+            assertStaticMethod(Z3000SignItem.class, "draggedTag", String.class, player);
+            assertStaticMethod(Z3000SignItem.class, "draggedTag", String.class, living);
+            assertStaticMethod(Z3000SignItem.class, "canPull", boolean.class, living, living);
+            assertStaticMethod(Z3000SignItem.class, "castPull", boolean.class, living, living);
+            assertStaticMethod(Z3000SignItem.class, "refreshAttackBonus", void.class, player);
+            assertStaticMethod(Z3000SignItem.class, "refreshAttackBonus", void.class, living);
+            com.merlinkitsune.astral_dice.entity.GrapplingHookEntity.class.getConstructor(level, player, living);
+            com.merlinkitsune.astral_dice.entity.GrapplingHookEntity.class.getConstructor(level, player, living, float.class);
+            com.merlinkitsune.astral_dice.entity.GrapplingHookEntity.class.getConstructor(level, living, living);
+            com.merlinkitsune.astral_dice.entity.GrapplingHookEntity.class.getConstructor(level, living, living, float.class);
+
+            // Dorothy
+            assertStaticMethod(DorothySignItem.class, "isEquippedForWarmth", boolean.class, player);
+            assertStaticMethod(DorothySignItem.class, "isEquippedForWarmth", boolean.class, living);
+            assertStaticMethod(DorothySignItem.class, "warmthStacks", int.class, player);
+            assertStaticMethod(DorothySignItem.class, "warmthStacks", int.class, living);
+            assertStaticMethod(DorothySignItem.class, "refreshWarmthModifier", void.class, player);
+            assertStaticMethod(DorothySignItem.class, "refreshWarmthModifier", void.class, living);
+            assertStaticMethod(DorothySignItem.class, "refreshAttackBonus", void.class, player);
+            assertStaticMethod(DorothySignItem.class, "refreshAttackBonus", void.class, living);
+            assertStaticMethod(DorothySignItem.class, "activateAt", boolean.class, living, living);
+
+            // Sykes & AbyssMarkManager
+            assertStaticMethod(SykesSignItem.class, "wearsSign", boolean.class, player);
+            assertStaticMethod(SykesSignItem.class, "wearsSign", boolean.class, living);
+            assertStaticMethod(SykesSignItem.class, "canPlaceTentacle", boolean.class, living, blockPos);
+            assertInstanceMethod(SykesSignItem.class, "placeTentacle", boolean.class, living, blockPos, stack);
+            assertStaticMethod(com.merlinkitsune.astral_dice.item.AbyssMarkManager.class, "apply",
+                    int.class, living, UUID.class);
+            assertStaticMethod(com.merlinkitsune.astral_dice.item.AbyssMarkManager.class, "clearOwnerBonus",
+                    void.class, player);
+            assertStaticMethod(com.merlinkitsune.astral_dice.item.AbyssMarkManager.class, "clearOwnerBonus",
+                    void.class, living);
+            assertStaticMethod(com.merlinkitsune.astral_dice.item.AbyssMarkManager.class, "countMarkedFor",
+                    int.class, player);
+            assertStaticMethod(com.merlinkitsune.astral_dice.item.AbyssMarkManager.class, "countMarkedFor",
+                    int.class, living);
+            assertStaticMethod(com.merlinkitsune.astral_dice.item.AbyssMarkManager.class, "refreshAttackBonus",
+                    void.class, player);
+            assertStaticMethod(com.merlinkitsune.astral_dice.item.AbyssMarkManager.class, "refreshAttackBonus",
+                    void.class, living);
+            assertStaticMethod(com.merlinkitsune.astral_dice.item.AbyssMarkManager.class, "clearAttackBonus",
+                    void.class, player);
+            assertStaticMethod(com.merlinkitsune.astral_dice.item.AbyssMarkManager.class, "clearAttackBonus",
+                    void.class, living);
+
+            // Shared Batch 1C helper ABI
+            assertStaticMethod(ActorSigns.class, "reduceRemainingPercent",
+                    boolean.class, living, BaseSignItem.class, int.class);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("Batch 1C entity sign contract missing", e);
+        }
+    }
+
+    private static void verifyBatch1cBehavior() {
+        long now = 10_000L;
+        if (ActorSigns.reducedPercent(now + 1000L, 50, now) != now + 500L
+                || ActorSigns.reducedPercent(now + 1000L, 25, now) != now + 750L
+                || ActorSigns.reducedPercent(now + 1000L, 100, now) != now
+                || ActorSigns.reducedPercent(now + 1000L, 0, now) != now + 1000L
+                || ActorSigns.reducedPercent(now, 50, now) != now
+                || ActorSigns.reducedPercent(now - 50L, 50, now) != now - 50L
+                || ActorSigns.reducedPercent(-500L, 50, now) != -500L) {
+            throw new AssertionError("ActorSigns.reducedPercent computation broken");
         }
     }
 

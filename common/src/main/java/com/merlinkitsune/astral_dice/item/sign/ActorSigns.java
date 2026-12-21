@@ -28,22 +28,33 @@ public final class ActorSigns {
     public static Ability describe(BaseSignItem sign) {
         if (sign instanceof MisakiSignItem)
             return new Ability(Aim.ENTITY, Optional.of(TargetType.ENEMY_OR_RIVAL), false, MisakiSkill.ACTIVE_RANGE);
-        if (sign instanceof MosesSignItem || sign instanceof HaiqingSignItem || sign instanceof NancyLuSignItem) {
+        if (sign instanceof MosesSignItem || sign instanceof HaiqingSignItem
+                || sign instanceof NancyLuSignItem || sign instanceof HiroSignItem) {
             var skill = com.merlinkitsune.starengine.target.TargetSelectionRegistry.get(sign.selectorActionId());
             return skill == null ? null : new Ability(Aim.ENTITY, Optional.of(skill.targetType()), false, skill.radius());
         }
+        if (sign instanceof Z3000SignItem)
+            return new Ability(Aim.ENTITY, Optional.of(TargetType.ENEMY_OR_RIVAL), false, Z3000SignItem.RANGE);
         if (sign instanceof SouriSignItem)
             return new Ability(Aim.BLOCK, Optional.empty(), false, SouriSignItem.PLACE_RANGE);
+        if (sign instanceof SykesSignItem)
+            return new Ability(Aim.BLOCK, Optional.empty(), false, SykesSignItem.PLACE_RANGE);
         if (sign instanceof LuluSignItem) {
             var skill = com.merlinkitsune.starengine.target.TargetSelectionRegistry.get(LuluSignItem.ACTION_ID);
             return skill == null ? null : new Ability(Aim.ENTITY, Optional.of(TargetType.PLAYER_OR_REGISTERED),
                     true, skill.radius());
         }
+        if (sign instanceof DorothySignItem) {
+            var skill = com.merlinkitsune.starengine.target.TargetSelectionRegistry.get(DorothySignItem.ACTION_ID);
+            return skill == null ? null : new Ability(Aim.ENTITY, Optional.of(TargetType.PLAYER_OR_REGISTERED),
+                    false, skill.radius());
+        }
         if (sign instanceof JasmineSignItem || sign instanceof AlanaSignItem || sign instanceof RinSignItem
                 || sign instanceof PadmanSignItem || sign instanceof PaparaSignItem
                 || sign instanceof HannaSignItem || sign instanceof AmeSignItem
                 || sign instanceof KomachiSignItem || sign instanceof FenSignItem
-                || sign instanceof PandamanSignItem || sign instanceof SherrySignItem)
+                || sign instanceof PandamanSignItem || sign instanceof SherrySignItem
+                || sign instanceof LinglingSignItem)
             return new Ability(Aim.SELF, Optional.empty(), true, 0);
         return null;
     }
@@ -169,7 +180,8 @@ public final class ActorSigns {
                 (BaseSignItem) ModItems.AME_SIGN.get(),
                 (BaseSignItem) ModItems.KOMACHI_SIGN.get(),
                 (BaseSignItem) ModItems.FEN_SIGN.get(),
-                (BaseSignItem) ModItems.NANCY_LU_SIGN.get());
+                (BaseSignItem) ModItems.NANCY_LU_SIGN.get(),
+                (BaseSignItem) ModItems.LINGLING_SIGN.get());
     }
 
     public static void resume(LivingEntity actor) {
@@ -193,6 +205,7 @@ public final class ActorSigns {
         if (sign instanceof FannySignItem) com.merlinkitsune.astral_dice.event.GlobalEventService.cancel(actor);
         if (sign instanceof LuluSignItem) SignControls.release(actor, "lulu_sign");
         if (sign instanceof PandamanSignItem) SignControls.release(actor, "pandaman_sign");
+        if (sign instanceof HiroSignItem) SignControls.release(actor, "hiro_sign");
         unlock(actor, sign);
     }
 
@@ -201,6 +214,23 @@ public final class ActorSigns {
         // -1 represents zero pending cooldown. The effect itself must still run to completion.
         if (stored < 0) return -1 - Math.max(0, (-1 - stored) - reduction);
         return stored > now ? Math.max(now, stored - reduction) : stored;
+    }
+
+    static long reducedPercent(long stored, int percent, long now) {
+        if (percent <= 0 || stored <= now) return stored;
+        long remaining = stored - now;
+        return reduced(stored, remaining * percent / 100L, now);
+    }
+
+    public static boolean reduceRemainingPercent(LivingEntity actor, BaseSignItem sign, int percent) {
+        if (actor == null || sign == null || percent <= 0) return false;
+        String id = key(sign);
+        long stored = ModAttachments.actorDeadline(actor, id);
+        long now = actor.level().getGameTime();
+        if (stored <= now) return false;
+        long next = reducedPercent(stored, percent, now);
+        actor.getPersistentData().putLong(id, next);
+        return true;
     }
 
     public static void applyFate(LivingEntity actor) {
@@ -234,6 +264,25 @@ public final class ActorSigns {
             return result(Reason.INVALID_TARGET);
         if (sign instanceof HaiqingSignItem && !HaiqingSignItem.canApplyWeakMark(other))
             return result(Reason.INVALID_TARGET);
+        if (sign instanceof HiroSignItem && !HiroSignItem.canTarget(actor, other))
+            return result(Reason.INVALID_TARGET);
+        if (sign instanceof Z3000SignItem && !Z3000SignItem.canPull(actor, other))
+            return result(Reason.INVALID_TARGET);
+        if (sign instanceof DorothySignItem) {
+            if (other == actor || !com.merlinkitsune.astral_dice.target.PlayerLikeTargets.isPlayerLike(other)
+                    || other.level() != actor.level())
+                return result(Reason.INVALID_TARGET);
+            if (com.merlinkitsune.astral_dice.effect.ClaudeBanEffect.banned(actor)
+                    || actor.isPassenger() || actor.isVehicle())
+                return result(Reason.REJECTED);
+            if (DorothySignItem.findSafeSpot(other) == null)
+                return result(Reason.OBSTRUCTED);
+        }
+        if (sign instanceof SykesSignItem && (target.block() == null
+                || !SykesSignItem.canPlaceTentacle(actor, target.block().relative(target.face()))))
+            return result(Reason.INVALID_TARGET);
+        if (sign instanceof LinglingSignItem && !LinglingSignItem.canActivateForEntity(actor))
+            return result(Reason.REJECTED);
         if (sign instanceof KomachiSignItem && !KomachiSignItem.canActivateForEntity(actor))
             return result(Reason.LIMIT);
         if (sign instanceof NancyLuSignItem) {
@@ -256,14 +305,25 @@ public final class ActorSigns {
             return new Result(Reason.SCHEDULED, startCooldown(actor, sign), 0);
         }
         if (!commit) return result(Reason.READY);
+        if (sign instanceof HiroSignItem) {
+            return HiroSignItem.castJudgment(actor, other)
+                    ? new Result(Reason.SCHEDULED, startCooldown(actor, sign), 0) : result(Reason.REJECTED);
+        }
+        if (sign instanceof Z3000SignItem) {
+            return Z3000SignItem.castPull(actor, other)
+                    ? new Result(Reason.SCHEDULED, startCooldown(actor, sign), 0) : result(Reason.REJECTED);
+        }
         boolean applied;
         if (sign instanceof MisakiSignItem misaki) applied = misaki.activateAt(actor, other);
         else if (sign instanceof SouriSignItem souri)
             applied = souri.placeDrink(actor, target.block().relative(target.face()));
+        else if (sign instanceof SykesSignItem sykes)
+            applied = sykes.placeTentacle(actor, target.block().relative(target.face()), stack);
         else if (sign instanceof MosesSignItem) applied = MosesSignItem.applyBroken(actor, other);
         else if (sign instanceof LuluSignItem) applied = LuluSignItem.assist(actor, other);
         else if (sign instanceof HaiqingSignItem) applied = HaiqingSignItem.applyWeakMark(actor, other);
         else if (sign instanceof NancyLuSignItem) applied = NancyLuSignItem.activateAt(actor, other);
+        else if (sign instanceof DorothySignItem) applied = DorothySignItem.activateAt(actor, other);
         else applied = sign.activateForEntity(actor);
         return applied ? new Result(Reason.APPLIED, startCooldown(actor, sign), 0) : result(Reason.REJECTED);
     }
