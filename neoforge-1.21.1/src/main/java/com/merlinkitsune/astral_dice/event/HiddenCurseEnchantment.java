@@ -12,7 +12,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 
 import java.util.ArrayList;
@@ -43,7 +42,6 @@ import java.util.Set;
  * 任何一处都不能删。同理,本类也不得改动附魔的注册名与数据文件。
  */
 
-@EventBusSubscriber(modid = AstralDiceMod.MODID, bus = EventBusSubscriber.Bus.MOD)
 public final class HiddenCurseEnchantment {
     /** 与 {@code CursedSwordChipItem#CURSE_MARKER_KEY} 同源的资源键。 */
     public static final ResourceKey<Enchantment> CURSE_MARKER_KEY =

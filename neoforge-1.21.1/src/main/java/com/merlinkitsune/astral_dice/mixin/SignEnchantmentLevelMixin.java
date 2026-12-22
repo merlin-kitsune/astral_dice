@@ -52,9 +52,17 @@ abstract class SignEnchantmentLevelMixin {
     }
 
     // The second equipment visit applies attacker-side effects to the victim's equipment drop.
+    // NeoForge 21.1.x introduced a 5-parameter EquipmentSlot overload (with the 4-parameter method delegating to it);
+    // listing both exact descriptors with require = 1 / allow = 1 ensures Mixin evaluates both selectors (rather than
+    // stopping at the first overload under Quantifier.SINGLE) and redirects the attacker visit across all [21.1, 21.2).
     @Redirect(
-            method = "processEquipmentDropChance(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/damagesource/DamageSource;FLnet/minecraft/world/entity/EquipmentSlot;)F",
-            at = @At(value = "INVOKE", ordinal = 1, target = "Lnet/minecraft/world/item/enchantment/EnchantmentHelper;runIterationOnEquipment(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/item/enchantment/EnchantmentHelper$EnchantmentInSlotVisitor;)V")
+            method = {
+                    "processEquipmentDropChance(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/damagesource/DamageSource;FLnet/minecraft/world/entity/EquipmentSlot;)F",
+                    "processEquipmentDropChance(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/damagesource/DamageSource;F)F"
+            },
+            at = @At(value = "INVOKE", ordinal = 1, target = "Lnet/minecraft/world/item/enchantment/EnchantmentHelper;runIterationOnEquipment(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/item/enchantment/EnchantmentHelper$EnchantmentInSlotVisitor;)V"),
+            require = 1,
+            allow = 1
     )
     private static void astralDice$applySignLootingToEquipmentDrop(
             LivingEntity attacker, EnchantmentHelper.EnchantmentInSlotVisitor visitor

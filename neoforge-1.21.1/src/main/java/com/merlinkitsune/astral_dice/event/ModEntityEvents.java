@@ -5,7 +5,6 @@ import com.merlinkitsune.astral_dice.entity.ModEntityTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
 
 /**
@@ -20,7 +19,6 @@ import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
  * {@code LivingEntity.createLivingAttributes()} 已带上全套基础属性
  * （移动速度、护甲、击退抗性…），这里只把最大生命从默认 20 覆写为 30。
  */
-@EventBusSubscriber(modid = AstralDiceMod.MODID, bus = EventBusSubscriber.Bus.MOD)
 public final class ModEntityEvents {
 
     private ModEntityEvents() {

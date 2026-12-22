@@ -26,9 +26,10 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.IEventBus;
 import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterClientTooltipComponentFactoriesEvent;
@@ -43,8 +44,12 @@ import org.joml.Quaternionf;
 import org.joml.Vector4f;
 
 import com.merlinkitsune.starengine.client.ActionBarManager;
-@EventBusSubscriber(modid = AstralDiceMod.MODID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD)
+@Mod(value = AstralDiceMod.MODID, dist = Dist.CLIENT)
 public class ModClientEvents {
+    public ModClientEvents(IEventBus modEventBus) {
+        modEventBus.register(ModClientEvents.class);
+    }
+
     @SubscribeEvent
     public static void onClientSetup(FMLClientSetupEvent event) {
         CardItem.setClientViewer(() -> {

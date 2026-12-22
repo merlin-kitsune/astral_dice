@@ -98,6 +98,10 @@ public class AstralDiceMod {
         backupOldConfigIfNeeded("astral_dice-common.toml", ModCommonConfig.CONFIG_VERSION);
         modContainer.registerConfig(ModConfig.Type.COMMON, ModCommonConfig.SPEC);
         modEventBus.register(this);
+        modEventBus.register(com.merlinkitsune.astral_dice.network.ModPayloads.class);
+        modEventBus.register(com.merlinkitsune.astral_dice.event.ModEntityEvents.class);
+        modEventBus.register(com.merlinkitsune.astral_dice.event.HiddenCurseEnchantment.class);
+        modEventBus.register(com.merlinkitsune.astral_dice.datagen.DataGenerators.class);
         // 内容注册表在服务器启动后冻结(KubeJS 服务器脚本此时已加载完成)
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(AstralDiceMod::onServerStarted);
         // Iron 的法术与魔法书联动:仅在模组加载时注册其事件处理器(类引用只在加载条件下触发)
@@ -113,7 +117,7 @@ public class AstralDiceMod {
         // 在此处用 `FMLEnvironment.dist == Dist.CLIENT` 分支守卫只能拦住**执行**,拦不住**符号解析**:
         // 只要本方法被调用(JIT/解释器进入且未内联),`CardInventoryScreen::new` 所在的方法引用常量
         // 就会要求解析其声明类型 ⇒ NoClassDefFoundError。故注册点必须整体搬到**永不加载于服务端**的类:
-        // 见 client/ModClientEvents#registerScreens(@EventBusSubscriber(Dist.CLIENT, bus = MOD))。
+        // 见 client/ModClientEvents（@Mod(dist = Dist.CLIENT) 显式注册至 modEventBus）。
         // (forge-1.20.1 侧从一开始就是这个写法,此处为对齐修正)
     }
 
