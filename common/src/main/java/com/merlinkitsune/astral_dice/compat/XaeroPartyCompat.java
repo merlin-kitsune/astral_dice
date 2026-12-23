@@ -17,8 +17,8 @@ import java.util.UUID;
  *
  * <p>注册 {@code astral_dice} 追踪器到两款 Xaero 的 {@code SyncedPlayerTrackerSystemManager}：
  * 同属星之骰戏队伍的在线玩家返回 tracking level {@code 2}（地图全图常显头像）。
- * 若双方同时处于 FTB Teams 或 Open Parties and Claims（OPAC）同队/结盟关系中，
- * 则显式返回 {@code 0} 退让给对方原生追踪器，避免重复显示。
+ * 若双方同时处于 FTB Teams 同队或双向 {@code ALLY} 结盟关系，或处于 Open Parties and Claims（OPAC）同队关系中，
+ * 则显式返回 {@code 0} 退让给对方原生追踪器，避免重复显示。OPAC 仅结盟不同队时不退让。
  */
 public final class XaeroPartyCompat {
 
@@ -102,7 +102,7 @@ public final class XaeroPartyCompat {
     }
 
     private static boolean sharesExternalParty(MinecraftServer server, UUID a, UUID b) {
-        return FtbTeamsProbe.sharesPartyOrAlly(a, b) || OpacProbe.sharesPartyOrAlly(server, a, b);
+        return FtbTeamsProbe.sharesPartyOrAlly(a, b) || OpacProbe.sharesParty(server, a, b);
     }
 
     private static final class FtbTeamsProbe {
@@ -112,11 +112,13 @@ public final class XaeroPartyCompat {
         private static final Method GET_MANAGER;
         private static final Method SAME_TEAM;
         private static final Method GET_TEAM_FOR_PLAYER;
-        private static final Method IS_ALLY;
+        private static final Method GET_RANK_FOR_PLAYER;
+        private static final Object RANK_ALLY;
 
         static {
             boolean present = false;
-            Method api = null, loaded = null, manager = null, same = null, getTeam = null, ally = null;
+            Method api = null, loaded = null, manager = null, same = null, getTeam = null, getRank = null;
+            Object rankAlly = null;
             try {
                 Class<?> apiCls = Class.forName("dev.ftb.mods.ftbteams.api.FTBTeamsAPI");
                 Class<?> managerCls = Class.forName("dev.ftb.mods.ftbteams.api.TeamManager");
@@ -132,11 +134,14 @@ public final class XaeroPartyCompat {
                 manager = accessorCls.getMethod("getManager");
                 same = managerCls.getMethod("arePlayersInSameTeam", UUID.class, UUID.class);
                 try {
+                    Class<?> rankCls = Class.forName("dev.ftb.mods.ftbteams.api.TeamRank");
                     getTeam = managerCls.getMethod("getTeamForPlayerID", UUID.class);
-                    ally = teamCls.getMethod("isAlly", UUID.class);
-                } catch (NoSuchMethodException ignored) {
+                    getRank = teamCls.getMethod("getRankForPlayer", UUID.class);
+                    rankAlly = rankCls.getField("ALLY").get(null);
+                } catch (ReflectiveOperationException | LinkageError ignored) {
                     getTeam = null;
-                    ally = null;
+                    getRank = null;
+                    rankAlly = null;
                 }
                 present = true;
             } catch (ClassNotFoundException | NoSuchMethodException | LinkageError ignored) {
@@ -147,7 +152,8 @@ public final class XaeroPartyCompat {
             GET_MANAGER = manager;
             SAME_TEAM = same;
             GET_TEAM_FOR_PLAYER = getTeam;
-            IS_ALLY = ally;
+            GET_RANK_FOR_PLAYER = getRank;
+            RANK_ALLY = rankAlly;
         }
 
         static boolean sharesPartyOrAlly(UUID a, UUID b) {
@@ -158,14 +164,21 @@ public final class XaeroPartyCompat {
                 Object mgr = GET_MANAGER.invoke(access);
                 if (mgr == null) return false;
                 if (Boolean.TRUE.equals(SAME_TEAM.invoke(mgr, a, b))) return true;
-                if (GET_TEAM_FOR_PLAYER != null && IS_ALLY != null) {
-                    Object team = GET_TEAM_FOR_PLAYER.invoke(mgr, a);
-                    if (team instanceof Optional<?> opt) team = opt.orElse(null);
-                    if (team != null && Boolean.TRUE.equals(IS_ALLY.invoke(team, b))) return true;
+                if (GET_TEAM_FOR_PLAYER != null && GET_RANK_FOR_PLAYER != null && RANK_ALLY != null) {
+                    Object teamA = unwrapOptional(GET_TEAM_FOR_PLAYER.invoke(mgr, a));
+                    Object teamB = unwrapOptional(GET_TEAM_FOR_PLAYER.invoke(mgr, b));
+                    if (teamA != null && teamB != null) {
+                        return RANK_ALLY.equals(GET_RANK_FOR_PLAYER.invoke(teamA, b))
+                                && RANK_ALLY.equals(GET_RANK_FOR_PLAYER.invoke(teamB, a));
+                    }
                 }
             } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
             }
             return false;
+        }
+
+        private static Object unwrapOptional(Object value) {
+            return value instanceof Optional<?> opt ? opt.orElse(null) : value;
         }
     }
 
@@ -175,11 +188,10 @@ public final class XaeroPartyCompat {
         private static final Method GET_MANAGER;
         private static final Method GET_PARTY;
         private static final Method GET_ID;
-        private static final Method IS_ALLY;
 
         static {
             boolean present = false;
-            Method apiGet = null, getManager = null, getParty = null, getId = null, isAlly = null;
+            Method apiGet = null, getManager = null, getParty = null, getId = null;
             try {
                 Class<?> apiCls = Class.forName("xaero.pac.common.server.api.OpenPACServerAPI");
                 Class<?> managerCls = Class.forName("xaero.pac.common.server.parties.party.api.IPartyManagerAPI");
@@ -188,11 +200,6 @@ public final class XaeroPartyCompat {
                 getManager = apiCls.getMethod("getPartyManager");
                 getParty = managerCls.getMethod("getPartyByMember", UUID.class);
                 getId = partyCls.getMethod("getId");
-                try {
-                    isAlly = partyCls.getMethod("isAlly", UUID.class);
-                } catch (NoSuchMethodException ignored) {
-                    isAlly = null;
-                }
                 present = true;
             } catch (ClassNotFoundException | NoSuchMethodException | LinkageError ignored) {
             }
@@ -201,10 +208,9 @@ public final class XaeroPartyCompat {
             GET_MANAGER = getManager;
             GET_PARTY = getParty;
             GET_ID = getId;
-            IS_ALLY = isAlly;
         }
 
-        static boolean sharesPartyOrAlly(MinecraftServer server, UUID a, UUID b) {
+        static boolean sharesParty(MinecraftServer server, UUID a, UUID b) {
             if (!PRESENT) return false;
             try {
                 Object access = API_GET.invoke(null, server);
@@ -216,10 +222,7 @@ public final class XaeroPartyCompat {
                 if (partyA == null || partyB == null) return false;
                 Object idA = GET_ID.invoke(partyA);
                 Object idB = GET_ID.invoke(partyB);
-                if (Objects.equals(idA, idB)) return true;
-                if (IS_ALLY != null && idB instanceof UUID otherId) {
-                    return Boolean.TRUE.equals(IS_ALLY.invoke(partyA, otherId));
-                }
+                return Objects.equals(idA, idB);
             } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
             }
             return false;
