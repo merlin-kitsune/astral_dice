@@ -15,7 +15,8 @@ import java.util.Locale;
  * <ul>
  *   <li>{@code target_kind} 决定注入通道：{@code chest} 只对 {@code minecraft:chests/*} 生效，
  *       {@code entity} / {@code monster} 只对 {@code minecraft:entities/*} 生效；</li>
- *   <li>{@code chest_bonus} 在最外层箱表生成时判定，可用 {@code *:*} 匹配全部箱表。{@code third_party_only} 只匹配第三方表。</li>
+ *   <li>{@code chest_bonus} / {@code chest_star_coin} / {@code chest_star_plate} 在最外层箱表生成时判定，
+ *       可用 {@code *:*} 匹配全部箱表。{@code third_party_only} 只匹配第三方表。</li>
  *   <li>{@code targets} 支持精确 id（{@code minecraft:chests/end_city_treasure}）与
  *       **后缀通配**（{@code minecraft:chests/*} = 命名空间 + 路径前缀）；</li>
  *   <li>{@code table} 是注入到目标表里的「表引用」目标（原版 NestedLootTable / loot_table 条目）；</li>
@@ -30,8 +31,16 @@ public final class LootRule {
 
     public static final String KIND_CHEST = "chest";
     public static final String KIND_CHEST_BONUS = "chest_bonus";
+    public static final String KIND_CHEST_STAR_COIN = "chest_star_coin";
+    public static final String KIND_CHEST_STAR_PLATE = "chest_star_plate";
     public static final String KIND_ENTITY = "entity";
     public static final String KIND_MONSTER = "monster";
+
+    public static boolean isChestBonusKind(String kind) {
+        return KIND_CHEST_BONUS.equals(kind)
+                || KIND_CHEST_STAR_COIN.equals(kind)
+                || KIND_CHEST_STAR_PLATE.equals(kind);
+    }
 
     private final String id;
     private final int priority;
@@ -69,9 +78,10 @@ public final class LootRule {
         }
         int priority = json.has("priority") && !json.get("priority").isJsonNull() ? requireInt(json, "priority") : 0;
         String kind = requireString(json, "target_kind").toLowerCase(Locale.ROOT);
-        boolean chestBonus = KIND_CHEST_BONUS.equals(kind);
+        boolean chestBonus = isChestBonusKind(kind);
         if (!chestBonus && !KIND_CHEST.equals(kind) && !KIND_ENTITY.equals(kind) && !KIND_MONSTER.equals(kind)) {
-            throw new IllegalArgumentException("target_kind 只能是 chest / chest_bonus / entity / monster，实际: " + kind);
+            throw new IllegalArgumentException(
+                    "target_kind 只能是 chest / chest_bonus / chest_star_coin / chest_star_plate / entity / monster，实际: " + kind);
         }
         List<String> targets = requireStringList(json, "targets");
         String table = ResourceId.require(requireString(json, "table"), "table");
@@ -96,7 +106,7 @@ public final class LootRule {
         }
         boolean thirdPartyOnly = optionalBoolean(json, "third_party_only");
         if (thirdPartyOnly && !chestBonus) {
-            throw new IllegalArgumentException("third_party_only 适用于 chest_bonus");
+            throw new IllegalArgumentException("third_party_only 仅适用于 chest_bonus / chest_star_coin / chest_star_plate");
         }
         return new LootRule(id, priority, kind, targets, table, requirePlayerKill, monsterOnly, thirdPartyOnly);
     }
@@ -133,14 +143,15 @@ public final class LootRule {
         return this.thirdPartyOnly;
     }
 
-    /** 本规则的 targets 是否覆盖某张具体的表 id（精确匹配或 namespace:path/* 前缀通配）。 */
+    /** 本规则的 targets 是否覆盖某张具体的表 id（精确匹配、namespace:path/* 前缀通配或箱子奖励 *:*）。 */
     public boolean matches(String tableId) {
+        boolean chestBonus = isChestBonusKind(this.targetKind);
         if (tableId == null) {
-            return false;
+            return chestBonus && this.targets.contains("*:*");
         }
         String actual = tableId;
         for (String pattern : this.targets) {
-            if (KIND_CHEST_BONUS.equals(this.targetKind) && "*:*".equals(pattern)) {
+            if (chestBonus && "*:*".equals(pattern)) {
                 return true;
             }
             if (pattern.endsWith("/*")) {

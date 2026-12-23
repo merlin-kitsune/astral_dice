@@ -127,6 +127,31 @@ public final class LootInjectionData {
         return bestRule(LootRule.KIND_CHEST_BONUS, tableId, false, thirdPartyChest);
     }
 
+    public LootRule bestChestStarCoin(String tableId, boolean thirdPartyChest) {
+        return bestRule(LootRule.KIND_CHEST_STAR_COIN, tableId, false, thirdPartyChest);
+    }
+
+    public LootRule bestChestStarPlate(String tableId, boolean thirdPartyChest) {
+        return bestRule(LootRule.KIND_CHEST_STAR_PLATE, tableId, false, thirdPartyChest);
+    }
+
+    /**
+     * 按独立奖励通道收集本次箱表生成时应掷骰的最高优先级规则。
+     * 每个通道最多命中一条，避免同一物品被多条规则重复掷骰。
+     */
+    public List<LootRule> matchingChestBonuses(String tableId, boolean thirdPartyChest, boolean includeGoldenStarPlate) {
+        List<LootRule> matched = new ArrayList<>(3);
+        if (includeGoldenStarPlate) {
+            LootRule golden = bestChestBonus(tableId, thirdPartyChest);
+            if (golden != null) matched.add(golden);
+        }
+        LootRule starCoin = bestChestStarCoin(tableId, thirdPartyChest);
+        if (starCoin != null) matched.add(starCoin);
+        LootRule starPlate = bestChestStarPlate(tableId, thirdPartyChest);
+        if (starPlate != null) matched.add(starPlate);
+        return matched.isEmpty() ? List.of() : List.copyOf(matched);
+    }
+
     private LootRule bestRule(String kind, String tableId, boolean monster, boolean thirdPartyChest) {
         LootRule best = null;
         for (LootRule rule : this.rules) {

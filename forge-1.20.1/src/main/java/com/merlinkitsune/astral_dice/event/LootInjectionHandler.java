@@ -145,27 +145,29 @@ public final class LootInjectionHandler {
         }
     }
 
-    /** Applies the bonus only during the top-level loot roll, before loader modifiers run. */
+    /** Applies unified chest bonus rules (golden star plate, star coin, star plate) during top-level loot roll. */
     @SuppressWarnings("deprecation")
     public static void appendChestBonus(LootTable table, ResourceLocation id, LootContext context, Consumer<ItemStack> output) {
         if (table == LootTable.EMPTY) return;
         if (id == null) id = registeredTableId(table, context);
-        if (id == null || AstralDiceMod.MODID.equals(id.getNamespace())) return;
-        String path = id.getPath();
-        if (!path.startsWith("chests/") && !table.getParamSet().equals(LootContextParamSets.CHEST)) return;
-        if (VANILLA_NAMESPACE.equals(id.getNamespace()) && "chests/trial_chambers/reward_ominous".equals(path)) return;
+        if (id != null && AstralDiceMod.MODID.equals(id.getNamespace())) return;
+        if ((id == null || !isChestTable(table, id)) && !table.getParamSet().equals(LootContextParamSets.CHEST)) return;
 
-        boolean thirdPartyChest = !VANILLA_NAMESPACE.equals(id.getNamespace()) || !BuiltInLootTables.all().contains(id);
-        LootRule rule = AstralDiceDataStore.loot().bestChestBonus(id.toString(), thirdPartyChest);
-        if (rule == null) return;
-        ResourceLocation target = ResourceLocation.tryParse(rule.table());
-        if (target == null || target.equals(id) || !target.getPath().startsWith("chests/")) {
-            warnOnce(rule.id(), "战利品规则 {} 的箱子奖励表无效: {}", rule.id(), rule.table());
-            return;
-        }
-        LootTable extra = context.getResolver().getLootTable(target);
-        if (extra != LootTable.EMPTY) {
-            extra.getRandomItemsRaw(context, LootTable.createStackSplitter(context.getLevel(), output));
+        boolean ominousVault = id != null && VANILLA_NAMESPACE.equals(id.getNamespace())
+                && "chests/trial_chambers/reward_ominous".equals(id.getPath());
+        boolean thirdPartyChest = id == null || !VANILLA_NAMESPACE.equals(id.getNamespace())
+                || !BuiltInLootTables.all().contains(id);
+        String tableId = id == null ? null : id.toString();
+        for (LootRule rule : rules().matchingChestBonuses(tableId, thirdPartyChest, !ominousVault)) {
+            ResourceLocation target = ResourceLocation.tryParse(rule.table());
+            if (target == null || target.equals(id) || !target.getPath().startsWith("chests/")) {
+                warnOnce(rule.id(), "战利品规则 {} 的箱子奖励表无效: {}", rule.id(), rule.table());
+                continue;
+            }
+            LootTable extra = context.getResolver().getLootTable(target);
+            if (extra != LootTable.EMPTY) {
+                extra.getRandomItemsRaw(context, LootTable.createStackSplitter(context.getLevel(), output));
+            }
         }
     }
 

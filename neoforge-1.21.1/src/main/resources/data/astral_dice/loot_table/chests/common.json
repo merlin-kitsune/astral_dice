@@ -6,31 +6,6 @@
       "entries": [
         {
           "type": "minecraft:item",
-          "name": "astral_dice:star_coin",
-          "functions": [
-            {
-              "function": "minecraft:set_count",
-              "count": {
-                "type": "minecraft:uniform",
-                "min": 1,
-                "max": 2
-              }
-            }
-          ]
-        }
-      ],
-      "conditions": [
-        {
-          "condition": "astral_dice:star_coin_chance",
-          "chance": 0.05
-        }
-      ]
-    },
-    {
-      "rolls": 1,
-      "entries": [
-        {
-          "type": "minecraft:item",
           "name": "astral_dice:blank_chip"
         }
       ],
@@ -38,21 +13,6 @@
         {
           "condition": "minecraft:random_chance",
           "chance": 0.06
-        }
-      ]
-    },
-    {
-      "rolls": 1,
-      "entries": [
-        {
-          "type": "minecraft:item",
-          "name": "astral_dice:star_plate"
-        }
-      ],
-      "conditions": [
-        {
-          "condition": "minecraft:random_chance",
-          "chance": 0.01
         }
       ]
     },
