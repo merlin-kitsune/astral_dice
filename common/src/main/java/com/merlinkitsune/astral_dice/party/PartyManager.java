@@ -24,6 +24,7 @@ import com.merlinkitsune.astral_dice.target.PlayerLikeTargets;
 import com.merlinkitsune.starengine.combat.InternalDamageWindows;
 import com.merlinkitsune.starengine.combat.PartyRelations;
 import com.merlinkitsune.starengine.party.PartyService;
+import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -310,6 +311,35 @@ public final class PartyManager {
         manager.pending.clear();
     }
 
+    public static boolean sameParty(MinecraftServer server, UUID a, UUID b) {
+        if (server == null || a == null || b == null || a.equals(b)) return false;
+        PartyBook book = get(server).book;
+        UUID pa = book.id(a);
+        return pa != null && pa.equals(book.id(b));
+    }
+
+    public static Component prefixedMessage(String key, Object... args) {
+        return Component.translatable("party.astral_dice.notify.prefix")
+                .withStyle(ChatFormatting.GOLD)
+                .append(Component.literal(" "))
+                .append(Component.translatable(key, args).withStyle(ChatFormatting.RESET));
+    }
+
+    private static void notifyPlayer(MinecraftServer server, UUID playerId, Set<UUID> sent, String key, Object... args) {
+        if (playerId == null || (sent != null && !sent.add(playerId))) return;
+        ServerPlayer online = server.getPlayerList().getPlayer(playerId);
+        if (online != null) {
+            online.sendSystemMessage(prefixedMessage(key, args));
+        }
+    }
+
+    private static void notifyTeam(MinecraftServer server, Team team, Set<UUID> sent, String key, Object... args) {
+        if (team == null) return;
+        for (UUID member : team.members()) {
+            notifyPlayer(server, member, sent, key, args);
+        }
+    }
+
     private void persist() {
         storage.setDirty();
         changed = true;
@@ -393,20 +423,88 @@ public final class PartyManager {
             }
         }
         Action action = change.command().action();
+        if (action == Action.ACCEPT && change.after() != null) {
+            String actorName = book.name(change.actor());
+            String title = change.after().title();
+            notifyPlayer(server, change.actor(), null, "party.astral_dice.notify.accept_self", title);
+            Set<UUID> others = new HashSet<>();
+            others.add(change.actor());
+            notifyTeam(server, change.after(), others, "party.astral_dice.notify.accept_team", actorName, title);
+        } else if (action == Action.MARK_PLAYER) {
+            Team sourceTeam = change.after() != null ? change.after() : change.before();
+            UUID targetPlayerId = change.command().target();
+            String actorName = book.name(change.actor());
+            String targetName = book.name(targetPlayerId);
+            String sourceTitle = sourceTeam != null ? sourceTeam.title() : "";
+            notifyTeam(server, sourceTeam, new HashSet<>(), "party.astral_dice.notify.mark_player_team", actorName, targetName);
+            Set<UUID> targetSent = new HashSet<>();
+            notifyPlayer(server, targetPlayerId, targetSent, "party.astral_dice.notify.marked_by_team", sourceTitle, actorName);
+            notifyTeam(server, book.of(targetPlayerId), targetSent, "party.astral_dice.notify.marked_by_team", sourceTitle, actorName);
+        } else if (action == Action.MARK_TEAM) {
+            Team sourceTeam = change.after() != null ? change.after() : change.before();
+            Team targetTeam = book.team(change.command().target());
+            String actorName = book.name(change.actor());
+            String sourceTitle = sourceTeam != null ? sourceTeam.title() : "";
+            String targetTitle = targetTeam != null ? targetTeam.title() : "";
+            notifyTeam(server, sourceTeam, new HashSet<>(), "party.astral_dice.notify.mark_team_team", actorName, targetTitle);
+            notifyTeam(server, targetTeam, new HashSet<>(), "party.astral_dice.notify.marked_by_team", sourceTitle, actorName);
+        } else if (action == Action.UNMARK_PLAYER) {
+            Team sourceTeam = change.after() != null ? change.after() : change.before();
+            UUID targetPlayerId = change.command().target();
+            String actorName = book.name(change.actor());
+            String targetName = book.name(targetPlayerId);
+            String sourceTitle = sourceTeam != null ? sourceTeam.title() : "";
+            notifyTeam(server, sourceTeam, new HashSet<>(), "party.astral_dice.notify.unmark_player_team", actorName, targetName);
+            Set<UUID> targetSent = new HashSet<>();
+            notifyPlayer(server, targetPlayerId, targetSent, "party.astral_dice.notify.unmarked_by_team", sourceTitle, actorName);
+            notifyTeam(server, book.of(targetPlayerId), targetSent, "party.astral_dice.notify.unmarked_by_team", sourceTitle, actorName);
+        } else if (action == Action.UNMARK_TEAM) {
+            Team sourceTeam = change.after() != null ? change.after() : change.before();
+            Team targetTeam = book.team(change.command().target());
+            String actorName = book.name(change.actor());
+            String sourceTitle = sourceTeam != null ? sourceTeam.title() : "";
+            String targetTitle = targetTeam != null ? targetTeam.title() : "";
+            notifyTeam(server, sourceTeam, new HashSet<>(), "party.astral_dice.notify.unmark_team_team", actorName, targetTitle);
+            notifyTeam(server, targetTeam, new HashSet<>(), "party.astral_dice.notify.unmarked_by_team", sourceTitle, actorName);
+        }
         if (change.recipients().isEmpty() && action != Action.DECLINE) {
             persist();
             return;
         }
         storage.setDirty();
         pending.add(change.actor());
+        if (action == Action.DECLINE) {
+            UUID targetPartyId = change.command().target();
+            UUID inviterId = invitations.declined(change.actor(), targetPartyId);
+            Team targetTeam = change.after() != null ? change.after() : change.before();
+            String teamTitle = targetTeam != null ? targetTeam.title() : "";
+            notifyPlayer(server, change.actor(), null, "party.astral_dice.notify.decline_self", teamTitle);
+            UUID notifyTarget = (inviterId != null && server.getPlayerList().getPlayer(inviterId) != null)
+                    ? inviterId
+                    : (targetTeam != null ? targetTeam.leader() : null);
+            if (notifyTarget != null && !notifyTarget.equals(change.actor())) {
+                notifyPlayer(server, notifyTarget, null, "party.astral_dice.notify.decline_inviter",
+                        book.name(change.actor()), teamTitle);
+            }
+            return;
+        }
+        String teamTitle = change.after() != null ? change.after().title() : "";
+        String actorName = book.name(change.actor());
         for (UUID guest : change.recipients()) {
             invitations.sent(guest, change.after().id(), change.actor());
             ServerPlayer online = server.getPlayerList().getPlayer(guest);
             if (online != null) {
                 pending.add(guest);
-                online.sendSystemMessage(Component.translatable(
-                        "party.astral_dice.invited", book.name(change.actor()), change.after().title()));
+                online.sendSystemMessage(prefixedMessage("party.astral_dice.invited", actorName, teamTitle));
             }
+        }
+        if (change.recipients().size() == 1) {
+            UUID singleGuest = change.recipients().iterator().next();
+            notifyPlayer(server, change.actor(), null, "party.astral_dice.notify.invite_sent_one",
+                    book.name(singleGuest), teamTitle);
+        } else if (change.recipients().size() > 1) {
+            notifyPlayer(server, change.actor(), null, "party.astral_dice.notify.invite_sent_many",
+                    change.recipients().size(), teamTitle);
         }
     }
 

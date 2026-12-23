@@ -89,6 +89,14 @@ record PartySave(PartyBook book, TokenLedger ledger, InvitationCredit credit, Wi
             return invitations == null ? null : invitations.get(party);
         }
 
+        UUID declined(UUID guest, UUID party) {
+            var invitations = senders.get(guest);
+            if (invitations == null) return null;
+            UUID sender = invitations.remove(party);
+            if (invitations.isEmpty()) senders.remove(guest);
+            return sender;
+        }
+
         void prune(PartyBook book, long now) {
             senders.entrySet().removeIf(entry -> {
                 entry.getValue().keySet().removeIf(id -> !book.invited(id, entry.getKey(), now));

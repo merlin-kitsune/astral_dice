@@ -1,5 +1,8 @@
 package com.merlinkitsune.astral_dice.party;
 
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
+
 import java.util.UUID;
 
 /** Logical-client mirror. Never read to authorize a server action, even in a local game. */
@@ -14,6 +17,17 @@ public final class PartyMirror {
         current = view;
     }
     public static PartyProtocol.View view() { return current; }
+
+    public static boolean isTeammate(UUID playerId) {
+        var view = current;
+        return view != null && playerId != null && view.party() != null
+                && !playerId.equals(view.viewer()) && view.allies().contains(playerId);
+    }
+
+    public static Component highlightTeammateName(UUID playerId, Component original) {
+        if (original == null || !isTeammate(playerId)) return original;
+        return original.copy().withStyle(style -> style.withColor(ChatFormatting.YELLOW));
+    }
 
     static UUID id(UUID player) {
         var view = current;

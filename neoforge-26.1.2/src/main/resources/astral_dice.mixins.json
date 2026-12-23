@@ -69,7 +69,8 @@
     "client.GuiMixin",
     "client.LivingEntityOutlineCaptureMixin",
     "client.LivingEntityRenderStateMixin",
-    "client.SignTranslucencyMixin"
+    "client.SignTranslucencyMixin",
+    "client.PlayerTabOverlayNameMixin"
   ],
   "injectors": {
     "defaultRequire": 1

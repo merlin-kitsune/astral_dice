@@ -4,6 +4,14 @@
 > The two files correspond one-to-one by version number: each version appears once in both files, and every change must update both together — never only one side.
 > Convention: later edits to an entry already recorded for this version are merged into that entry — only the final version is kept, no “updated again” follow-ups.
 
+## 2.0.0-pre.3
+
+- Unified chest and mob drop control logic. All vanilla and third-party loot chests now inject Star Coins (5% for 1–2 in standard chests, 15% for 1–3 in End City, Bastion Treasure, and Buried Treasure chests) and Star Plates (1% standard, 5% End City), removing duplicate pools from legacy chest tables.
+- Migrated mob Star Coin and Star Plate drops into a unified mutually exclusive tier controller (Boss > Elite > Normal Hostile): player-killed bosses always drop 15–30 Star Coins (Ender Dragon safely drops at the End podium rim), elites always drop 1–3, and normal or unregistered hostile mobs drop 1 at a 15% base chance (retaining max-level sign bonus). Golden Star Plates and Magic Cores keep existing dice-tier requirements. Added 121 optional modpack elite entries and 2 boss entries.
+- Added bidirectional chat notifications with an `[Astral Dice]` prefix for party invites (single and bulk import), accepts, declines, fixed hostility marks, and unmarks (temporary PvP hostility stays silent).
+- Added reflection-based Xaero's World Map and Xaero's Minimap synced player tracker support so party members stay visible across maps, automatically yielding when both players already share an FTB Teams or OPAC party/ally relationship to prevent duplicate icons.
+- Highlighted party teammates' display names in yellow on in-world nameplates and the Tab player list client-side without modifying vanilla scoreboard teams or the party GUI's green legend.
+
 ## 2.0.0-pre.2
 
 - Addons can integrate with existing community terminal research or register their own projects, tasks, rewards and permissions.

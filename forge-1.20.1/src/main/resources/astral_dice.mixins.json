@@ -81,7 +81,8 @@
     "client.SignTranslucencyMixin",
     "client.EntityRendererInvoker",
     "client.DispatcherAlphaMixin",
-    "client.RenderTypeAlphaMixin"
+    "client.RenderTypeAlphaMixin",
+    "client.PlayerTabOverlayNameMixin"
   ],
   "injectors": {
     "defaultRequire": 1

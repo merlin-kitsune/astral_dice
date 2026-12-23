@@ -227,6 +227,7 @@ public class AstralDiceMod {
      */
     private static void onServerStarted(net.minecraftforge.event.server.ServerStartedEvent event) {
         com.merlinkitsune.starengine.api.astral.AstralDiceApi.freezeContent();
+        com.merlinkitsune.astral_dice.compat.XaeroPartyCompat.register(event.getServer());
         LOGGER.info("[Astral Dice] 内容注册表已在服务器启动后冻结。");
     }
 }
