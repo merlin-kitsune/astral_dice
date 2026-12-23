@@ -35,7 +35,7 @@ When extending this workspace:
 
 任何非平凡改动（代码 / 资源 / 跨线移植 / 发布动作 / 结论型交付）收尾前必须经过**独立二次验证**，禁止仅凭编写者自述验收。
 
-- **各宿主执行方**：DSH 见 `docs/agent/AGENTS-dsh.md`（一次性独立 `subagent` + `review-agent` 技能，`dsh_code_review` 已弃用）；Codex 见 `docs/agent/AGENTS-codex.md`（内建 Agent Review）；Gemini 见 `docs/agent/AGENTS-gemini.md`（第二开发者独立验证与测试结论）。
+- **各宿主执行方**：DSH 见 `docs/agent/AGENTS-dsh.md`（一次性独立 `subagent` + `review-agent` 技能，`dsh_code_review` 已弃用）；Codex 见 `docs/agent/AGENTS-codex.md`（内建 Agent Review）；Gemini 见 `GEMINI.md`（第二开发者独立验证与测试结论）。
 - **通用原则**：① brief / 审查范围必须自包含，不把「已经改好 / 已通过」当事实喂给审查方；② 逐条挂原始证据（命令 + 输出片段 + `文件:行号`），优先找反例与漏改线；③ 明确列出「不一致 / 无法判定 / 未覆盖」三类项；④ 主会话须逐条回应发现项，认同即修、不认同给反证；⑤ **机器判据**（`scripts/verify/**`、`tools/audit_*.py`、`tools/check_lang_sync.py` 等）与**独立审查**两层互补，不得互相替代。
 
 ## 测试环境与并发硬规则 — 必须遵守
@@ -430,7 +430,7 @@ Forge 1.20.1、NeoForge 1.21.1 和 NeoForge 26.1.2 同属开发与交付范围�
 
 ### 子项目修改默认规则 — 必须遵守
 - **功能和修复默认同步三线**。以 `neoforge-1.21.1` 的语义为基准，按 `docs/compat-1.20.1-forge.md` 和 `docs/compat-26.1.2-neoforge.md` 处理平台差异，在 `forge-1.20.1` 与 `neoforge-26.1.2` 同批实现并逐项核对。
-- **实施分工与复核**：按「先 `neoforge-1.21.1` 基准线 → 复核 → 再移植 `forge-1.20.1` / `neoforge-26.1.2` → 复核」的顺序执行，遵守单文件单写者。各宿主专属派活 / 模型 / 复核工具见对应规则文件（`AGENTS-dsh.md`、`AGENTS-codex.md`、`AGENTS-kimi.md`、`AGENTS-gemini.md`）。
+- **实施分工与复核**：按「先 `neoforge-1.21.1` 基准线 → 复核 → 再移植 `forge-1.20.1` / `neoforge-26.1.2` → 复核」的顺序执行，遵守单文件单写者。各宿主专属派活 / 模型 / 复核工具见对应规则文件（`AGENTS-dsh.md`、`AGENTS-codex.md`、`AGENTS-kimi.md`、`GEMINI.md`）。
 - 按对应宿主的版本规则同步更新日志、构建并核对受影响的产物，完成后本地提交。`multi-dev-next` 的生产包归集到本工作树 `build/libs/`。只有 `multi-main` 在整合包投放白名单内。实机、投放和远程发布须有用户明确授权。
 - **单侧改动仅限用户明确要求**:只有当用户明确说“只改 1.21.1 / 先不移植”时,才允许只改一个版本;禁止擅自只改单侧或长期让 **P0 三线**功能不对等。
 - 平台差异按各子项目规范实现(1.21.1 / 26.1.2 用数据组件/附件,1.20.1 用 `component/*DataKey` 与 Capability;事件、Curios 注册、Mixin、数据包目录均不同),**不得为了“看起来一致”而破坏目标平台的正确写法**。
@@ -1508,6 +1508,6 @@ python tools/verify_sign_display_names.py      # 期望 GATE: PASS
 
 ## 多宿主接手与本地交付规则（Codex / Gemini）
 
-- Codex 宿主以 `docs/agent/AGENTS-codex.md` 为正本，代码写完后运行其内建 Agent Review；Gemini 宿主以 `docs/agent/AGENTS-gemini.md` 为正本，作为第二开发者负责独立审查、测试验证与结论报告；DSH 与 Kimi 按各自正本执行。
+- Codex 宿主以 `docs/agent/AGENTS-codex.md` 为正本，代码写完后运行其内建 Agent Review；Gemini 宿主以根 `GEMINI.md` 为正本，作为第二开发者负责独立审查、测试验证与结论报告；DSH 与 Kimi 按各自正本执行。
 - 默认在本地提交并归集产物。提交后本工作树根 `build/libs/` 须包含三条开发线各自匹配的 Astral Dice 和 StarEngine 生产 jar。仅文档或 CI 改动可复用已核验产物。
 - 仅正式版的主线新标签或匹配的正式版标签推送会自动上传 CurseForge。预发布须从匹配标签手动勾选 `cf_apply`。`cf_only` 定向补传仅校验指定平台的版本，GitHub Release 始终要求三线同版。`multi-dev-next` 普通推送只做构建验证。推送、打标签、GitHub Release 和 CI 补传须由用户明确下达。

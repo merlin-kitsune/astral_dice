@@ -8,7 +8,7 @@
 |---|---|---|
 | `AGENTS.md`（仓库根） | 宿主分派表 + 11 条共同安全红线 + 按需索引 + 工具约定 | ✅ 自动 |
 | `docs/agent/AGENTS-codex.md` | Codex 宿主专属规则正本 | 按宿主 |
-| `docs/agent/AGENTS-gemini.md` | Gemini 宿主专属规则正本（第二开发者 / 测试与验证） | 按宿主 |
+| `GEMINI.md`（仓库根） | Gemini 宿主专属规则正本（已合并 `AGENTS.md` 与原 `AGENTS-gemini.md`） | 按宿主 |
 | `docs/agent/AGENTS-kimi.md` | Kimi Code 宿主专属规则正本 | 按宿主 |
 | `docs/agent/AGENTS-dsh.md` | DSH Windows 原生宿主规则正本（含与 `AGENTS-full.md` L2–L71 同步的红线块） | 按宿主 |
 | `docs/agent/AGENTS-dsh-linux.md` | DSH Linux 原生宿主规则正本 | 按宿主 |

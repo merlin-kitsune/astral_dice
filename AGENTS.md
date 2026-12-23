@@ -15,7 +15,7 @@
 | **Kimi Code** | `docs/agent/AGENTS-kimi.md` | **只有 Kimi Code** 读取并遵守该文件；它是 Kimi 的规则正本 |
 | **DSH** | Windows 原生：`docs/agent/AGENTS-dsh.md`；**Linux 原生：`docs/agent/AGENTS-dsh-linux.md`** | DSH **必须先读**自己的规则正本（Linux 宿主读 `AGENTS-dsh-linux.md`，Windows 宿主读 `AGENTS-dsh.md`）；原 `docs/agent/AGENTS-full.md`、`docs/agent/AGENT-SPLIT.md`、`docs/agent/delegation-runbook.md` 的调用关系继续有效 |
 | **Codex** | `docs/agent/AGENTS-codex.md` | 按用户下达的任务开发和验证，代码写完后执行 Codex 自带的 Agent Review |
-| **Gemini** | `docs/agent/AGENTS-gemini.md` | 第二开发者，负责 Codex 编码后的独立审查、测试验证与结论输出 |
+| **Gemini** | `GEMINI.md` | 第二开发者，负责 Codex 编码后的独立审查、测试验证与结论输出 |
 | **其他宿主** | 先向用户确认 | **不得**把其他宿主的规则文件当成自己的规则 |
 
 - `docs/agent/AGENTS-dsh.md` 为 DSH 在 Windows 上的规则正本。同步红线后运行 `python docs/agent/verify-split.py --strict`。
@@ -47,7 +47,7 @@
 | 2.0.0 更新素材 | `docs/2.0.0-draft.md`，正式发布前按最终版本复核 |
 | 宿主分工与冲突记录流程 | `docs/agent/AGENT-SPLIT.md` |
 | Codex Agent Review、本地产物和工具入口 | `docs/agent/AGENTS-codex.md` |
-| Gemini 第二开发者与测试验证规则 | `docs/agent/AGENTS-gemini.md` |
+| Gemini 第二开发者与测试验证规则 | `GEMINI.md` |
 | 立牌 / 物品的英文与日文命名（wiki 角色人名，禁机翻） | `docs/agent/AGENTS-full.md`〈立牌 / 物品英日命名规则〉（行号查 `docs/agent/AGENTS-TOC.md`）；权威表 `tools/sign_display_names.json`；门禁 `python -B tools/verify_sign_display_names.py` |
 | DSH 委派 runbook | `docs/agent/delegation-runbook.md` |
 | 规则库自身说明 | `docs/agent/README.md` |

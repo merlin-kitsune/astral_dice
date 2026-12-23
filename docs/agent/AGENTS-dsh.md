@@ -175,7 +175,7 @@ When extending this workspace:
 
 任何非平凡改动（代码 / 资源 / 跨线移植 / 发布动作 / 结论型交付）收尾前必须经过**独立二次验证**，禁止仅凭编写者自述验收。
 
-- **各宿主执行方**：DSH 见 `docs/agent/AGENTS-dsh.md`（一次性独立 `subagent` + `review-agent` 技能，`dsh_code_review` 已弃用）；Codex 见 `docs/agent/AGENTS-codex.md`（内建 Agent Review）；Gemini 见 `docs/agent/AGENTS-gemini.md`（第二开发者独立验证与测试结论）。
+- **各宿主执行方**：DSH 见 `docs/agent/AGENTS-dsh.md`（一次性独立 `subagent` + `review-agent` 技能，`dsh_code_review` 已弃用）；Codex 见 `docs/agent/AGENTS-codex.md`（内建 Agent Review）；Gemini 见 `GEMINI.md`（第二开发者独立验证与测试结论）。
 - **通用原则**：① brief / 审查范围必须自包含，不把「已经改好 / 已通过」当事实喂给审查方；② 逐条挂原始证据（命令 + 输出片段 + `文件:行号`），优先找反例与漏改线；③ 明确列出「不一致 / 无法判定 / 未覆盖」三类项；④ 主会话须逐条回应发现项，认同即修、不认同给反证；⑤ **机器判据**（`scripts/verify/**`、`tools/audit_*.py`、`tools/check_lang_sync.py` 等）与**独立审查**两层互补，不得互相替代。
 
 ## 测试环境与并发硬规则 — 必须遵守

@@ -1,7 +1,7 @@
 # AGENTS-kimi —— Kimi Code 专属规则
 
 > 适用工作树和分支以根 `AGENTS.md` 及当前检出为准。
-> 本文件**只对 Kimi Code 生效**。DSH 读 `docs/agent/AGENTS-dsh.md` / `AGENTS-dsh-linux.md`，Codex 读 `docs/agent/AGENTS-codex.md`，Gemini 读 `docs/agent/AGENTS-gemini.md`；公共分派见根 `AGENTS.md`。
+> 本文件**只对 Kimi Code 生效**。DSH 读 `docs/agent/AGENTS-dsh.md` / `AGENTS-dsh-linux.md`，Codex 读 `docs/agent/AGENTS-codex.md`，Gemini 读根 `GEMINI.md`；公共分派见根 `AGENTS.md`。
 
 ## 0. 用户三项明确纪律（2026-10-24，优先于本文其余条款）
 
