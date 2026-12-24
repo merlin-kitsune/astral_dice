@@ -571,7 +571,7 @@ final class TerminalView {
         return switch (topic) {
             case STARLIGHT -> job == 1 ? tr("vendor", d(0), d(1), d(2), d(3))
                     : tr("treasure", d(4), d(5), Math.min(128, d(6) + d(7) + d(8)), d(6), d(7), d(8));
-            case HEALING -> job == 1 ? tr("crops", d(0), d(1), d(2), d(3)) : tr("birth", d(4), d(5));
+            case HEALING -> job == 1 ? tr("crops", d(0), d(1), d(2), d(3)) : tr("birth", state.progress(2));
             case MARK -> job == 1 ? tr("foes", d(0), d(1)) : tr("pursuit", d(2), d(3), d(4));
             case CHARGE -> job == 1 ? tr("absorbed", state.progress(1)) : tr("surge", d(0), state.progress(2));
             case ADVANCED -> switch (job) {

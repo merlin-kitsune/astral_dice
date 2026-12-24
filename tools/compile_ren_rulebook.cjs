@@ -1,12 +1,18 @@
 // Compile the approved, self-contained reader into Patchouli image pages.
 // NODE_PATH must include playwright. Pass the offline HTML as the only argument.
-const { chromium } = require("playwright");
+let pw;
+try {
+    pw = require("playwright-core");
+} catch {
+    pw = require("playwright");
+}
+const { chromium } = pw;
 const fs = require("node:fs");
 const path = require("node:path");
 const assert = require("node:assert/strict");
 const { execFileSync } = require("node:child_process");
 const assets = path.resolve(__dirname, "../common/src/main/resources/assets/astral_dice");
-const book = path.join(assets, "patchouli_books/astral_guide/en_us");
+const book = path.join(assets, "patchouli_books/astral_guide/zh_cn");
 const art = path.join(assets, "textures/gui/ren");
 const more = ["想查立牌、卡牌和筹码？", "翻翻《米米的设计稿》吧！"];
 function write(name, obj) {

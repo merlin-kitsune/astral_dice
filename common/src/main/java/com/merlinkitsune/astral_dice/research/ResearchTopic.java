@@ -13,7 +13,7 @@ import java.util.function.Supplier;
 public enum ResearchTopic {
     STARLIGHT(ChipResearch.STARLIGHT, () -> ModItems.MYSTERY_FLASH_STARLIGHT.get(), 5, 2,
             new Cost(() -> ModItems.STAR_COIN_DUST.get(), 48), new Cost(() -> Items.GOLD_INGOT, 16), plates(4), gold(1)),
-    HEALING(ChipResearch.HEALING, () -> ModItems.MYSTERY_FLASH_HEALING.get(), 4, 4,
+    HEALING(ChipResearch.HEALING, () -> ModItems.MYSTERY_FLASH_HEALING.get(), 4, 3,
             new Cost(() -> ModItems.REGENERATION_REAGENT.get(), 18), new Cost(() -> Items.HAY_BLOCK, 8), plates(4), gold(1)),
     MARK(ChipResearch.MARK, () -> ModItems.MYSTERY_FLASH_MARK.get(), 24, 2,
             new Cost(() -> ModItems.MARK_PAINT.get(), 12), new Cost(() -> Items.SPECTRAL_ARROW, 24), plates(4), gold(1)),

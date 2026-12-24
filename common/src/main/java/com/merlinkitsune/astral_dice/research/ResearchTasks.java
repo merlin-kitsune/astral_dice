@@ -22,6 +22,8 @@ public final class ResearchTasks {
             player.getInventory().placeItemBackInInventory(new ItemStack(ModItems.PARTY_TERMINAL.get()));
         }
         checkLicenses(player);
+        Project healing = active(player, ResearchTopic.HEALING);
+        if (healing != null) ResearchFarm.reconcileLegacy(healing);
     }
 
     static Project active(ServerPlayer player, ResearchTopic topic) {

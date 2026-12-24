@@ -97,9 +97,9 @@ public final class TerminalState extends SimpleContainerData {
                 set(DETAIL + 8, p.value("oreRedstone"));
             }
             case HEALING -> {
-                for (int i = 0; i < 4; i++) set(DETAIL + i, p.value("crop" + i));
-                set(DETAIL + 4, p.value("lastBirths"));
-                set(DETAIL + 5, p.value("lastGeneration"));
+                int[] crops = ResearchFarm.topCropCounts(p);
+                for (int i = 0; i < 4; i++) set(DETAIL + i, crops[i]);
+                set(DETAIL + 4, p.progress(2));
             }
             case MARK -> {
                 set(DETAIL, p.value("types"));

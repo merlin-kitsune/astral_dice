@@ -65,8 +65,8 @@ public final class ResearchService implements ResearchAccess {
         return switch (t) {
             case STARLIGHT -> index == 1 ? Map.of("sales", 4, "buys", 4, "earned", 16, "spent", 16)
                     : Map.of("chests", ResearchTrade.CHEST_GOAL, "ores", ResearchTrade.ORE_GOAL);
-            case HEALING -> index == 1 ? Map.of("wheat", 32, "carrots", 32, "potatoes", 32, "beetroots", 32)
-                    : Map.of("births", 4, "generation", 1);
+            case HEALING -> index == 1 ? Map.of("plots", ResearchFarm.CROP_GOAL)
+                    : Map.of("births", ResearchFarm.BIRTHS_PER_SPECIES);
             case MARK -> index == 1 ? Map.of("types", 3, "elites", 3)
                     : Map.of("pursuitTypes", 4, "pursuitElites", 2, "seconds", 30);
             case CHARGE -> index == 1 ? Map.of() : Map.of("surge", 1, "charges", 8);
@@ -107,7 +107,7 @@ public final class ResearchService implements ResearchAccess {
         var details = new LinkedHashMap<String, Integer>();
         List<String> keys = switch (t) {
             case STARLIGHT -> List.of("sales", "buys", "earned", "spent", "chests", "pendingChests", "gold", "diamond", "redstone");
-            case HEALING -> List.of("wheat", "carrots", "potatoes", "beetroots", "births", "generation");
+            case HEALING -> List.of("crop1", "crop2", "crop3", "crop4", "species");
             case MARK -> List.of("types", "elites", "pursuitTypes", "pursuitElites", "secondsLeft");
             case CHARGE -> List.of("surge");
             case ADVANCED -> List.of("actions", "total", "elite", "dice", "cards", "spent");

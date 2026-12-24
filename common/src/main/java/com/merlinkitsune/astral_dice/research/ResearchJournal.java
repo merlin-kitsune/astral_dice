@@ -1,8 +1,12 @@
 package com.merlinkitsune.astral_dice.research;
 
+import com.merlinkitsune.astral_dice.network.ActionBars;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
+
+import java.util.Objects;
 
 import static com.merlinkitsune.astral_dice.research.ResearchNbt.number;
 
@@ -10,13 +14,19 @@ import static com.merlinkitsune.astral_dice.research.ResearchNbt.number;
 public final class ResearchJournal {
     private static final String KEY = "astral_dice:community_terminal";
     private final CompoundTag data;
+    private final ServerPlayer owner;
 
     ResearchJournal(CompoundTag data) {
+        this(data, null);
+    }
+
+    private ResearchJournal(CompoundTag data, ServerPlayer owner) {
         this.data = data;
+        this.owner = owner;
     }
 
     public static ResearchJournal of(ServerPlayer player) {
-        return new ResearchJournal(child(player.getPersistentData(), KEY));
+        return new ResearchJournal(child(player.getPersistentData(), KEY), player);
     }
 
     public static void copy(Player from, Player to) {
@@ -54,7 +64,7 @@ public final class ResearchJournal {
     }
 
     public Project project(ResearchTopic topic) {
-        return data.get(topic.id()) instanceof CompoundTag tag ? new Project(topic, tag) : null;
+        return data.get(topic.id()) instanceof CompoundTag tag ? new Project(topic, tag, owner) : null;
     }
 
     /** Called after the server has checked the installed flash. A confirmation cannot be replayed. */
@@ -85,7 +95,24 @@ public final class ResearchJournal {
         data.putInt("archive", number(data, "archive") | topic.bit());
     }
 
-    public record Project(ResearchTopic topic, CompoundTag tag) {
+    public static final class Project {
+        private final ResearchTopic topic;
+        private final CompoundTag tag;
+        private final ServerPlayer owner;
+
+        public Project(ResearchTopic topic, CompoundTag tag) {
+            this(topic, tag, null);
+        }
+
+        private Project(ResearchTopic topic, CompoundTag tag, ServerPlayer owner) {
+            this.topic = topic;
+            this.tag = tag;
+            this.owner = owner;
+        }
+
+        public ResearchTopic topic() { return topic; }
+        public CompoundTag tag() { return tag; }
+
         public int value(String key) { return number(tag, key); }
         public void set(String key, int value) { tag.putInt(key, value); }
         public int progress(int job) { return value("progress" + job); }
@@ -99,11 +126,20 @@ public final class ResearchJournal {
         public boolean complete() { return doneMask() == (1 << topic.jobs()) - 1; }
 
         public boolean finish(int job) {
+            return finishInternal(job, true);
+        }
+
+        private boolean finishInternal(int job, boolean notify) {
             if (job < 0 || job >= topic.jobs() || done(job)) return false;
             if (topic == ResearchTopic.ADVANCED && job >= 2 && !done(job - 1)) return false;
             progress(job, topic.goal(job));
             set("order", order() | ((job + 1) << (Integer.bitCount(doneMask()) * 4)));
             set("done", doneMask() | (1 << job));
+            if (notify && owner != null) {
+                ActionBars.notice(owner, "terminal.astral_dice.task_completed",
+                        Component.translatable("terminal.astral_dice." + topic.id() + ".flash"),
+                        Component.translatable("terminal.astral_dice." + topic.id() + ".task." + job + ".name"));
+            }
             return true;
         }
 
@@ -126,6 +162,21 @@ public final class ResearchJournal {
             CompoundTag entries = child(tag, key);
             if (entries.size() < limit) entries.putBoolean(entry, true);
             return entries.size();
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof Project other && topic == other.topic && Objects.equals(tag, other.tag);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(topic, tag);
+        }
+
+        @Override
+        public String toString() {
+            return "Project[topic=" + topic + ", tag=" + tag + "]";
         }
     }
 
@@ -158,7 +209,7 @@ public final class ResearchJournal {
         accept(topic);
         Project p = project(topic);
         for (int i = 0; i < topic.jobs(); i++) {
-            p.finish(i);
+            p.finishInternal(i, false);
             p.read(i);
         }
         if (!p.complete()) return false;

@@ -128,20 +128,69 @@ public final class TerminalTest {
 
     private static void farm() {
         Project p = start(HEALING);
-        for (int i = 0; i < 4; i++) {
+        String[] crops = {
+                "minecraft:wheat", "farmersdelight:cabbages",
+                "kaleidoscope_cookery:chili", "kaleidoscope_cookery:rice"
+        };
+        for (int i = 0; i < crops.length; i++) {
             for (int n = 0; n < 31; n++) {
-                ResearchFarm.harvest(p, i, "d/" + n);
-                ResearchFarm.harvest(p, i, "d/" + n);
+                ResearchFarm.harvest(p, crops[i], "d/" + n);
+                ResearchFarm.harvest(p, crops[i], "d/" + n);
             }
-            check(p.progress(1) == i, "plot counted twice");
-            ResearchFarm.harvest(p, i, "n/1");
-            String species = "type" + i;
-            for (int n = 0; n < 4; n++) ResearchFarm.birth(p, species, "id" + n, false);
-            ResearchFarm.birth(p, species, "id3", true);
-            check(p.progress(2) == i, "generation required");
-            ResearchFarm.birth(p, species, "id4", true);
+            check(p.progress(1) == i, "plot counted twice for " + crops[i]);
+            int[] top = ResearchFarm.topCropCounts(p);
+            check(top[0] == (i > 0 ? 32 : 31), "top crop count before finish");
+            ResearchFarm.harvest(p, crops[i], "n/1");
+            check(p.progress(1) == i + 1, "crop completed " + crops[i]);
         }
-        check(p.done(1) && p.done(2), "rotation or two generations");
+        check(p.done(1), "four arbitrary crops complete job 1");
+
+        String[] species = {"minecraft:cow", "minecraft:pig", "minecraft:sheep"};
+        ResearchFarm.birth(p, species[0], "id0");
+        ResearchFarm.birth(p, species[0], "id0");
+        ResearchFarm.birth(p, species[0], "id1");
+        check(p.progress(2) == 1 && !p.done(2), "duplicate or extra young of same species must not double-count");
+        ResearchFarm.birth(p, species[1], "id2");
+        check(p.progress(2) == 2 && !p.done(2), "two species insufficient");
+        ResearchFarm.birth(p, species[2], "id3");
+        check(p.done(2), "three distinct species complete job 2");
+
+        // Legacy crop + breeding NBT migration.
+        Project legacy = start(HEALING);
+        legacy.set("crop0", 32);
+        legacy.set("crop1", 10);
+        CompoundTag oldPlots = new CompoundTag();
+        for (int n = 0; n < 10; n++) oldPlots.putBoolean("d/" + n, true);
+        legacy.tag().put("plots1", oldPlots);
+        legacy.progress(1, 1);
+        CompoundTag oldSpecies = new CompoundTag();
+        CompoundTag cow = new CompoundTag(), cowYoung = new CompoundTag();
+        cowYoung.putBoolean("c1", true);
+        cowYoung.putBoolean("c2", true);
+        cow.put("young", cowYoung);
+        oldSpecies.put("minecraft:cow", cow);
+        CompoundTag pig = new CompoundTag(), pigYoung = new CompoundTag();
+        pigYoung.putBoolean("p1", true);
+        pig.put("young", pigYoung);
+        oldSpecies.put("minecraft:pig", pig);
+        CompoundTag sheep = new CompoundTag(), sheepYoung = new CompoundTag();
+        sheepYoung.putBoolean("s1", true);
+        sheep.put("young", sheepYoung);
+        oldSpecies.put("minecraft:sheep", sheep);
+        legacy.tag().put("species", oldSpecies);
+
+        ResearchFarm.reconcileLegacy(legacy);
+        int[] migrated = ResearchFarm.topCropCounts(legacy);
+        check(migrated[0] == 32 && migrated[1] == 10 && migrated[2] == 0 && migrated[3] == 0,
+                "legacy crop counts preserved");
+        check(!legacy.tag().contains("crop0") && !legacy.tag().contains("plots1"), "legacy crop tags cleaned");
+        check(legacy.done(2), "legacy species reconciled to done");
+
+        // Legacy progress(2) == 3 without done(2).
+        Project legacyDone = start(HEALING);
+        legacyDone.progress(2, 3);
+        ResearchFarm.reconcileLegacy(legacyDone);
+        check(legacyDone.done(2), "legacy progress(2)==3 completes job 2");
     }
 
     private static void markAndCharge() {
@@ -296,6 +345,10 @@ public final class TerminalTest {
                 if (index == 0) check(task.requirements().isEmpty(), "bill is listed separately");
                 if (topic == STARLIGHT && index == 2)
                     check(task.requirements().get("chests") == 3 && task.requirements().get("ores") == 128, "treasure");
+                if (topic == HEALING && index == 1)
+                    check(task.requirements().equals(Map.of("plots", 32)), "healing crops");
+                if (topic == HEALING && index == 2)
+                    check(task.goal() == 3 && task.requirements().equals(Map.of("births", 1)), "healing breeding");
                 if (topic == MARK && index == 2) check(task.requirements().get("seconds") == 30, "pursuit");
                 if (topic == ADVANCED && index == 3)
                     check(task.requirements().equals(Map.of("total", 6, "elite", 1, "dice", 2, "cards", 1)), "siege");
