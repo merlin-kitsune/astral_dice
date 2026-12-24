@@ -4,6 +4,15 @@
 > The two files correspond one-to-one by version number: each version appears once in both files, and every change must update both together — never only one side.
 > Convention: later edits to an entry already recorded for this version are merged into that entry — only the final version is kept, no “updated again” follow-ups.
 
+## 2.0.0-pre.4
+
+- Updated Al's default and ending portraits in the Party Community Terminal (`Mystery Flash Drive - Neon`) and synced page 18 of Ren's Rulebook; added a centered prompt asking players to insert a flash drive when the terminal is empty; highlighted the speaker name in bright yellow (`0xffffff55`) when the player speaks in terminal dialogue.
+- Added dependency-free pre/post harvest snapshot probes and multi-place planting support for the Healing farming quest, restoring progress tracking under right-click harvest/replant, AOE hoe, and batch-planting mods (such as Quark, FTB Ultimine, and AnvilCraft).
+- Reworked Healing flash drive quests: Field Trials now accepts any 4 distinct `CropBlock` crops (supporting vanilla and modded crops such as Farmer's Delight and Kaleidoscope Cookery plus two-block base ownership, keeping 32 unique plots per crop with legacy NBT migration), and New Life is simplified to 3 distinct animal species producing 1 newborn each (removing the two-generation requirement); archived offline manual sources and recompiled page 19 of Ren's Rulebook across all 4 locales.
+- Added a yellow ActionBar notification via `ActionBars.notice` whenever any sub-task across all 5 Mystery Flash Drives completes for the first time (scripted batch completions remain silent).
+- Reworked Mark flash drive quests: replaced Spectral Arrow × 24 with Ender Pearl × 12 in Field Samples; replaced timed target-lock Pursuit with killing 8 distinct elite mob types across 2 dimensions (4 per dimension) via direct dice combat (sneak right-clicking the terminal now opens it normally); synced all 4 locales of Mimi's Design Draft with zero missing subset-font glyphs.
+- Rebalanced Star Plate and Golden Star Plate loot across chests and elite mob kills: Ominous Vault 20%/10%, End City/Bastion Treasure/Buried Treasure 10%/5%, 14 vanilla structure chests and third-party mod chests 5%/3%, vanilla common chests 3%/0%; elite mobs drop Star Plate/Golden Star Plate at 3%/0% with Gold-tier (T1) dice and 7%/3% with Diamond-tier or higher (T2+) dice.
+
 ## 2.0.0-pre.3
 
 - Unified chest and mob drop control logic. All vanilla and third-party loot chests now inject Star Coins (5% for 1–2 in standard chests, 15% for 1–3 in End City, Bastion Treasure, and Buried Treasure chests) and Star Plates (1% standard, 5% End City), removing duplicate pools from legacy chest tables.
