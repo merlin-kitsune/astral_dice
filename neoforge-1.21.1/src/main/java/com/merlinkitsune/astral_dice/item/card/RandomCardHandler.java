@@ -221,6 +221,7 @@ public final class RandomCardHandler {
 
         // 全力攻击是「蓄力」的衍生牌,绝不进任何随机池。
         items.removeIf(item -> item == ModItems.ATTACK_CARD_FULL_POWER.get());
+        items.removeIf(item -> !com.merlinkitsune.astral_dice.shop.CardTradeFilter.isSellable(item));
         return items.stream().map(ItemStack::new).toList();
     }
 

@@ -7,7 +7,6 @@ import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.card.RandomCardHandler;
 import com.merlinkitsune.astral_dice.combat.CardRegistry;
-import com.merlinkitsune.astral_dice.item.card.ExclusiveCardUtil;
 import com.merlinkitsune.astral_dice.item.chip.VitaminPillChipItem;
 import com.merlinkitsune.astral_dice.item.dice.DiceCurioItem;
 import com.merlinkitsune.astral_dice.resource.ResourceConversion;
@@ -78,12 +77,10 @@ public class MimiSignItem extends BaseSignItem {
         int battleGained = 0;
         long walletBefore = StarEngineEconomy.getBalance(player);
         int coinsBefore = countCarriedStarCoins(player);
-        // 商品补货按骰子栏注册表抽取战斗牌，效果牌沿用公共池。
-        List<ItemStack> pool = new java.util.ArrayList<>(RandomCardHandler.getCardPool(RandomCardHandler.CardCategory.EFFECT));
-        pool.addAll(CardRegistry.registeredItems());
+        // 商品补货统一使用公共随机卡牌池（严格排除专属牌与衍生牌「全力攻击」）。
+        List<ItemStack> pool = RandomCardHandler.getCardPool(RandomCardHandler.CardCategory.ALL);
         for (int i = 0; !pool.isEmpty() && i < recycled + 1; i++) {
             ItemStack returned = pool.get(ThreadLocalRandom.current().nextInt(pool.size())).copy();
-            if (ExclusiveCardUtil.isExclusive(returned)) ExclusiveCardUtil.bindIfAbsent(returned, player);
             if (CardRegistry.itemToType(returned) != null) battleGained++;
             VitaminPillChipItem.giveCard(player, returned);
         }
@@ -241,13 +238,9 @@ public class MimiSignItem extends BaseSignItem {
         if (owner == null || owner.level().isClientSide() || !isEquipped(owner)) return false;
         int recycled = recycleAllCards(owner);
         int battleGained = 0;
-        List<ItemStack> pool = new java.util.ArrayList<>(RandomCardHandler.getCardPool(RandomCardHandler.CardCategory.EFFECT));
-        pool.addAll(CardRegistry.registeredItems());
+        List<ItemStack> pool = RandomCardHandler.getCardPool(RandomCardHandler.CardCategory.ALL);
         for (int i = 0; !pool.isEmpty() && i < recycled + 1; i++) {
             ItemStack returned = pool.get(ThreadLocalRandom.current().nextInt(pool.size())).copy();
-            if (ExclusiveCardUtil.isExclusive(returned) && ExclusiveCardUtil.ownerOf(returned).isEmpty()) {
-                ExclusiveCardUtil.setActorOwner(returned, owner);
-            }
             if (CardRegistry.itemToType(returned) != null) battleGained++;
             if (!com.merlinkitsune.astral_dice.target.PlayerLikeTargets.giveCardFrom(owner, owner, returned)
                     && !returned.isEmpty()) {
