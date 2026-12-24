@@ -965,6 +965,7 @@
   "terminal.astral_dice.healing.task.2.reply": "沒有人工干預的話，這些笨蛋本應該會滅絕吧......什麼叫它們是從地裡冒出來的？",
   "terminal.astral_dice.healing.title": "快閃記憶體裡的樣本",
   "terminal.astral_dice.in_progress": "研究中",
+  "terminal.astral_dice.insert_flash": "請插入快閃記憶體",
   "terminal.astral_dice.jobs": "任務 %1$s/%2$s",
   "terminal.astral_dice.license": "研究許可",
   "terminal.astral_dice.licenses": "流派許可 %s/2\n只計算本人的許可。",

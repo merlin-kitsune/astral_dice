@@ -326,7 +326,10 @@ final class TerminalView {
     }
 
     private void archiveList() {
-        if (!state.hasArchive()) return;
+        if (!state.hasArchive()) {
+            center(tr("insert_flash"), 167, 108, 135, DARK);
+            return;
+        }
         int unlocked = 0;
         for (var entry : ResearchTopic.ALL) {
             if (state.unlocked(entry)) unlocked++;
@@ -585,7 +588,10 @@ final class TerminalView {
 
     private Runnable body(String caption, String text, boolean happy, Runnable next) {
         g.image("speaker", 98, 59, 0, 0, 138, 72, 138, 72);
-        g.image("faces", 100, 61, 352 + topic.ordinal() * 32, happy && topic != ADVANCED ? 224 : 272,
+        boolean altFace = topic == ADVANCED
+                ? (mode == Mode.STORY && current >= 0 && current < lines.size() && lines.get(current).stage() == Stage.END)
+                : happy;
+        g.image("faces", 100, 61, 352 + topic.ordinal() * 32, altFace ? 224 : 272,
                 32, 32, 721, 317);
         center(info("name"), 116, 96, 31, tint());
         g.text(caption, 139, 62, 93, tint(), false);

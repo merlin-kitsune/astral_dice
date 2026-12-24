@@ -965,6 +965,7 @@
   "terminal.astral_dice.healing.task.2.reply": "Left alone, these poor fools would've died out by now... What do you mean, they pop out of the ground?",
   "terminal.astral_dice.healing.title": "A Sample in the Drive",
   "terminal.astral_dice.in_progress": "In progress",
+  "terminal.astral_dice.insert_flash": "Please insert a flash drive",
   "terminal.astral_dice.jobs": "Jobs %1$s/%2$s",
   "terminal.astral_dice.license": "Permit",
   "terminal.astral_dice.licenses": "Permits %s/2\nOnly yours count.",

@@ -955,6 +955,7 @@
   "terminal.astral_dice.healing.task.2.reply": "人の手を借りなきゃ、とっくに絶滅してたはずなのに……え、地面から湧くってどういうこと？",
   "terminal.astral_dice.healing.title": "メモリの中のサンプル",
   "terminal.astral_dice.in_progress": "研究中",
+  "terminal.astral_dice.insert_flash": "フラッシュメモリを挿入してください",
   "terminal.astral_dice.jobs": "課題 %1$s/%2$s",
   "terminal.astral_dice.license": "研究許可",
   "terminal.astral_dice.licenses": "許可 %s/2\n本人の分のみ。",

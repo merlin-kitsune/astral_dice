@@ -960,6 +960,7 @@
   "terminal.astral_dice.healing.task.2.reply": "没有人工干预的话，这些笨蛋本应该会灭绝吧......什么叫它们是从地里冒出来的？",
   "terminal.astral_dice.healing.title": "闪存里的样本",
   "terminal.astral_dice.in_progress": "研究中",
+  "terminal.astral_dice.insert_flash": "请插入闪存",
   "terminal.astral_dice.jobs": "任务 %1$s/%2$s",
   "terminal.astral_dice.license": "研究许可",
   "terminal.astral_dice.licenses": "流派许可 %s/2\n只计算本人的许可。",
