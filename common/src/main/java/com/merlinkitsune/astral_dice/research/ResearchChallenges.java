@@ -3,6 +3,9 @@ package com.merlinkitsune.astral_dice.research;
 import com.merlinkitsune.astral_dice.research.ResearchJournal.Project;
 import net.minecraft.nbt.CompoundTag;
 
+import java.util.HashSet;
+import java.util.Set;
+
 import static com.merlinkitsune.astral_dice.research.ResearchJournal.child;
 import static com.merlinkitsune.astral_dice.research.ResearchNbt.text;
 
@@ -11,6 +14,8 @@ final class ResearchChallenges {
     static final int SIGN = 1;
     static final int CARD = 2;
     static final int KILL = 4;
+    static final int PURSUIT_DIM_ELITES = 4;
+    static final int PURSUIT_TOTAL_ELITES = 8;
 
     private ResearchChallenges() {}
 
@@ -22,26 +27,56 @@ final class ResearchChallenges {
         if (p.progress(1) == 24 && p.value("elites") == 3 && p.value("types") == 3) p.finish(1);
     }
 
-    static void lock(Project p, String dimension, String id, long now) {
-        p.tag().putString("target", id);
-        p.tag().putString("world", dimension);
-        p.tag().putLong("deadline", now + 600L);
+    static void pursue(Project p, String dimension, String type, boolean elite) {
+        if (p.done(2) || !elite || dimension == null || dimension.isEmpty() || type == null || type.isEmpty()) return;
+        CompoundTag all = child(p.tag(), "pursuits");
+        CompoundTag world = child(all, dimension);
+        if (world.contains("passed")) return;
+        CompoundTag globalElites = child(p.tag(), "pursuitElites");
+        if (globalElites.size() == 0) {
+            for (String dimKey : ResearchNbt.keys(all)) {
+                if (all.get(dimKey) instanceof CompoundTag w && w.get("elites") instanceof CompoundTag we) {
+                    for (String ek : ResearchNbt.keys(we)) globalElites.putBoolean(ek, true);
+                }
+            }
+        }
+        if (globalElites.contains(type)) return;
+        CompoundTag elites = child(world, "elites");
+        if (elites.size() >= PURSUIT_DIM_ELITES) return;
+        elites.putBoolean(type, true);
+        globalElites.putBoolean(type, true);
+        if (elites.size() == PURSUIT_DIM_ELITES) {
+            world.putBoolean("passed", true);
+            if (p.increment(2)) {
+                p.tag().remove("pursuits");
+                p.tag().remove("pursuitElites");
+            }
+        }
     }
 
-    static void pursue(Project p, String dimension, String id, String type, boolean elite, long now) {
-        if (p.done(2) || !id.equals(text(p.tag(), "target")) || !dimension.equals(text(p.tag(), "world"))) return;
-        p.tag().remove("target");
-        if (now >= ResearchNbt.ticks(p.tag(), "deadline")) return;
-        CompoundTag world = child(child(p.tag(), "pursuits"), dimension);
-        if (world.contains("passed")) return;
-        CompoundTag types = child(world, "types");
-        CompoundTag elites = child(world, "elites");
-        if (types.size() < 4) types.putBoolean(type, true);
-        if (elite && elites.size() < 2) elites.putBoolean(type, true);
-        if (types.size() == 4 && elites.size() == 2) {
-            world.putBoolean("passed", true);
-            p.increment(2);
+    static int pursuitDimensionElites(Project p, String dimension) {
+        if (p.done(2)) return PURSUIT_DIM_ELITES;
+        if (dimension == null || !(p.tag().get("pursuits") instanceof CompoundTag all)
+                || !(all.get(dimension) instanceof CompoundTag world)) return 0;
+        if (world.contains("passed")) return PURSUIT_DIM_ELITES;
+        return world.get("elites") instanceof CompoundTag elites
+                ? Math.min(PURSUIT_DIM_ELITES, elites.size()) : 0;
+    }
+
+    static int pursuitTotalElites(Project p) {
+        if (p.done(2)) return PURSUIT_TOTAL_ELITES;
+        if (p.tag().get("pursuitElites") instanceof CompoundTag global && global.size() > 0) {
+            return Math.min(PURSUIT_TOTAL_ELITES, global.size());
         }
+        Set<String> distinct = new HashSet<>();
+        if (p.tag().get("pursuits") instanceof CompoundTag all) {
+            for (String dimKey : ResearchNbt.keys(all)) {
+                if (all.get(dimKey) instanceof CompoundTag w && w.get("elites") instanceof CompoundTag we) {
+                    distinct.addAll(ResearchNbt.keys(we));
+                }
+            }
+        }
+        return Math.min(PURSUIT_TOTAL_ELITES, distinct.size());
     }
 
     static void absorbed(Project p, String id) {

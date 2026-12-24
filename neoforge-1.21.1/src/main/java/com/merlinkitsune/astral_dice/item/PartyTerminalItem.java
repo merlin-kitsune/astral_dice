@@ -1,6 +1,5 @@
 package com.merlinkitsune.astral_dice.item;
 
-import com.merlinkitsune.astral_dice.research.ResearchCombat;
 import com.merlinkitsune.astral_dice.screen.PartyTerminalMenu;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -26,17 +25,13 @@ public final class PartyTerminalItem extends Item {
     @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         if (player instanceof ServerPlayer server) {
-            if (player.isShiftKeyDown()) {
-                ResearchCombat.lockTarget(server);
-            } else {
-                String world = level.getServer().getWorldData().getLevelName();
-                server.openMenu(new SimpleMenuProvider(
-                        (id, inventory, owner) -> new PartyTerminalMenu(id, inventory, hand, world),
-                        Component.translatable("item.astral_dice.party_terminal")), buf -> {
-                    buf.writeEnum(hand);
-                    buf.writeUtf(world);
-                });
-            }
+            String world = level.getServer().getWorldData().getLevelName();
+            server.openMenu(new SimpleMenuProvider(
+                    (id, inventory, owner) -> new PartyTerminalMenu(id, inventory, hand, world),
+                    Component.translatable("item.astral_dice.party_terminal")), buf -> {
+                buf.writeEnum(hand);
+                buf.writeUtf(world);
+            });
         }
         return InteractionResultHolder.sidedSuccess(player.getItemInHand(hand), level.isClientSide());
     }

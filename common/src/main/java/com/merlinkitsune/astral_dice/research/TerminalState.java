@@ -1,7 +1,6 @@
 package com.merlinkitsune.astral_dice.research;
 
 import com.merlinkitsune.astral_dice.research.ResearchJournal.Project;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.inventory.SimpleContainerData;
@@ -105,14 +104,8 @@ public final class TerminalState extends SimpleContainerData {
                 set(DETAIL, p.value("types"));
                 set(DETAIL + 1, p.value("elites"));
                 String dimension = ResearchPlatform.dimension((ServerLevel) player.level());
-                if (p.tag().get("pursuits") instanceof CompoundTag all && all.get(dimension) instanceof CompoundTag world) {
-                    if (world.get("types") instanceof CompoundTag types) set(DETAIL + 2, types.size());
-                    if (world.get("elites") instanceof CompoundTag elites) set(DETAIL + 3, elites.size());
-                }
-                if (p.tag().contains("target")) {
-                    long remaining = ResearchNbt.ticks(p.tag(), "deadline") - player.level().getGameTime();
-                    set(DETAIL + 4, (int) Math.max(0, (remaining + 19) / 20));
-                }
+                set(DETAIL + 2, ResearchChallenges.pursuitDimensionElites(p, dimension));
+                set(DETAIL + 3, ResearchChallenges.pursuitTotalElites(p));
             }
             case CHARGE -> {
                 if (ResearchPlatform.surge(player) != null) set(DETAIL, p.value("surge"));

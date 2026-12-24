@@ -1,6 +1,5 @@
 package com.merlinkitsune.astral_dice.research;
 
-import com.merlinkitsune.astral_dice.network.ActionBars;
 import com.merlinkitsune.astral_dice.combat.DeathTriggerGuard;
 import com.merlinkitsune.astral_dice.damage.DamageRuleRegistry;
 import com.merlinkitsune.astral_dice.damage.ModDamageTypes;
@@ -22,10 +21,8 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.phys.Vec3;
 
 import java.util.UUID;
 
@@ -47,25 +44,8 @@ public final class ResearchCombat {
     }
 
     static boolean tryLockTarget(ServerPlayer player) {
-        Project p = ResearchTasks.active(player, MARK);
-        if (p == null || p.done(2)) {
-            ActionBars.deny(player, "terminal.astral_dice.no_pursuit");
-            return false;
-        }
-        Vec3 from = player.getEyePosition();
-        Vec3 to = player.pick(24.0D, 1.0F, false).getLocation();
-        var hit = ProjectileUtil.getEntityHitResult(player, from, to,
-                player.getBoundingBox().expandTowards(to.subtract(from)).inflate(1.0),
-                entity -> entity instanceof LivingEntity target && target.isAlive()
-                        && target.isPickable() && hostile(player, target), from.distanceToSqr(to));
-        if (hit == null || !player.hasLineOfSight(hit.getEntity())) {
-            ActionBars.deny(player, "terminal.astral_dice.no_target");
-            return false;
-        }
-        ResearchChallenges.lock(p, ResearchPlatform.dimension((ServerLevel) player.level()),
-                hit.getEntity().getUUID().toString(), player.level().getGameTime());
-        ActionBars.notice(player, "terminal.astral_dice.locked", hit.getEntity().getName());
-        return true;
+        // Legacy sneak-lock pursuit was replaced by cross-dimension dice-combat elite hunting.
+        return false;
     }
 
     public static void absorbed(UUID owner, Mob target) {
@@ -152,8 +132,7 @@ public final class ResearchCombat {
         if (mark != null) {
             String type = BuiltInRegistries.ENTITY_TYPE.getKey(target.getType()).toString();
             if (card || ranged) ResearchChallenges.clearMob(mark, type, elite);
-            ResearchChallenges.pursue(mark, ResearchPlatform.dimension(level), target.getUUID().toString(),
-                    type, elite, level.getGameTime());
+            if (dice && elite) ResearchChallenges.pursue(mark, ResearchPlatform.dimension(level), type, true);
         }
         if (dice && charge != null && !charge.done(2) && charge.value("surge") != 0
                 && ResearchPlatform.surge(player) != null && LinglingSignManager.isEquipped(player)) {

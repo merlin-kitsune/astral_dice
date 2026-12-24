@@ -199,20 +199,28 @@ public final class TerminalTest {
         check(!mark.done(1), "missing elites and types");
         for (String kind : List.of("a", "a", "b", "c")) ResearchChallenges.clearMob(mark, kind, true);
         check(mark.done(1) && mark.progress(1) == 24, "top up after 24");
-        for (String world : List.of("d", "n")) {
-            ResearchChallenges.lock(mark, world, "t", 100);
-            ResearchChallenges.pursue(mark, world, "t", "c", true, 700);
-            for (String kind : List.of("a", "a", "b", "c", "d")) {
-                ResearchChallenges.lock(mark, world, "t", 100);
-                ResearchChallenges.pursue(mark, world, "other", kind, true, 101);
-                ResearchChallenges.pursue(mark, world, "t", kind, kind.equals("a"), 699);
-                ResearchChallenges.pursue(mark, world, "t", kind, true, 699);
-            }
-            check(mark.progress(2) == (world.equals("d") ? 0 : 1), "timeout, identity, duplicate elite");
-            ResearchChallenges.lock(mark, world, "u", 100);
-            ResearchChallenges.pursue(mark, world, "u", "e", true, 699);
+        ResearchChallenges.pursue(mark, "d", "a", false);
+        check(mark.progress(2) == 0 && ResearchChallenges.pursuitTotalElites(mark) == 0, "non-elite ignored");
+        for (String kind : List.of("a", "a", "b", "c")) {
+            ResearchChallenges.pursue(mark, "d", kind, true);
         }
-        check(mark.done(2), "pursuit");
+        check(mark.progress(2) == 0 && ResearchChallenges.pursuitDimensionElites(mark, "d") == 3
+                && ResearchChallenges.pursuitTotalElites(mark) == 3, "three elites insufficient in first dim");
+        ResearchChallenges.pursue(mark, "d", "d", true);
+        check(mark.progress(2) == 1 && ResearchChallenges.pursuitDimensionElites(mark, "d") == 4
+                && ResearchChallenges.pursuitTotalElites(mark) == 4, "first dim done with 4 distinct elites");
+        for (String kind : List.of("a", "b", "c", "d")) {
+            ResearchChallenges.pursue(mark, "n", kind, true);
+        }
+        check(mark.progress(2) == 1 && ResearchChallenges.pursuitDimensionElites(mark, "n") == 0
+                && ResearchChallenges.pursuitTotalElites(mark) == 4, "cross-dimension duplicate elites ignored");
+        for (String kind : List.of("e", "f", "g")) {
+            ResearchChallenges.pursue(mark, "n", kind, true);
+        }
+        check(!mark.done(2) && ResearchChallenges.pursuitDimensionElites(mark, "n") == 3
+                && ResearchChallenges.pursuitTotalElites(mark) == 7, "seven elites insufficient");
+        ResearchChallenges.pursue(mark, "n", "h", true);
+        check(mark.done(2) && mark.progress(2) == 2 && ResearchChallenges.pursuitTotalElites(mark) == 8, "pursuit");
         Project charge = start(CHARGE);
         for (int i = 0; i < 9; i++) {
             ResearchChallenges.absorbed(charge, "id" + i);
@@ -349,7 +357,8 @@ public final class TerminalTest {
                     check(task.requirements().equals(Map.of("plots", 32)), "healing crops");
                 if (topic == HEALING && index == 2)
                     check(task.goal() == 3 && task.requirements().equals(Map.of("births", 1)), "healing breeding");
-                if (topic == MARK && index == 2) check(task.requirements().get("seconds") == 30, "pursuit");
+                if (topic == MARK && index == 2)
+                    check(task.requirements().equals(Map.of("dimensionElites", 4, "totalElites", 8)), "pursuit");
                 if (topic == ADVANCED && index == 3)
                     check(task.requirements().equals(Map.of("total", 6, "elite", 1, "dice", 2, "cards", 1)), "siege");
                 check(task.prerequisite() == (topic == ADVANCED && index >= 2 ? index - 1 : -1), "prerequisite");

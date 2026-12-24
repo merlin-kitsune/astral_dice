@@ -6823,8 +6823,8 @@
         {
           "section": "Healing",
           "title": "Field Trials",
-          "l": "Lulu　Harvest　2 / 3\n\nPlant 32 blocks each of Wheat, Carrots, Potatoes, and Beetroot. Sow them by hand, wait for them to mature, and harvest them yourself.",
-          "r": "Each block counts only once per crop type. You can rotate crops on the same plot, and Bone Meal is allowed. Progress counts plants harvested, not item yield.",
+          "l": "Lulu　Harvest　2 / 3\n\nPlant any 4 different crops. Harvest each crop yourself at maturity on 32 different plots.",
+          "r": "Works with vanilla and modded crops. Each block counts once per crop. Rotate crops or use bone meal. Extra drops don't count.",
           "ref": "New Life",
           "kw": "Mystery Flash Drive - Bouncy, Lulu, Healing",
           "gate": "",
@@ -6838,8 +6838,8 @@
         {
           "section": "Healing",
           "title": "New Life",
-          "l": "Lulu　Breeding　3 / 3\n\nBreed 4 different species of animals, producing at least 4 babies each. For each species, raise at least 1 baby you bred to adulthood and breed the next generation from it.",
-          "r": "The next generation counts toward the 4 babies. Having at least 1 parent bred after accepting the task satisfies the lineage check. Food can speed up growth. Buying animals or hatching eggs does not count.",
+          "l": "Lulu　Breeding　3 / 3\n\nBreed 3 different animal species, producing 1 young of each.",
+          "r": "Requires 3 distinct animal species, with 1 newborn bred for each. Eggs and purchases don't count.",
           "ref": "Mystery Flash Drive - Bouncy",
           "kw": "Mystery Flash Drive - Bouncy, Lulu, Healing",
           "gate": "",
@@ -6854,7 +6854,7 @@
           "section": "Mark",
           "title": "Mystery Flash Drive - Flashy",
           "l": "Bonnie　Mark Permit\n\nTask 1　Field Samples\nTask 2　Clean Sweep\nTask 3　Pursuit",
-          "r": "Prepare a weapon capable of direct ranged kills first. For Pursuit, note each dimension and mob type so you don't repeat the same target.\n\nSee Mark Paint for material prep. Completing all tasks unlocks obtaining, equipping, and using Mark chips.",
+          "r": "Prepare a weapon for ranged kills and dice combat first. For Pursuit, note each dimension and elite type so you don't repeat the same elite across dimensions.\n\nSee Mark Paint for material prep. Completing all tasks unlocks obtaining, equipping, and using Mark chips.",
           "ref": "Field Samples",
           "kw": "Bonnie, Mark",
           "gate": "",
@@ -6868,7 +6868,7 @@
         {
           "section": "Mark",
           "title": "Field Samples",
-          "l": "Bonnie　Craft　1 / 3\n\nMark Paint ×12\nSpectral Arrow ×24\nStar Plate ×4\nGolden Star Plate ×1",
+          "l": "Bonnie　Craft　1 / 3\n\nMark Paint ×12\nEnder Pearl ×12\nStar Plate ×4\nGolden Star Plate ×1",
           "r": "Preparing Mark Paint\nEmpty   Magma Cream   Empty\nIron Ingot  Redstone Dust  Iron Ingot\nCopper Ingot  Gold Ingot  Copper Ingot\n\nCheck the list in the terminal and submit all items at once when ready.",
           "ref": "Mark Paint",
           "kw": "Mystery Flash Drive - Flashy, Bonnie, Mark",
@@ -6885,8 +6885,8 @@
               "mark_paint"
             ],
             [
-              "Spectral Arrow",
-              "mc/spectral_arrow"
+              "Ender Pearl",
+              "mc/ender_pearl"
             ],
             [
               "Star Plate",
@@ -6916,8 +6916,8 @@
         {
           "section": "Mark",
           "title": "Pursuit",
-          "l": "Bonnie　Pursuit　3 / 3\n\nHunt 4 mob types in each of 2 dimensions, including 2 elite types per dimension. Kill within 0:30 after locking on using active dice battles, ranged attacks, projectiles/firearms, or damage effect cards.",
-          "r": "Sneak and use the terminal to lock onto 1 visible hostile mob within 24 blocks. You can re-lock if time runs out, and the kill itself has no distance limit.",
+          "l": "Bonnie　Elite Hunt　3 / 3\n\nUse dice combat to kill 8 distinct elite mob types across 2 dimensions (4 per dimension).",
+          "r": "Only your own direct dice-combat kills count. Elite types cannot repeat across dimensions.",
           "ref": "Mystery Flash Drive - Flashy",
           "kw": "Mystery Flash Drive - Flashy, Bonnie, Mark",
           "gate": "",
@@ -7467,7 +7467,7 @@
         {
           "section": "Research Items",
           "title": "Mark Paint",
-          "l": "Crafts 1 per recipe. Bonnie needs 12, totaling 12 Magma Cream, 24 Iron Ingots, 12 Redstone Dust, 24 Copper Ingots, and 12 Gold Ingots. Prepare Spectral Arrows and the other listed items as well.",
+          "l": "Crafts 1 per recipe. Bonnie needs 12, totaling 12 Magma Cream, 24 Iron Ingots, 12 Redstone Dust, 24 Copper Ingots, and 12 Gold Ingots. Prepare Ender Pearls and the other listed items as well.",
           "r": "",
           "ref": "Mystery Flash Drive - Flashy",
           "kw": "",
