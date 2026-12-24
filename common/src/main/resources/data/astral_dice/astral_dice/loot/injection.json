@@ -62,13 +62,56 @@
       "table": "astral_dice:chests/star_coin_common"
     },
     {
-      "id": "star_plate_chest_end_city",
+      "id": "star_plate_chest_ominous_vault",
       "priority": 100,
       "target_kind": "chest_star_plate",
       "targets": [
-        "minecraft:chests/end_city_treasure"
+        "minecraft:chests/trial_chambers/reward_ominous"
       ],
-      "table": "astral_dice:chests/star_plate_end_city"
+      "table": "astral_dice:chests/star_plate_ominous_vault"
+    },
+    {
+      "id": "star_plate_chest_treasure",
+      "priority": 100,
+      "target_kind": "chest_star_plate",
+      "targets": [
+        "minecraft:chests/end_city_treasure",
+        "minecraft:chests/bastion_treasure",
+        "minecraft:chests/buried_treasure"
+      ],
+      "table": "astral_dice:chests/star_plate_treasure"
+    },
+    {
+      "id": "star_plate_chest_structure",
+      "priority": 100,
+      "target_kind": "chest_star_plate",
+      "targets": [
+        "minecraft:chests/bastion_bridge",
+        "minecraft:chests/bastion_hoglin_stable",
+        "minecraft:chests/bastion_other",
+        "minecraft:chests/nether_bridge",
+        "minecraft:chests/stronghold_corridor",
+        "minecraft:chests/stronghold_crossing",
+        "minecraft:chests/stronghold_library",
+        "minecraft:chests/shipwreck_map",
+        "minecraft:chests/shipwreck_supply",
+        "minecraft:chests/shipwreck_treasure",
+        "minecraft:chests/desert_pyramid",
+        "minecraft:chests/jungle_temple",
+        "minecraft:chests/underwater_ruin_big",
+        "minecraft:chests/underwater_ruin_small"
+      ],
+      "table": "astral_dice:chests/star_plate_structure"
+    },
+    {
+      "id": "star_plate_chest_third_party",
+      "priority": 20,
+      "target_kind": "chest_star_plate",
+      "targets": [
+        "*:*"
+      ],
+      "table": "astral_dice:chests/star_plate_third_party",
+      "third_party_only": true
     },
     {
       "id": "star_plate_chest_all",

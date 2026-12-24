@@ -92,10 +92,11 @@ public final class DiceKillLootHandler {
         int starCoins = MobKillDropRules.rollStarCoinCount(
                 tier, playerKiller != null, normalChance, victim.getRandom()::nextInt, victim.getRandom()::nextFloat);
         var typeKey = BuiltInRegistries.ENTITY_TYPE.getKey(victim.getType());
+        int diceTier = diceCredit == null ? 0 : diceCredit.diceTier();
         int starPlates = MobKillDropRules.rollStarPlateCount(
-                typeKey == null ? "" : typeKey.toString(), tier, victim.getRandom()::nextInt, victim.getRandom()::nextFloat);
+                typeKey == null ? "" : typeKey.toString(), tier, diceTier, victim.getRandom()::nextInt, victim.getRandom()::nextFloat);
         int goldenPlates = MobKillDropRules.rollGoldenStarPlateCount(
-                tier, diceCredit == null ? 0 : diceCredit.diceTier(), victim.getRandom()::nextInt);
+                tier, diceTier, victim.getRandom()::nextInt);
 
         if (victim.getType() == EntityType.ENDER_DRAGON) {
             // Its loot event can run before it lands to start the death animation.
@@ -258,6 +259,7 @@ public final class DiceKillLootHandler {
     private static int lootDiceTier(ItemStack stack) {
         if (stack.is(ModTags.Items.DICE_T4)) return 4;
         if (stack.is(ModTags.Items.DICE_T3)) return 3;
-        return stack.is(ModTags.Items.DICE_T2) ? 2 : 0;
+        if (stack.is(ModTags.Items.DICE_T2)) return 2;
+        return stack.is(ModTags.Items.DICE_T1) ? 1 : 0;
     }
 }

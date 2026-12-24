@@ -13,8 +13,9 @@ import java.util.function.IntUnaryOperator;
  *   <li><b>星币</b>（仅玩家击杀，不要求佩戴骰子）：Boss 必掉 15–30 个；精英怪必掉 1–3 个；
  *       普通与未登记敌对怪物按 {@code normalChance}（基础 15%，叠加满级 LOOT 立牌加成）掉落 1 个。</li>
  *   <li><b>黄金星盘</b>（沿用 T2+ 骰子门槛）：Boss 必掉 1 个；精英怪 3% 掉落 1 个。</li>
- *   <li><b>星盘</b>（不要求玩家击杀与佩戴骰子）：保留全部原版特化档位；其余 Boss 必掉 1 个，
- *       其余敌对怪（含第三方）0.3% 掉落 1 个。</li>
+ *   <li><b>星盘</b>（不要求玩家击杀与佩戴骰子）：精英怪佩戴黄金级骰子（T1）3% 掉落 1 个，
+ *       佩戴钻石级及以上骰子（T2+）7% 掉落 1 个；未佩戴或 T0 沿用全部原版特化档位与 0.3% 兜底；
+ *       其余 Boss 必掉 1 个，普通敌对怪沿用特化档位或 0.3% 掉落 1 个。</li>
  * </ul>
  */
 public final class MobKillDropRules {
@@ -25,6 +26,8 @@ public final class MobKillDropRules {
     public static final int BOSS_STAR_COIN_MIN = 15;
     public static final int BOSS_STAR_COIN_MAX = 30;
     public static final int GOLDEN_STAR_PLATE_ELITE_DROP_PERCENT = 3;
+    public static final int STAR_PLATE_ELITE_GOLD_DICE_PERCENT = 3;
+    public static final int STAR_PLATE_ELITE_DIAMOND_PLUS_PERCENT = 7;
 
     private static final float STAR_PLATE_WITHER_SKELETON_OR_GUARDIAN_CHANCE = 0.05F;
     private static final float STAR_PLATE_LEGACY_COMMON_CHANCE = 0.01F;
@@ -99,13 +102,32 @@ public final class MobKillDropRules {
         };
     }
 
-    /** 计算本次死亡应掉落的普通星盘数量（不要求玩家击杀或佩戴骰子）。 */
+    /** 计算本次死亡应掉落的普通星盘数量（精英怪按 T1/T2+ 骰子阶级分档，其余沿用原规则）。 */
     public static int rollStarPlateCount(
             String entityId,
             MobTier tier,
             IntUnaryOperator nextInt,
             FloatSupplier nextFloat
     ) {
+        return rollStarPlateCount(entityId, tier, 0, nextInt, nextFloat);
+    }
+
+    /** 计算本次死亡应掉落的普通星盘数量（精英怪：T1=3%，T2+=7%，其余沿用原规则）。 */
+    public static int rollStarPlateCount(
+            String entityId,
+            MobTier tier,
+            int diceTier,
+            IntUnaryOperator nextInt,
+            FloatSupplier nextFloat
+    ) {
+        if (tier == MobTier.ELITE) {
+            if (diceTier >= 2) {
+                return nextInt.applyAsInt(100) < STAR_PLATE_ELITE_DIAMOND_PLUS_PERCENT ? 1 : 0;
+            }
+            if (diceTier == 1) {
+                return nextInt.applyAsInt(100) < STAR_PLATE_ELITE_GOLD_DICE_PERCENT ? 1 : 0;
+            }
+        }
         if (entityId != null) {
             switch (entityId) {
                 case "minecraft:ender_dragon":
