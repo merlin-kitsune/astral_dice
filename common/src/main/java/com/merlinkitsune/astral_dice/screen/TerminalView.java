@@ -33,6 +33,7 @@ final class TerminalView {
 
     private static final int WHITE = 0xffffffff, DARK = 0xff191e2c, MINT = 0xff52eed0;
     private static final int BLUE = 0xff0d257e, GRAY = 0xffc7c7c7, BLACK = 0xff000000;
+    private static final int SELF_YELLOW = 0xffffff55;
     private static final int[] COLORS = {0xffffce53, 0xff4bf5bd, 0xffff8582, 0xff62dcfa, 0xfffba2ff};
     private static final int[] INKS = {0xff824500, 0xff006343, 0xffa41c1e, 0xff005e8a, 0xff722b8e};
     private final PartyTerminalMenu menu;
@@ -492,7 +493,7 @@ final class TerminalView {
         boolean self = !reply && line.index() == 1;
         String stage = reply ? title(line.index()) : tr(line.stage() == Stage.OPEN ? "opening" : "ending");
         String speaker = self ? tr("you") : topic == ADVANCED ? tr("recording") : info("name");
-        Runnable next = body(speaker, words, line.stage() != Stage.OPEN, this::advance);
+        Runnable next = body(speaker, self ? SELF_YELLOW : tint(), words, line.stage() != Stage.OPEN, this::advance);
         String count = replay ? (current + 1) + "/" + lines.size() : reply ? "" : (line.index() + 1) + "/4";
         boolean last = current == lines.size() - 1;
         String label = tr(last ? listening() ? "receive" : "continue" : "next");
@@ -587,6 +588,10 @@ final class TerminalView {
     private int d(int i) { return state.detail(i); }
 
     private Runnable body(String caption, String text, boolean happy, Runnable next) {
+        return body(caption, tint(), text, happy, next);
+    }
+
+    private Runnable body(String caption, int captionColor, String text, boolean happy, Runnable next) {
         g.image("speaker", 98, 59, 0, 0, 138, 72, 138, 72);
         boolean altFace = topic == ADVANCED
                 ? (mode == Mode.STORY && current >= 0 && current < lines.size() && lines.get(current).stage() == Stage.END)
@@ -594,7 +599,7 @@ final class TerminalView {
         g.image("faces", 100, 61, 352 + topic.ordinal() * 32, altFace ? 224 : 272,
                 32, 32, 721, 317);
         center(info("name"), 116, 96, 31, tint());
-        g.text(caption, 139, 62, 93, tint(), false);
+        g.text(caption, 139, 62, 93, captionColor, false);
         if (!previous.equals(text) || wrapped.isEmpty()) {
             wrapped = TerminalLayout.wrap(text, g::measure);
             previous = text;
