@@ -31,6 +31,11 @@ final class ResearchPlots extends SavedData {
         setDirty();
     }
 
+    boolean owns(long pos, String planter) {
+        String key = Long.toString(pos);
+        return plots.contains(key) && planter.equals(ResearchNbt.text(plots, key));
+    }
+
     boolean harvest(long pos, String planter) {
         String key = Long.toString(pos);
         if (!plots.contains(key)) return false;

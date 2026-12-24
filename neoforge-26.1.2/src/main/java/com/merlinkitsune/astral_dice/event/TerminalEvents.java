@@ -33,6 +33,8 @@ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.entity.player.TradeWithVillagerEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.block.BreakBlockEvent;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import top.theillusivec4.curios.api.event.CurioChangeEvent;
 
 @EventBusSubscriber(modid = AstralDiceMod.MODID)
@@ -64,6 +66,7 @@ public final class TerminalEvents {
         if (player != null) {
             ResearchCombat.interrupt(player, true);
             ResearchTrade.clearOpenChest(player);
+            ResearchFarm.clearPending(player);
         }
     }
 
@@ -110,7 +113,10 @@ public final class TerminalEvents {
     @SubscribeEvent
     public static void travel(PlayerEvent.PlayerChangedDimensionEvent event) {
         ServerPlayer player = human(event.getEntity());
-        if (player != null) ResearchCombat.interrupt(player, false);
+        if (player != null) {
+            ResearchCombat.interrupt(player, false);
+            ResearchFarm.clearPending(player);
+        }
     }
 
     @SubscribeEvent
@@ -127,11 +133,42 @@ public final class TerminalEvents {
         }
     }
 
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void rightClickCropPre(PlayerInteractEvent.RightClickBlock event) {
+        if (event.getLevel() instanceof ServerLevel level) {
+            ResearchFarm.beginHarvestProbe(level, human(event.getEntity()), event.getPos(), 3);
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
+    public static void rightClickCropPost(PlayerInteractEvent.RightClickBlock event) {
+        if (event.getLevel() instanceof ServerLevel level) {
+            ResearchFarm.finishHarvestProbe(level, human(event.getEntity()), false);
+        }
+    }
+
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void planted(BlockEvent.EntityPlaceEvent event) {
         if (event.getLevel() instanceof ServerLevel level) {
-            ResearchFarm.plant(level, human(event.getEntity()), event.getPos(), event.getPlacedBlock());
-            ResearchTrade.orePlaced(level, event.getPos(), event.getPlacedBlock());
+            ServerPlayer player = human(event.getEntity());
+            if (event instanceof BlockEvent.EntityMultiPlaceEvent multi) {
+                for (var snapshot : multi.getReplacedBlockSnapshots()) {
+                    var pos = snapshot.getPos();
+                    var state = level.getBlockState(pos);
+                    ResearchFarm.plant(level, player, pos, state);
+                    ResearchTrade.orePlaced(level, pos, state);
+                }
+            } else {
+                ResearchFarm.plant(level, player, event.getPos(), event.getPlacedBlock());
+                ResearchTrade.orePlaced(level, event.getPos(), event.getPlacedBlock());
+            }
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void pickedPre(BreakBlockEvent event) {
+        if (event.getLevel() instanceof ServerLevel level) {
+            ResearchFarm.beginHarvestProbe(level, human(event.getPlayer()), event.getPos(), 3);
         }
     }
 
@@ -141,7 +178,18 @@ public final class TerminalEvents {
             ServerPlayer player = human(event.getPlayer());
             ResearchFarm.harvest(level, player, event.getPos(), event.getState());
             ResearchTrade.oreBroken(level, player, event.getPos(), event.getState());
+            ResearchFarm.finishHarvestProbe(level, player, false);
         }
+    }
+
+    @SubscribeEvent
+    public static void onServerTick(ServerTickEvent.Post event) {
+        ResearchFarm.flushPendingHarvests(event.getServer());
+    }
+
+    @SubscribeEvent
+    public static void onServerStopping(ServerStoppingEvent event) {
+        ResearchFarm.clearAllPending();
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
