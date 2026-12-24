@@ -31,7 +31,7 @@ final class TerminalView {
     private record Line(Stage stage, int index) {}
     private record Control(int x, int y, int w, int h, Runnable action) {}
 
-    private static final int WHITE = 0xffffffff, DARK = 0xff191e2c, MINT = 0xff52eed0;
+    private static final int WHITE = 0xffffffff, DARK = 0xff191e2c;
     private static final int BLUE = 0xff0d257e, GRAY = 0xffc7c7c7, BLACK = 0xff000000;
     private static final int SELF_YELLOW = 0xffffff55;
     private static final int[] COLORS = {0xffffce53, 0xff4bf5bd, 0xffff8582, 0xff62dcfa, 0xfffba2ff};
@@ -649,7 +649,7 @@ final class TerminalView {
         } else {
             int value = state.progress(job), goal = topic.goal(job);
             String counter = value + "/" + goal;
-            g.text(counter, 139, 161, 35, MINT, false);
+            g.text(counter, 139, 161, 35, tint(), false);
             g.fill(177, 163, 51, 4, 0xff373e50);
             g.fill(177, 163, Math.round(51F * Math.min(value, goal) / goal), 4, tint());
         }
