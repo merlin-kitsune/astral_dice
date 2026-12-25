@@ -640,13 +640,20 @@ final class TerminalView {
         g.image("faces", 100, 61, 352 + topic.ordinal() * 32, altFace ? 224 : 272,
                 32, 32, 721, 317);
         center(info("name"), 116, 96, 31, tint());
-        g.text(caption, 139, 62, 93, captionColor, false);
         if (!previous.equals(text) || wrapped.isEmpty()) {
             wrapped = TerminalLayout.wrap(text, g::measure);
             previous = text;
         }
         int last = (wrapped.size() - 1) / ROWS;
         page = Math.min(page, last);
+        if (last > 0) {
+            String pager = (page + 1) + "/" + (last + 1);
+            int pagerWidth = Math.min(28, g.measure(pager));
+            g.text(caption, 139, 62, 93 - pagerWidth - 4, captionColor, false);
+            g.text(pager, 232 - pagerWidth, 62, pagerWidth, tint(), false);
+        } else {
+            g.text(caption, 139, 62, 93, captionColor, false);
+        }
         int available = next != null && !instant ? (int) ((System.nanoTime() - lineStarted) / 27000000L) : Integer.MAX_VALUE;
         int start = page * ROWS;
         boolean typing = false;
