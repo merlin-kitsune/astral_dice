@@ -560,7 +560,7 @@ public final class TargetSelectionClient {
             transientPromptUntil = 0;
             prompt = steadyPrompt();
         }
-        ActionBarManager.show(prompt, ACTIONBAR_TICKS);
+        ModClientEvents.showActionBar(prompt, ACTIONBAR_TICKS);
     }
 
     /**
@@ -634,7 +634,7 @@ public final class TargetSelectionClient {
         transientPrompt = prompt;
         Minecraft mc = Minecraft.getInstance();
         transientPromptUntil = (mc.level == null ? 0L : mc.level.getGameTime()) + ACTIONBAR_TICKS;
-        ActionBarManager.show(prompt, ACTIONBAR_TICKS);
+        ModClientEvents.showActionBar(prompt, ACTIONBAR_TICKS);
     }
 
     /** 四种选中输入的调试输出（供日志/用例断言区分；格式固定，勿改） */

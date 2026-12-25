@@ -127,14 +127,15 @@ public class ModClientEvents {
 
     @SubscribeEvent
     public static void registerGuiLayers(RegisterGuiLayersEvent event) {
-        ActionBars.bindClient(ActionBarManager::show);
+        ActionBars.bindClient(ModClientEvents::showActionBar);
         event.registerAbove(VanillaGuiLayers.CROSSHAIR,
                 ResourceLocation.fromNamespaceAndPath(AstralDiceMod.MODID, "damage_number"),
                 DamageNumberOverlay.INSTANCE);
         event.registerAbove(VanillaGuiLayers.CROSSHAIR,
                 ResourceLocation.fromNamespaceAndPath(AstralDiceMod.MODID, "target_select"),
                 TargetSelectOverlay.INSTANCE);
-        event.registerAbove(VanillaGuiLayers.AIR_LEVEL,
+        // 锚在 OVERLAY_MESSAGE 之上，确保铁魔法书 mana_overlay / spell_bar 与战斗条均已完成渲染并更新 leftHeight/rightHeight。
+        event.registerAbove(VanillaGuiLayers.OVERLAY_MESSAGE,
                 ResourceLocation.fromNamespaceAndPath(AstralDiceMod.MODID, "action_bar"),
                 ActionBarOverlay.INSTANCE);
         // 战斗数值 HUD（见 CombatPowerHud 类头）：
@@ -155,8 +156,17 @@ public class ModClientEvents {
         }
     }
 
+    /** 记录并显示 ActionBar，供 HUD 避让逻辑获取当前文本宽度。 */
+    public static void showActionBar(net.minecraft.network.chat.Component msg, int ticks) {
+        Minecraft mc = Minecraft.getInstance();
+        long now = mc.level != null ? mc.level.getGameTime() : 0L;
+        ActionBarAvoidance.recordShow(msg, ticks, now);
+        ActionBarManager.show(msg, ticks);
+    }
+
     public static class ActionBarOverlay implements LayeredDraw.Layer {
         public static final ActionBarOverlay INSTANCE = new ActionBarOverlay();
+        private static final boolean IRONS_LOADED = net.neoforged.fml.ModList.get().isLoaded("irons_spellbooks");
 
         @Override
         public void render(GuiGraphics guiGraphics, DeltaTracker deltaTracker) {
@@ -166,7 +176,32 @@ public class ModClientEvents {
             if (mc.options.hideGui && mc.screen == null) return;
             // 事件选择界面在背景模糊后绘制动作栏，避免 Esc 警告随 HUD 一起模糊。
             if (mc.screen instanceof EventChoiceScreen) return;
-            ActionBarManager.render(guiGraphics, deltaTracker);
+            int offsetY = 0;
+            if (IRONS_LOADED && mc.level != null && mc.font != null) {
+                var msg = ActionBarAvoidance.currentMessage(mc.level.getGameTime());
+                if (msg != null) {
+                    int guiWidth = guiGraphics.guiWidth();
+                    int guiHeight = guiGraphics.guiHeight();
+                    int leftHeight = mc.gui.leftHeight;
+                    int rightHeight = mc.gui.rightHeight;
+                    int baseY = guiHeight - Math.max(Math.max(leftHeight, rightHeight) + (68 - 59), 68);
+                    var obstacles = IronSpellbooksHudCompat.collectObstacles(mc, guiWidth, guiHeight, leftHeight, rightHeight);
+                    offsetY = ActionBarAvoidance.computeOffsetY(guiWidth, guiHeight,
+                            mc.font.width(msg), mc.font.lineHeight, baseY, obstacles);
+                }
+            }
+            if (offsetY != 0) {
+                var pose = guiGraphics.pose();
+                pose.pushPose();
+                try {
+                    pose.translate(0, offsetY, 0);
+                    ActionBarManager.render(guiGraphics, deltaTracker);
+                } finally {
+                    pose.popPose();
+                }
+            } else {
+                ActionBarManager.render(guiGraphics, deltaTracker);
+            }
         }
     }
 

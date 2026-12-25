@@ -42,7 +42,7 @@ public class ModPayloads {
                 ActionBarPayload.TYPE,
                 ActionBarPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() ->
-                        ActionBarManager.show(payload.message(), payload.durationTicks()))
+                        com.merlinkitsune.astral_dice.client.ModClientEvents.showActionBar(payload.message(), payload.durationTicks()))
         );
         registrar.playToClient(
                 EnderDieTotemPayload.TYPE,

@@ -53,7 +53,7 @@ public class ModClientEvents {
 
     @SubscribeEvent
     public static void registerGuiOverlays(RegisterGuiOverlaysEvent event) {
-        ActionBars.bindClient(ActionBarManager::show);
+        ActionBars.bindClient(ModClientEvents::showActionBar);
         // 事件效果卡：接在准星之上（瞬时动画，不遮准星本身）
         event.registerAbove(VanillaGuiOverlay.CROSSHAIR.id(), "event_card", EventCardOverlay.OVERLAY);
         // 1.20.1:registerAbove 的 id 参数是纯 path,Forge 自动拼 modid 前缀
@@ -61,7 +61,8 @@ public class ModClientEvents {
                 "damage_number", DamageNumberOverlay.INSTANCE);
         event.registerAbove(VanillaGuiOverlay.CROSSHAIR.id(),
                 "target_select", TargetSelectOverlay.INSTANCE);
-        event.registerAbove(VanillaGuiOverlay.AIR_LEVEL.id(),
+        // 锚在 RECORD_OVERLAY 之上，确保铁魔法书 mana_overlay / spell_bar 与战斗条均已完成渲染并更新 leftHeight/rightHeight。
+        event.registerAbove(VanillaGuiOverlay.RECORD_OVERLAY.id(),
                 "action_bar", ActionBarOverlay.INSTANCE);
         // 战斗数值 HUD（见 CombatPowerHud 类头）：
         //  防御条接在 ARMOR_LEVEL 之后 —— 原版护甲 overlay 已被 CombatPowerHud 取消，本 overlay 补位占那一行；
@@ -137,8 +138,17 @@ public class ModClientEvents {
         });
     }
 
+    /** 记录并显示 ActionBar，供 HUD 避让逻辑获取当前文本宽度。 */
+    public static void showActionBar(net.minecraft.network.chat.Component msg, int ticks) {
+        Minecraft mc = Minecraft.getInstance();
+        long now = mc.level != null ? mc.level.getGameTime() : 0L;
+        ActionBarAvoidance.recordShow(msg, ticks, now);
+        ActionBarManager.show(msg, ticks);
+    }
+
     public static class ActionBarOverlay implements IGuiOverlay {
         public static final ActionBarOverlay INSTANCE = new ActionBarOverlay();
+        private static final boolean IRONS_LOADED = net.minecraftforge.fml.ModList.get().isLoaded("irons_spellbooks");
 
         @Override
         public void render(ForgeGui gui, GuiGraphics guiGraphics, float partialTick, int width, int height) {
@@ -147,7 +157,28 @@ public class ModClientEvents {
             Minecraft mc = Minecraft.getInstance();
             if (mc.options.hideGui && mc.screen == null) return;
             if (mc.screen instanceof EventChoiceScreen) return;
-            ActionBarManager.render(guiGraphics, partialTick);
+            int offsetY = 0;
+            if (IRONS_LOADED && mc.level != null && mc.font != null) {
+                var msg = ActionBarAvoidance.currentMessage(mc.level.getGameTime());
+                if (msg != null) {
+                    int baseY = height - 68;
+                    var obstacles = IronSpellbooksHudCompat.collectObstacles(mc, width, height, gui.leftHeight, gui.rightHeight);
+                    offsetY = ActionBarAvoidance.computeOffsetY(width, height,
+                            mc.font.width(msg), mc.font.lineHeight, baseY, obstacles);
+                }
+            }
+            if (offsetY != 0) {
+                var pose = guiGraphics.pose();
+                pose.pushPose();
+                try {
+                    pose.translate(0, offsetY, 0);
+                    ActionBarManager.render(guiGraphics, partialTick);
+                } finally {
+                    pose.popPose();
+                }
+            } else {
+                ActionBarManager.render(guiGraphics, partialTick);
+            }
         }
     }
 

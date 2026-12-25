@@ -327,7 +327,7 @@ public final class ModNetwork {
 
         public static void handle(ActionBarMessage msg, Supplier<NetworkEvent.Context> ctx) {
             ctx.get().enqueueWork(() ->
-                    com.merlinkitsune.starengine.client.ActionBarManager.show(msg.message, msg.durationTicks));
+                    com.merlinkitsune.astral_dice.client.ModClientEvents.showActionBar(msg.message, msg.durationTicks));
             ctx.get().setPacketHandled(true);
         }
     }
