@@ -574,10 +574,10 @@ final class TerminalView {
             case CHARGE -> job == 1 ? tr("absorbed", state.progress(1)) : tr("surge", d(0), state.progress(2));
             case ADVANCED -> switch (job) {
                 case 1 -> tr("licenses", state.progress(1));
-                case 2 -> !passed(1) ? tr("get_permits") : d(5) == 1 ? tr("wait")
+                case 2 -> d(3) == 1 ? tr("wait")
                         : tr("actions", d(0) & 1, d(0) >> 1 & 1, d(0) >> 2 & 1);
-                default -> !passed(2) ? tr("get_rounds") : d(5) == 1 ? tr("wait")
-                        : tr("siege", d(1), d(2), d(3), d(4));
+                default -> d(4) == 1 ? tr("wait")
+                        : tr("siege", d(1), d(2));
             };
         };
     }

@@ -42,7 +42,11 @@ public final class TerminalTest {
             Project p = clone.project(topic);
             p.read(0);
             check(p.readMask() == 0, "unearned mail");
-            if (topic == ADVANCED) check(!p.finish(2) && !p.finish(3), "advanced prerequisites");
+            if (topic == ADVANCED) {
+                Project outOfOrder = start(ADVANCED);
+                check(outOfOrder.finish(3) && !outOfOrder.done(1) && !outOfOrder.done(2), "advanced job 3 out of order");
+                check(outOfOrder.finish(2) && !outOfOrder.done(1), "advanced job 2 out of order");
+            }
             for (int i = 1; i < topic.jobs(); i++) {
                 check(p.finish(i) && !p.finish(i), "job counted twice");
                 p.read(i);
@@ -281,35 +285,52 @@ public final class TerminalTest {
     }
 
     private static void advanced() {
+        // Task 2: Dual Drills does NOT require Task 1; 1 blessing, 2 schools, any order of KILL/CARD/SIGN.
         Project p = start(ADVANCED);
-        p.finish(1);
-        ResearchChallenges.action(p, 1, 1);
-        check(p.value("actions") == 0, "only one school");
-        ResearchChallenges.action(p, 3, 1);
+        check(!ResearchChallenges.action(p, 1, ResearchChallenges.SIGN) && p.value("actions") == 0, "only one school");
+        check(ResearchChallenges.action(p, 3, ResearchChallenges.SIGN), "first action recorded");
+        // Seed Task 3 progress in the same blessing, then switch chip pair -> only Task 2 is invalidated.
+        check(ResearchChallenges.battle(p, "cataclysm:overworld/cataclysm:ruined_citadel/2", false), "site kill before pair change");
         ResearchChallenges.schoolChanged(p, 6);
-        ResearchChallenges.action(p, 3, 2);
-        ResearchChallenges.action(p, 3, 4);
-        check(p.progress(2) == 0, "changed pair");
-        for (int i = 0; i < 3; i++) {
-            ResearchChallenges.startBlessing(p);
-            for (int action : new int[]{4, 2, 2, 1, 1, 2, 4}) ResearchChallenges.action(p, i == 1 ? 10 : 6, action);
-            check(p.progress(2) == i + 1, "one round per blessing");
-        }
-        check(!ResearchChallenges.battle(p, "d/fort/1", true, true, 1), "must start next blessing");
-        for (int i = 1; i <= 2; i++) {
-            String place = "d/fort/" + i;
-            ResearchChallenges.startBlessing(p);
-            check(!ResearchChallenges.battle(p, place, true, false, 19), "ordinary health threshold");
-            check(ResearchChallenges.battle(p, place, true, true, 2), "low health elite");
-            check(!ResearchChallenges.battle(p, "other", true, true, 20), "site locked");
-            for (int count = 0; count < 6; count++) ResearchChallenges.battle(p, place, true, false, 20);
-            check(p.progress(3) == i - 1, "card missing");
-            ResearchChallenges.battle(p, place, false, false, 20);
-            check(p.progress(3) == i, "one site");
-            ResearchChallenges.startBlessing(p);
-            check(!ResearchChallenges.battle(p, place, true, true, 1), "same site twice");
-        }
-        check(p.done(3) && !p.complete(), "bill still required");
+        check(!ResearchChallenges.action(p, 3, ResearchChallenges.CARD), "locked after pair change");
+        check(!ResearchChallenges.action(p, 3, ResearchChallenges.KILL), "kill blocked after pair change");
+        check(p.progress(2) == 0 && !p.done(2), "changed pair invalidates task 2");
+        check(p.value("total") == 1 && p.value("siegeSpent") == 0, "pair change must not wipe task 3 progress");
+
+        // Next blessing: complete Task 2 in 1 blessing in KILL -> CARD -> SIGN order without Task 1.
+        ResearchChallenges.startBlessing(p);
+        check(ResearchChallenges.action(p, 6, ResearchChallenges.KILL), "boss kill first");
+        check(!ResearchChallenges.action(p, 6, ResearchChallenges.KILL), "duplicate kill action ignored");
+        check(ResearchChallenges.action(p, 6, ResearchChallenges.CARD), "card second");
+        check(ResearchChallenges.action(p, 6, ResearchChallenges.SIGN), "sign third completes task 2");
+        check(p.done(2) && p.progress(2) == 1 && p.value("actionSpent") == 1, "one blessing completes task 2");
+        check(!p.done(1), "task 2 finished independently of task 1");
+
+        // Task 3: Stronghold Showdown works independently (no Task 2 prerequisite, no HP or combat-type limit).
+        Project s = start(ADVANCED);
+        ResearchChallenges.startBlessing(s);
+        // Overlapping vanilla + modded structure: kills inside both increment both independently.
+        String mineshaft = "minecraft:overworld/minecraft:mineshaft/1";
+        String citadel = "cataclysm:overworld/cataclysm:ruined_citadel/2";
+        check(ResearchChallenges.battle(s, List.of(mineshaft, citadel), false), "overlapping low-hp kill");
+        // Separate non-overlapping structure does NOT pool kills with citadel or mineshaft.
+        String datapack = "minecraft:overworld/terralith:fortified_keep/9";
+        check(ResearchChallenges.battle(s, datapack, true), "separate site elite kill");
+        check(s.value("total") == 1 && s.progress(3) == 0, "separate sites must not pool kills");
+        // 5 more kills solely inside citadel (including 1 elite) completes citadel (6 total, 1 elite).
+        for (int n = 0; n < 4; n++) check(ResearchChallenges.battle(s, citadel, false), "citadel kill " + n);
+        check(s.progress(3) == 0 && s.value("total") == 5 && s.value("elite") == 0, "citadel needs elite");
+        check(ResearchChallenges.battle(s, citadel, true), "citadel elite completes site 1");
+        check(s.progress(3) == 1 && !s.done(3) && s.value("siegeSpent") == 1, "first site finished");
+        // Cannot count a second site during the same blessing.
+        check(!ResearchChallenges.battle(s, datapack, false), "one site per blessing");
+        // Next blessing: same site cannot be repeated.
+        ResearchChallenges.startBlessing(s);
+        check(!ResearchChallenges.battle(s, citadel, true), "same site twice blocked");
+        // Finish 2nd distinct site (datapack structure) with 1 elite + 5 low-HP kills.
+        check(ResearchChallenges.battle(s, datapack, true), "datapack elite");
+        for (int n = 0; n < 5; n++) check(ResearchChallenges.battle(s, datapack, false), "datapack kill " + n);
+        check(s.done(3) && s.progress(3) == 2 && !s.complete(), "two sites complete task 3, bill still required");
     }
 
     private static void layout() {
@@ -396,9 +417,11 @@ public final class TerminalTest {
                     check(task.goal() == 3 && task.requirements().equals(Map.of("births", 1)), "healing breeding");
                 if (topic == MARK && index == 2)
                     check(task.requirements().equals(Map.of("dimensionElites", 2, "minDimensions", 2, "totalElites", 8)), "pursuit");
+                if (topic == ADVANCED && index == 2)
+                    check(task.goal() == 1 && task.requirements().equals(Map.of("actions", 7, "schools", 2)), "dual drills");
                 if (topic == ADVANCED && index == 3)
-                    check(task.requirements().equals(Map.of("total", 6, "elite", 1, "dice", 2, "cards", 1)), "siege");
-                check(task.prerequisite() == (topic == ADVANCED && index >= 2 ? index - 1 : -1), "prerequisite");
+                    check(task.goal() == 2 && task.requirements().equals(Map.of("total", 6, "elite", 1)), "siege");
+                check(task.prerequisite() == -1, "prerequisite");
                 count++;
             }
             var project = start(topic);

@@ -24,6 +24,10 @@ public final class ResearchTasks {
         checkLicenses(player);
         Project healing = active(player, ResearchTopic.HEALING);
         if (healing != null) ResearchFarm.reconcileLegacy(healing);
+        Project advanced = active(player, ADVANCED);
+        if (advanced != null && !advanced.done(2) && advanced.progress(2) >= ADVANCED.goal(2)) {
+            advanced.set("progress2", 0);
+        }
     }
 
     static Project active(ServerPlayer player, ResearchTopic topic) {

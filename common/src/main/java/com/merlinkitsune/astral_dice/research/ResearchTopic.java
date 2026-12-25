@@ -20,7 +20,7 @@ public enum ResearchTopic {
     CHARGE(ChipResearch.CHARGE, () -> ModItems.MYSTERY_FLASH_CHARGE.get(), 10, 4,
             new Cost(() -> ModItems.CONDUCTIVE_WIRE.get(), 2), new Cost(() -> Items.REDSTONE_LAMP, 12),
             plates(4), gold(1), new Cost(() -> Items.COPPER_INGOT, 48)),
-    ADVANCED(ChipResearch.ADVANCED, () -> ModItems.MYSTERY_FLASH_ADVANCED.get(), 2, 3,
+    ADVANCED(ChipResearch.ADVANCED, () -> ModItems.MYSTERY_FLASH_ADVANCED.get(), 2, 1,
             new Cost(() -> ModItems.STAR_COIN_BAG.get(), 16), gold(4), new Cost(() -> Items.NETHER_STAR, 1),
             new Cost(() -> Items.SCULK_CATALYST, 2));
 

@@ -32,7 +32,8 @@ final class ResearchPlatform {
 
     static String site(ServerLevel level, StructureStart start) {
         var key = level.registryAccess().lookupOrThrow(Registries.STRUCTURE).getKey(start.getStructure());
-        return dimension(level) + "/" + key + "/" + start.getChunkPos().pack();
+        String id = key != null ? key.toString() : start.getStructure().getClass().getName();
+        return dimension(level) + "/" + id + "/" + start.getChunkPos().pack();
     }
 
     static int oreType(BlockState state) {

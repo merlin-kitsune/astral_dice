@@ -10,7 +10,6 @@ import java.util.List;
 import java.util.Set;
 
 import static com.merlinkitsune.astral_dice.research.ResearchJournal.child;
-import static com.merlinkitsune.astral_dice.research.ResearchNbt.text;
 
 /** Server-side counters, separated from loader events so the transition rules can be exercised offline. */
 final class ResearchChallenges {
@@ -164,7 +163,9 @@ final class ResearchChallenges {
     }
 
     static void startBlessing(Project p) {
-        p.set("spent", 0);
+        p.set("actionSpent", 0);
+        p.set("siegeSpent", 0);
+        p.tag().remove("spent");
         resetRound(p);
     }
 
@@ -172,6 +173,7 @@ final class ResearchChallenges {
         p.set("pair", 0);
         p.set("actions", 0);
         p.tag().remove("site");
+        p.tag().remove("roundSites");
         p.set("total", 0);
         p.set("elite", 0);
         p.set("dice", 0);
@@ -180,42 +182,77 @@ final class ResearchChallenges {
 
     static void schoolChanged(Project p, int pair) {
         if (p.value("pair") != 0 && p.value("pair") != pair) {
-            resetRound(p);
-            p.set("spent", 1);
+            p.set("pair", 0);
+            p.set("actions", 0);
+            p.set("actionSpent", 1);
         }
     }
 
-    static void action(Project p, int pair, int action) {
-        if (p.done(2) || !p.done(1) || p.value("spent") != 0) return;
+    static boolean action(Project p, int pair, int action) {
+        if (p.done(2) || p.value("actionSpent") != 0) return false;
         schoolChanged(p, pair);
-        if (p.value("spent") != 0 || Integer.bitCount(pair) != 2) return;
+        if (p.value("actionSpent") != 0 || Integer.bitCount(pair) != 2) return false;
         p.set("pair", pair);
-        int actions = p.value("actions") | action;
+        int before = p.value("actions");
+        int actions = before | action;
         p.set("actions", actions);
         if (actions == (SIGN | CARD | KILL)) {
             p.increment(2);
-            p.set("spent", 1);
+            p.set("actionSpent", 1);
+            return true;
         }
+        return actions != before;
     }
 
     static boolean eligibleSite(Project p, String site) {
-        if (!p.done(2) || p.done(3) || p.value("spent") != 0) return false;
-        if (p.tag().contains("site")) return text(p.tag(), "site").equals(site);
+        if (p.done(3) || p.value("siegeSpent") != 0 || site == null || site.isEmpty()) return false;
         return !(p.tag().get("sites") instanceof CompoundTag passed && passed.contains(site));
     }
 
-    static boolean battle(Project p, String site, boolean dice, boolean elite, float health) {
-        if ((!elite && health < 20) || !eligibleSite(p, site)) return false;
-        p.tag().putString("site", site);
-        p.set("total", Math.min(6, p.value("total") + 1));
-        if (dice) p.set("dice", Math.min(2, p.value("dice") + 1));
-        else p.set("cards", 1);
-        if (elite) p.set("elite", 1);
-        if (p.value("total") >= 6 && p.value("elite") == 1 && p.value("dice") >= 2 && p.value("cards") >= 1) {
-            p.remember("sites", site, 2);
-            p.increment(3);
-            p.set("spent", 1);
+    static boolean battle(Project p, String site, boolean elite) {
+        return site != null && !site.isEmpty() && battle(p, List.of(site), elite);
+    }
+
+    static boolean battle(Project p, List<String> candidateSites, boolean elite) {
+        if (p.done(3) || p.value("siegeSpent") != 0 || candidateSites == null || candidateSites.isEmpty()) return false;
+        CompoundTag roundSites = child(p.tag(), "roundSites");
+        boolean progressed = false;
+        String finishedSite = null;
+        for (String site : candidateSites) {
+            if (!eligibleSite(p, site)) continue;
+            CompoundTag entry = child(roundSites, site);
+            int total = Math.min(6, ResearchNbt.number(entry, "total") + 1);
+            int elites = Math.min(1, ResearchNbt.number(entry, "elite") + (elite ? 1 : 0));
+            entry.putInt("total", total);
+            entry.putInt("elite", elites);
+            progressed = true;
+            if (total >= 6 && elites >= 1 && finishedSite == null) {
+                finishedSite = site;
+            }
         }
+        if (!progressed) return false;
+        if (finishedSite != null) {
+            p.set("total", 6);
+            p.set("elite", 1);
+            p.remember("sites", finishedSite, 2);
+            p.tag().remove("roundSites");
+            p.increment(3);
+            p.set("siegeSpent", 1);
+            return true;
+        }
+        int bestTotal = 0;
+        int bestElite = 0;
+        for (String key : ResearchNbt.keys(roundSites)) {
+            if (!(roundSites.get(key) instanceof CompoundTag entry)) continue;
+            int total = ResearchNbt.number(entry, "total");
+            int elites = ResearchNbt.number(entry, "elite");
+            if (total > bestTotal || (total == bestTotal && elites > bestElite)) {
+                bestTotal = total;
+                bestElite = elites;
+            }
+        }
+        p.set("total", bestTotal);
+        p.set("elite", bestElite);
         return true;
     }
 }

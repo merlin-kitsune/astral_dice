@@ -52,7 +52,7 @@ public final class ResearchService implements ResearchAccess {
         };
         var tasks = new ArrayList<Task>();
         for (int i = 0; i < t.jobs(); i++) {
-            int prerequisite = t == ResearchTopic.ADVANCED && i >= 2 ? i - 1 : -1;
+            int prerequisite = -1;
             tasks.add(new Task(keys.get(i), "terminal.astral_dice." + t.id() + ".task." + i + ".name",
                     t.goal(i), prerequisite, requirements(t, i)));
         }
@@ -75,7 +75,7 @@ public final class ResearchService implements ResearchAccess {
             case ADVANCED -> switch (index) {
                 case 2 -> Map.of("actions", ResearchChallenges.SIGN | ResearchChallenges.CARD | ResearchChallenges.KILL,
                         "schools", 2);
-                case 3 -> Map.of("total", 6, "elite", 1, "dice", 2, "cards", 1);
+                case 3 -> Map.of("total", 6, "elite", 1);
                 default -> Map.of();
             };
         };
@@ -112,7 +112,7 @@ public final class ResearchService implements ResearchAccess {
             case HEALING -> List.of("crop1", "crop2", "crop3", "crop4", "species");
             case MARK -> List.of("types", "elites", "dimensionElites", "totalElites", "qualifiedDimensions");
             case CHARGE -> List.of("surge");
-            case ADVANCED -> List.of("actions", "total", "elite", "dice", "cards", "spent");
+            case ADVANCED -> List.of("actions", "total", "elite", "actionSpent", "siegeSpent");
         };
         for (int i = 0; i < keys.size(); i++) {
             if (clocks || !keys.get(i).equals("secondsLeft")) details.put(keys.get(i), view.detail(i));

@@ -117,9 +117,8 @@ public final class TerminalState extends SimpleContainerData {
                 set(DETAIL, p.value("actions"));
                 set(DETAIL + 1, p.value("total"));
                 set(DETAIL + 2, p.value("elite"));
-                set(DETAIL + 3, p.value("dice"));
-                set(DETAIL + 4, p.value("cards"));
-                set(DETAIL + 5, p.value("spent"));
+                set(DETAIL + 3, p.value("actionSpent"));
+                set(DETAIL + 4, p.value("siegeSpent"));
             }
         }
     }

@@ -131,7 +131,6 @@ public final class ResearchJournal {
 
         private boolean finishInternal(int job, boolean notify) {
             if (job < 0 || job >= topic.jobs() || done(job)) return false;
-            if (topic == ResearchTopic.ADVANCED && job >= 2 && !done(job - 1)) return false;
             progress(job, topic.goal(job));
             set("order", order() | ((job + 1) << (Integer.bitCount(doneMask()) * 4)));
             set("done", doneMask() | (1 << job));

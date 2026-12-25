@@ -203,6 +203,7 @@ public final class TerminalEvents {
         ServerPlayer player = human(event.getEntity());
         if (player != null) ResearchCombat.interrupt(player, true);
         ServerPlayer killer = human(event.getSource().getEntity());
+        if (killer == null) killer = human(event.getEntity().getKillCredit());
         if (killer != null) ResearchCombat.killed(killer, event.getEntity(), event.getSource());
     }
 
