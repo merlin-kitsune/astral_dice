@@ -82,7 +82,7 @@ public class ListTargetSelectScreen extends Screen {
 
     private static final int NAME_HOLD_TICKS = 20;
     private static final int NAME_STEP_TICKS = 2;
-    private static final long DOUBLE_CLICK_MS = 300L;
+    private static final long DOUBLE_CLICK_MS = 500L;
 
     private static final int COLOR_ROW_HOVER = 0x66AAAAAA;
     private static final int COLOR_GRAY = 0xFFB0B0B0;
@@ -346,10 +346,12 @@ public class ListTargetSelectScreen extends Screen {
         int mx = (int) mouseX;
         int my = (int) mouseY;
         if (hover(mx, my, BACK_X, BACK_Y, BACK_W, BACK_H)) {
+            clearDoubleClick();
             this.onClose();
             return true;
         }
         if (hover(mx, my, SEARCH_X, SEARCH_Y, SEARCH_W, SEARCH_H)) {
+            clearDoubleClick();
             if (mx >= this.panelX + SEARCH_REFRESH_X) {
                 ModNetwork.sendToServer(new ModNetwork.ListTargetActionMessage(
                         this.token, ModNetwork.ListTargetActionMessage.ACTION_REFRESH));
@@ -361,10 +363,12 @@ public class ListTargetSelectScreen extends Screen {
             return true;
         }
         if (this.scrollBar != null && this.scrollBar.mouseClicked(mouseX, mouseY, button)) {
+            clearDoubleClick();
             blurSearch();
             return true;
         }
         if (hover(mx, my, CONFIRM_X, CONFIRM_Y, CONFIRM_W, CONFIRM_H)) {
+            clearDoubleClick();
             this.confirmPressed = true;
             this.confirmPressTicks = 6;
             confirmSelection();
@@ -376,12 +380,12 @@ public class ListTargetSelectScreen extends Screen {
                 break;
             }
             if (hover(mx, my, ROW_X, ROW_Y0 + row * ROW_H, ROW_RIGHT - ROW_X, ROW_H)) {
+                blurSearch();
                 UUID clicked = this.filtered.get(idx).id();
                 long now = Util.getMillis();
                 this.selectedPlayer = clicked;
                 if (clicked.equals(this.lastClickPlayer) && now - this.lastClickMillis <= DOUBLE_CLICK_MS) {
-                    this.lastClickPlayer = null;
-                    this.lastClickMillis = 0L;
+                    clearDoubleClick();
                     confirmSelection();
                 } else {
                     this.lastClickPlayer = clicked;
@@ -390,6 +394,7 @@ public class ListTargetSelectScreen extends Screen {
                 return true;
             }
         }
+        clearDoubleClick();
         blurSearch();
         return true;
     }
@@ -461,6 +466,11 @@ public class ListTargetSelectScreen extends Screen {
         ModNetwork.sendToServer(new ModNetwork.ListTargetConfirmMessage(this.token, this.selectedPlayer));
     }
 
+    private void clearDoubleClick() {
+        this.lastClickPlayer = null;
+        this.lastClickMillis = 0L;
+    }
+
     private void blurSearch() {
         if (this.searchBox != null) {
             this.searchBox.setFocused(false);
@@ -476,6 +486,7 @@ public class ListTargetSelectScreen extends Screen {
     }
 
     private void refreshFilter() {
+        clearDoubleClick();
         this.filteredQuery = this.searchBox == null ? "" : this.searchBox.getValue();
         String query = this.filteredQuery.trim().toLowerCase(Locale.ROOT);
         this.filtered.clear();
@@ -502,7 +513,11 @@ public class ListTargetSelectScreen extends Screen {
     }
 
     private void setScroll(int row) {
-        this.scroll = Math.max(0, Math.min(maxScroll(), row));
+        int clamped = Math.max(0, Math.min(maxScroll(), row));
+        if (clamped != this.scroll) {
+            clearDoubleClick();
+        }
+        this.scroll = clamped;
         if (this.scrollBar != null) {
             this.scrollBar.syncFromScreen(this.scroll, maxScroll());
         }
