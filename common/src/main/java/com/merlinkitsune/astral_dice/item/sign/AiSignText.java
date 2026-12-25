@@ -32,7 +32,7 @@ public final class AiSignText {
             case "deepseek" -> description.add(key + "_active", DeepseekSignItem.RANGE,
                     Outsourcing.advance(stack), Outsourcing.bonus(stack));
             case "claude" -> description.add(key + "_active", ClaudeSignItem.TARGET_RANGE,
-                    ClaudeSignItem.BAN_RADIUS, upgraded ? "0:45" : "0:30");
+                    ClaudeSignItem.BAN_RADIUS, upgraded ? "0:45" : "0:30", ClaudeSignItem.ALLY_PERMIT_RADIUS);
             case "gpt" -> description.add(key + "_active", GptSignItem.RANGE, DragonSkill.radius(stack));
             case "gemini" -> {
                 description.add(key + "_active");

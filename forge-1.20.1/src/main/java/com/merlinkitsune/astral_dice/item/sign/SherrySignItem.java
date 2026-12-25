@@ -48,6 +48,72 @@ public class SherrySignItem extends BaseSignItem {
     public static final int MAX_TRACKED_TARGETS = 256;
     /** 主动投掷范围(格) */
     public static final double THROW_RADIUS = 12.0D;
+
+    static {
+        com.merlinkitsune.starengine.target.TargetSelectionRegistry.register(
+                new com.merlinkitsune.starengine.target.TargetSelectionAction() {
+                    @Override
+                    public String id() {
+                        return com.merlinkitsune.astral_dice.target.GroundTargetActions.SHERRY_ACTION;
+                    }
+
+                    @Override
+                    public com.merlinkitsune.starengine.api.target.TargetType targetType() {
+                        return com.merlinkitsune.starengine.api.target.TargetType.ENEMY_OR_RIVAL;
+                    }
+
+                    @Override
+                    public double radius() {
+                        return AIM_MAX_DISTANCE;
+                    }
+
+                    @Override
+                    public void apply(net.minecraft.server.level.ServerPlayer player, LivingEntity target) {
+                        // 地面选点技能走 confirmGroundThrow，此处仅占位满足注册契约。
+                    }
+                });
+    }
+
+    @Override
+    protected String selectorActionId() {
+        return com.merlinkitsune.astral_dice.target.GroundTargetActions.SHERRY_ACTION;
+    }
+
+    /** 供客户端 3D 定位标与服务端共用：沿玩家视线解析 1–6 格内合法落点。 */
+    public static Vec3 resolveAimGround(LivingEntity caster) {
+        if (caster == null) return null;
+        return resolveAlongDirection(caster, caster.getLookAngle(), true);
+    }
+
+    /** 两段式地面选点确认（R2）：校验落点并投掷施法者周围 12 格内可见敌对目标。 */
+    public static boolean confirmGroundThrow(net.minecraft.server.level.ServerPlayer player, Vec3 requestedAim) {
+        if (player == null || requestedAim == null || player.level().isClientSide() || !isEquipped(player)) return false;
+        Level level = player.level();
+        Vec3 checked = groundBelow(level, player, requestedAim.x, requestedAim.z);
+        if (checked == null) {
+            sendSignActionBarColored(player, net.minecraft.ChatFormatting.RED, "msg.astral_dice.sherry_bad_ground");
+            return false;
+        }
+        double distXZ = Math.hypot(checked.x - player.getX(), checked.z - player.getZ());
+        if (distXZ > AIM_MAX_DISTANCE + 0.75D) {
+            sendSignActionBarColored(player, net.minecraft.ChatFormatting.RED, "msg.astral_dice.sherry_bad_ground");
+            return false;
+        }
+        List<LivingEntity> targets = findThrowTargets(player);
+        if (targets.isEmpty()) {
+            sendSignActionBarColored(player, net.minecraft.ChatFormatting.RED, "msg.astral_dice.sherry_no_target");
+            return false;
+        }
+        int thrown = castThrowTo(player, targets, checked);
+        if (thrown <= 0) {
+            sendSignActionBarColored(player, net.minecraft.ChatFormatting.RED, "msg.astral_dice.sherry_no_target");
+            return false;
+        }
+        recordActiveCooldown(player, SIGN_ID);
+        com.merlinkitsune.astral_dice.item.chip.CurrentCoreChipItem.onActiveSkillUsed(player);
+        sendSignActionBar(player, "msg.astral_dice.sherry_throw", thrown);
+        return true;
+    }
     /** 向内搜索落点的最小距离，单位为格。 */
     public static final double AIM_MIN_DISTANCE = 1.0D;
     /** 最大投掷距离，准星未命中地面时也使用此距离。 */
@@ -275,7 +341,11 @@ public class SherrySignItem extends BaseSignItem {
         // 面前 1–6 格内全部不可落 ⇒ 拒绝施放(零消耗)
         Vec3 aim = resolveThrowDestination(caster, targets);
         if (aim == null) return THROW_BAD_GROUND;
+        return castThrowTo(caster, targets, aim);
+    }
 
+    private static int castThrowTo(LivingEntity caster, List<LivingEntity> targets, Vec3 aim) {
+        Level level = caster.level();
         boolean maxed = getLayers(caster) >= THROW_BONUS_THRESHOLD;
         var trial = caster instanceof Player player ? TrialGoals.startThrow(player, maxed) : null;
         int bonus = maxed ? THROW_BONUS_DAMAGE : 0;

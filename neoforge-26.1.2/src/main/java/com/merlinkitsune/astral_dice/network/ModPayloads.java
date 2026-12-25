@@ -97,6 +97,11 @@ public class ModPayloads {
                 TargetSelectConfirmPayload::handle
         );
         registrar.playToServer(
+                TargetSelectGroundConfirmPayload.TYPE,
+                TargetSelectGroundConfirmPayload.STREAM_CODEC,
+                TargetSelectGroundConfirmPayload::handle
+        );
+        registrar.playToServer(
                 TargetSelectCancelPayload.TYPE,
                 TargetSelectCancelPayload.STREAM_CODEC,
                 TargetSelectCancelPayload::handle

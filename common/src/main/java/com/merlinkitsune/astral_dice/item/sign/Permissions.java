@@ -88,10 +88,12 @@ public final class Permissions {
     static void cast(LivingEntity p, LivingEntity anchor, ItemStack stack) {
         Cast cast = new Cast(p, true);
         int lifetime = ClaudeSignItem.banTicks(stack);
+        double maxRadius = Math.max(ClaudeSignItem.BAN_RADIUS, ClaudeSignItem.ALLY_PERMIT_RADIUS);
+        double banRadiusSq = (double) ClaudeSignItem.BAN_RADIUS * ClaudeSignItem.BAN_RADIUS;
         var targets = new LinkedHashSet<LivingEntity>();
         targets.add(anchor);
         targets.addAll(RadiusTargets.find(p.level(), LivingEntity.class, anchor.position(),
-                ClaudeSignItem.BAN_RADIUS, e -> e.isAlive() && !e.isSpectator()));
+                maxRadius, e -> e.isAlive() && !e.isSpectator()));
         for (LivingEntity target : targets) {
             if ((target instanceof ServerPlayer || PlayerLikeTargets.isPlayerLike(target)) && together(p, target)) {
                 if (AiEffect.cleanse(target)) cast.reward();
@@ -99,7 +101,8 @@ public final class Permissions {
                 if (AiEffect.PERMIT.has(target)) {
                     ChatNotices.sendToOther(p, target, "msg.astral_dice.claude_permit_received", p.getDisplayName());
                 }
-            } else if (AiTargetSignItem.hostile(p, target)) {
+            } else if (AiTargetSignItem.hostile(p, target)
+                    && (target == anchor || target.distanceToSqr(anchor) <= banRadiusSq)) {
                 boolean restricted = target instanceof Player || DiceKillLootHandler.isBoss(target);
                 if (restricted ? AiEffect.RESTRICT.grant(target, lifetime, 1, p)
                         : ClaudeBanEffect.applyBan(target, lifetime, p)) {

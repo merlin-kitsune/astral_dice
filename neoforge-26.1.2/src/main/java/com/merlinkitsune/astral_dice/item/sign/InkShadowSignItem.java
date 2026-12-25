@@ -146,13 +146,13 @@ public class InkShadowSignItem extends BaseSignItem {
                 : InteractionResult.FAIL;
     }
 
-    /** 准星命中方块的可替换邻格；命中液体/空气或超出射程 ⇒ null。 */
+    /** 小猎手 Option A（R2）：直接在玩家脚下放置传送门（不可替换时退到脚上 1 格）。 */
     public static BlockPos resolvePlacePos(Player player) {
-        HitResult hit = player.pick(PLACE_RANGE, 0.0F, false);
-        if (!(hit instanceof BlockHitResult blockHit) || hit.getType() != HitResult.Type.BLOCK) return null;
-        BlockPos pos = blockHit.getBlockPos().relative(blockHit.getDirection());
-        if (!player.level().getBlockState(pos).canBeReplaced()) return null;
-        return pos;
+        BlockPos feet = player.blockPosition();
+        if (player.level().getBlockState(feet).canBeReplaced()) return feet;
+        BlockPos above = feet.above();
+        if (player.level().getBlockState(above).canBeReplaced()) return above;
+        return null;
     }
 
     @Override

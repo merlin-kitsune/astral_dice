@@ -99,7 +99,111 @@ public final class TargetSelectionHighlighter {
                     .setOverlayState(States.OVERLAY_ON)
                     .createCompositeState(false));
 
+    private static final RenderType TRANSLUCENT_FX = RenderType.create(
+            "astral_dice_target_fx",
+            DefaultVertexFormat.NEW_ENTITY,
+            VertexFormat.Mode.QUADS,
+            1024,
+            false,
+            true,
+            RenderType.CompositeState.builder()
+                    .setShaderState(States.SHADER_ENTITY_TRANSLUCENT)
+                    .setTextureState(States.blankTexture(BLANK_TEXTURE))
+                    .setTransparencyState(States.TRANSPARENCY_TRANSLUCENT)
+                    .setDepthTestState(States.DEPTH_TEST_LEQUAL)
+                    .setWriteMaskState(States.WRITE_MASK_COLOR)
+                    .setCullState(States.CULL_NONE)
+                    .setLightmapState(States.LIGHTMAP_ON)
+                    .setOverlayState(States.OVERLAY_ON)
+                    .createCompositeState(false));
+
     private TargetSelectionHighlighter() {
+    }
+
+    private static float effectTimeSeconds() {
+        return (System.nanoTime() / 1_000_000_000.0F) % 1000.0F;
+    }
+
+    private static void emitActiveRangeFields(TargetRangeFieldGeometry.Vertex sink, Minecraft mc, Vec3 cam,
+                                              LivingEntity target, float timeSec) {
+        if (!TargetSelectionClient.isActive() || mc.player == null) return;
+        String action = TargetSelectionClient.currentActionId();
+        if (action == null || action.isEmpty()) return;
+
+        if ("claude_ban".equals(action)) {
+            Vec3 center = target != null ? target.position() : mc.player.position();
+            double ox = center.x - cam.x, oy = center.y - cam.y, oz = center.z - cam.z;
+            TargetRangeFieldGeometry.Vertex shifted = (x, y, z, r, g, b, a) ->
+                    sink.put((float) (x + ox), (float) (y + oy), (float) (z + oz), r, g, b, a);
+            double enemyR = com.merlinkitsune.astral_dice.item.sign.ClaudeSignItem.BAN_RADIUS;
+            double allyR = com.merlinkitsune.astral_dice.item.sign.ClaudeSignItem.ALLY_PERMIT_RADIUS;
+            TargetRangeFieldGeometry.emitPulsingField(shifted, 0.0D, enemyR, TargetSelectionClient.COLOR_HOSTILE, timeSec, true);
+            TargetRangeFieldGeometry.emitDividerRing(shifted, enemyR - 0.03D, enemyR + 0.05D, 0xFFFFFF, 0.90F);
+            TargetRangeFieldGeometry.emitPulsingField(shifted, enemyR + 0.05D, allyR, TargetSelectionClient.COLOR_FRIENDLY, timeSec, true);
+            return;
+        }
+        if ("lulu_healing_slime".equals(action)) {
+            Vec3 center = target != null ? target.position() : mc.player.position();
+            double ox = center.x - cam.x, oy = center.y - cam.y, oz = center.z - cam.z;
+            TargetRangeFieldGeometry.Vertex shifted = (x, y, z, r, g, b, a) ->
+                    sink.put((float) (x + ox), (float) (y + oy), (float) (z + oz), r, g, b, a);
+            TargetRangeFieldGeometry.emitPulsingField(shifted, 0.0D,
+                    com.merlinkitsune.astral_dice.component.AstralGameplayConstants.LULU_ACTIVE_RANGE,
+                    TargetSelectionClient.COLOR_HOSTILE, timeSec, true);
+            return;
+        }
+        if (com.merlinkitsune.astral_dice.target.GroundTargetActions.SHERRY_ACTION.equals(action)) {
+            Vec3 center = mc.player.position();
+            double ox = center.x - cam.x, oy = center.y - cam.y, oz = center.z - cam.z;
+            TargetRangeFieldGeometry.Vertex shifted = (x, y, z, r, g, b, a) ->
+                    sink.put((float) (x + ox), (float) (y + oy), (float) (z + oz), r, g, b, a);
+            TargetRangeFieldGeometry.emitPulsingField(shifted, 0.0D,
+                    com.merlinkitsune.astral_dice.item.sign.SherrySignItem.THROW_RADIUS,
+                    TargetSelectionClient.COLOR_HOSTILE, timeSec, true);
+            return;
+        }
+        if (com.merlinkitsune.astral_dice.target.GroundTargetActions.SYKES_ACTION.equals(action)) {
+            if (!TargetSelectionClient.isGroundValid()) return;
+            Vec3 center = TargetSelectionClient.groundMarkerPos();
+            if (center == null) return;
+            double ox = center.x - cam.x, oy = center.y - cam.y, oz = center.z - cam.z;
+            TargetRangeFieldGeometry.Vertex shifted = (x, y, z, r, g, b, a) ->
+                    sink.put((float) (x + ox), (float) (y + oy), (float) (z + oz), r, g, b, a);
+            TargetRangeFieldGeometry.emitPulsingField(shifted, 0.0D,
+                    com.merlinkitsune.astral_dice.entity.SykeTentacleEntity.ZONE_RADIUS,
+                    TargetSelectionClient.COLOR_HOSTILE, timeSec, true);
+            return;
+        }
+        if ("megas_orbital_bombardment".equals(action) && target != null) {
+            Vec3 center = target.position();
+            double ox = center.x - cam.x, oy = center.y - cam.y, oz = center.z - cam.z;
+            TargetRangeFieldGeometry.Vertex shifted = (x, y, z, r, g, b, a) ->
+                    sink.put((float) (x + ox), (float) (y + oy), (float) (z + oz), r, g, b, a);
+            TargetRangeFieldGeometry.emitPulsingField(shifted, 0.0D,
+                    com.merlinkitsune.astral_dice.combat.OrbitalBombardmentManager.RADIUS,
+                    TargetSelectionClient.COLOR_HOSTILE, timeSec, true);
+            return;
+        }
+        if ("gpt_breath".equals(action) && target != null) {
+            net.minecraft.world.item.ItemStack sign = com.merlinkitsune.astral_dice.item.sign.SignEquipCheck.findActiveSign(
+                    mc.player, com.merlinkitsune.astral_dice.item.ModItems.GPT_SIGN.get());
+            double r = com.merlinkitsune.astral_dice.item.sign.DragonSkill.radius(sign);
+            Vec3 center = target.position();
+            double ox = center.x - cam.x, oy = center.y - cam.y, oz = center.z - cam.z;
+            TargetRangeFieldGeometry.Vertex shifted = (x, y, z, cr, cg, cb, ca) ->
+                    sink.put((float) (x + ox), (float) (y + oy), (float) (z + oz), cr, cg, cb, ca);
+            TargetRangeFieldGeometry.emitPulsingField(shifted, 0.0D, r, TargetSelectionClient.COLOR_HOSTILE, timeSec, true);
+            return;
+        }
+        if ("directional_blast".equals(action) && target != null) {
+            Vec3 center = target.position();
+            double ox = center.x - cam.x, oy = center.y - cam.y, oz = center.z - cam.z;
+            TargetRangeFieldGeometry.Vertex shifted = (x, y, z, r, g, b, a) ->
+                    sink.put((float) (x + ox), (float) (y + oy), (float) (z + oz), r, g, b, a);
+            TargetRangeFieldGeometry.emitPulsingField(shifted, 0.0D,
+                    com.merlinkitsune.astral_dice.combat.DamageCardFxScheduler.BLAST_RADIUS,
+                    TargetSelectionClient.highlightColor(target), timeSec, true);
+        }
     }
 
     /**
@@ -120,10 +224,14 @@ public final class TargetSelectionHighlighter {
         }
 
         static final ShaderStateShard SHADER_ENTITY_SOLID = RENDERTYPE_ENTITY_SOLID_SHADER;
+        static final ShaderStateShard SHADER_ENTITY_TRANSLUCENT = RENDERTYPE_ENTITY_TRANSLUCENT_SHADER;
         static final TransparencyStateShard TRANSPARENCY_NONE = NO_TRANSPARENCY;
+        static final TransparencyStateShard TRANSPARENCY_TRANSLUCENT = TRANSLUCENT_TRANSPARENCY;
         static final DepthTestStateShard DEPTH_TEST_LEQUAL = LEQUAL_DEPTH_TEST;
         static final WriteMaskStateShard WRITE_MASK_COLOR_DEPTH = COLOR_DEPTH_WRITE;
+        static final WriteMaskStateShard WRITE_MASK_COLOR = COLOR_WRITE;
         static final CullStateShard CULL_BACK = CULL;
+        static final CullStateShard CULL_NONE = NO_CULL;
         static final LightmapStateShard LIGHTMAP_ON = LIGHTMAP;
         static final OverlayStateShard OVERLAY_ON = OVERLAY;
 
@@ -140,36 +248,64 @@ public final class TargetSelectionHighlighter {
         PoseStack poseStack = event.getPoseStack();
         if (poseStack == null) return;
 
+        boolean active = TargetSelectionClient.isActive();
         LivingEntity target = TargetSelectionClient.currentTarget();
         LivingEntity rejected = TargetSelectionClient.rejectedTarget();
         List<LivingEntity> nearby = TargetSelectionClient.nearbyTargets();
-        if (target == null && rejected == null && nearby.isEmpty()) {
+        if (!active && target == null && rejected == null && nearby.isEmpty()) {
             TargetOutlineCapture.clearIfIdle();
             return;
         }
 
-        poseStack.pushPose();
         Vec3 cam = event.getCamera().getPosition();
+        float timeSec = effectTimeSeconds();
+        MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
+
+        poseStack.pushPose();
         poseStack.translate(-cam.x, -cam.y, -cam.z);
         PoseStack.Pose pose = poseStack.last();
+        if (target != null || rejected != null || !nearby.isEmpty()) {
+            VertexConsumer consumer = buffers.getBuffer(PRISM);
+            if (target != null && isPresent(mc, target)) {
+                TargetBoxGeometry.emitSolidCore((x, y, z, r, g, b, a) -> putVertex(consumer, pose, x, y, z, r, g, b, a),
+                        borderBox(target, WIDTH_HIT), WIDTH_HIT, colorOf(target), timeSec, true);
+            }
+            if (rejected != null && rejected != target && isPresent(mc, rejected)) {
+                TargetBoxGeometry.emitSolidCore((x, y, z, r, g, b, a) -> putVertex(consumer, pose, x, y, z, r, g, b, a),
+                        borderBox(rejected, WIDTH_HIT_REJECTED), WIDTH_HIT_REJECTED, colorOf(rejected), timeSec, false);
+            }
+            for (LivingEntity other : nearby) {
+                if (other == target || other == rejected) continue;
+                if (!isPresent(mc, other)) continue;
+                TargetBoxGeometry.emitSolidCore((x, y, z, r, g, b, a) -> putVertex(consumer, pose, x, y, z, r, g, b, a),
+                        borderBox(other, WIDTH_NEARBY), WIDTH_NEARBY, colorOf(other), timeSec, false);
+            }
+            buffers.endBatch(PRISM);
+        }
+        poseStack.popPose();
 
-        MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
-        VertexConsumer consumer = buffers.getBuffer(PRISM);
-
+        VertexConsumer fx = buffers.getBuffer(TRANSLUCENT_FX);
+        PoseStack.Pose fxPose = poseStack.last();
+        TargetBoxGeometry.QuadVertex fxWorld = (x, y, z, r, g, b, a) ->
+                putVertex(fx, fxPose, (float) (x - cam.x), (float) (y - cam.y), (float) (z - cam.z), r, g, b, a);
         if (target != null && isPresent(mc, target)) {
-            emitPrismBorder(consumer, pose, borderBox(target, WIDTH_HIT), WIDTH_HIT, colorOf(target));
+            TargetBoxGeometry.emitGlowHalo(fxWorld, borderBox(target, WIDTH_HIT), WIDTH_HIT, colorOf(target), timeSec, true);
         }
         if (rejected != null && rejected != target && isPresent(mc, rejected)) {
-            emitPrismBorder(consumer, pose, borderBox(rejected, WIDTH_HIT_REJECTED), WIDTH_HIT_REJECTED, colorOf(rejected));
+            TargetBoxGeometry.emitGlowHalo(fxWorld, borderBox(rejected, WIDTH_HIT_REJECTED), WIDTH_HIT_REJECTED, colorOf(rejected), timeSec, false);
         }
         for (LivingEntity other : nearby) {
             if (other == target || other == rejected) continue;
             if (!isPresent(mc, other)) continue;
-            emitPrismBorder(consumer, pose, borderBox(other, WIDTH_NEARBY), WIDTH_NEARBY, colorOf(other));
+            TargetBoxGeometry.emitGlowHalo(fxWorld, borderBox(other, WIDTH_NEARBY), WIDTH_NEARBY, colorOf(other), timeSec, false);
         }
+        emitActiveRangeFields((x, y, z, r, g, b, a) -> putVertex(fx, fxPose, x, y, z, r, g, b, a), mc, cam, target, timeSec);
+        buffers.endBatch(TRANSLUCENT_FX);
 
-        buffers.endBatch(PRISM);
-        poseStack.popPose();
+        if (TargetSelectionClient.isGroundAiming() && TargetSelectionClient.groundMarkerPos() != null) {
+            TargetMarkerRenderer.render(poseStack, buffers, cam,
+                    TargetSelectionClient.groundMarkerPos(), TargetSelectionClient.groundMarkerTone());
+        }
     }
 
     /**
@@ -320,8 +456,13 @@ public final class TargetSelectionHighlighter {
     /** 顶点写入（1.20.1 的顶点 API 形态：显式 {@code endVertex()} 收尾） */
     private static void putVertex(VertexConsumer vc, PoseStack.Pose pose,
                                   float x, float y, float z, float r, float g, float b) {
+        putVertex(vc, pose, x, y, z, r, g, b, 1.0F);
+    }
+
+    private static void putVertex(VertexConsumer vc, PoseStack.Pose pose,
+                                  float x, float y, float z, float r, float g, float b, float a) {
         vc.vertex(pose.pose(), x, y, z)
-                .color(r, g, b, 1.0F)
+                .color(r, g, b, a)
                 .uv(0.0F, 0.0F)
                 .overlayCoords(OverlayTexture.NO_OVERLAY)
                 .uv2(LightTexture.FULL_BRIGHT)

@@ -10,7 +10,7 @@ import net.minecraft.world.item.ItemStack;
 
 public final class ClaudeSignItem extends AiTargetSignItem {
     public static final String SIGN_ID = "astral_dice:claude_sign", ACTION_ID = "claude_ban";
-    public static final int TARGET_RANGE = 16, BAN_RADIUS = 4, BAN_TICKS = 30 * 20;
+    public static final int TARGET_RANGE = 16, BAN_RADIUS = 4, ALLY_PERMIT_RADIUS = 8, BAN_TICKS = 30 * 20;
 
     public ClaudeSignItem(Properties properties) {
         super(properties, SIGN_ID, ACTION_ID, TARGET_RANGE, TargetType.LIVING, true);

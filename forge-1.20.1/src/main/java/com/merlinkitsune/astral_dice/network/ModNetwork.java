@@ -145,6 +145,10 @@ public final class ModNetwork {
                 TargetSelectEligibilityMessage::encode, TargetSelectEligibilityMessage::decode,
                 TargetSelectEligibilityMessage::handle,
                 java.util.Optional.of(net.minecraftforge.network.NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(id++, TargetSelectGroundConfirmMessage.class,
+                TargetSelectGroundConfirmMessage::encode, TargetSelectGroundConfirmMessage::decode,
+                TargetSelectGroundConfirmMessage::handle,
+                java.util.Optional.of(net.minecraftforge.network.NetworkDirection.PLAY_TO_SERVER));
     }
 
     // === 发送助手(对应 1.21 PacketDistributor 静态方法) ===
@@ -452,6 +456,59 @@ public final class ModNetwork {
                     com.merlinkitsune.astral_dice.client.TargetSelectionClient.start(
                             msg.token, msg.targetType, msg.radius, msg.durationTicks, msg.actionId, msg.allowSelf,
                             msg.holdToSelect));
+            ctx.get().setPacketHandled(true);
+        }
+    }
+
+    /** 客户端确认地面 3D 定位标选点（R2，C→S）。 */
+    public static class TargetSelectGroundConfirmMessage {
+        private final int token;
+        private final double x, y, z;
+        private final int blockX, blockY, blockZ, faceOrdinal;
+
+        public TargetSelectGroundConfirmMessage(int token, double x, double y, double z,
+                                                int blockX, int blockY, int blockZ, int faceOrdinal) {
+            this.token = token;
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.blockX = blockX;
+            this.blockY = blockY;
+            this.blockZ = blockZ;
+            this.faceOrdinal = faceOrdinal;
+        }
+
+        public static void encode(TargetSelectGroundConfirmMessage msg, FriendlyByteBuf buf) {
+            buf.writeVarInt(msg.token);
+            buf.writeDouble(msg.x);
+            buf.writeDouble(msg.y);
+            buf.writeDouble(msg.z);
+            buf.writeVarInt(msg.blockX);
+            buf.writeVarInt(msg.blockY);
+            buf.writeVarInt(msg.blockZ);
+            buf.writeByte(msg.faceOrdinal);
+        }
+
+        public static TargetSelectGroundConfirmMessage decode(FriendlyByteBuf buf) {
+            return new TargetSelectGroundConfirmMessage(
+                    buf.readVarInt(),
+                    buf.readDouble(), buf.readDouble(), buf.readDouble(),
+                    buf.readVarInt(), buf.readVarInt(), buf.readVarInt(),
+                    buf.readByte());
+        }
+
+        public static void handle(TargetSelectGroundConfirmMessage msg, Supplier<NetworkEvent.Context> ctx) {
+            ctx.get().enqueueWork(() -> {
+                ServerPlayer serverPlayer = ctx.get().getSender();
+                if (serverPlayer != null) {
+                    com.merlinkitsune.astral_dice.target.TargetSelectionManager.confirmGround(
+                            serverPlayer,
+                            msg.token,
+                            new net.minecraft.world.phys.Vec3(msg.x, msg.y, msg.z),
+                            new net.minecraft.core.BlockPos(msg.blockX, msg.blockY, msg.blockZ),
+                            net.minecraft.core.Direction.from3DDataValue(msg.faceOrdinal));
+                }
+            });
             ctx.get().setPacketHandled(true);
         }
     }

@@ -309,8 +309,10 @@ public final class TargetSelectionManager {
         // 2026-10-08 用户裁决引入小于配置值的声明半径（各牌初始射程 16 / 24 / 32），故此处不再
         // 取 max(配置, 会话半径)：会话半径即唯一判据 ⇒ 服务端确认与客户端 UX（准星射线 / 半径高亮）
         // 同源；高于配置默认值的有效射程也不会被配置默认值 16 拦下。
-        double maxDist = session.radius;
-        if (distSq > maxDist * maxDist) {
+        double maxDist = com.merlinkitsune.astral_dice.target.TargetRangeRules.usesVisualRangeFor(session.targetType, player, target)
+                ? com.merlinkitsune.astral_dice.target.TargetRangeRules.ALLY_VISUAL_RANGE
+                : session.radius;
+        if (!com.merlinkitsune.astral_dice.target.TargetRangeRules.withinRange(session.targetType, session.radius, player, target)) {
             LOGGER.warn("[Astral Dice][TargetSelection] confirm FAIL: target_too_far player={} token={} target={}({}) dist={} max={}",
                     player.getName().getString(), token, targetId, target.getName().getString(),
                     Math.sqrt(distSq), maxDist);
@@ -345,6 +347,47 @@ public final class TargetSelectionManager {
         // 立牌主动技能前置门控:由立牌登记的会话在**确认成功**后才恢复原流程剩余步骤
         // (风扇筹码发牌 + 立牌主动响应事件/默认提示);非立牌会话无记录 ⇒ 空操作。
         com.merlinkitsune.astral_dice.item.sign.BaseSignItem.resumeGatedActiveSkill(player, session.actionId);
+    }
+
+    /** 客户端确认地面 3D 定位标选点（R2）。 */
+    public static void confirmGround(ServerPlayer player, int token, net.minecraft.world.phys.Vec3 hitPos,
+                                     net.minecraft.core.BlockPos blockPos, net.minecraft.core.Direction face) {
+        Session session = SESSIONS.get(player.getUUID());
+        if (session == null || session.token != token) {
+            notifyActionBar(player, "msg.astral_dice.target_select.action_missing", ChatFormatting.RED);
+            return;
+        }
+        if (!session.holdToSelect && player.level().getGameTime() >= session.expireTick) {
+            SESSIONS.remove(player.getUUID());
+            SignSelectionGate.clear(player);
+            notifyActionBar(player, "msg.astral_dice.target_select.action_missing", ChatFormatting.RED);
+            return;
+        }
+        if (!com.merlinkitsune.astral_dice.target.GroundTargetActions.isGroundAction(session.actionId)) {
+            return;
+        }
+        if (session.requiresDice && !CurioSlotUtil.hasDiceEquipped(player)) {
+            cancel(player, "no_dice");
+            return;
+        }
+        boolean ok = switch (session.actionId) {
+            case com.merlinkitsune.astral_dice.target.GroundTargetActions.SOURI_ACTION ->
+                    com.merlinkitsune.astral_dice.item.sign.SouriSignItem.confirmGroundPlace(player, blockPos);
+            case com.merlinkitsune.astral_dice.target.GroundTargetActions.SHERRY_ACTION ->
+                    com.merlinkitsune.astral_dice.item.sign.SherrySignItem.confirmGroundThrow(player, hitPos);
+            case com.merlinkitsune.astral_dice.target.GroundTargetActions.SYKES_ACTION ->
+                    com.merlinkitsune.astral_dice.item.sign.SykesSignItem.confirmGroundSummon(player, blockPos);
+            default -> false;
+        };
+        if (ok) {
+            SESSIONS.remove(player.getUUID());
+            com.merlinkitsune.astral_dice.item.sign.BaseSignItem.resumeGatedActiveSkill(player, session.actionId);
+        } else {
+            // 服务端复核失败（如目标瞬间离开或方块变更）：结束会话并通知客户端退出，防止客户端卡死。
+            SESSIONS.remove(player.getUUID());
+            SignSelectionGate.clear(player);
+            PacketDistributor.sendToPlayer(player, new TargetSelectClosePayload(session.token));
+        }
     }
 
     /** 客户端取消（由 {@link TargetSelectCancelPayload} 调用；token 不匹配时忽略） */
@@ -489,10 +532,14 @@ public final class TargetSelectionManager {
         if (!usesServerEligibility(session) || player.connection == null
                 || !player.connection.hasChannel(com.merlinkitsune.astral_dice.network.TargetSelectEligibilityPayload.TYPE)) return;
         boolean includePlayers = syncsPlayerTargets(session);
-        int[] ids = RadiusTargets.find(player.level(), LivingEntity.class, player.position(), session.radius,
+        double searchRadius = com.merlinkitsune.astral_dice.target.TargetRangeRules.supportsAllyVisualRange(session.targetType)
+                ? Math.max(session.radius, com.merlinkitsune.astral_dice.target.TargetRangeRules.ALLY_VISUAL_RANGE)
+                : session.radius;
+        int[] ids = RadiusTargets.find(player.level(), LivingEntity.class, player.position(), searchRadius,
                 target -> (includePlayers || !(target instanceof Player))
                         && target.isAlive() && !target.isSpectator()
-                        && matchesTarget(session, player, target))
+                        && matchesTarget(session, player, target)
+                        && com.merlinkitsune.astral_dice.target.TargetRangeRules.withinRange(session.targetType, session.radius, player, target))
                 .stream().mapToInt(LivingEntity::getId).sorted().toArray();
         if (java.util.Arrays.equals(session.eligibleTargetIds, ids)) return;
         session.eligibleTargetIds = ids;

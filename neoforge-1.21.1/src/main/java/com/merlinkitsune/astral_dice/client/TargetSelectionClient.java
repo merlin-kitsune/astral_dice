@@ -100,6 +100,92 @@ public final class TargetSelectionClient {
      * ③ 打开界面（背包等）**不取消**会话（玩家仍握着牌）。
      */
     private static boolean holdToSelect;
+    // === R2 地面 3D 全息定位标状态 ===
+    private static boolean groundAiming;
+    private static Vec3 groundMarkerPos;
+    private static net.minecraft.core.BlockPos groundBlockPos;
+    private static net.minecraft.core.Direction groundFace = net.minecraft.core.Direction.UP;
+    private static boolean groundValid;
+
+    public static String currentActionId() {
+        return actionId;
+    }
+
+    public static double currentRadius() {
+        return radius;
+    }
+
+    public static boolean isGroundAiming() {
+        return isActive() && groundAiming;
+    }
+
+    public static Vec3 groundMarkerPos() {
+        return groundMarkerPos;
+    }
+
+    public static boolean isGroundValid() {
+        return groundValid;
+    }
+
+    public static com.merlinkitsune.astral_dice.target.GroundTargetActions.MarkerTone groundMarkerTone() {
+        if (!groundValid) return com.merlinkitsune.astral_dice.target.GroundTargetActions.MarkerTone.INVALID;
+        return com.merlinkitsune.astral_dice.target.GroundTargetActions.markerTone(actionId);
+    }
+
+    private static double raycastRange(Minecraft mc) {
+        if (com.merlinkitsune.astral_dice.target.TargetRangeRules.supportsAllyVisualRange(targetType)) {
+            double visual = mc.options == null ? 128.0D : mc.options.renderDistance().get() * 16.0D;
+            return Math.max(radius, Math.min(com.merlinkitsune.astral_dice.target.TargetRangeRules.ALLY_VISUAL_RANGE, visual));
+        }
+        return radius;
+    }
+
+    private static void updateGroundAim(LocalPlayer player) {
+        currentTarget = null;
+        rejectedTarget = null;
+        nearbyTargets.clear();
+        groundValid = false;
+        groundBlockPos = null;
+        groundFace = net.minecraft.core.Direction.UP;
+        groundMarkerPos = null;
+
+        if (com.merlinkitsune.astral_dice.target.GroundTargetActions.SHERRY_ACTION.equals(actionId)) {
+            Vec3 aim = com.merlinkitsune.astral_dice.item.sign.SherrySignItem.resolveAimGround(player);
+            if (aim != null) {
+                groundValid = true;
+                groundMarkerPos = aim;
+                groundBlockPos = net.minecraft.core.BlockPos.containing(aim);
+            } else {
+                HitResult fallback = player.pick(com.merlinkitsune.astral_dice.item.sign.SherrySignItem.AIM_MAX_DISTANCE, 1.0F, false);
+                groundMarkerPos = fallback.getLocation();
+                groundBlockPos = net.minecraft.core.BlockPos.containing(groundMarkerPos);
+            }
+            return;
+        }
+
+        double pickRange = com.merlinkitsune.astral_dice.target.GroundTargetActions.SYKES_ACTION.equals(actionId)
+                ? com.merlinkitsune.astral_dice.item.sign.SykesSignItem.PLACE_RANGE
+                : com.merlinkitsune.astral_dice.item.sign.SouriSignItem.PLACE_RANGE;
+        HitResult hit = player.pick(pickRange, 1.0F, false);
+        if (hit instanceof net.minecraft.world.phys.BlockHitResult blockHit && hit.getType() == HitResult.Type.BLOCK) {
+            net.minecraft.core.BlockPos pos = blockHit.getBlockPos().relative(blockHit.getDirection());
+            groundBlockPos = pos;
+            groundFace = blockHit.getDirection();
+            groundMarkerPos = new Vec3(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D);
+            boolean replaceable = player.level().getBlockState(pos).canBeReplaced();
+            if (com.merlinkitsune.astral_dice.target.GroundTargetActions.SYKES_ACTION.equals(actionId)) {
+                net.minecraft.core.BlockPos below = pos.below();
+                boolean sturdy = player.level().getBlockState(below).isFaceSturdy(player.level(), below, net.minecraft.core.Direction.UP);
+                double distSq = player.distanceToSqr(groundMarkerPos.x, pos.getY() + 0.5D, groundMarkerPos.z);
+                groundValid = replaceable && sturdy && distSq <= pickRange * pickRange;
+            } else {
+                groundValid = replaceable;
+            }
+        } else {
+            groundMarkerPos = player.getEyePosition(1.0F).add(player.getViewVector(1.0F).scale(Math.min(pickRange, 6.0D)));
+            groundBlockPos = net.minecraft.core.BlockPos.containing(groundMarkerPos);
+        }
+    }
 
     private TargetSelectionClient() {
     }
@@ -249,6 +335,11 @@ public final class TargetSelectionClient {
         holdToSelect = newHoldToSelect;
         expireTick = newHoldToSelect ? Long.MAX_VALUE : mc.level.getGameTime() + Math.max(1, durationTicks);
         actionId = newActionId;
+        groundAiming = com.merlinkitsune.astral_dice.target.GroundTargetActions.isGroundAction(newActionId);
+        groundMarkerPos = null;
+        groundBlockPos = null;
+        groundFace = net.minecraft.core.Direction.UP;
+        groundValid = false;
         allowSelf = newAllowSelf;
         active = true;
         currentTarget = null;
@@ -319,6 +410,20 @@ public final class TargetSelectionClient {
      */
     public static void confirmByPrimaryClick() {
         if (!isActive()) return;
+        if (groundAiming) {
+            if (!groundValid || groundMarkerPos == null || groundBlockPos == null) {
+                logPrompt("left", "invalid_ground");
+                showPrompt(Component.translatable("msg.astral_dice.target_select.ground.invalid").withStyle(ChatFormatting.RED));
+                return;
+            }
+            logPrompt("left", "confirm_ground");
+            PacketDistributor.sendToServer(new com.merlinkitsune.astral_dice.network.TargetSelectGroundConfirmPayload(
+                token, groundMarkerPos.x, groundMarkerPos.y, groundMarkerPos.z,
+                groundBlockPos.getX(), groundBlockPos.getY(), groundBlockPos.getZ(),
+                groundFace.get3DDataValue()));
+            deactivate();
+            return;
+        }
         if (currentTarget == null) {
             LOGGER.debug("[Astral Dice][TargetSelectionClient] confirm ignored: no valid target (token={})", token);
             logPrompt("left", "no_target");
@@ -422,6 +527,10 @@ public final class TargetSelectionClient {
         nearbyTargets.clear();
         allowSelf = false;
         holdToSelect = false;
+        groundAiming = false;
+        groundMarkerPos = null;
+        groundBlockPos = null;
+        groundValid = false;
         Minecraft mc = Minecraft.getInstance();
         if (mc.options != null) {
             mc.options.keyAttack.setDown(false);
@@ -475,7 +584,12 @@ public final class TargetSelectionClient {
     private static Component steadyPrompt() {
         String base = holdToSelect ? "msg.astral_dice.target_select.prompt.hold" : "msg.astral_dice.target_select.prompt";
         Component main;
-        if (currentTarget != null) {
+        if (groundAiming) {
+            main = Component.translatable(groundValid
+                            ? "msg.astral_dice.target_select.ground.valid"
+                            : "msg.astral_dice.target_select.ground.invalid")
+                    .withStyle(groundValid ? ChatFormatting.GREEN : ChatFormatting.RED);
+        } else if (currentTarget != null) {
             main = Component.translatable(base + ".valid")
                     .withStyle(ChatFormatting.GREEN);
         } else if (rejectedTarget != null) {
@@ -537,13 +651,18 @@ public final class TargetSelectionClient {
             nearbyTargets.clear();
             return;
         }
+        if (groundAiming) {
+            updateGroundAim(player);
+            return;
+        }
         if (!USE_SABLE) {
+            double maxDist = raycastRange(mc);
             Vec3 eye = player.getEyePosition(1.0F);
             Vec3 look = player.getViewVector(1.0F);
-            HitResult blockHit = player.pick(radius, 1.0F, false);
+            HitResult blockHit = player.pick(maxDist, 1.0F, false);
             Vec3 obstruction = blockHit.getType() == HitResult.Type.MISS ? null : blockHit.getLocation();
             updateAimedTarget(player, TargetSelectionGeometry.Ray.clipped(
-                    eye, look, radius, obstruction, player.getBoundingBox()), DeltaTracker.ONE, List.of());
+                    eye, look, maxDist, obstruction, player.getBoundingBox()), DeltaTracker.ONE, List.of());
         }
         updateNearbyTargets(player);
     }
@@ -553,7 +672,7 @@ public final class TargetSelectionClient {
     }
 
     static void updateSableRay(Minecraft mc, Camera camera, DeltaTracker deltaTracker) {
-        if (USE_SABLE && isActive() && mc.screen == null && mc.player != null) {
+        if (USE_SABLE && isActive() && !groundAiming && mc.screen == null && mc.player != null) {
             LocalPlayer player = mc.player;
             updateAimedTarget(player, TargetOutlineCapture.sableFrameRay(player, camera, deltaTracker),
                     deltaTracker, TargetOutlineCapture.renderedEntities());
@@ -562,7 +681,7 @@ public final class TargetSelectionClient {
 
     static TargetSelectionGeometry.Ray createSableRay(LocalPlayer player, Camera camera, DeltaTracker deltaTracker) {
         // Match GameRenderer's picking time. The local player keeps ticking during a freeze.
-        return TargetSelectionSable.ray(player, camera, deltaTracker.getGameTimeDeltaPartialTick(true), radius);
+        return TargetSelectionSable.ray(player, camera, deltaTracker.getGameTimeDeltaPartialTick(true), raycastRange(Minecraft.getInstance()));
     }
 
     private static void updateAimedTarget(LocalPlayer player, TargetSelectionGeometry.Ray ray,
@@ -641,21 +760,21 @@ public final class TargetSelectionClient {
     }
 
     private static boolean isWithinLogicalRange(LocalPlayer player, LivingEntity entity) {
-        // Use the same position-based range as the server when confirming a rendered hit.
-        return player.distanceToSqr(entity) <= radius * radius;
+        return com.merlinkitsune.astral_dice.target.TargetRangeRules.withinRange(targetType, radius, player, entity);
     }
 
     /** 半径内其它可选目标（渲染 1/128 细边）：按距离升序取最近 {@link #NEARBY_TARGET_LIMIT} 个 */
     private static void updateNearbyTargets(LocalPlayer player) {
         nearbyTargets.clear();
-        AABB search = player.getBoundingBox().inflate(radius);
+        double searchRadius = raycastRange(Minecraft.getInstance());
+        AABB search = player.getBoundingBox().inflate(searchRadius);
         List<LivingEntity> found = new ArrayList<>();
         for (Entity entity : player.level().getEntities(player, search)) {
             if (!(entity instanceof LivingEntity living) || living == player) continue;
             if (!living.isAlive() || living.isSpectator()) continue;
             // 与瞄准判定同源，放行「类玩家生物」（附属注册面，见 PlayerLikeTargets）
             if (!matchesTarget(player, living)) continue;
-            if (player.distanceToSqr(living) > radius * radius) continue;
+            if (!com.merlinkitsune.astral_dice.target.TargetRangeRules.withinRange(targetType, radius, player, living)) continue;
             found.add(living);
         }
         found.sort(Comparator.comparingDouble((LivingEntity living) -> player.distanceToSqr(living)));

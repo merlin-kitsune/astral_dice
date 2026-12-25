@@ -47,6 +47,55 @@ public class SykesSignItem extends BaseSignItem {
     /** 主动施放距离（格）。 */
     public static final int PLACE_RANGE = 12;
 
+    static {
+        com.merlinkitsune.starengine.target.TargetSelectionRegistry.register(
+                new com.merlinkitsune.starengine.target.TargetSelectionAction() {
+                    @Override
+                    public String id() {
+                        return com.merlinkitsune.astral_dice.target.GroundTargetActions.SYKES_ACTION;
+                    }
+
+                    @Override
+                    public com.merlinkitsune.starengine.api.target.TargetType targetType() {
+                        return com.merlinkitsune.starengine.api.target.TargetType.ENEMY_OR_RIVAL;
+                    }
+
+                    @Override
+                    public double radius() {
+                        return PLACE_RANGE;
+                    }
+
+                    @Override
+                    public void apply(net.minecraft.server.level.ServerPlayer player, LivingEntity target) {
+                        // 地面选点技能走 confirmGroundSummon，此处仅占位满足注册契约。
+                    }
+                });
+    }
+
+    @Override
+    protected String selectorActionId() {
+        return com.merlinkitsune.astral_dice.target.GroundTargetActions.SYKES_ACTION;
+    }
+
+    /** 两段式地面选点确认（R2）：校验并放置魔渊触须。 */
+    public static boolean confirmGroundSummon(net.minecraft.server.level.ServerPlayer player, BlockPos pos) {
+        if (player == null || pos == null || player.level().isClientSide() || !wearsSign(player)) return false;
+        ItemStack stack = SignEquipCheck.findActiveSign(player, ModItems.SYKES_SIGN.get());
+        if (stack.isEmpty() || !(stack.getItem() instanceof SykesSignItem sykes)) return false;
+        if (!canPlaceTentacle(player, pos)) {
+            sendSignActionBarColored(player, SignActionBar.DENY_COLOR, "msg.astral_dice.abyss_no_ground");
+            return false;
+        }
+        if (!sykes.placeTentacle(player, pos, stack)) {
+            sendSignActionBarColored(player, SignActionBar.DENY_COLOR, "msg.astral_dice.abyss_no_ground");
+            return false;
+        }
+        recordActiveCooldown(player, SIGN_ID);
+        com.merlinkitsune.astral_dice.item.chip.CurrentCoreChipItem.onActiveSkillUsed(player);
+        sendSignActionBar(player, "msg.astral_dice.abyss_summoned");
+        return true;
+    }
+
     public SykesSignItem(Properties properties) {
         super(properties);
     }

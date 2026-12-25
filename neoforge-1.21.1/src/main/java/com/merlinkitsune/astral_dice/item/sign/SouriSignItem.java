@@ -41,6 +41,64 @@ public class SouriSignItem extends BaseSignItem {
     /** 放置射程（格） */
     public static final double PLACE_RANGE = 8.0D;
 
+    static {
+        com.merlinkitsune.starengine.target.TargetSelectionRegistry.register(
+                new com.merlinkitsune.starengine.target.TargetSelectionAction() {
+                    @Override
+                    public String id() {
+                        return com.merlinkitsune.astral_dice.target.GroundTargetActions.SOURI_ACTION;
+                    }
+
+                    @Override
+                    public com.merlinkitsune.starengine.api.target.TargetType targetType() {
+                        return com.merlinkitsune.starengine.api.target.TargetType.LIVING;
+                    }
+
+                    @Override
+                    public double radius() {
+                        return PLACE_RANGE;
+                    }
+
+                    @Override
+                    public void apply(net.minecraft.server.level.ServerPlayer player, LivingEntity target) {
+                        // 地面选点技能走 confirmGroundPlace，此处仅占位满足注册契约。
+                    }
+                });
+    }
+
+    @Override
+    protected String selectorActionId() {
+        return com.merlinkitsune.astral_dice.target.GroundTargetActions.SOURI_ACTION;
+    }
+
+    /** 两段式地面选点确认（R2）：校验并放置葫芦饮/仙酿。 */
+    public static boolean confirmGroundPlace(net.minecraft.server.level.ServerPlayer player, BlockPos target) {
+        if (player == null || target == null || player.level().isClientSide() || !isEquipped(player)) return false;
+        Level level = player.level();
+        if (!level.isLoaded(target) || !level.getBlockState(target).canBeReplaced()) {
+            sendSignActionBarColored(player, SignActionBar.DENY_COLOR, "msg.astral_dice.souri_no_ground");
+            return false;
+        }
+        double distSq = player.distanceToSqr(target.getX() + 0.5D, target.getY() + 0.5D, target.getZ() + 0.5D);
+        if (distSq > PLACE_RANGE * PLACE_RANGE + 1.0D) {
+            sendSignActionBarColored(player, SignActionBar.DENY_COLOR, "msg.astral_dice.souri_no_ground");
+            return false;
+        }
+        boolean dragon = hasDragon(player);
+        SouriDrinkEntity drink = new SouriDrinkEntity(level, player.getUUID(),
+                dragon ? SouriDrinkEntity.Variant.BREW : SouriDrinkEntity.Variant.GOURD);
+        drink.setPos(target.getX() + 0.5D, target.getY() + 0.25D, target.getZ() + 0.5D);
+        Attempt.begin(player, "carp").forTicks(2);
+        level.addFreshEntity(drink);
+        CounterStateManager.grant(player, 1);
+        recordActiveCooldown(player, SIGN_ID);
+        com.merlinkitsune.astral_dice.item.chip.CurrentCoreChipItem.onActiveSkillUsed(player);
+        sendSignActionBar(player, dragon
+                ? "msg.astral_dice.souri_place_brew"
+                : "msg.astral_dice.souri_place_gourd");
+        return true;
+    }
+
     public SouriSignItem(Properties properties) {
         super(properties);
     }
