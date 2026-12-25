@@ -12,6 +12,8 @@
 - Migrated 61 non-transient ActionBar notices to prefixed chat messages and added 28 recipient chat notifications for transfers, card gifts, friendly sign skills, friendly effect cards, and team chips.
 - Shortened Gemini Sign's Twin Stars active cooldown from 3:00 to 2:00 and rewrote its skill descriptions; moved all 4 AI signs' Token notes to the Shift upgrade page with matching pink styling and improved all 4 locales of Token and Token Wallet panel texts.
 - Removed 45 unreferenced legacy loot tables (13 entity tables and 2 unused chest tables per loader) across all 3 loaders to prevent third-party loot resolver warnings; synced all 4 design spreadsheets and the tier list workbook to `2.0.0-pre.5`.
+- Added Jasmine Sign Awakening (permanent hidden Luck I while equipped without overwriting stronger or longer external Luck potions, Movement Charge walking threshold halved to 250 m, and active skill granting 2:00 Resistance I and Fire Resistance I), updated Jasmine LV5 (ATK +3 while active, DEF +3 at full Movement Charge stacks), and synced passive ATK/DEF/speed/max-health bonuses for all 20 passive-stat signs into the top stat bar (including client sync fixes for Sykes and Inkshadow); updated the sign spreadsheet and tier list.
+- Added terminal research advancements `First Clearance` and `Full Archive` (with retroactive grant on login) and Jasmine Awakening's dedicated challenge `Full-Power Sweep`, and generalized `One Step Further` to any eligible LV6 sign; fixed NeoForge 1.21.1 and 26.1.2 failing to record actual health loss on non-player targets so combat advancements settle properly; synced all 4 locales of Mimi's Design Draft to 454 entries / 908 pages.
 
 ## 2.0.0-pre.4
 
