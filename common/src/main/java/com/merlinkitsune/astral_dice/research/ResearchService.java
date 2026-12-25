@@ -63,7 +63,7 @@ public final class ResearchService implements ResearchAccess {
     static Map<String, Integer> requirements(ResearchTopic t, int index) {
         if (index == 0) return Map.of();
         return switch (t) {
-            case STARLIGHT -> index == 1 ? Map.of("sales", 4, "buys", 4, "earned", 16, "spent", 16)
+            case STARLIGHT -> index == 1 ? Map.of("trades", ResearchTrade.TRADES_PER_VENDOR)
                     : Map.of("chests", ResearchTrade.CHEST_GOAL, "ores", ResearchTrade.ORE_GOAL);
             case HEALING -> index == 1 ? Map.of("plots", ResearchFarm.CROP_GOAL)
                     : Map.of("births", ResearchFarm.BIRTHS_PER_SPECIES);
@@ -108,7 +108,7 @@ public final class ResearchService implements ResearchAccess {
         if (p != null) view.details(player, p);
         var details = new LinkedHashMap<String, Integer>();
         List<String> keys = switch (t) {
-            case STARLIGHT -> List.of("sales", "buys", "earned", "spent", "chests", "pendingChests", "gold", "diamond", "redstone");
+            case STARLIGHT -> List.of("trades", "chests", "pendingChests", "gold", "diamond", "redstone");
             case HEALING -> List.of("crop1", "crop2", "crop3", "crop4", "species");
             case MARK -> List.of("types", "elites", "dimensionElites", "totalElites", "qualifiedDimensions");
             case CHARGE -> List.of("surge");

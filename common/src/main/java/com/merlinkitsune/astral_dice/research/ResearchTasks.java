@@ -24,6 +24,8 @@ public final class ResearchTasks {
         checkLicenses(player);
         Project healing = active(player, ResearchTopic.HEALING);
         if (healing != null) ResearchFarm.reconcileLegacy(healing);
+        Project starlight = active(player, ResearchTopic.STARLIGHT);
+        if (starlight != null) ResearchTrade.reconcileLegacy(starlight);
         Project advanced = active(player, ADVANCED);
         if (advanced != null && !advanced.done(2) && advanced.progress(2) >= ADVANCED.goal(2)) {
             advanced.set("progress2", 0);

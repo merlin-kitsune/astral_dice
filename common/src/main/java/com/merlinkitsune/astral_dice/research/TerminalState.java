@@ -86,15 +86,12 @@ public final class TerminalState extends SimpleContainerData {
     void details(ServerPlayer player, Project p) {
         switch (p.topic()) {
             case STARLIGHT -> {
-                set(DETAIL, ResearchTrade.lastVendor(p, "sales"));
-                set(DETAIL + 1, ResearchTrade.lastVendor(p, "buys"));
-                set(DETAIL + 2, ResearchTrade.lastVendor(p, "in"));
-                set(DETAIL + 3, ResearchTrade.lastVendor(p, "out"));
-                set(DETAIL + 4, p.value("chestCount"));
-                set(DETAIL + 5, ResearchTrade.pendingChestCount(p));
-                set(DETAIL + 6, p.value("oreGold"));
-                set(DETAIL + 7, p.value("oreDiamond"));
-                set(DETAIL + 8, p.value("oreRedstone"));
+                set(DETAIL, ResearchTrade.lastVendorTrades(p));
+                set(DETAIL + 1, p.value("chestCount"));
+                set(DETAIL + 2, ResearchTrade.pendingChestCount(p));
+                set(DETAIL + 3, p.value("oreGold"));
+                set(DETAIL + 4, p.value("oreDiamond"));
+                set(DETAIL + 5, p.value("oreRedstone"));
             }
             case HEALING -> {
                 int[] crops = ResearchFarm.topCropCounts(p);

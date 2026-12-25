@@ -81,17 +81,31 @@ public final class TerminalTest {
         Project p = start(STARLIGHT);
         for (int trader = 0; trader < 5; trader++) {
             String id = "vendor" + trader;
-            for (int i = 0; i < 3; i++) {
-                ResearchTrade.sale(p, id, "d", 0, 0, 5, 0);
-                ResearchTrade.sale(p, id, "d", 0, 0, 0, 6);
+            for (int i = 0; i < 4; i++) {
+                check(ResearchTrade.sale(p, id, "d", 0, 0), "trade " + i);
             }
-            ResearchTrade.sale(p, id, "d", 0, 0, 0, 1);
-            check(p.progress(1) == trader, "six trades are insufficient");
-            ResearchTrade.sale(p, id, "d", 0, 0, 1, 0);
-            ResearchTrade.sale(p, id, "d", 0, 0, 20, 0);
+            check(p.progress(1) == trader && ResearchTrade.lastVendorTrades(p) == 4, "four trades are insufficient");
+            check(ResearchTrade.sale(p, id, "d", 0, 0), "fifth trade completes vendor");
             check(p.progress(1) == trader + 1, "five separate vendors");
+            check(!ResearchTrade.sale(p, id, "d", 0, 0), "completed vendor does not double-count");
         }
         check(p.done(1), "five separate vendors");
+        // Legacy vendor migration: sales + buys summed into trades.
+        Project legacyVendor = start(STARLIGHT);
+        CompoundTag vendors = new CompoundTag();
+        CompoundTag vA = new CompoundTag();
+        vA.putInt("sales", 3);
+        vA.putInt("buys", 2);
+        vendors.put("legacyA", vA);
+        CompoundTag vB = new CompoundTag();
+        vB.putInt("sales", 2);
+        vB.putInt("buys", 1);
+        vendors.put("legacyB", vB);
+        legacyVendor.tag().put("vendors", vendors);
+        ResearchTrade.reconcileLegacy(legacyVendor);
+        check(legacyVendor.progress(1) == 1 && !legacyVendor.done(1), "legacy vendor A auto-passed at 5 combined trades");
+        check(ResearchTrade.sale(legacyVendor, "legacyB", "d", 0, 0) && ResearchTrade.lastVendorTrades(legacyVendor) == 4, "legacy vendor B at 4");
+        check(ResearchTrade.sale(legacyVendor, "legacyB", "d", 0, 0) && legacyVendor.progress(1) == 2, "legacy vendor B completed at 5");
         check(!ResearchTrade.lootChestCollected(p, "c1"), "cannot collect unknown chest");
         check(ResearchTrade.lootChestFound(p, "c1"), "pending chest 1");
         check(ResearchTrade.pendingChestCount(p) == 1 && p.value("chestCount") == 0, "pending not counted yet");
@@ -409,6 +423,8 @@ public final class TerminalTest {
                 check(task.titleKey().equals(key + "name") && task.kindKey().equals(key + "kind")
                         && task.replyKey().equals(key + "reply"), "localization");
                 if (index == 0) check(task.requirements().isEmpty(), "bill is listed separately");
+                if (topic == STARLIGHT && index == 1)
+                    check(task.goal() == 5 && task.requirements().equals(Map.of("trades", 5)), "trade");
                 if (topic == STARLIGHT && index == 2)
                     check(task.requirements().get("chests") == 3 && task.requirements().get("ores") == 128, "treasure");
                 if (topic == HEALING && index == 1)

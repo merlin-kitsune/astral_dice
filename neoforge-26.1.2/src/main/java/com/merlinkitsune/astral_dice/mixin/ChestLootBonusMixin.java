@@ -19,6 +19,7 @@ abstract class ChestLootBonusMixin {
                             + "Lit/unimi/dsi/fastutil/objects/ObjectArrayList;"), index = 1)
     private ObjectArrayList<ItemStack> astralDice$appendChestBonus(Identifier id, ObjectArrayList<ItemStack> items, LootContext context) {
         LootInjectionHandler.appendChestBonus((LootTable) (Object) this, id, context, items::add);
+        LootInjectionHandler.afterChestLootRoll((LootTable) (Object) this, id, context, items);
         return items;
     }
 }

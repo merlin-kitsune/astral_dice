@@ -14,8 +14,8 @@ import com.merlinkitsune.astral_dice.research.TerminalSession;
 import com.merlinkitsune.starengine.event.SignActiveTriggeredEvent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.RandomizableContainer;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.vehicle.ContainerEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -75,7 +75,7 @@ public final class TerminalEvents {
         ServerPlayer player = human(event.getEntity());
         if (player == null || player.isSpectator()) return;
         BlockEntity be = level.getBlockEntity(event.getPos());
-        if (!(be instanceof RandomizableContainer)) return;
+        if (be == null) return;
         if (player.isSecondaryUseActive() && LootrCompat.isLootrContainer(be)) return;
         // A click only queues a candidate. The actual open menu must prove which inventory it contains.
         var other = ChestPartners.other(level, event.getPos());
@@ -89,7 +89,8 @@ public final class TerminalEvents {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
         ServerPlayer player = human(event.getEntity());
         if (player == null || player.isSpectator()) return;
-        if (event.getTarget() instanceof ContainerEntity) {
+        if (event.getTarget() instanceof ContainerEntity || event.getTarget() instanceof Container
+                || LootrCompat.isLootrContainer(event.getTarget())) {
             if (player.isSecondaryUseActive() && LootrCompat.isLootrContainer(event.getTarget())) return;
             ResearchTrade.reopenPendingChest(player, ResearchTrade.entityKey(level, event.getTarget()), null);
         }

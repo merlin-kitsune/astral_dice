@@ -1,14 +1,19 @@
 package com.merlinkitsune.astral_dice.research;
 
+import com.merlinkitsune.astral_dice.compat.LootrCompat;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
 import net.minecraft.world.effect.MobEffectInstance;
-import net.minecraft.world.item.enchantment.EnchantmentHelper;
-import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.vehicle.ContainerEntity;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.core.registries.Registries;
+import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.common.Tags;
 
 final class ResearchPlatform {
@@ -43,10 +48,17 @@ final class ResearchPlatform {
         return -1;
     }
 
-    static boolean hasSilkTouch(ServerPlayer player) {
-        var silkTouch = player.level().registryAccess().lookupOrThrow(Registries.ENCHANTMENT)
-                .get(Enchantments.SILK_TOUCH).orElse(null);
-        return silkTouch != null && EnchantmentHelper.getItemEnchantmentLevel(silkTouch, player.getMainHandItem()) > 0;
+    static boolean isItemContainerBlock(ServerLevel level, BlockPos pos, BlockEntity be) {
+        return be != null && !be.isRemoved()
+                && (be instanceof Container || LootrCompat.isLootrContainer(be)
+                || level.getCapability(Capabilities.ItemHandler.BLOCK, pos, null) != null);
+    }
+
+    static boolean isItemContainerEntity(Entity entity) {
+        return entity != null && !entity.isRemoved()
+                && (entity instanceof Container || entity instanceof ContainerEntity
+                || LootrCompat.isLootrContainer(entity)
+                || entity.getCapability(Capabilities.ItemHandler.ENTITY) != null);
     }
 
     static boolean canHarvest(ServerPlayer player, BlockState state) {

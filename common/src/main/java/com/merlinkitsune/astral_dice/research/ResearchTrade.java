@@ -1,6 +1,7 @@
 package com.merlinkitsune.astral_dice.research;
 
 import com.merlinkitsune.astral_dice.compat.LootrCompat;
+import com.merlinkitsune.astral_dice.network.ActionBars;
 import com.merlinkitsune.astral_dice.research.ResearchJournal.Project;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -11,14 +12,15 @@ import net.minecraft.world.CompoundContainer;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ChestMenu;
-import net.minecraft.world.inventory.ShulkerBoxMenu;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.Map;
 import java.util.UUID;
@@ -30,6 +32,7 @@ import static com.merlinkitsune.astral_dice.research.ResearchNbt.text;
 import static com.merlinkitsune.astral_dice.research.ResearchTopic.STARLIGHT;
 
 public final class ResearchTrade {
+    static final int TRADES_PER_VENDOR = 5;
     static final int CHEST_GOAL = 3, ORE_GOAL = 128;
     static final int ORE_GOLD = 0, ORE_DIAMOND = 1, ORE_REDSTONE = 2;
     private static final String[] ORE_KEYS = {"oreGold", "oreDiamond", "oreRedstone"};
@@ -64,48 +67,67 @@ public final class ResearchTrade {
     private ResearchTrade() {}
 
     public static void traded(ServerPlayer player, LivingEntity villager, MerchantOffer offer) {
+        if (offer == null || offer.getResult().isEmpty()) return;
         Project p = ResearchTasks.active(player, STARLIGHT);
         if (p == null || p.done(1)) return;
         BlockPos pos = villager.blockPosition();
-        sale(p, villager.getUUID().toString(), ResearchPlatform.dimension((ServerLevel) villager.level()),
-                pos.getX(), pos.getZ(), emeralds(offer.getResult()),
-                emeralds(offer.getCostA()) + emeralds(offer.getCostB()));
+        boolean progressed = sale(p, villager.getUUID().toString(),
+                ResearchPlatform.dimension((ServerLevel) villager.level()), pos.getX(), pos.getZ());
+        if (progressed && !p.done(1)) {
+            ActionBars.notice(player, "terminal.astral_dice.trade_progress",
+                    lastVendorTrades(p), TRADES_PER_VENDOR, p.progress(1));
+        }
     }
 
-    private static int emeralds(ItemStack stack) {
-        return stack.is(Items.EMERALD) ? stack.getCount() : 0;
-    }
-
-    static void sale(Project p, String id, String dimension, int x, int z, int earned, int spent) {
+    static boolean sale(Project p, String id, String dimension, int x, int z) {
         p.tag().putString("lastVendor", id);
         p.tag().putString("lastDimension", dimension);
         p.set("lastX", x);
         p.set("lastZ", z);
-        if (!p.done(1)) recordVendor(p, id, earned, spent);
+        return !p.done(1) && recordVendor(p, id);
     }
 
-    private static void recordVendor(Project p, String id, int earned, int spent) {
+    private static boolean recordVendor(Project p, String id) {
         CompoundTag vendor = child(child(p.tag(), "vendors"), id);
-        if (vendor.contains("passed")) return;
-        if (earned > 0) {
-            vendor.putInt("sales", Math.min(4, number(vendor, "sales") + 1));
-            vendor.putInt("in", Math.min(16, number(vendor, "in") + earned));
-        }
-        if (spent > 0) {
-            vendor.putInt("buys", Math.min(4, number(vendor, "buys") + 1));
-            vendor.putInt("out", Math.min(16, number(vendor, "out") + spent));
-        }
-        if (number(vendor, "sales") == 4 && number(vendor, "buys") == 4
-                && number(vendor, "in") == 16 && number(vendor, "out") == 16) {
+        if (vendor.contains("passed")) return false;
+        int trades = number(vendor, "trades");
+        if (trades == 0) trades = number(vendor, "sales") + number(vendor, "buys");
+        trades = Math.min(TRADES_PER_VENDOR, trades + 1);
+        vendor.putInt("trades", trades);
+        if (trades >= TRADES_PER_VENDOR) {
             vendor.putBoolean("passed", true);
             if (p.increment(1)) p.tag().remove("vendors");
         }
+        return true;
     }
 
-    public static int lastVendor(Project p, String key) {
+    public static int lastVendorTrades(Project p) {
         if (p.tag().get("vendors") instanceof CompoundTag vendors
-                && vendors.get(text(p.tag(), "lastVendor")) instanceof CompoundTag last) return number(last, key);
+                && vendors.get(text(p.tag(), "lastVendor")) instanceof CompoundTag last) {
+            int trades = number(last, "trades");
+            if (trades == 0) trades = number(last, "sales") + number(last, "buys");
+            return Math.min(TRADES_PER_VENDOR, trades);
+        }
         return 0;
+    }
+
+    static void reconcileLegacy(Project p) {
+        if (p == null || p.done(1)) return;
+        if (!(p.tag().get("vendors") instanceof CompoundTag vendors)) return;
+        for (String key : ResearchNbt.keys(vendors)) {
+            if (!(vendors.get(key) instanceof CompoundTag vendor) || vendor.contains("passed")) continue;
+            if (number(vendor, "trades") != 0) continue;
+            int legacy = Math.min(TRADES_PER_VENDOR, number(vendor, "sales") + number(vendor, "buys"));
+            if (legacy <= 0) continue;
+            vendor.putInt("trades", legacy);
+            if (legacy >= TRADES_PER_VENDOR) {
+                vendor.putBoolean("passed", true);
+                if (p.increment(1)) {
+                    p.tag().remove("vendors");
+                    return;
+                }
+            }
+        }
     }
 
     public static boolean isAstralItem(ItemStack stack) {
@@ -151,13 +173,36 @@ public final class ResearchTrade {
 
     public static void lootChestGenerated(ServerPlayer player, String key, Container source) {
         if (source == null || player.isSpectator() || key == null
-                || !(player.level() instanceof ServerLevel level) || nativeSource(level, source, key) == null) return;
+                || !(player.level() instanceof ServerLevel level) || resolveOrigin(level, source, key) == null) return;
         Project p = ResearchTasks.active(player, STARLIGHT);
         if (p == null || !lootChestFound(p, key)) return;
         var candidate = new Candidate(key, new java.lang.ref.WeakReference<>(source));
         // A gift can populate a container after its open event.
         if (!bindNative(player, player.containerMenu, candidate))
             CANDIDATES.offer(player.getUUID(), player.level().getGameTime(), candidate);
+    }
+
+    public static void lootChestRolledAtOrigin(ServerPlayer player, ServerLevel level, Vec3 origin) {
+        if (player == null || level == null || origin == null || player.isSpectator()) return;
+        Project p = ResearchTasks.active(player, STARLIGHT);
+        if (p == null || p.done(2) || chestsDone(p)) return;
+        BlockPos pos = BlockPos.containing(origin);
+        String key = null;
+        if (level.hasChunkAt(pos) && ResearchPlatform.isItemContainerBlock(level, pos, level.getBlockEntity(pos))) {
+            key = blockKey(level, pos);
+        } else {
+            AABB box = new AABB(origin.x - 1.0, origin.y - 1.0, origin.z - 1.0,
+                    origin.x + 1.0, origin.y + 1.0, origin.z + 1.0);
+            for (Entity entity : level.getEntities(player, box, ResearchPlatform::isItemContainerEntity)) {
+                key = entityKey(level, entity);
+                break;
+            }
+        }
+        if (key == null || !lootChestFound(p, key)) return;
+        var candidate = new Candidate(key, null);
+        if (!bindNative(player, player.containerMenu, candidate)) {
+            CANDIDATES.offer(player.getUUID(), level.getGameTime(), candidate);
+        }
     }
 
     static boolean lootChestFound(Project p, String key) {
@@ -204,7 +249,7 @@ public final class ResearchTrade {
         void clear(UUID id) { windows.remove(id); }
     }
 
-    private record OpenChest(Container inventory, String dimension, Container source) {}
+    private record OpenChest(Container inventory, String dimension, Object origin) {}
 
     // The viewing player can be in a different dimension from a remote storage menu.
     // A moved, unloaded or detached source does not prove collection at its previous coordinates.
@@ -222,19 +267,35 @@ public final class ResearchTrade {
         return viewer.getServer() == origin.getServer() ? containerKey(origin, source) : null;
     }
 
+    static String originKey(ServerLevel viewer, Object source) {
+        if (source instanceof Container container) return addonKey(viewer, container);
+        if (source instanceof BlockEntity block) {
+            if (block.isRemoved() || !(block.getLevel() instanceof ServerLevel level)
+                    || !level.hasChunkAt(block.getBlockPos()) || level.getBlockEntity(block.getBlockPos()) != block) return null;
+            return viewer.getServer() == level.getServer() ? blockKey(level, block.getBlockPos()) : null;
+        }
+        if (source instanceof Entity entity) {
+            if (entity.isRemoved() || !(entity.level() instanceof ServerLevel level)
+                    || level.getEntity(entity.getUUID()) != entity) return null;
+            return viewer.getServer() == level.getServer() ? entityKey(level, entity) : null;
+        }
+        return null;
+    }
+
     // Vanilla opens the actual inventory. Lootr opens a per-player view instead.
-    // Resolve the view to a loaded backing container once and retain that exact instance.
-    private static Container nativeSource(ServerLevel level, Container view, String key) {
-        if (view instanceof BlockEntity || view instanceof Entity)
-            return key.equals(addonKey(level, view)) ? view : null;
+    // Modded menus may wrap an IItemHandler/ResourceHandler with a non-Container BlockEntity or Entity.
+    private static Object resolveOrigin(ServerLevel level, Container view, String key) {
+        if (view instanceof BlockEntity || view instanceof Entity) {
+            return key.equals(originKey(level, view)) ? view : null;
+        }
         String prefix = ResearchPlatform.dimension(level) + "/";
         if (!key.startsWith(prefix)) return null;
         String location = key.substring(prefix.length());
-        Container source;
         try {
             var pos = BlockPos.of(Long.parseLong(location));
-            if (!level.hasChunkAt(pos) || !(level.getBlockEntity(pos) instanceof Container block)) return null;
-            source = block;
+            if (!level.hasChunkAt(pos)) return null;
+            BlockEntity be = level.getBlockEntity(pos);
+            return ResearchPlatform.isItemContainerBlock(level, pos, be) ? be : null;
         } catch (NumberFormatException notABlock) {
             UUID id;
             try {
@@ -242,10 +303,9 @@ public final class ResearchTrade {
             } catch (IllegalArgumentException invalid) {
                 return null;
             }
-            if (!(level.getEntity(id) instanceof Container entity)) return null;
-            source = entity;
+            Entity entity = level.getEntity(id);
+            return ResearchPlatform.isItemContainerEntity(entity) ? entity : null;
         }
-        return key.equals(addonKey(level, source)) ? source : null;
     }
 
     private static final OpenLoot<AbstractContainerMenu, OpenChest> WINDOWS = new OpenLoot<>();
@@ -255,25 +315,49 @@ public final class ResearchTrade {
             bindNative(player, menu, candidate);
     }
 
+    private static boolean hasExternalSlots(AbstractContainerMenu menu, Player player) {
+        for (var slot : menu.slots) {
+            if (slot.container != player.getInventory()) return true;
+        }
+        return false;
+    }
+
+    private static boolean hasAstralLootInMenu(AbstractContainerMenu menu, Player player) {
+        for (var slot : menu.slots) {
+            if (slot.container != player.getInventory() && isAstralItem(slot.getItem())) return true;
+        }
+        return false;
+    }
+
     private static boolean bindNative(ServerPlayer player, AbstractContainerMenu menu, Candidate candidate) {
-        if (player.isSpectator() || !(player.level() instanceof ServerLevel level)) return false;
-        Container inventory;
-        if (menu instanceof ChestMenu chest) inventory = chest.getContainer();
-        else if (menu instanceof ShulkerBoxMenu && !menu.slots.isEmpty()) inventory = menu.slots.get(0).container;
-        else return false;
-        if (inventory == null || inventory == player.getInventory()) return false;
+        if (menu == null || menu == player.inventoryMenu || player.isSpectator()
+                || !(player.level() instanceof ServerLevel level)) return false;
+        Container inventory = null;
+        if (menu instanceof ChestMenu chest) {
+            inventory = chest.getContainer();
+        } else {
+            for (var slot : menu.slots) {
+                if (slot.container != player.getInventory() && slot.container.getContainerSize() > 0) {
+                    inventory = slot.container;
+                    break;
+                }
+            }
+        }
+        if (inventory == player.getInventory()) inventory = null;
+        if (inventory == null && !hasExternalSlots(menu, player)) return false;
         Container generated = candidate.generated() == null ? null : candidate.generated().get();
         String key = candidate.key();
         String dimension = ResearchPlatform.dimension(level);
         if (!key.startsWith(dimension + "/")) return false;
-        Container source = nativeSource(level, inventory, key);
-        if (source == null) return false;
+        Object origin = resolveOrigin(level, generated != null ? generated : inventory, key);
+        if (origin == null) return false;
         if (inventory instanceof CompoundContainer pair) {
-            if (!pair.contains(source) && (generated == null || !pair.contains(generated))) return false;
-        } else if (inventory != generated && inventory != source && !key.equals(containerKey(level, inventory))) {
-            return false; // An anonymous view needs proof of this exact fill.
+            if (!(origin instanceof Container c && pair.contains(c))
+                    && (generated == null || !pair.contains(generated))) return false;
+        } else if (inventory instanceof BlockEntity || inventory instanceof Entity) {
+            if (!key.equals(originKey(level, inventory))) return false;
         }
-        WINDOWS.bind(player.getUUID(), menu, key, new OpenChest(inventory, dimension, source));
+        WINDOWS.bind(player.getUUID(), menu, key, new OpenChest(inventory, dimension, origin));
         return true;
     }
 
@@ -296,8 +380,13 @@ public final class ResearchTrade {
         for (var entry : registered.entrySet()) {
             OpenChest chest = entry.getValue();
             if (!dimension.equals(chest.dimension())) continue;
-            if (!entry.getKey().equals(addonKey(level, chest.source()))) continue;
-            if (!hasAstralLoot(chest.inventory())) lootChestCollected(p, entry.getKey());
+            if (!entry.getKey().equals(originKey(level, chest.origin()))) continue;
+            boolean hasAstral = (chest.inventory() != null && hasAstralLoot(chest.inventory()))
+                    || hasAstralLootInMenu(menu, player);
+            if (!hasAstral && lootChestCollected(p, entry.getKey()) && !p.done(2)) {
+                ActionBars.notice(player, "terminal.astral_dice.chest_collected",
+                        p.value("chestCount"), CHEST_GOAL);
+            }
         }
     }
 
@@ -330,8 +419,7 @@ public final class ResearchTrade {
         int oreType = ResearchPlatform.oreType(state);
         if (oreType < 0) return;
         boolean placed = ResearchPlots.get(level).consumeOre(pos.asLong());
-        if (player == null || placed || ResearchPlatform.hasSilkTouch(player)
-                || !ResearchPlatform.canHarvest(player, state)) return;
+        if (player == null || placed || !ResearchPlatform.canHarvest(player, state)) return;
         Project p = ResearchTasks.active(player, STARLIGHT);
         if (p != null) mine(p, oreType);
     }

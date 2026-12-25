@@ -186,7 +186,8 @@ public final class LootInjectionHandler {
         if (id == null) id = registeredTableId(table, context);
         // A data pack may use a generic table with a custom path in a real loot chest.
         boolean chest = LootrCompat.isLootrInventory(container) || container instanceof RandomizableContainerBlockEntity || container instanceof ContainerEntity;
-        if (!chest && (id == null || !isChestTable(table, id))) return;
+        boolean chestTable = (id != null && isChestTable(table, id)) || table.getParamSet().equals(LootContextParamSets.CHEST);
+        if (!chest && !chestTable) return;
         MysteryFlashLoot.append(id == null ? "" : id.toString(), context.getRandom(), loot);
     }
 
@@ -196,8 +197,9 @@ public final class LootInjectionHandler {
         if (id == null) id = registeredTableId(table, context);
         boolean lootrInventory = LootrCompat.isLootrInventory(container);
         boolean chest = lootrInventory || container instanceof RandomizableContainerBlockEntity || container instanceof ContainerEntity;
-        if (!chest && (id == null || !isChestTable(table, id))) return;
-        if (id != null && "chests/jungle_temple_dispenser".equals(id.getPath())) return;
+        boolean chestTable = (id != null && isChestTable(table, id)) || table.getParamSet().equals(LootContextParamSets.CHEST);
+        if (!chest && !chestTable) return;
+        if (id != null && ("chests/jungle_temple_dispenser".equals(id.getPath()) || id.getPath().startsWith("chests/trial_chambers/reward"))) return;
         Entity actor = context.getParamOrNull(LootContextParams.THIS_ENTITY);
         if (!(actor instanceof ServerPlayer player) || player instanceof FakePlayer) return;
         if (lootrInventory && !player.isSpectator() && id != null) {
@@ -210,6 +212,24 @@ public final class LootInjectionHandler {
             if (origin != null) key = ResearchTrade.blockKey(context.getLevel(), BlockPos.containing(origin));
         }
         if (key != null) ResearchTrade.lootChestGenerated(player, key, container);
+    }
+
+    public static void afterChestLootRoll(LootTable table, ResourceLocation id, LootContext context, List<ItemStack> items) {
+        if (table == LootTable.EMPTY || items == null || items.isEmpty()) return;
+        if (id == null) id = registeredTableId(table, context);
+        if (id != null && AstralDiceMod.MODID.equals(id.getNamespace())) return;
+        boolean chestTable = (id != null && isChestTable(table, id)) || table.getParamSet().equals(LootContextParamSets.CHEST);
+        if (!chestTable) return;
+        if (id != null && ("chests/jungle_temple_dispenser".equals(id.getPath()) || id.getPath().startsWith("chests/trial_chambers/reward"))) return;
+        Entity actor = context.getParamOrNull(LootContextParams.THIS_ENTITY);
+        if (!(actor instanceof ServerPlayer player) || player instanceof FakePlayer) return;
+        boolean hasAstral = false;
+        for (ItemStack stack : items) {
+            if (ResearchTrade.isAstralItem(stack)) { hasAstral = true; break; }
+        }
+        if (!hasAstral) return;
+        Vec3 origin = context.getParamOrNull(LootContextParams.ORIGIN);
+        if (origin != null) ResearchTrade.lootChestRolledAtOrigin(player, context.getLevel(), origin);
     }
 
     public static void recordQuestChestAfterGift(ServerPlayer player, Container container) {
