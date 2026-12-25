@@ -1,6 +1,5 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
-import com.merlinkitsune.astral_dice.network.ActionBars;
 import com.merlinkitsune.astral_dice.advancement.Attempt;
 
 import net.minecraft.world.effect.MobEffects;
@@ -36,6 +35,7 @@ import net.minecraft.world.entity.LivingEntity;
 import java.util.Optional;
 import java.util.UUID;
 import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /**
  * 占星师立牌(命名:haiqing)。
@@ -72,7 +72,7 @@ public class HaiqingSignItem extends BaseSignItem {
                 PlayerEffectProtection.apply(target, new MobEffectInstance(MobEffects.WEAKNESS, 6000, 0, false, true));
                 recordActiveCooldown(player, "astral_dice:haiqing_sign");
                 CurrentCoreChipItem.onActiveSkillUsed(player);
-                ActionBars.notice(player, "msg.astral_dice.haiqing_weak_mark_applied", target.getDisplayName());
+                ChatNotices.send(player, "msg.astral_dice.haiqing_weak_mark_applied", target.getDisplayName());
                 LOGGER.debug("[Astral Dice][TargetSelection] haiqing_weak_mark applied to {}({}) by {}",
                         target.getId(), target.getName().getString(), player.getName().getString());
             }
@@ -129,7 +129,7 @@ public class HaiqingSignItem extends BaseSignItem {
         giveCoins(applier, coins);
 
         if (applier instanceof Player applierPlayer && killer != applier) {
-            sendSignActionBarColored(applierPlayer, ChatFormatting.YELLOW, "msg.astral_dice.weak_mark_assist_reward",
+            ChatNotices.send(applierPlayer, "msg.astral_dice.weak_mark_assist_reward",
                     coins);
         }
         if (killer == null) return;
@@ -140,10 +140,10 @@ public class HaiqingSignItem extends BaseSignItem {
             VitaminPillChipItem.giveCard(killerPlayer, card);
             if (killer == applier) {
                 if (card.isEmpty()) Attempt.begin(killerPlayer, "fortune");
-                sendSignActionBarColored(killerPlayer, ChatFormatting.YELLOW, "msg.astral_dice.weak_mark_own_reward",
+                ChatNotices.send(killerPlayer, "msg.astral_dice.weak_mark_own_reward",
                         coins);
             } else {
-                sendSignActionBarColored(killerPlayer, ChatFormatting.YELLOW, "msg.astral_dice.weak_mark_kill_reward");
+                ChatNotices.send(killerPlayer, "msg.astral_dice.weak_mark_kill_reward");
             }
         } else {
             ExclusiveCardUtil.setActorOwner(card, killer);

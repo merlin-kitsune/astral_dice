@@ -33,6 +33,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /**
  * 超天酱立牌(kangel,奇特)。
@@ -321,19 +322,20 @@ public class KangelSignItem extends BaseSignItem {
             for (Player ally : allies) {
                 if (ally == null || !eligibleWallets.remove(ally.getUUID())) continue;
                 giveCoins(ally, ALLY_COINS);
+                ChatNotices.sendToOther(player, ally, "msg.astral_dice.kangel_ally_received", player.getDisplayName(), ALLY_COINS);
                 var ninth = Attempt.find(player, "ninth");
                 if (ninth != null && ally.getUUID().equals(ninth.source)) Adv.pair(player, ally, "h13");
                 granted++;
             }
         }
         if (!fullHeal && granted <= 0) {
-            sendSignActionBar(player, "msg.astral_dice.kangel_active", coins);
+            ChatNotices.send(player, "msg.astral_dice.kangel_active", coins);
         } else if (fullHeal && granted <= 0) {
-            sendSignActionBar(player, "msg.astral_dice.kangel_active_heal", coins);
+            ChatNotices.send(player, "msg.astral_dice.kangel_active_heal", coins);
         } else if (!fullHeal) {
-            sendSignActionBar(player, "msg.astral_dice.kangel_active_ally", coins, granted);
+            ChatNotices.send(player, "msg.astral_dice.kangel_active_ally", coins, granted);
         } else {
-            sendSignActionBar(player, "msg.astral_dice.kangel_active_full", coins, granted);
+            ChatNotices.send(player, "msg.astral_dice.kangel_active_full", coins, granted);
         }
         return InteractionResult.SUCCESS;
     }
@@ -576,6 +578,7 @@ public class KangelSignItem extends BaseSignItem {
                 UUID walletKey = principal != null ? principal : ally.getUUID();
                 if (!eligibleWallets.remove(walletKey)) continue;
                 giveCoins(ally, ALLY_COINS);
+                ChatNotices.sendToOther(owner, ally, "msg.astral_dice.kangel_ally_received", owner.getDisplayName(), ALLY_COINS);
             }
         }
         return SignEntitySkills.ok("kangel", owner, 0);

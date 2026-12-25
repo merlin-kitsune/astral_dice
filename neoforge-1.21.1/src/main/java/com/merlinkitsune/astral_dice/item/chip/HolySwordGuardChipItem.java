@@ -6,6 +6,7 @@ import com.merlinkitsune.astral_dice.item.ModItems;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /**
  * 石中剑-精良：触发骰神赐福时，使自身与队伍角色获得「圣剑守护」1:00
@@ -30,6 +31,7 @@ public class HolySwordGuardChipItem extends BaseChipItem {
         for (LivingEntity ally : TeamTargets.collectFriendlyLiving(player, ALLY_RANGE)) {
             if (ally == null || !ally.isAlive()) continue;
             ally.addEffect(new MobEffectInstance(ModEffects.HOLY_SWORD_GUARD, DURATION_TICKS, 0, false, true, true));
+            ChatNotices.sendToOther(player, ally, "msg.astral_dice.holy_sword_guard_received", player.getDisplayName());
         }
     }
 }

@@ -42,6 +42,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /**
  * 地雷女立牌(ame,奇特)。
@@ -265,7 +266,7 @@ public class AmeSignItem extends BaseSignItem {
                 AmeOverdoseEffect.DURATION_TICKS, 0, false, true, true));
         if (applied) ModAttachments.setAmeLoveAtCast(player, love);
         if (applied) SocialGoals.overdose(player, love, player.getHealth() - before);
-        sendSignActionBar(player, "msg.astral_dice.ame_overdose", love * HEAL_PER_LOVE);
+        ChatNotices.send(player, "msg.astral_dice.ame_overdose", love * HEAL_PER_LOVE);
         return InteractionResultHolder.success(stack);
     }
 
@@ -429,7 +430,7 @@ public class AmeSignItem extends BaseSignItem {
             ModAttachments.setAmeLoveCap(holder, nextLoveCap(getLoveCap(holder), expiry.loveAtCast()));
             AmeLoveEffect.mirror(holder, getLove(holder));
             if (holder instanceof Player player) {
-                sendSignActionBar(player, "msg.astral_dice.ame_overdose_expire", getLove(player));
+                ChatNotices.send(player, "msg.astral_dice.ame_overdose_expire", getLove(player));
             }
         }
     }

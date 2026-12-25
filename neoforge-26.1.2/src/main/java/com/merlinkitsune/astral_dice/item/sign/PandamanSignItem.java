@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Optional;
 import com.merlinkitsune.starengine.combat.PartyRelations;
 import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /** 肉弹战车。主动发牌并嘲讽，食物牌反击层数在服务端成功出牌时统一发放。 */
 @EventBusSubscriber(modid = AstralDiceMod.MODID)
@@ -112,7 +113,7 @@ public class PandamanSignItem extends BaseSignItem {
     @SubscribeEvent
     public static void onSignActiveTriggered(com.merlinkitsune.starengine.event.SignActiveTriggeredEvent event) {
         if (event.getSignStack().is(ModItems.PANDAMAN_SIGN.get())) {
-            sendSignActionBar(event.getPlayer(), "msg.astral_dice.pandaman_active_used");
+            ChatNotices.send(event.getPlayer(), "msg.astral_dice.pandaman_active_used");
             event.setHandled();
         }
     }

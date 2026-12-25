@@ -1,7 +1,6 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
 import com.merlinkitsune.astral_dice.apiimpl.ActorTargets;
-import com.merlinkitsune.astral_dice.network.ActionBars;
 import com.merlinkitsune.astral_dice.advancement.Attempt;
 
 import com.merlinkitsune.starengine.event.EffectTimerGuard;
@@ -49,6 +48,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /**
  * 教主立牌(全局命名 {@code teru};史诗品质)。
@@ -380,8 +380,10 @@ public class TeruSignItem extends BaseSignItem {
         // ④ 主动施放瞬间:+3 层狐光(夹逼上限)
         addLayers(caster, SignSkillUpgrade.TERU_CAST_LAYERS.value(caster, HUGUANG_ON_ACTIVE));
 
+        ChatNotices.sendToOther(caster, receiver, "msg.astral_dice.teru_descent_received",
+                caster.getDisplayName(), bonusAtk, bonusDef);
         if (caster instanceof ServerPlayer serverCaster) {
-            ActionBars.notice(serverCaster, "msg.astral_dice.teru_descent_applied",
+            ChatNotices.send(serverCaster, "msg.astral_dice.teru_descent_applied",
                     receiver.getDisplayName(), bonusAtk, bonusDef);
             startTargetActiveCooldown(serverCaster, receiver, SIGN_ID, true);
         } else {

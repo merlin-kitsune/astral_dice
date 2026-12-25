@@ -18,6 +18,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /**
  * 抽奖盒(2026-10-10 事件体系重写 · 用户需求②「玩家使用抽事件的方块(独立注册)」)。
@@ -81,7 +82,7 @@ public class EventDrawBlock extends Block {
             stack.shrink(1);
             ModAttachments.setEventDrawerCooldownUntil(player, 0L);
             ModAttachments.setEventDrawerBlankInsertAt(player, now);
-            ActionBars.notice(player, "msg.astral_dice.event_drawer_blank_insert");
+            ChatNotices.send(player, "msg.astral_dice.event_drawer_blank_insert");
             LOGGER.info("AP_EVENT_DRAWER: player={}:blank_insert=ok:reset=cooldown",
                     player.getName().getString());
             return InteractionResult.sidedSuccess(false);

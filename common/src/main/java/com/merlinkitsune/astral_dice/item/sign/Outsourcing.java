@@ -7,6 +7,7 @@ import com.merlinkitsune.astral_dice.effect.AiEffect;
 import com.merlinkitsune.astral_dice.item.FriendlyHealing;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.chip.TransferRewards;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 import com.merlinkitsune.astral_dice.party.TokenWallet;
 import com.merlinkitsune.starengine.api.party.PartyApi;
 import com.merlinkitsune.starengine.combat.PartyRelations;
@@ -156,7 +157,10 @@ public final class Outsourcing {
         Order order = new Order(issuer, recipient, bonus(stack));
         s.issued.put(issuer.getUUID(), order);
         s.accepted.put(recipient.getUUID(), order);
-        giftCoins(issuer, recipient, advance(stack));
+        int advanceCoins = advance(stack);
+        giftCoins(issuer, recipient, advanceCoins);
+        ChatNotices.sendToOther(issuer, recipient, "msg.astral_dice.deepseek_order_received",
+                issuer.getDisplayName(), advanceCoins);
         if (TokenWallet.pay(issuer, true, 0)) {
             s.giveBonus(issuer, EARLY_BONUS);
             if (issuer != recipient) s.giveBonus(recipient, EARLY_BONUS);
@@ -179,7 +183,10 @@ public final class Outsourcing {
         Order order = new Order(issuer, recipient, bonus(stack));
         s.issued.put(issuer.getUUID(), order);
         s.accepted.put(recipient.getUUID(), order);
-        giftCoinsActor(issuer, recipient, advance(stack));
+        int advanceCoins = advance(stack);
+        giftCoinsActor(issuer, recipient, advanceCoins);
+        ChatNotices.sendToOther(issuer, recipient, "msg.astral_dice.deepseek_order_received",
+                issuer.getDisplayName(), advanceCoins);
         if (TokenWallet.payActor(issuer, true, 0)) {
             s.giveBonus(issuer, EARLY_BONUS);
             if (issuer != recipient) s.giveBonus(recipient, EARLY_BONUS);
@@ -231,6 +238,8 @@ public final class Outsourcing {
         int complement = DIE + 1 - roll;
         coins(o.recipient, roll);
         FriendlyHealing.healWithoutBadge(o.issuer, o.recipient, complement);
+        ChatNotices.sendToOther(o.issuer, o.recipient, "msg.astral_dice.deepseek_order_settled",
+                o.issuer.getDisplayName(), roll);
         if (o.issuer != o.recipient && !sameWallet(o.issuer, o.recipient)) coins(o.issuer, complement);
         if (o.issuer instanceof ServerPlayer sp) TokenWallet.credit(sp, complete ? FINAL_REWARD : FIRST_REWARD);
         else TokenWallet.creditCompanion(o.issuer, complete ? FINAL_REWARD : FIRST_REWARD);
@@ -330,6 +339,8 @@ public final class Outsourcing {
                 .min(Comparator.comparingLong((ServerPlayer q) -> StarEngineEconomy.getBalance(q))
                         .thenComparing(q -> q == p).thenComparing(ServerPlayer::getUUID)).orElse(p);
         giftCoins(p, recipient, MEAL_GIFT);
+        ChatNotices.sendToOther(p, recipient, "msg.astral_dice.deepseek_meal_received",
+                p.getDisplayName(), MEAL_GIFT);
         if (together(p, recipient) && TokenWallet.balance(p).passive()) {
             get(p).orders.offers.put(recipient, new Offer(p, null, now + DISCOUNT_TICKS,
                     TokenWallet.generation(p), TokenWallet.generation(recipient)));
@@ -356,6 +367,8 @@ public final class Outsourcing {
                         .thenComparing(ServerPlayer::getUUID)).orElse(null);
         if (recipient != null) {
             giftCoinsActor(actor, recipient, MEAL_GIFT);
+            ChatNotices.sendToOther(actor, recipient, "msg.astral_dice.deepseek_meal_received",
+                    actor.getDisplayName(), MEAL_GIFT);
             ServerPlayer owner = com.merlinkitsune.astral_dice.apiimpl.ActorAuthority.owner(actor);
             if (together(actor, recipient) && owner != null
                     && canRecordCompanionOffer(TokenWallet.companionBudget(owner))) {

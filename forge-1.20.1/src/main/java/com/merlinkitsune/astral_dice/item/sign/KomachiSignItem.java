@@ -18,6 +18,7 @@ import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.chip.VitaminPillChipItem;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /**
  * 忍者立牌。
@@ -122,7 +123,7 @@ public class KomachiSignItem extends BaseSignItem {
             int remaining = Math.max(0,
                     com.merlinkitsune.astral_dice.item.card.EffectCardPeriod.getMaxAllowed(player)
                             - com.merlinkitsune.astral_dice.item.card.EffectCardPeriod.getPlayCount(player));
-            sendSignActionBar(player, "msg.astral_dice.komachi_active", remaining);
+            ChatNotices.send(player, "msg.astral_dice.komachi_active", remaining);
             event.setHandled();
         }
     }

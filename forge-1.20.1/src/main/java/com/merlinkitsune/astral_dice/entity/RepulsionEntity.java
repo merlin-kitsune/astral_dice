@@ -45,6 +45,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /**
  * 强化拒止以实体呈现。生命值同步承载耐久，目标吸附不接管其仇恨。
@@ -882,7 +883,7 @@ public class RepulsionEntity extends LivingEntity {
         }
         this.level().playSound(null, cx, cy, cz, SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.9F, 1.3F);
 
-        ActionBars.notice(player, RepulsionItem.MSG_RECOVERED, RepulsionItem.getDurability(recovered), RepulsionItem.MAX_DURABILITY);
+        ChatNotices.send(player, RepulsionItem.MSG_RECOVERED, RepulsionItem.getDurability(recovered), RepulsionItem.MAX_DURABILITY);
 
         this.releaseAllControls();
         this.trackedTargets.clear();

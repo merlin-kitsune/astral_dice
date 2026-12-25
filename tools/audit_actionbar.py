@@ -26,9 +26,8 @@ DENIED = set("""need_dice repulsion_not_owner repulsion_need_sign repulsion_inva
     inkshadow_no_ground inkshadow_no_start effect_card_max_level effect_card_burst_full
     star_coin_wallet_nothing_to_deposit star_coin_wallet_withdraw_failed souri_no_ground abyss_no_ground z3000_too_far
     sign_active_in_effect event_animating event_global_cooldown no_target no_pursuit""".split())
-NORMAL = set("""repulsion_hit repulsion_recovered repulsion_placed effect_card_barricade_placed
-    expired cancelled star_coin_wallet_deposited star_coin_wallet_withdrawn
-    effect_card_repulsion_placed inkshadow_place_end locked esc_warning""".split())
+NORMAL = set("""repulsion_hit repulsion_placed effect_card_barricade_placed
+    expired cancelled effect_card_repulsion_placed locked esc_warning""".split())
 
 
 def contract(sources, line):
@@ -42,6 +41,15 @@ def contract(sources, line):
             checks.append(f"ActionBars 缺少 {expr}")
     if "ActionBarManager" in compact or "net.minecraft.client." in compact:
         checks.append("共享入口直接加载客户端类")
+    chat_raw = sources["network/ChatNotices.java"]
+    chat = re.sub(r"\s+", "", strip(chat_raw, True))
+    if not re.search(r'PREFIX_KEY\s*=\s*"party\.astral_dice\.notify\.prefix"\s*;', chat_raw):
+        checks.append('ChatNotices 缺少 PREFIX_KEY="party.astral_dice.notify.prefix"')
+    for expr in ("recipient.sendSystemMessage(prefixed(key,args));", "target!=actor"):
+        if expr not in chat:
+            checks.append(f"ChatNotices 缺少 {expr}")
+    if "ActionBarManager" in chat or "net.minecraft.client." in chat:
+        checks.append("ChatNotices 直接加载客户端类")
     sign = re.sub(r"\s+", "", strip(sources["item/sign/SignActionBar.java"], True))
     for rule in ("DEFAULT_COLOR=ChatFormatting.YELLOW;", "DENY_COLOR=ChatFormatting.RED;",
                  "ActionBars.notice(player,langKey,args);"):

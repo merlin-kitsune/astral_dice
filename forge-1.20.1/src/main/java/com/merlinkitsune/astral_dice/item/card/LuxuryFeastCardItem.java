@@ -12,6 +12,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import com.merlinkitsune.starengine.api.target.TargetType;
 import com.merlinkitsune.starengine.combat.PartyRelations;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /** 对主目标单独结算，再扩散至其附近的使用者和同队玩家。 */
 public class LuxuryFeastCardItem extends BaseEffectCardItem {
@@ -59,12 +60,16 @@ public class LuxuryFeastCardItem extends BaseEffectCardItem {
     protected void applyEffect(Level level, Player user, LivingEntity applyTo, ItemStack stack) {
         int amount = Math.max(1, (int) (user.getMaxHealth() * HEAL_RATIO));
         // 主目标也可能是生物，须在玩家范围查询之前单独结算。
-        applyFeast(user, applyTo, amount);
+        if (applyFeast(user, applyTo, amount) && !isUndead(applyTo)) {
+            ChatNotices.sendToOther(user, applyTo, "msg.astral_dice.effect_card_received", user.getDisplayName(), stack.getHoverName());
+        }
         // 扩散:目标周围 RANGE 格内的友方玩家
         for (Player p : RadiusTargets.find(level, Player.class, applyTo.position(), RANGE, p -> p.isAlive())) {
             if (p == applyTo) continue;                 // 主目标已处理
             if (p.isSpectator() || !PartyRelations.isSameTeam(user, p)) continue;
-            applyFeast(user, p, amount);
+            if (applyFeast(user, p, amount) && !isUndead(p)) {
+                ChatNotices.sendToOther(user, p, "msg.astral_dice.effect_card_received", user.getDisplayName(), stack.getHoverName());
+            }
         }
     }
 

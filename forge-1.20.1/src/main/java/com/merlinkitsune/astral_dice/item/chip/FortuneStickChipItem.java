@@ -14,6 +14,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /**
  * 财运签筹码(史诗 / 星光)。
@@ -92,7 +93,9 @@ public class FortuneStickChipItem extends BaseChipItem {
             if (other == player) continue;
             if (other.distanceToSqr(player) > rangeSqr) continue;
             if (other.isSpectator() || !PartyRelations.isSameTeam(player, other)) continue;
-            StarLightManager.add(other, roll(other));
+            int gained = roll(other);
+            StarLightManager.add(other, gained);
+            ChatNotices.sendToOther(player, other, "msg.astral_dice.fortune_stick_received", player.getDisplayName(), gained);
         }
     }
 

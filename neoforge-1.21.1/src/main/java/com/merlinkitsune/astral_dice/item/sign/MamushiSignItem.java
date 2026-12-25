@@ -34,6 +34,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import com.merlinkitsune.starengine.combat.PartyRelations;
 import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /**
  * 蛟龙立牌(mamushi,传奇 UNCOMMON)。
@@ -210,7 +211,7 @@ public class MamushiSignItem extends BaseSignItem
         // 走到这里此前必不在形态(上方已早退)⇒ 加层后达阈值即为「首次进入」
         if (isDragonForm(holder)) {
             if (holder instanceof Player player) {
-                sendSignActionBar(player, "msg.astral_dice.mamushi_dragon_form");
+                ChatNotices.send(player, "msg.astral_dice.mamushi_dragon_form");
             }
             transformToDragon(holder);
         }
@@ -383,6 +384,8 @@ public class MamushiSignItem extends BaseSignItem
             if (hadNoCards) {
                 RandomCardHandler.giveCardTo(wearer, target, RandomCardHandler.CardCategory.ALL);
             }
+            ChatNotices.sendToOther(wearer, target, "msg.astral_dice.mamushi_cards_received",
+                    wearer.getDisplayName(), hadNoCards ? 2 : 1);
             // 小心思：目标佩戴金鲤立牌时，本次主动发牌使其 +1 层金鳞
             if (SouriSignItem.isEquipped(target)) {
                 int scales = SouriSignManager.getGoldScales(target);

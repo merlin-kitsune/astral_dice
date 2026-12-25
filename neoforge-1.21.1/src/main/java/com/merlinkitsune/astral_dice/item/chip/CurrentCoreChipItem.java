@@ -8,6 +8,7 @@ import com.merlinkitsune.astral_dice.item.ModItems;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /**
  * 电流核心：施放成功时获得充能。冷却期间可按当前装备立牌的最大冷却分六档支付，
@@ -81,7 +82,7 @@ public class CurrentCoreChipItem extends BaseChipItem {
         ModAttachments.setSignActiveMaxCooldown(player, 0);
         // 同处清「未折电池」基准:否则下一轮命运指引卡会读到上一轮残留的基准值。
         ModAttachments.setSignActiveMaxCooldownBase(player, 0L);
-        sendActionBar(player, ChatFormatting.YELLOW, "hud.astral_dice.current_core_finish", cost);
+        ChatNotices.send(player, "hud.astral_dice.current_core_finish", cost);
         return FINISH_DONE;
     }
 

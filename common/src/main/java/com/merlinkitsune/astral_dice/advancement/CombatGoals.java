@@ -1,6 +1,6 @@
 package com.merlinkitsune.astral_dice.advancement;
 
-import com.merlinkitsune.astral_dice.network.ActionBars;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.damage.DamageRuleRegistry;
 import com.merlinkitsune.astral_dice.item.CounterStateManager;
@@ -100,7 +100,7 @@ public final class CombatGoals {
         if (lost >= 25) Adv.award(player, "h01");
         var display = java.math.BigDecimal.valueOf(lost).setScale(2, java.math.RoundingMode.HALF_UP)
                 .stripTrailingZeros().toPlainString();
-        ActionBars.notice(player, "advancement.astral_dice.best", display);
+        ChatNotices.send(player, "advancement.astral_dice.best", display);
     }
 
     public static void temporary(Player p, boolean effect) {

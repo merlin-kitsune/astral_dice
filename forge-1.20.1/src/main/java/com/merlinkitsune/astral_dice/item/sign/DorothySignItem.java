@@ -26,6 +26,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import top.theillusivec4.curios.api.SlotContext;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /**
  * 多萝西立牌（dorothy，奇特）。
@@ -308,6 +309,9 @@ public class DorothySignItem extends BaseSignItem {
             }
             recordActiveCooldown(player, "astral_dice:dorothy_sign");
             CurrentCoreChipItem.onActiveSkillUsed(player);
+            ChatNotices.sendToOther(player, other,
+                    social ? "msg.astral_dice.dorothy_socialite_received" : "msg.astral_dice.dorothy_teleport_received",
+                    player.getDisplayName());
             sendSignActionBar(player, "msg.astral_dice.dorothy_done");
         }
     }

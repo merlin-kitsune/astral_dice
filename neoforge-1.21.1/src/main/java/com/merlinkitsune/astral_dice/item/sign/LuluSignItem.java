@@ -1,6 +1,5 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
-import com.merlinkitsune.astral_dice.network.ActionBars;
 import com.merlinkitsune.astral_dice.advancement.Attempt;
 
 import com.merlinkitsune.astral_dice.combat.RadiusTargets;
@@ -28,6 +27,7 @@ import com.merlinkitsune.starengine.combat.PartyRelations;
 import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
 
 import java.util.List;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /** 治愈归玩家持有。卸下立牌只重置潜能的消耗进度，已放置的小史莱姆保留。 */
 public class LuluSignItem extends BaseSignItem implements SignPotentialUpgrade.Awakenable {
@@ -97,7 +97,8 @@ public class LuluSignItem extends BaseSignItem implements SignPotentialUpgrade.A
             CurrentCoreChipItem.onActiveSkillUsed(player);
 
             // 主动成功施加的 actionbar 反馈(带目标名;对自身时名字即自己)
-            ActionBars.notice(player, "msg.astral_dice.lulu_healing_slime_applied", target.getDisplayName());
+            ChatNotices.send(player, "msg.astral_dice.lulu_healing_slime_applied", target.getDisplayName());
+            ChatNotices.sendToOther(player, target, "msg.astral_dice.lulu_healing_slime_received", player.getDisplayName());
             LOGGER.debug("[Astral Dice][TargetSelection] {} applied to {}({}) by {} self={}",
                     ACTION_ID, target.getId(), target.getName().getString(), player.getName().getString(),
                     target == player);

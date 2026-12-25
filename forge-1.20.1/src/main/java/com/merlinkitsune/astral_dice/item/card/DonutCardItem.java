@@ -9,6 +9,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 public final class DonutCardItem extends BaseEffectCardItem {
     public static final String TYPE_ID = "donut";
@@ -53,6 +54,7 @@ public final class DonutCardItem extends BaseEffectCardItem {
         float before = target.getHealth();
         var issuer = com.merlinkitsune.astral_dice.item.sign.Permissions.healWithCredit(user, target, amount + EmaSignItem.cardHealingBonus(user, target));
         CardGoals.donut(user, target, before, issuer);
+        ChatNotices.sendToOther(user, target, "msg.astral_dice.effect_card_received", user.getDisplayName(), stack.getHoverName());
         return true;
     }
 }

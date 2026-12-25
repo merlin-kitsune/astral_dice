@@ -8,6 +8,7 @@ import com.merlinkitsune.astral_dice.item.ModItems;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /**
  * 星币钱包的**服务端动作执行器** —— 客户端点击意图（C2S 包）的唯一落点。
@@ -65,7 +66,7 @@ public final class StarCoinWalletActions {
                 if (deposited > 0L) {
                     // 存钱音效:只在真的存进去时响(空操作保持静默,与"取不出"的处理一致)
                     SoundPlayback.playTo(player, ModSounds.WALLET_DEPOSIT.get());
-                    ActionBars.notice(player, "msg.astral_dice.star_coin_wallet_deposited", deposited);
+                    ChatNotices.send(player, "msg.astral_dice.star_coin_wallet_deposited", deposited);
                 } else {
                     ActionBars.deny(player, "msg.astral_dice.star_coin_wallet_nothing_to_deposit");
                 }
@@ -84,7 +85,7 @@ public final class StarCoinWalletActions {
             // 取钱音效:星币与星币袋各一条;取不出时不响(与失败提示同条件)
             SoundPlayback.playTo(player, (item == ModItems.STAR_COIN_BAG.get()
                     ? ModSounds.COIN_BAG_WITHDRAW : ModSounds.COIN_WITHDRAW).get());
-            ActionBars.notice(player, "msg.astral_dice.star_coin_wallet_withdrawn",
+            ChatNotices.send(player, "msg.astral_dice.star_coin_wallet_withdrawn",
                     new ItemStack(item).getHoverName(), taken);
         } else {
             ActionBars.deny(player, "msg.astral_dice.star_coin_wallet_withdraw_failed");

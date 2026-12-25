@@ -14,6 +14,7 @@ import net.minecraft.world.level.Level;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import top.theillusivec4.curios.api.SlotContext;
 import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /**
  * 「能量突击」生效期间按当前充能计算攻击力与移速，效果结束后开始立牌冷却。
@@ -66,7 +67,7 @@ public class LinglingSignItem extends BaseSignItem {
                 new MobEffectInstance(ModEffects.LINGLING_SURGE.get(), LinglingSurgeEffect.DURATION_TICKS, 0,
                         false, true, true));
         LinglingSignManager.refreshActiveModifiers(player);
-        sendSignActionBar(player, "msg.astral_dice.lingling_active", LinglingSignManager.effectiveCharge(player));
+        ChatNotices.send(player, "msg.astral_dice.lingling_active", LinglingSignManager.effectiveCharge(player));
         return InteractionResultHolder.success(stack);
     }
 

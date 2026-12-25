@@ -5,6 +5,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /**
  * 你有我有(效果牌):**目标选择器类(手持即选择)** —— 主手手持本牌即自动进入目标选择模式(移出手持立即退出),瞄准**其他玩家**后左键确认
@@ -57,5 +58,6 @@ public class YouHaveIHaveCardItem extends BaseEffectCardItem {
         // 自身以及目标玩家各获得一张随机卡牌(发放者 = 使用者,供立牌被动计数)
         RandomCardHandler.giveCardTo(user, user, RandomCardHandler.CardCategory.ALL);
         RandomCardHandler.giveCardTo(user, target, RandomCardHandler.CardCategory.ALL);
+        ChatNotices.sendToOther(user, target, "msg.astral_dice.you_have_i_have_received", user.getDisplayName());
     }
 }

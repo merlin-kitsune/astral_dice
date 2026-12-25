@@ -37,6 +37,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /**
  * 服务端负责货架、购买、星光兑换与转账。主界面和转账界面共享此菜单。
@@ -222,7 +223,7 @@ public class CardShopMenu extends AbstractContainerMenu {
             String name = player.getName().getString();
             if (viaActiveSkill) {
                 ResourceConversion.giveItem(player, new ItemStack(ModItems.STAR_COIN.get(), PARUNAN_ENTER_COIN));
-                ActionBars.notice(player, "msg.astral_dice.card_shop_parunan_enter", PARUNAN_ENTER_COIN);
+                ChatNotices.send(player, "msg.astral_dice.card_shop_parunan_enter", PARUNAN_ENTER_COIN);
                 CardShopShelf.store(player, shelf.withEnterRewardPaid(true));
                 LOGGER.info("[astral_dice] CARD_SHOP_ENTER_REWARD player={} granted={} reason=active_skill"
                         + " batch={} balance={}", name, PARUNAN_ENTER_COIN, shelf.batchId(),
@@ -232,7 +233,7 @@ public class CardShopMenu extends AbstractContainerMenu {
                         + " batch={} balance={}", name, shelf.batchId(), StarEngineEconomy.getBalance(player));
             } else {
                 ResourceConversion.giveItem(player, new ItemStack(ModItems.STAR_COIN.get(), PARUNAN_ENTER_COIN));
-                ActionBars.notice(player, "msg.astral_dice.card_shop_parunan_enter", PARUNAN_ENTER_COIN);
+                ChatNotices.send(player, "msg.astral_dice.card_shop_parunan_enter", PARUNAN_ENTER_COIN);
                 CardShopShelf.store(player, shelf.withEnterRewardPaid(true));
                 LOGGER.info("[astral_dice] CARD_SHOP_ENTER_REWARD player={} granted={} reason=first_of_batch"
                         + " batch={} balance={}", name, PARUNAN_ENTER_COIN, shelf.batchId(),
@@ -424,7 +425,7 @@ public class CardShopMenu extends AbstractContainerMenu {
         CardShopShelf.store(buyer, CardShopShelf.get(buyer).withSold(shelfIndex));
         startCycleIfReady();
         StarCoinBalanceSync.notifyChanged(buyer);
-        ActionBars.notice(buyer, "msg.astral_dice.card_shop_bought", bought.getHoverName(), price);
+        ChatNotices.send(buyer, "msg.astral_dice.card_shop_bought", bought.getHoverName(), price);
         SoundPlayback.playTo(buyer, ModSounds.WALLET_DEPOSIT.get());
     }
 
@@ -474,7 +475,7 @@ public class CardShopMenu extends AbstractContainerMenu {
         StarCoinBalanceSync.notifyChanged(exchanger);
         // 兑换成功即进入/开启同一 60 秒周期（就绪态下开新一轮；进行中不重开）
         startCycleIfReady();
-        ActionBars.notice(exchanger, "msg.astral_dice.card_shop_exchange_done", gained + bonus);
+        ChatNotices.send(exchanger, "msg.astral_dice.card_shop_exchange_done", gained + bonus);
     }
 
     // ────────────────────────────── 二级转账 ──────────────────────────────
@@ -530,9 +531,9 @@ public class CardShopMenu extends AbstractContainerMenu {
         forceDiscountOnOwnShelf();
         StarCoinBalanceSync.notifyChanged(owner);
         StarCoinBalanceSync.notifyChanged(target);
-        ActionBars.notice(owner, "msg.astral_dice.card_shop_transfer_done",
+        ChatNotices.send(owner, "msg.astral_dice.card_shop_transfer_done",
                 target.getName().getString(), amount);
-        ActionBars.notice(target, "msg.astral_dice.card_shop_transfer_received",
+        ChatNotices.send(target, "msg.astral_dice.card_shop_transfer_received",
                 owner.getName().getString(), amount);
         MoneyBombEffect.transfer(owner, target);
     }

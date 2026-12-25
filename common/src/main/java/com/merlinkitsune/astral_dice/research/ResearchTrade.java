@@ -1,7 +1,7 @@
 package com.merlinkitsune.astral_dice.research;
 
 import com.merlinkitsune.astral_dice.compat.LootrCompat;
-import com.merlinkitsune.astral_dice.network.ActionBars;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 import com.merlinkitsune.astral_dice.research.ResearchJournal.Project;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -74,7 +74,7 @@ public final class ResearchTrade {
         boolean progressed = sale(p, villager.getUUID().toString(),
                 ResearchPlatform.dimension((ServerLevel) villager.level()), pos.getX(), pos.getZ());
         if (progressed && !p.done(1)) {
-            ActionBars.notice(player, "terminal.astral_dice.trade_progress",
+            ChatNotices.send(player, "terminal.astral_dice.trade_progress",
                     lastVendorTrades(p), TRADES_PER_VENDOR, p.progress(1));
         }
     }
@@ -384,7 +384,7 @@ public final class ResearchTrade {
             boolean hasAstral = (chest.inventory() != null && hasAstralLoot(chest.inventory()))
                     || hasAstralLootInMenu(menu, player);
             if (!hasAstral && lootChestCollected(p, entry.getKey()) && !p.done(2)) {
-                ActionBars.notice(player, "terminal.astral_dice.chest_collected",
+                ChatNotices.send(player, "terminal.astral_dice.chest_collected",
                         p.value("chestCount"), CHEST_GOAL);
             }
         }

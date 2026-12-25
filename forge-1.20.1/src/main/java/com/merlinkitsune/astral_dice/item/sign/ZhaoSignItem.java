@@ -2,7 +2,6 @@ package com.merlinkitsune.astral_dice.item.sign;
 
 import com.merlinkitsune.astral_dice.apiimpl.ActorTargets;
 import com.merlinkitsune.astral_dice.combat.TeamTargets;
-import com.merlinkitsune.astral_dice.network.ActionBars;
 import com.merlinkitsune.astral_dice.advancement.Attempt;
 
 import com.merlinkitsune.starengine.event.EffectTimerGuard;
@@ -45,6 +44,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.WeakHashMap;
 import com.merlinkitsune.starengine.combat.PartyRelations;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /**
  * 风水师立牌(全局命名 {@code zhao};传奇品质)。
@@ -315,9 +315,11 @@ public class ZhaoSignItem extends BaseSignItem implements SignHooks.DiceJudgment
         // ④ 施法者:1 张符卡-福 + 自身全部符卡-祸 → 符卡-福
         FuCardItem.give(caster, caster, SignSkillUpgrade.ZHAO_CAST_FU_CARDS.value(caster, 1));
         int converted = HuoCardItem.convertAllToFu(caster);
+        ChatNotices.sendToOther(caster, receiver, "msg.astral_dice.zhao_blessing_received",
+                caster.getDisplayName());
         if (caster instanceof ServerPlayer serverCaster) {
             if (converted > 0 && serverCaster == receiver) Attempt.begin(serverCaster, "curse");
-            ActionBars.notice(serverCaster, "msg.astral_dice.zhao_blessing_applied",
+            ChatNotices.send(serverCaster, "msg.astral_dice.zhao_blessing_applied",
                     target.getDisplayName(), converted);
             startTargetActiveCooldown(serverCaster, receiver, SIGN_ID, true);
         } else {
@@ -601,8 +603,7 @@ public class ZhaoSignItem extends BaseSignItem implements SignHooks.DiceJudgment
     }
 
     private static void notifyDiceGift(Player player, String langKey) {
-        if (!(player instanceof ServerPlayer serverPlayer)) return;
-        ActionBars.notice(serverPlayer, langKey);
+        ChatNotices.send(player, langKey);
     }
 
     // ══════════════════════════════════════════════════════════════════════════
@@ -626,7 +627,7 @@ public class ZhaoSignItem extends BaseSignItem implements SignHooks.DiceJudgment
             if (!isEquipped(other)) continue;
             FuCardItem.give(other, other, 1);
             if (other instanceof ServerPlayer serverOther) {
-                ActionBars.notice(serverOther, "msg.astral_dice.xinyi_linked_granted");
+                ChatNotices.send(serverOther, "msg.astral_dice.xinyi_linked_granted");
             }
             granted++;
         }

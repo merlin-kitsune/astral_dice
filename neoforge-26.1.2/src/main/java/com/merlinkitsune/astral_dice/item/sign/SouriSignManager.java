@@ -27,6 +27,7 @@ import net.minecraft.world.entity.player.Player;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /**
  * 金鲤立牌（souri，传奇）的服务端权威管理器：金鳞 / 金鲤化龙 / 饮品拾取。
@@ -139,9 +140,9 @@ public final class SouriSignManager {
         refreshGoldScaleHud(player);
         int converted = convertFieldGourds(player);
         if (player instanceof ServerPlayer sp) {
-            sendActionBar(sp, "msg.astral_dice.souri_dragon_gained");
+            ChatNotices.send(sp, "msg.astral_dice.souri_dragon_gained");
             if (converted > 0) {
-                sendActionBar(sp, "msg.astral_dice.souri_gourd_converted", converted);
+                ChatNotices.send(sp, "msg.astral_dice.souri_gourd_converted", converted);
             }
         }
     }
@@ -221,7 +222,7 @@ public final class SouriSignManager {
         if (variant == SouriDrinkEntity.Variant.GOURD) {
             PlayerEffectProtection.apply(picker, new MobEffectInstance(
                     ModEffects.GOURD_DRINK, GourdDrinkEffect.DURATION_TICKS, 0, false, false, true));
-            sendActionBar(picker, "msg.astral_dice.souri_gourd_drink");
+            ChatNotices.send(picker, "msg.astral_dice.souri_gourd_drink");
         } else {
             PlayerEffectProtection.apply(picker, new MobEffectInstance(
                     ModEffects.IMMORTAL_BREW, ImmortalBrewEffect.DURATION_TICKS, 0, false, false, true));
@@ -229,7 +230,7 @@ public final class SouriSignManager {
                     MobEffects.SPEED, ImmortalBrewEffect.DURATION_TICKS,
                     ImmortalBrewEffect.SPEED_AMPLIFIER, false, false, true));
             picker.heal(ImmortalBrewEffect.PICKUP_HEAL);
-            sendActionBar(picker, "msg.astral_dice.souri_immortal_brew");
+            ChatNotices.send(picker, "msg.astral_dice.souri_immortal_brew");
         }
 
         // 被动「不醉不归」：任意角色拾取 ⇒ 立牌持有者（放置者）+1 层反击

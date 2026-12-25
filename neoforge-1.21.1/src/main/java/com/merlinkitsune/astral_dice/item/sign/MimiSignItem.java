@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.bus.api.SubscribeEvent;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /**
  * 看板娘立牌(mimi)。
@@ -93,7 +94,7 @@ public class MimiSignItem extends BaseSignItem {
         // 主动技能 ActionBar:新卡牌数(回收数+1)与被动触发的星币数
         long walletGained = StarEngineEconomy.getBalance(player) - walletBefore;
         int carriedGained = countCarriedStarCoins(player) - coinsBefore;
-        sendSignActionBar(player, "msg.astral_dice.mimi_active", recycled + 1, walletGained + carriedGained);
+        ChatNotices.send(player, "msg.astral_dice.mimi_active", recycled + 1, walletGained + carriedGained);
         return InteractionResultHolder.success(stack);
     }
 

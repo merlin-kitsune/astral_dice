@@ -1,6 +1,5 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
-import com.merlinkitsune.astral_dice.network.ActionBars;
 import com.merlinkitsune.astral_dice.advancement.Adv;
 import com.merlinkitsune.astral_dice.advancement.Attempt;
 
@@ -30,6 +29,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.merlinkitsune.starengine.combat.PartyRelations;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /** 秘密侦探。调查目标的击杀归属由 InvestigationEventUtil 处理。 */
 @EventBusSubscriber(modid = com.merlinkitsune.astral_dice.AstralDiceMod.MODID)
@@ -65,7 +65,7 @@ public class BonnieSignItem extends BaseSignItem {
                     Attempt.current(player, "undercover").targets.add(target.getUUID());
                 recordActiveCooldown(player, "astral_dice:bonnie_sign");
                 CurrentCoreChipItem.onActiveSkillUsed(player);
-                ActionBars.notice(player, "msg.astral_dice.bonnie_undercover_applied", target.getDisplayName());
+                ChatNotices.send(player, "msg.astral_dice.bonnie_undercover_applied", target.getDisplayName());
                 LOGGER.debug("[Astral Dice][TargetSelection] bonnie_undercover applied to {}({}) by {} markLevel={}",
                         target.getId(), target.getName().getString(), player.getName().getString(), markLevel);
             }

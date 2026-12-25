@@ -3,6 +3,7 @@ package com.merlinkitsune.astral_dice.item.chip;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.StarLightManager;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 import com.merlinkitsune.astral_dice.resource.ResourceConversion;
 import com.merlinkitsune.astral_dice.shop.ChipResearch;
 import net.minecraft.world.entity.LivingEntity;
@@ -24,13 +25,17 @@ public class AtmChipItem extends BaseChipItem {
     }
 
     static void reward(Player sender, Player recipient) {
-        grant(sender);
-        grant(recipient);
-    }
-
-    private static void grant(Player player) {
         int light = com.merlinkitsune.astral_dice.apiimpl.PackParameters.value("chip", "atm_chip", "starlight", TRANSFER_STARLIGHT);
         int coins = com.merlinkitsune.astral_dice.apiimpl.PackParameters.value("chip", "atm_chip", "coins", TRANSFER_COINS);
+        grant(sender, light, coins);
+        grant(recipient, light, coins);
+        if (light > 0 || coins > 0) {
+            ChatNotices.sendToOther(sender, recipient, "msg.astral_dice.atm_transfer_received",
+                    sender.getDisplayName(), light, coins);
+        }
+    }
+
+    private static void grant(Player player, int light, int coins) {
         if (light > 0) StarLightManager.add(player, light);
         if (coins > 0) ResourceConversion.giveItem(player, new ItemStack(ModItems.STAR_COIN.get(), coins));
     }

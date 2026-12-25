@@ -5,7 +5,7 @@ import com.merlinkitsune.astral_dice.component.WeaponEnhancement;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.chip.VitaminPillChipItem;
 import com.merlinkitsune.astral_dice.item.dice.DiceLoadoutAccess;
-import com.merlinkitsune.astral_dice.network.ActionBars;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -83,7 +83,7 @@ final class BlessingEnd {
         if (!consumeCharges(player, DiceCombatEvents.findEquippedDie(player), charges)) return;
         VitaminPillChipItem.giveCard(player, new ItemStack(ModItems.ATTACK_CARD_FULL_POWER.get()));
         if (player instanceof ServerPlayer sp) {
-            ActionBars.notice(sp, "msg.astral_dice.charge_refund_full_power");
+            ChatNotices.send(sp, "msg.astral_dice.charge_refund_full_power");
         }
     }
 }

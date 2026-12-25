@@ -26,6 +26,7 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 public final class EmaSignItem extends BaseSignItem {
     public static final int HIRO_INITIAL_LAYERS = 1;
@@ -98,6 +99,7 @@ public final class EmaSignItem extends BaseSignItem {
     private static void giveGift(ServerPlayer giver, LivingEntity target, ItemStack card) {
         Attempt.begin(target, "giving").source = giver.getUUID();
         boolean battle = ModItems.isCombatCard(card);
+        net.minecraft.network.chat.Component cardName = card.getHoverName().copy();
         if (target instanceof Player recipient && VitaminPillChipItem.wouldDiscardCreativeCard(recipient, card)) {
             recipient.drop(card, false);
         } else if (!PlayerLikeTargets.giveCard(giver, target, card)) {
@@ -106,9 +108,13 @@ public final class EmaSignItem extends BaseSignItem {
         Attempt.take(target, "giving");
         if (battle) {
             PlayerEffectProtection.apply(target, new MobEffectInstance(ModEffects.EMA_BATTLE_GIFT, GIFT_DURATION_TICKS));
+            ChatNotices.sendToOther(giver, target, "msg.astral_dice.ema_battle_gift_received",
+                    giver.getDisplayName(), cardName);
         } else {
             FriendlyHealing.heal(giver, target, GIFT_HEALING);
             PlayerEffectProtection.apply(target, new MobEffectInstance(ModEffects.EMA_SWIFT_GIFT, GIFT_DURATION_TICKS));
+            ChatNotices.sendToOther(giver, target, "msg.astral_dice.ema_swift_gift_received",
+                    giver.getDisplayName(), cardName);
         }
         recordActiveCooldown(giver, SIGN_ID);
         CurrentCoreChipItem.onActiveSkillUsed(giver);
@@ -122,6 +128,7 @@ public final class EmaSignItem extends BaseSignItem {
         }
         ItemStack gift = card.copyWithCount(1);
         boolean battle = ModItems.isCombatCard(gift);
+        net.minecraft.network.chat.Component cardName = gift.getHoverName().copy();
         if (target instanceof Player recipient && VitaminPillChipItem.wouldDiscardCreativeCard(recipient, gift)) {
             recipient.drop(gift, false);
         } else if (!PlayerLikeTargets.giveCardFrom(giver, target, gift)
@@ -130,9 +137,13 @@ public final class EmaSignItem extends BaseSignItem {
         }
         if (battle) {
             PlayerEffectProtection.apply(target, new MobEffectInstance(ModEffects.EMA_BATTLE_GIFT, GIFT_DURATION_TICKS));
+            ChatNotices.sendToOther(giver, target, "msg.astral_dice.ema_battle_gift_received",
+                    giver.getDisplayName(), cardName);
         } else {
             FriendlyHealing.heal(giver, target, GIFT_HEALING);
             PlayerEffectProtection.apply(target, new MobEffectInstance(ModEffects.EMA_SWIFT_GIFT, GIFT_DURATION_TICKS));
+            ChatNotices.sendToOther(giver, target, "msg.astral_dice.ema_swift_gift_received",
+                    giver.getDisplayName(), cardName);
         }
         return true;
     }

@@ -26,6 +26,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.SlotContext;
 import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /**
  * 绿洲女王立牌(nardis,史诗 EPIC)。
@@ -160,7 +161,7 @@ public class NardisSignItem extends BaseSignItem {
         // 不重写戳就会让旧牌先于效果到期(见 TemporaryCardUtil#realignExpiry)。
         TemporaryCardUtil.realignExpiry(player);
         // 4. ActionBar:实际发放张数(默认「主动技能已启动」提示由 onSignActiveTriggered 抑制)
-        sendSignActionBar(player, "msg.astral_dice.nardis_active", granted);
+        ChatNotices.send(player, "msg.astral_dice.nardis_active", granted);
         return InteractionResult.SUCCESS;
     }
 

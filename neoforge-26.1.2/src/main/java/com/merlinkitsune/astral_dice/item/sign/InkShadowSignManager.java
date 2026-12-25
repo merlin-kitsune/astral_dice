@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.StringJoiner;
 import java.util.UUID;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /**
  * 小猎手立牌「暗影之门 / 双生之影」的服务端状态机。
@@ -196,7 +197,7 @@ public final class InkShadowSignManager {
 
         clearPending(holder);
         if (holder instanceof Player player) {
-            SignActionBar.sendSignActionBar(player, "msg.astral_dice.inkshadow_place_end");
+            ChatNotices.send(player, "msg.astral_dice.inkshadow_place_end");
         }
         return true;
     }

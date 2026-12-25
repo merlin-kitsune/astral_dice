@@ -44,6 +44,7 @@ import net.minecraftforge.fml.common.Mod;
 
 import java.util.Optional;
 import java.util.UUID;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 @Mod.EventBusSubscriber(modid = AstralDiceMod.MODID)
 public final class HiroSignItem extends BaseSignItem {
@@ -254,6 +255,7 @@ public final class HiroSignItem extends BaseSignItem {
             if (!teammate.isAlive() || !EmaSignItem.isEquipped(teammate)) continue;
             ItemStack card = RandomCardHandler.randomCard(RandomCardHandler.CardCategory.ALL);
             if (card.isEmpty()) continue;
+            net.minecraft.network.chat.Component cardName = card.getHoverName().copy();
             if (VitaminPillChipItem.wouldDiscardCreativeCard(player, card)) {
                 player.drop(card, false);
             } else {
@@ -261,6 +263,8 @@ public final class HiroSignItem extends BaseSignItem {
                 VitaminPillChipItem.giveCard(teammate, player, card);
                 Attempt.take(player, "revival");
             }
+            ChatNotices.sendToOther(teammate, player, "msg.astral_dice.card_received_from",
+                    teammate.getDisplayName(), cardName);
         }
     }
 

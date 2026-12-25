@@ -7,7 +7,7 @@ import com.merlinkitsune.astral_dice.event.DiceKillLootHandler;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.sign.LinglingSignManager;
-import com.merlinkitsune.astral_dice.network.ActionBars;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 import com.merlinkitsune.astral_dice.research.ResearchJournal.Project;
 import com.merlinkitsune.astral_dice.shop.ChipResearch;
 import com.merlinkitsune.astral_dice.shop.ChipShopCatalog.School;
@@ -81,7 +81,7 @@ public final class ResearchCombat {
         if (p != null && !p.done(2) && ResearchPlatform.blessing(player) != null) {
             if (ResearchChallenges.action(p, pair(player), action) && !p.done(2)) {
                 int actions = p.value("actions");
-                ActionBars.notice(player, "terminal.astral_dice.kill_dual",
+                ChatNotices.send(player, "terminal.astral_dice.kill_dual",
                         actions & 1, (actions >> 1) & 1, (actions >> 2) & 1);
             }
         }
@@ -159,11 +159,11 @@ public final class ResearchCombat {
         if (mark != null && (dice || card || ranged)) {
             String type = BuiltInRegistries.ENTITY_TYPE.getKey(target.getType()).toString();
             if ((card || ranged) && ResearchChallenges.clearMob(mark, type, elite) && !mark.done(1)) {
-                ActionBars.notice(player, "terminal.astral_dice.kill_clear",
+                ChatNotices.send(player, "terminal.astral_dice.kill_clear",
                         mark.progress(1), mark.value("types"), mark.value("elites"));
             }
             if (dice && elite && ResearchChallenges.pursue(mark, ResearchPlatform.dimension(level), type, true) && !mark.done(2)) {
-                ActionBars.notice(player, "terminal.astral_dice.kill_pursuit",
+                ChatNotices.send(player, "terminal.astral_dice.kill_pursuit",
                         target.getType().getDescription(),
                         ResearchChallenges.pursuitTotalElites(mark),
                         ResearchChallenges.pursuitQualifiedDimensions(mark));
@@ -173,21 +173,21 @@ public final class ResearchCombat {
                 && ResearchPlatform.surge(player) != null && LinglingSignManager.isEquipped(player)) {
             if (ResearchChallenges.surgeKill(charge, LinglingSignManager.isTrackedByAny(target))
                     && !charge.done(2)) {
-                ActionBars.notice(player, "terminal.astral_dice.kill_surge", charge.progress(2));
+                ChatNotices.send(player, "terminal.astral_dice.kill_surge", charge.progress(2));
             }
         }
         if (advanced == null || ResearchPlatform.blessing(player) == null || player.level() != level) return;
         if (!advanced.done(2) && boss) {
             if (ResearchChallenges.action(advanced, pair(player), ResearchChallenges.KILL) && !advanced.done(2)) {
                 int actions = advanced.value("actions");
-                ActionBars.notice(player, "terminal.astral_dice.kill_dual",
+                ChatNotices.send(player, "terminal.astral_dice.kill_dual",
                         actions & 1, (actions >> 1) & 1, (actions >> 2) & 1);
             }
         }
         if (!advanced.done(3) && advanced.value("siegeSpent") == 0) {
             List<String> sites = structureSites(level, target.blockPosition(), player.blockPosition());
             if (!sites.isEmpty() && ResearchChallenges.battle(advanced, sites, elite) && !advanced.done(3)) {
-                ActionBars.notice(player, "terminal.astral_dice.kill_siege",
+                ChatNotices.send(player, "terminal.astral_dice.kill_siege",
                         advanced.value("total"), advanced.value("elite"), advanced.progress(3));
             }
         }

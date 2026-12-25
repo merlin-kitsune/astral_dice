@@ -8,6 +8,7 @@ import com.merlinkitsune.astral_dice.effect.AiEffect;
 import com.merlinkitsune.astral_dice.effect.ClaudeBanEffect;
 import com.merlinkitsune.astral_dice.event.DiceKillLootHandler;
 import com.merlinkitsune.astral_dice.item.ModItems;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 import com.merlinkitsune.astral_dice.party.TokenWallet;
 import com.merlinkitsune.astral_dice.party.AiSignals;
 import com.merlinkitsune.astral_dice.target.PlayerLikeTargets;
@@ -95,6 +96,9 @@ public final class Permissions {
             if ((target instanceof ServerPlayer || PlayerLikeTargets.isPlayerLike(target)) && together(p, target)) {
                 if (AiEffect.cleanse(target)) cast.reward();
                 get(p).permits.grant(target, cast);
+                if (AiEffect.PERMIT.has(target)) {
+                    ChatNotices.sendToOther(p, target, "msg.astral_dice.claude_permit_received", p.getDisplayName());
+                }
             } else if (AiTargetSignItem.hostile(p, target)) {
                 boolean restricted = target instanceof Player || DiceKillLootHandler.isBoss(target);
                 if (restricted ? AiEffect.RESTRICT.grant(target, lifetime, 1, p)

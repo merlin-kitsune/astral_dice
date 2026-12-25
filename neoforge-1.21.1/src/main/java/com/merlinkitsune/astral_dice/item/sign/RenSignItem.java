@@ -1,6 +1,5 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
-import com.merlinkitsune.astral_dice.network.ActionBars;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.RenShieldManager;
@@ -17,6 +16,7 @@ import net.minecraft.world.entity.player.Player;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import top.theillusivec4.curios.api.CuriosApi;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /**
  * 游戏大师立牌(命名:ren)。
@@ -78,7 +78,8 @@ public class RenSignItem extends BaseSignItem {
             }
             recordActiveCooldown(player, "astral_dice:ren_sign");
             CurrentCoreChipItem.onActiveSkillUsed(player);
-            ActionBars.notice(player, "msg.astral_dice.ren_privilege_applied", target.getDisplayName());
+            ChatNotices.send(player, "msg.astral_dice.ren_privilege_applied", target.getDisplayName());
+            ChatNotices.sendToOther(player, target, "msg.astral_dice.ren_privilege_received", player.getDisplayName());
             LOGGER.debug("[Astral Dice][TargetSelection] {} applied to {}({}) by {} self={}",
                     ACTION_ID, target.getId(), target.getName().getString(), player.getName().getString(),
                     target == player);
@@ -134,7 +135,7 @@ public class RenSignItem extends BaseSignItem {
         // 鼠鼠护盾(+1 层反击);提示用被动专属文案,与主动的汇总提示区分
         RenShieldManager.grantShield(holder, holder, false);
         if (holder instanceof ServerPlayer serverPlayer) {
-            ActionBars.notice(serverPlayer, "msg.astral_dice.ren_passive_granted");
+            ChatNotices.send(serverPlayer, "msg.astral_dice.ren_passive_granted");
         }
     }
 

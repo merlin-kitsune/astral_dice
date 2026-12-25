@@ -34,6 +34,7 @@ import com.merlinkitsune.starengine.combat.PartyRelations;
 import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
 import com.merlinkitsune.astral_dice.event.SkillTeleport;
 import net.minecraft.world.phys.Vec3;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /** 远程侵入与网络防火墙的目标选择、隐身及攻击加成。 */
 @EventBusSubscriber(modid = com.merlinkitsune.astral_dice.AstralDiceMod.MODID)
@@ -233,7 +234,7 @@ public class NancyLuSignItem extends BaseSignItem implements SignHooks.BlessingE
     @SubscribeEvent
     public static void onSignActiveTriggered(com.merlinkitsune.starengine.event.SignActiveTriggeredEvent event) {
         if (event.getSignStack().is(ModItems.NANCY_LU_SIGN.get())) {
-            sendSignActionBar(event.getPlayer(), "msg.astral_dice.nancy_lu_active", SignSkillUpgrade.NANCY_HIDDEN_TICKS.value(event.getPlayer(), HIDDEN_DURATION_TICKS) / 20);
+            ChatNotices.send(event.getPlayer(), "msg.astral_dice.nancy_lu_active", SignSkillUpgrade.NANCY_HIDDEN_TICKS.value(event.getPlayer(), HIDDEN_DURATION_TICKS) / 20);
             event.setHandled();
         }
     }

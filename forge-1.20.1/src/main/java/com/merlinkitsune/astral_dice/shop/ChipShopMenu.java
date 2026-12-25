@@ -23,6 +23,7 @@ import org.slf4j.LoggerFactory;
 
 import java.util.List;
 import java.util.Optional;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /**
  * 筹码商店菜单（**逻辑批已完整实现** = 服务端结算正本，界面骨架见 {@code docs/chip-shop-ui-spec.md}，
@@ -445,10 +446,10 @@ public class ChipShopMenu extends AbstractContainerMenu {
         ChipShopState.store(buyer, next);
         applyState(next);
         StarCoinBalanceSync.notifyChanged(buyer);
-        ActionBars.notice(buyer, "msg.astral_dice.chip_shop_bought", chip.getHoverName());
+        ChatNotices.send(buyer, "msg.astral_dice.chip_shop_bought", chip.getHoverName());
         if (dropped) {
             // 需求 2：满包成交时补一条提示（同一时刻**后发** ⇒ 覆盖「已购买」成为玩家可见的 actionbar）
-            ActionBars.notice(buyer, "msg.astral_dice.chip_shop_chip_dropped");
+            ChatNotices.send(buyer, "msg.astral_dice.chip_shop_chip_dropped");
         }
         LOGGER.info("[astral_dice] CHIP_SHOP_BUY player={} offer={} chip={} price={} purchased={} refreshes={}"
                         + " offers={} dropped={} cooldownUntil={}",

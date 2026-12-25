@@ -1,6 +1,5 @@
 package com.merlinkitsune.astral_dice.item;
 
-import com.merlinkitsune.astral_dice.network.ActionBars;
 import com.merlinkitsune.astral_dice.combat.RadiusTargets;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.effect.ConcealmentEffect;
@@ -27,6 +26,7 @@ import net.minecraftforge.fml.common.Mod;
 
 import java.util.Optional;
 import java.util.UUID;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /** 调查目标的击杀归属和隐匿调查各阶段的效果。 */
 @Mod.EventBusSubscriber(modid = com.merlinkitsune.astral_dice.AstralDiceMod.MODID)
@@ -83,7 +83,7 @@ public final class InvestigationEventUtil {
 
     private static void sendInvestigationActionBar(Player player) {
         if (player instanceof ServerPlayer sp) {
-            ActionBars.notice(sp, "msg.astral_dice.investigation_event_triggered");
+            ChatNotices.send(sp, "msg.astral_dice.investigation_event_triggered");
         }
     }
 

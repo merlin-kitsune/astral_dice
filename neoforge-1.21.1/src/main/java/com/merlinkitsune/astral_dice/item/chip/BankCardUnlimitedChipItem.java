@@ -10,6 +10,7 @@ import top.theillusivec4.curios.api.SlotContext;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.StarLightManager;
 import com.merlinkitsune.starengine.combat.PartyRelations;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /** 银行卡的装备赠送与赐福结束奖励分别结算。 */
 public class BankCardUnlimitedChipItem extends BaseChipItem {
@@ -71,9 +72,15 @@ public class BankCardUnlimitedChipItem extends BaseChipItem {
                 continue;
             }
             if (hasTeam) {
-                if (allies.contains(sp)) giveCoins(sp);
+                if (allies.contains(sp)) {
+                    giveCoins(sp);
+                    ChatNotices.sendToOther(player, sp, "msg.astral_dice.bank_card_ally_received",
+                            player.getDisplayName(), REWARD_COINS);
+                }
             } else if (sp.distanceToSqr(player) <= rangeSqr) {
                 giveCoins(sp);
+                ChatNotices.sendToOther(player, sp, "msg.astral_dice.bank_card_ally_received",
+                        player.getDisplayName(), REWARD_COINS);
             }
         }
     }

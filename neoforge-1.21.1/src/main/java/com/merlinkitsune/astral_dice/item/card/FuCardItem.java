@@ -8,6 +8,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /**
  * 「符卡-福」(风水师立牌 zhao 的专属功能效果牌)。
@@ -75,6 +76,7 @@ public class FuCardItem extends BaseEffectCardItem {
         // 1. 目标获得 2 点治疗(目标可能是使用者自身)
         if (applyTo != null) {
             com.merlinkitsune.astral_dice.item.sign.Permissions.heal(user, applyTo, HEAL_AMOUNT + EmaSignItem.cardHealingBonus(user, applyTo));
+            ChatNotices.sendToOther(user, applyTo, "msg.astral_dice.effect_card_received", user.getDisplayName(), stack.getHoverName());
         }
         // 2. 本轮出牌上限增加 1 次，公共冷却仍由基类在出牌成功后重置。
         EffectCardPeriod.grantFuCardBonusPlay(user);

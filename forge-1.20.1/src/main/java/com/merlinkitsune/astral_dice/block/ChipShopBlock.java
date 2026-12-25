@@ -24,6 +24,7 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /**
  * 筹码商店方块（放置后右键开店；判据正本 {@code docs/chip-shop-logic-plan.md} §5「方块入口」）。
@@ -116,7 +117,7 @@ public class ChipShopBlock extends HorizontalDirectionalBlock {
         String message = next.refreshesLeft() > shopState.refreshesLeft()
                 ? "msg.astral_dice.chip_shop_blank_insert"
                 : "msg.astral_dice.chip_shop_blank_cooldown_cleared";
-        ActionBars.notice(player, message);
+        ChatNotices.send(player, message);
         LOGGER.info("[astral_dice] CHIP_SHOP_BLANK_INSERT player={} refreshes={} now={}",
                 player.getName().getString(), next.refreshesLeft(), now);
         return InteractionResult.sidedSuccess(false);

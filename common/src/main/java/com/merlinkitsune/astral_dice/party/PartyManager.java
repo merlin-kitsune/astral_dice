@@ -319,10 +319,7 @@ public final class PartyManager {
     }
 
     public static Component prefixedMessage(String key, Object... args) {
-        return Component.translatable("party.astral_dice.notify.prefix")
-                .withStyle(ChatFormatting.GOLD)
-                .append(Component.literal(" "))
-                .append(Component.translatable(key, args).withStyle(ChatFormatting.RESET));
+        return com.merlinkitsune.astral_dice.network.ChatNotices.prefixed(key, args);
     }
 
     private static void notifyPlayer(MinecraftServer server, UUID playerId, Set<UUID> sent, String key, Object... args) {

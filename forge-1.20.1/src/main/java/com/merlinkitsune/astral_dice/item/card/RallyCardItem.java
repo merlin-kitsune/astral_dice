@@ -10,6 +10,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 public final class RallyCardItem extends BaseEffectCardItem {
     public static final String TYPE_ID = "rally";
@@ -52,13 +53,27 @@ public final class RallyCardItem extends BaseEffectCardItem {
                         && com.merlinkitsune.starengine.combat.PartyRelations.isSameTeam(user, entity));
         boolean player = user instanceof Player;
         boolean applied = (player || eligible(target)) && (!commit || rally(target));
+        if (commit && applied) {
+            ChatNotices.sendToOther(user, target, "msg.astral_dice.effect_card_received",
+                    user.getDisplayName(), com.merlinkitsune.astral_dice.item.ModItems.EFFECT_CARD_RALLY.get().getDescription());
+        }
         for (LivingEntity ally : allies) {
             if (applied && !commit) break;
             if (applied) {
                 CardSettlement.after("additional rally target", () -> {
-                    if (player || eligible(ally)) rally(ally);
+                    if ((player || eligible(ally)) && rally(ally)) {
+                        ChatNotices.sendToOther(user, ally, "msg.astral_dice.effect_card_received",
+                                user.getDisplayName(), com.merlinkitsune.astral_dice.item.ModItems.EFFECT_CARD_RALLY.get().getDescription());
+                    }
                 });
-            } else applied = (player || eligible(ally)) && (!commit || rally(ally));
+            } else {
+                boolean allyApplied = (player || eligible(ally)) && (!commit || rally(ally));
+                if (commit && allyApplied) {
+                    ChatNotices.sendToOther(user, ally, "msg.astral_dice.effect_card_received",
+                            user.getDisplayName(), com.merlinkitsune.astral_dice.item.ModItems.EFFECT_CARD_RALLY.get().getDescription());
+                }
+                applied = allyApplied;
+            }
         }
         return applied;
     }

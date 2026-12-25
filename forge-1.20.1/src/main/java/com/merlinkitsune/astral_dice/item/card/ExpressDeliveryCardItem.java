@@ -9,6 +9,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /**
  * 加急加快(效果牌):**目标选择器类(手持即选择)** —— 主手手持本牌即自动进入目标选择模式(移出手持立即退出),瞄准非敌对生物后左键确认,
@@ -52,7 +53,9 @@ public class ExpressDeliveryCardItem extends BaseEffectCardItem {
 
     @Override
     protected void applyEffect(Level level, Player user, LivingEntity applyTo, ItemStack stack) {
-        applySpeed(applyTo);
+        if (applySpeed(applyTo)) {
+            ChatNotices.sendToOther(user, applyTo, "msg.astral_dice.effect_card_received", user.getDisplayName(), stack.getHoverName());
+        }
     }
 
     static boolean canApplyTo(LivingEntity target) {

@@ -3,7 +3,6 @@ package com.merlinkitsune.astral_dice.event;
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.sign.InkShadowSignManager;
-import com.merlinkitsune.astral_dice.item.sign.SignActionBar;
 import com.merlinkitsune.starengine.event.SignActiveTriggeredEvent;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
@@ -17,6 +16,7 @@ import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /**
  * 小猎手立牌的玩家级事件：窗口 tick、窗口内的行为封锁、死亡/登出作废。
@@ -45,7 +45,7 @@ public final class InkShadowSignEvents {
         if (!event.getSignStack().is(ModItems.INKSHADOW_SIGN.get())) return;
         event.setHandled();
         if (event.getPlayer() instanceof ServerPlayer player && InkShadowSignManager.hasPending(player)) {
-            SignActionBar.sendSignActionBar(player, "msg.astral_dice.inkshadow_place_start");
+            ChatNotices.send(player, "msg.astral_dice.inkshadow_place_start");
         }
     }
 

@@ -1,6 +1,5 @@
 package com.merlinkitsune.astral_dice.item.chip;
 
-import com.merlinkitsune.astral_dice.network.ActionBars;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.effect.ProtectionFeedback;
 import com.merlinkitsune.astral_dice.item.ChargeManager;
@@ -11,6 +10,7 @@ import com.merlinkitsune.astral_dice.AstralDiceMod;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /**
  * 安全气囊筹码:
@@ -60,7 +60,7 @@ public class AirbagChipItem extends BaseChipItem {
             player.setHealth(recoveryHealth);
         }
         if (player instanceof net.minecraft.server.level.ServerPlayer sp) {
-            ActionBars.notice(sp, "hud.astral_dice.airbag_trigger", CHARGE_COST);
+            ChatNotices.send(sp, "hud.astral_dice.airbag_trigger", CHARGE_COST);
         }
         ProtectionFeedback.play(player, ParticleTypes.POOF);
         return true;

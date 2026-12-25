@@ -13,6 +13,7 @@ import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraftforge.registries.ForgeRegistries;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /** 可通过星币转账传递的金钱炸弹。效果的剩余时长就是引信。 */
 public final class MoneyBombEffect extends MobEffect {
@@ -50,6 +51,7 @@ public final class MoneyBombEffect extends MobEffect {
             return;
         }
         playFuse(recipient);
+        ChatNotices.sendToOther(sender, recipient, "msg.astral_dice.money_bomb_received", sender.getDisplayName());
     }
 
     private static boolean applyFuse(LivingEntity player, int duration) {

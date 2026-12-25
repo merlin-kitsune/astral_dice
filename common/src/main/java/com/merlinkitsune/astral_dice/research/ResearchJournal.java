@@ -1,6 +1,6 @@
 package com.merlinkitsune.astral_dice.research;
 
-import com.merlinkitsune.astral_dice.network.ActionBars;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -135,7 +135,7 @@ public final class ResearchJournal {
             set("order", order() | ((job + 1) << (Integer.bitCount(doneMask()) * 4)));
             set("done", doneMask() | (1 << job));
             if (notify && owner != null) {
-                ActionBars.notice(owner, "terminal.astral_dice.task_completed",
+                ChatNotices.send(owner, "terminal.astral_dice.task_completed",
                         Component.translatable("terminal.astral_dice." + topic.id() + ".flash"),
                         Component.translatable("terminal.astral_dice." + topic.id() + ".task." + job + ".name"));
             }

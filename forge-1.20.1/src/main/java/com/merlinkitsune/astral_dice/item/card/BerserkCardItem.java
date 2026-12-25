@@ -4,6 +4,11 @@ import com.merlinkitsune.astral_dice.effect.BerserkEffect;
 import com.merlinkitsune.starengine.api.target.TargetType;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
 import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /**
  * 狂暴最多升至 III 级。每级追加 3 点骰战伤害并多承受 1 点伤害，持续 2:00。
@@ -50,5 +55,14 @@ public class BerserkCardItem extends StackingEffectCardItem {
     @Override
     protected int getEffectDuration() {
         return BerserkEffect.DURATION_TICKS;
+    }
+
+    @Override
+    protected boolean tryApplyEffect(Level level, Player user, LivingEntity applyTo, ItemStack stack) {
+        boolean applied = super.tryApplyEffect(level, user, applyTo, stack);
+        if (applied) {
+            ChatNotices.sendToOther(user, applyTo, "msg.astral_dice.effect_card_received", user.getDisplayName(), stack.getHoverName());
+        }
+        return applied;
     }
 }

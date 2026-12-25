@@ -45,6 +45,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /**
  * 调酒师立牌（jill，奇特）。
@@ -199,7 +200,10 @@ public class JillSignItem extends BaseSignItem {
             if (isSwiftnessEnabled(caster)) Adv.step(caster, "h25", "same");
             if (healed == 3 && initialWarmth == 2 && DorothySignItem.warmthStacks(target) == 5
                     && Adv.teammates(caster, target)) Attempt.begin(target, "warmth").forTicks(1200).target = caster.getUUID();
-            if (target != caster) giveSwiftness(caster, target, speedTicks);
+            if (target != caster) {
+                giveSwiftness(caster, target, speedTicks);
+                ChatNotices.sendToOther(caster, target, "msg.astral_dice.jill_received_swift", caster.getDisplayName());
+            }
         } else {
             boolean allDifferent = attack == 1 && defense == 1 && effect == 1;
             boolean paid = StarEngineEconomy.deposit(caster, COIN_PER_PROC + (allDifferent ? THREE_TYPE_BONUS : 0));
@@ -208,6 +212,7 @@ public class JillSignItem extends BaseSignItem {
             if (allDifferent && mixed && Adv.teammates(caster, target))
                 Attempt.begin(target, "mixed").forTicks(DURATION_TICKS).target = caster.getUUID();
             StarEngineEconomy.deposit(target, COIN_PER_PROC);
+            ChatNotices.sendToOther(caster, target, "msg.astral_dice.jill_received_coins", caster.getDisplayName(), COIN_PER_PROC);
         }
 
         grantRandomCards(caster, 3);
@@ -412,11 +417,15 @@ public class JillSignItem extends BaseSignItem {
             endSwiftnessCast(caster);
             ModAttachments.setJillSwiftnessTarget(caster, Optional.of(target.getUUID()));
             giveSwiftness(caster, caster, speedTicks);
-            if (target != caster) giveSwiftness(caster, target, speedTicks);
+            if (target != caster) {
+                giveSwiftness(caster, target, speedTicks);
+                ChatNotices.sendToOther(caster, target, "msg.astral_dice.jill_received_swift", caster.getDisplayName());
+            }
         } else {
             boolean allDifferent = attack == 1 && defense == 1 && effect == 1;
             depositCoinsForActor(caster, COIN_PER_PROC + (allDifferent ? THREE_TYPE_BONUS : 0));
             depositCoinsForActor(target, COIN_PER_PROC);
+            ChatNotices.sendToOther(caster, target, "msg.astral_dice.jill_received_coins", caster.getDisplayName(), COIN_PER_PROC);
         }
 
         grantRandomCardsForEntity(caster, 3);

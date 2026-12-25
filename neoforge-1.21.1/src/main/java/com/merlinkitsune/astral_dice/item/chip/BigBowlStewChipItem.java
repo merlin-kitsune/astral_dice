@@ -6,6 +6,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import com.merlinkitsune.starengine.combat.PartyRelations;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /** 骰神赐福结束时，范围内的佩戴者和同队玩家获得治愈并恢复生命。 */
 public class BigBowlStewChipItem extends BaseChipItem {
@@ -35,6 +36,7 @@ public class BigBowlStewChipItem extends BaseChipItem {
             if (sp.distanceToSqr(player) > rangeSqr) continue;
             FriendlyHealing.giveLayers(player, sp, HEALING_POINTS);
             sp.heal(HEAL_AMOUNT);
+            ChatNotices.sendToOther(player, sp, "msg.astral_dice.big_bowl_stew_received", player.getDisplayName(), HEALING_POINTS);
         }
     }
 }

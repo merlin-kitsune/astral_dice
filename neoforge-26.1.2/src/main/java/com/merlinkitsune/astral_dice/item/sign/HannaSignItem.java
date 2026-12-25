@@ -40,6 +40,7 @@ import top.theillusivec4.curios.api.CuriosApi;
 import java.util.List;
 import com.merlinkitsune.starengine.combat.PartyRelations;
 import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /**
  * 人偶师立牌(hanna,奇特)。
@@ -280,7 +281,7 @@ public class HannaSignItem extends BaseSignItem implements SignHooks.DiceRollRes
         if (!tryUseRollCooldown(holder)) return;
         giveCoins(holder, COIN_ON_SIX);
         if (holder instanceof Player player) {
-            sendSignActionBar(player, "msg.astral_dice.hanna_dice_coin", COIN_ON_SIX);
+            ChatNotices.send(player, "msg.astral_dice.hanna_dice_coin", COIN_ON_SIX);
         }
     }
 
@@ -344,7 +345,7 @@ public class HannaSignItem extends BaseSignItem implements SignHooks.DiceRollRes
                 }
                 ModAttachments.setHannaBlessingCooldownEnd(wearer, now + PASSIVE_INTERVAL_TICKS);
                 if (wearer instanceof Player playerWearer) {
-                    sendSignActionBar(playerWearer, "msg.astral_dice.hanna_blessing");
+                    ChatNotices.send(playerWearer, "msg.astral_dice.hanna_blessing");
                 }
             }
         }
@@ -370,6 +371,10 @@ public class HannaSignItem extends BaseSignItem implements SignHooks.DiceRollRes
                         TrialGoals.doll(playerWearer, friend, floating);
                     }
                 }
+                boolean completePass = transferred > (floating ? COIN_ON_PASS_FLOAT : COIN_ON_PASS);
+                ChatNotices.sendToOther(wearer, friend,
+                        completePass ? "msg.astral_dice.hanna_pass_complete_received" : "msg.astral_dice.hanna_pass_received",
+                        wearer.getDisplayName(), transferred);
                 ModAttachments.setHannaPassCooldownEnd(wearer, now + PASSIVE_INTERVAL_TICKS);
                 if (wearer instanceof Player playerWearer) {
                     // 一次路过算一次转账，包括人偶完成额外发放的星币。

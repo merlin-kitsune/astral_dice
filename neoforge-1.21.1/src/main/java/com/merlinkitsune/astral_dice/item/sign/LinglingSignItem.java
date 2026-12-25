@@ -13,6 +13,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import top.theillusivec4.curios.api.SlotContext;
 import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /**
  * 怪力乱神立牌（{@code astral_dice:lingling_sign}，史诗）。
@@ -74,7 +75,7 @@ public class LinglingSignItem extends BaseSignItem {
         LinglingSignManager.refreshActiveModifiers(player);
         // ④ 专属动作栏文案（§5）：报「本次生效的有效充能层数」（真实充能，已夹上限）；
         //    通用兜底 msg.astral_dice.sign_active_triggered 由本类 onSignActiveTriggered 抑制。
-        sendSignActionBar(player, "msg.astral_dice.lingling_active",
+        ChatNotices.send(player, "msg.astral_dice.lingling_active",
                 LinglingSignManager.effectiveCharge(player));
         return InteractionResultHolder.success(stack);
     }

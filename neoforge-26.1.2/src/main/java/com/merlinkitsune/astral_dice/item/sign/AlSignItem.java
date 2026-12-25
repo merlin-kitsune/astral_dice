@@ -35,6 +35,7 @@ import top.theillusivec4.curios.api.SlotContext;
 
 import java.util.List;
 import java.util.UUID;
+import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /**
  * 少主立牌（al，传奇）。
@@ -182,7 +183,8 @@ public class AlSignItem extends BaseSignItem {
 
         recordActiveCooldown(caster, "astral_dice:al_sign");
         CurrentCoreChipItem.onActiveSkillUsed(caster);
-        sendSignActionBar(caster, "msg.astral_dice.al_done", given, coins);
+        ChatNotices.send(caster, "msg.astral_dice.al_done", given, coins);
+        ChatNotices.sendToOther(caster, target, "msg.astral_dice.al_received", caster.getDisplayName(), given);
         LOGGER.info("AP_AL_GIFT: player={}:target={}:given={}:coins={}", caster.getName().getString(),
                 target.getName().getString(), given, coins);
     }
@@ -327,6 +329,7 @@ public class AlSignItem extends BaseSignItem {
         ChipShopDiscounts.grant(target, ChipShopDiscounts.DISCOUNT, ChipShopDiscounts.DURATION_TICKS);
         grantRefresh(caster);
         grantRefresh(target);
+        ChatNotices.sendToOther(caster, target, "msg.astral_dice.al_received", caster.getDisplayName(), given);
         LOGGER.info("AP_AL_GIFT_ENTITY: actor={}:target={}:given={}:coins={}",
                 caster.getName().getString(), target.getName().getString(), given, coins);
         return true;
