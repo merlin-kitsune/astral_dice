@@ -3,143 +3,64 @@
 	"animations": {
 		"idle": {
 			"loop": true,
-			"animation_length": 4.0,
+			"animation_length": 3.0,
 			"bones": {
-				"base_ring": {
+				"crystal": {
 					"rotation": {
 						"0.0": {
-							"vector": [0, 0, 0]
+							"vector": [
+								0,
+								0,
+								0
+							]
 						},
-						"2.0": {
-							"vector": [0, -180, 0]
-						},
-						"4.0": {
-							"vector": [0, -360, 0]
-						}
-					}
-				},
-				"outer_brackets": {
-					"rotation": {
-						"0.0": {
-							"vector": [0, 0, 0]
-						},
-						"2.0": {
-							"vector": [0, 45, 0]
-						},
-						"4.0": {
-							"vector": [0, 90, 0]
-						}
-					},
-					"scale": {
-						"0.0": {
-							"vector": [1, 1, 1]
-						},
-						"1.0": {
-							"vector": [1.05, 1, 1.05],
-							"easing": "easeInOutSine"
-						},
-						"2.0": {
-							"vector": [1, 1, 1],
-							"easing": "easeInOutSine"
+						"1.5": {
+							"vector": [
+								0,
+								180,
+								0
+							]
 						},
 						"3.0": {
-							"vector": [1.05, 1, 1.05],
-							"easing": "easeInOutSine"
-						},
-						"4.0": {
-							"vector": [1, 1, 1],
-							"easing": "easeInOutSine"
-						}
-					}
-				},
-				"light_column": {
-					"scale": {
-						"0.0": {
-							"vector": [0.94, 1, 0.94]
-						},
-						"1.0": {
-							"vector": [1.06, 1, 1.06],
-							"easing": "easeInOutSine"
-						},
-						"2.0": {
-							"vector": [0.94, 1, 0.94],
-							"easing": "easeInOutSine"
-						},
-						"3.0": {
-							"vector": [1.06, 1, 1.06],
-							"easing": "easeInOutSine"
-						},
-						"4.0": {
-							"vector": [0.94, 1, 0.94],
-							"easing": "easeInOutSine"
-						}
-					}
-				},
-				"holo_pin": {
-					"rotation": {
-						"0.0": {
-							"vector": [0, 0, 0]
-						},
-						"2.0": {
-							"vector": [0, 180, 0]
-						},
-						"4.0": {
-							"vector": [0, 360, 0]
+							"vector": [
+								0,
+								360,
+								0
+							]
 						}
 					},
 					"position": {
 						"0.0": {
-							"vector": [0, 0, 0]
+							"vector": [
+								0,
+								0,
+								0
+							]
 						},
-						"1.0": {
-							"vector": [0, 1.8, 0],
-							"easing": "easeInOutSine"
-						},
-						"2.0": {
-							"vector": [0, 0, 0],
+						"1.5": {
+							"vector": [
+								0,
+								2.0,
+								0
+							],
 							"easing": "easeInOutSine"
 						},
 						"3.0": {
-							"vector": [0, 1.8, 0],
+							"vector": [
+								0,
+								0,
+								0
+							],
 							"easing": "easeInOutSine"
-						},
-						"4.0": {
-							"vector": [0, 0, 0],
-							"easing": "easeInOutSine"
-						}
-					}
-				},
-				"orbit_shards": {
-					"rotation": {
-						"0.0": {
-							"vector": [0, 0, 0]
-						},
-						"2.0": {
-							"vector": [0, -180, 0]
-						},
-						"4.0": {
-							"vector": [0, -360, 0]
 						}
 					},
-					"position": {
+					"scale": {
 						"0.0": {
-							"vector": [0, 0, 0]
-						},
-						"1.0": {
-							"vector": [0, -1.2, 0],
-							"easing": "easeInOutSine"
-						},
-						"2.0": {
-							"vector": [0, 0, 0],
-							"easing": "easeInOutSine"
-						},
-						"3.0": {
-							"vector": [0, -1.2, 0],
-							"easing": "easeInOutSine"
-						},
-						"4.0": {
-							"vector": [0, 0, 0],
-							"easing": "easeInOutSine"
+							"vector": [
+								0.88,
+								1.25,
+								0.88
+							]
 						}
 					}
 				}
