@@ -31,21 +31,37 @@ public final class SignCounterTransfer {
         }
     }
 
-    private static final class QuickMove {
+    public static final class QuickMove {
+        final AbstractContainerMenu menu;
+        final int slotIndex;
         final LivingEntity wearer;
         final ItemStack source;
         final BaseSignItem sign;
+        final ItemStack snapshot;
+        final ItemStack[] beforeSlots;
+        final ItemStack beforeCarried;
+        final QuickMove previous;
         boolean splitHandled;
         boolean directRemoved;
+        boolean ended;
 
-        QuickMove(LivingEntity wearer, ItemStack source, BaseSignItem sign) {
+        QuickMove(AbstractContainerMenu menu, int slotIndex, LivingEntity wearer,
+                  ItemStack source, BaseSignItem sign, ItemStack snapshot,
+                  ItemStack[] beforeSlots, ItemStack beforeCarried, QuickMove previous) {
+            this.menu = menu;
+            this.slotIndex = slotIndex;
             this.wearer = wearer;
             this.source = source;
             this.sign = sign;
+            this.snapshot = snapshot;
+            this.beforeSlots = beforeSlots;
+            this.beforeCarried = beforeCarried;
+            this.previous = previous;
         }
     }
 
     private static final ThreadLocal<QuickMove> QUICK_MOVE = new ThreadLocal<>();
+    private static final ThreadLocal<Player> CLICKING_PLAYER = new ThreadLocal<>();
     private static final StackWalker CALLER_WALKER = StackWalker.getInstance();
     // Server thread only; ItemStack inherits identity equality so WeakHashMap tracks exact slot instances.
     private static final Map<ItemStack, WeakReference<LivingEntity>> TRACKED_WEARERS = new WeakHashMap<>();
@@ -324,11 +340,26 @@ public final class SignCounterTransfer {
         }
     }
 
-    public static ItemStack quickMove(AbstractContainerMenu menu, Player player, int slotIndex) {
-        if (slotIndex < 0 || slotIndex >= menu.slots.size()) return menu.quickMoveStack(player, slotIndex);
+    public static Player pushClickingPlayer(Player player) {
+        Player previous = CLICKING_PLAYER.get();
+        CLICKING_PLAYER.set(player);
+        return previous;
+    }
+
+    public static void popClickingPlayer(Player previous) {
+        if (previous == null) CLICKING_PLAYER.remove();
+        else CLICKING_PLAYER.set(previous);
+    }
+
+    public static Player currentClickingPlayer() {
+        return CLICKING_PLAYER.get();
+    }
+
+    public static QuickMove beginQuickMove(AbstractContainerMenu menu, Player player, int slotIndex) {
+        if (menu == null || slotIndex < 0 || slotIndex >= menu.slots.size()) return null;
         ItemStack source = menu.getSlot(slotIndex).getItem();
         EquippedSign equipped = resolveEquippedSign(player, source);
-        if (equipped == null) return menu.quickMoveStack(player, slotIndex);
+        if (equipped == null) return null;
 
         ItemStack snapshot = source.copy();
         ItemStack[] beforeSlots = new ItemStack[menu.slots.size()];
@@ -336,28 +367,51 @@ public final class SignCounterTransfer {
             beforeSlots[i] = menu.slots.get(i).getItem();
         }
         ItemStack beforeCarried = menu.getCarried();
-        QuickMove move = new QuickMove(equipped.wearer(), source, equipped.sign());
-        QuickMove previous = QUICK_MOVE.get();
+        QuickMove move = new QuickMove(
+                menu, slotIndex, equipped.wearer(), source, equipped.sign(),
+                snapshot, beforeSlots, beforeCarried, QUICK_MOVE.get());
         QUICK_MOVE.set(move);
+        return move;
+    }
+
+    public static void endQuickMove(QuickMove move, boolean reconcile) {
+        if (move == null || move.ended) return;
+        move.ended = true;
         try {
-            ItemStack result = menu.quickMoveStack(player, slotIndex);
-            if (!move.splitHandled && (source.isEmpty() || menu.getSlot(slotIndex).getItem() != source)) {
-                untrack(source);
-                ItemStack[] afterSlots = new ItemStack[menu.slots.size()];
+            if (reconcile && !move.splitHandled
+                    && move.slotIndex >= 0 && move.slotIndex < move.menu.slots.size()
+                    && (move.source.isEmpty() || move.menu.getSlot(move.slotIndex).getItem() != move.source)) {
+                untrack(move.source);
+                ItemStack[] afterSlots = new ItemStack[move.menu.slots.size()];
                 for (int i = 0; i < afterSlots.length; i++) {
-                    afterSlots[i] = menu.slots.get(i).getItem();
+                    afterSlots[i] = move.menu.slots.get(i).getItem();
                 }
                 reconcileNoSplitTransfer(
-                        beforeSlots, afterSlots, slotIndex, beforeCarried, menu.getCarried(), snapshot,
+                        move.beforeSlots, afterSlots, move.slotIndex, move.beforeCarried,
+                        move.menu.getCarried(), move.snapshot,
                         move.splitHandled, move.directRemoved,
                         s -> s != null && !s.isEmpty() && s.getItem() == move.sign,
                         target -> clearRemovedSign(move.wearer, move.sign, target),
                         target -> clearSignDataOnly(move.wearer, move.sign, target));
             }
+        } finally {
+            if (QUICK_MOVE.get() == move) {
+                if (move.previous == null) QUICK_MOVE.remove();
+                else QUICK_MOVE.set(move.previous);
+            }
+        }
+    }
+
+    public static ItemStack quickMove(AbstractContainerMenu menu, Player player, int slotIndex) {
+        QuickMove move = beginQuickMove(menu, player, slotIndex);
+        if (move == null) return menu.quickMoveStack(player, slotIndex);
+        boolean completed = false;
+        try {
+            ItemStack result = menu.quickMoveStack(player, slotIndex);
+            completed = true;
             return result;
         } finally {
-            if (previous == null) QUICK_MOVE.remove();
-            else QUICK_MOVE.set(previous);
+            endQuickMove(move, completed);
         }
     }
 

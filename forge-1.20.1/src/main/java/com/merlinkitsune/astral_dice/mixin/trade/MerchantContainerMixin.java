@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /** 在报价匹配(updateSellItem)时开启绿宝石骰子交易上下文。 */
@@ -35,19 +35,13 @@ public abstract class MerchantContainerMixin {
      * `getRecipeFor(槽位A, 槽位B, selectionHint)`，而 selectionHint 是客户端菜单里的索引 ——
      * 列表顺序一旦与服务端不同，就会「放对了材料却匹配到另一条报价」。
      *
-     * <p>平台差异(对照 1.21.1)：1.21.1 的 @Redirect 描述符写的是
-     * `Lnet/minecraft/world/item/trading/Merchant;getOffers()Lnet/minecraft/world/item/trading/MerchantOffers;`，
-     * 1.20.1 的 Merchant 接口在 `net.minecraft.world.item.trading` 包
-     * （Merchant.java:12 `public interface Merchant`，:18 `MerchantOffers getOffers();`），
-     * 故描述符必须写成 `Lnet/minecraft/world/item/trading/Merchant;...`。
-     * 另已取证 `MerchantContainer.updateSellItem` 内只有这一处 getOffers 调用（MerchantContainer.java:119），
-     * 不会多重匹配。
+     * <p>改为在局部变量写入处使用 {@code @ModifyVariable(at = @At("STORE"), ordinal = 0)}，
+     * 避免与其他模组的 {@code @Redirect} 冲突。
      */
-    @Redirect(method = "updateSellItem", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/world/item/trading/Merchant;getOffers()Lnet/minecraft/world/item/trading/MerchantOffers;"))
-    private MerchantOffers astralDice$filterEmeraldExchange(Merchant merchant) {
-        MerchantOffers offers = merchant.getOffers();
-        MerchantOffers filtered = EmeraldDiceTrade.filteredFor(merchant.getTradingPlayer(), offers);
+    @ModifyVariable(method = "updateSellItem", at = @At("STORE"), ordinal = 0)
+    private MerchantOffers astralDice$filterEmeraldExchange(MerchantOffers offers) {
+        if (this.merchant == null || offers == null) return offers;
+        MerchantOffers filtered = EmeraldDiceTrade.filteredFor(this.merchant.getTradingPlayer(), offers);
         return filtered != null ? filtered : offers;
     }
 }

@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /** 在报价匹配(updateSellItem)时开启绿宝石骰子交易上下文。 */
@@ -31,11 +31,10 @@ public abstract class MerchantContainerMixin {
     }
 
     /** 同理：结果槽的报价匹配（updateSellItem）也用过滤视图。 */
-    @Redirect(method = "updateSellItem", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/world/item/trading/Merchant;getOffers()Lnet/minecraft/world/item/trading/MerchantOffers;"))
-    private MerchantOffers astralDice$filterEmeraldExchange(Merchant merchant) {
-        MerchantOffers offers = merchant.getOffers();
-        MerchantOffers filtered = EmeraldDiceTrade.filteredFor(merchant.getTradingPlayer(), offers);
+    @ModifyVariable(method = "updateSellItem", at = @At("STORE"), ordinal = 0)
+    private MerchantOffers astralDice$filterEmeraldExchange(MerchantOffers offers) {
+        if (this.merchant == null || offers == null) return offers;
+        MerchantOffers filtered = EmeraldDiceTrade.filteredFor(this.merchant.getTradingPlayer(), offers);
         return filtered != null ? filtered : offers;
     }
 }

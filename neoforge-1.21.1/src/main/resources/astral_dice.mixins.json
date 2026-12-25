@@ -43,6 +43,8 @@
     "container.CardInventoryClickMixin",
     "container.SlotPlaceGuardMixin",
     "container.SignCounterClickMixin",
+    "container.SignCounterQuickMoveMixin",
+    "container.SignCounterSlotMixin",
     "container.SignCounterSplitMixin",
     "container.DynamicStackHandlerAccessor",
     "container.CuriosStandExtractMixin",
