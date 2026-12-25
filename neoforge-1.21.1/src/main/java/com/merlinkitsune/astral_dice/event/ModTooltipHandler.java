@@ -460,7 +460,7 @@ public class ModTooltipHandler {
                     }
                     if (CardRegistry.DODGE_COUNTER_TYPE.equals(stone.type())) {
                         tooltip.add(tt("tooltip.astral_dice.dice_face.defense_dodge_counter",
-                                (int) CardRegistry.DODGE_COUNTER_BONUS).withStyle(ChatFormatting.GRAY));
+                                (int) CardRegistry.DODGE_COUNTER_BONUS, stone.uses()).withStyle(ChatFormatting.GRAY));
                         continue;
                     }
                     String rangeKey = switch (stone.type()) {
@@ -644,7 +644,8 @@ public class ModTooltipHandler {
             tooltip.add(Component.translatable("tooltip.astral_dice.card_cost").append(Component.literal("◆".repeat(
                             com.merlinkitsune.astral_dice.combat.CardRegistry.cost(CardRegistry.DODGE_COUNTER_TYPE, player))))
                     .withStyle(ChatFormatting.YELLOW));
-            tooltip.add(tt("tooltip.astral_dice.card.defense_dodge_counter", (int) CardRegistry.DODGE_COUNTER_BONUS)
+            int uses = DiceLoadoutAccess.cardUses(stack, CardRegistry.defaultUses(CardRegistry.DODGE_COUNTER_TYPE, player));
+            tooltip.add(tt("tooltip.astral_dice.card.defense_dodge_counter", (int) CardRegistry.DODGE_COUNTER_BONUS, uses)
                     .withStyle(ChatFormatting.GRAY));
         }
         if (stack.is(ModItems.EFFECT_CARD_KING_POWER.get())) {

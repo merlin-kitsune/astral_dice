@@ -53,7 +53,7 @@ public final class PackParameters {
                 }
                 var card = CardRegistry.get(id);
                 if (card != null && field.equals("cost")) return new Range(card.cost(), 0, 100);
-                if (card != null && field.equals("uses") && !CardRegistry.DODGE_COUNTER_TYPE.equals(id))
+                if (card != null && field.equals("uses"))
                     return new Range(CardRegistry.baseUses(id), 1, 10000);
             }
             case "dice" -> {

@@ -52,9 +52,7 @@ public final class CardReturnHelper {
         if (player == null && stone.temporary()) return ItemStack.EMPTY;
         ItemStack stack = CardRegistry.typeToItem(stone.type());
         if (stack.isEmpty()) return ItemStack.EMPTY;
-        if (!CardRegistry.DODGE_COUNTER_TYPE.equals(stone.type())) {
-            DiceLoadoutAccess.restoreCardUses(stack, stone);
-        }
+        DiceLoadoutAccess.restoreCardUses(stack, stone);
         if (stone.temporary()) {
             TemporaryCardUtil.mark(player, stack, stone.ownerId());
         }

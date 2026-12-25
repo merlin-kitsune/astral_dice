@@ -162,6 +162,7 @@ public class PlayerTickEvents {
         //       美工刀的 hasCutter/hasBlade 由 updateCutterEffect 里的 onDice 补上),
         //       故未佩戴骰子时条件为假 ⇒ 图标被正常移除,而累计数值仍保留在附件/物品数据上。
         updateCutterEffect(player);
+        updateFullPowerIndicator(player);
         updateChipBonusIndicators(player);
         updateProtectionCooldownIndicators(player);
         RevengeHalberdChipItem.updateDisplayEffect(player);
@@ -268,8 +269,9 @@ public class PlayerTickEvents {
         // 美工刀的**显示**与骰神赐福完全解绑,计时器改为无限 ——
         // 只要自身触发条件(生命值 ≥60% 或处于「汲取」)成立就常驻显示;
         // 其额外加伤仍只在骰战结算内生效(DiceCombatEvents 的赐福门控内)。
-        refreshIndicatorInfinite(player, ModEffects.CUTTER_READY, hasCutter && fullHp);
-        refreshIndicatorInfinite(player, ModEffects.CUTTER_BLADE_READY, hasBlade && fullHp);
+        int knifeCount = (hasCutter ? 1 : 0) + (hasBlade ? 1 : 0);
+        refreshIndicatorInfinite(player, ModEffects.CUTTER_READY, false, 0);
+        refreshIndicatorInfinite(player, ModEffects.CUTTER_BLADE_READY, knifeCount > 0 && fullHp, Math.max(0, knifeCount - 1));
         // 手电筒-强光:佩戴筹码、处于骰神赐福状态且**确有加伤**(星光/4 ≥ 1)时显示效果图标
         // 伤害增加型筹码的「生效中」指示器**一律无限时长**
         // (可生效即常驻显示),手电筒随之从 5 秒倒计时改为无限。
@@ -318,12 +320,48 @@ public class PlayerTickEvents {
      * 因此原先的「有限时长版」{@code refreshIndicator}(5 秒倒计时)已无调用方,随之删除;
      * 唯一仍需要绑定倒计时的指示器是「治愈」,它走 {@code HealingManager#updateEffect} 自己的计时器。
      */
+    private static void updateFullPowerIndicator(Player player) {
+        MobEffectInstance blessing = player.getEffect(ModEffects.DICE_BLESSING);
+        boolean show = false;
+        if (blessing != null && CurioSlotUtil.hasDiceEquipped(player)) {
+            var curios = CuriosApi.getCuriosInventory(player);
+            if (curios.isPresent()) {
+                var die = curios.get().findFirstCurio(com.merlinkitsune.astral_dice.item.dice.DiceCurioItem::isDiceItem);
+                if (die.isPresent()) {
+                    var enh = com.merlinkitsune.astral_dice.item.dice.DiceLoadoutAccess.enhancement(die.get().stack());
+                    show = enh != null && enh.appliedStones().stream()
+                            .anyMatch(s -> !s.deferred() && s.uses() > 0 && "full_power".equals(s.type()));
+                }
+            }
+        }
+        var effect = ModEffects.FULL_POWER_ATTACK;
+        if (show) {
+            int targetDur = blessing.isInfiniteDuration() ? MobEffectInstance.INFINITE_DURATION : blessing.getDuration();
+            MobEffectInstance current = player.getEffect(effect);
+            boolean needRefresh = current == null
+                    || (targetDur == MobEffectInstance.INFINITE_DURATION
+                    ? !current.isInfiniteDuration()
+                    : current.isInfiniteDuration() || Math.abs(current.getDuration() - targetDur) > 2);
+            if (needRefresh) {
+                player.addEffect(new MobEffectInstance(effect, targetDur, 0, false, true, true));
+            }
+        } else if (player.hasEffect(effect)) {
+            ModEffectRemoval.remove(player, effect);
+        }
+    }
+
     private static void refreshIndicatorInfinite(Player player, net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect> effect,
                                          boolean shouldShow) {
+        refreshIndicatorInfinite(player, effect, shouldShow, 0);
+    }
+
+    private static void refreshIndicatorInfinite(Player player, net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect> effect,
+                                         boolean shouldShow, int amplifier) {
         if (shouldShow) {
-            if (!player.hasEffect(effect)) {
+            MobEffectInstance current = player.getEffect(effect);
+            if (current == null || current.getAmplifier() != amplifier || !current.isInfiniteDuration()) {
                 player.addEffect(new MobEffectInstance(effect, MobEffectInstance.INFINITE_DURATION,
-                        0, false, true, true));
+                        amplifier, false, true, true));
             }
         } else if (player.hasEffect(effect)) {
             ModEffectRemoval.remove(player, effect);

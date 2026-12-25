@@ -13,7 +13,7 @@ import net.minecraft.world.effect.MobEffectCategory;
 public class ProblemDeliveryEffect extends MobEffect {
     /** 与事件同步的时长。 */
     public static final int DURATION_TICKS = 300;
-    public static final int DAMAGE_INTERVAL_TICKS = 100;
+    public static final int DAMAGE_INTERVAL_TICKS = 60;
 
     public ProblemDeliveryEffect() {
         super(MobEffectCategory.HARMFUL, 0x6B8E23);

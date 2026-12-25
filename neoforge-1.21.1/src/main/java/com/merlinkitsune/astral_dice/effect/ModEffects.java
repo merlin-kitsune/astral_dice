@@ -137,9 +137,13 @@ public class ModEffects {
     public static final DeferredHolder<MobEffect, MobEffect> CUTTER_READY =
             EFFECTS.register("cutter_ready", () -> new CutterReadyEffect(0xE0E0E0));
 
-    // 美工刀-锋利状态:装备且满血时显示(加成生效中)
+    // 美工刀状态(R7 合并初级/锋利为单一图标,等级表示触发数量):装备且满血时显示
     public static final DeferredHolder<MobEffect, MobEffect> CUTTER_BLADE_READY =
             EFFECTS.register("cutter_blade_ready", () -> new CutterReadyEffect(0x4FC3F7));
+
+    // 全力攻击状态(R8):佩戴骰子、处于骰神赐福且装备全力攻击卡时显示
+    public static final DeferredHolder<MobEffect, MobEffect> FULL_POWER_ATTACK =
+            EFFECTS.register("full_power_attack", () -> new ChipReadyEffect(0xFF7043));
 
     // 手电筒-强光状态:佩戴筹码、处于骰神赐福状态且星光 ≥ 4(确有加伤)时显示(加成生效中)
     public static final DeferredHolder<MobEffect, MobEffect> FLASHLIGHT_READY =

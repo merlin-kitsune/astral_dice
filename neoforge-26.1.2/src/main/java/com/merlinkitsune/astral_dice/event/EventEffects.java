@@ -651,7 +651,7 @@ public final class EventEffects {
         private final UUID targetId;
         private final GlobalEventService.Origin origin;
         private final long expiresAt;
-        private int remainingHits = 3;
+        private int remainingHits = 5;
         private boolean expired;
 
         private ProblemDeliveryCycle(Identifier eventId, Player target, LivingEntity triggerer, long expiresAt) {

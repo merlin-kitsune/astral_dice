@@ -83,7 +83,7 @@ public final class CardRegistry {
             case "medium", "large", "epic", "shadow_strike" -> 10;
             // 防御牌:2026-09-26 用户裁决由 10 提升至 150,配合「每次受骰战攻击时装备的所有防御牌各扣 1 点」
             case "defense_medium", "defense_large", "defense_epic" -> 150;
-            case DODGE_COUNTER_TYPE -> Integer.MAX_VALUE;
+            case DODGE_COUNTER_TYPE -> 50;
             case "meito" -> 5;
             case "charge" -> 1;
             case "full_power" -> 5;

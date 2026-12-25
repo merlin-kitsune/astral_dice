@@ -171,9 +171,7 @@ public final class DiceCardLoadout {
                 if (stone == null) continue;
                 ItemStack stack = CardRegistry.typeToItem(stone.type());
                 if (stack.isEmpty()) continue;
-                if (!CardRegistry.DODGE_COUNTER_TYPE.equals(stone.type())) {
-                    DiceLoadoutAccess.restoreCardUses(stack, stone);
-                }
+                DiceLoadoutAccess.restoreCardUses(stack, stone);
                 if (stone.temporary()) {
                     if (!TemporaryCardUtil.hasPrivilege(holder) || !TemporaryCardUtil.isLegalStoneOwner(stone, holder)) {
                         continue;

@@ -61,8 +61,7 @@ public final class DiceLoadoutAccess {
         card.set(ModDataComponents.CARD_USES.get(), stone.uses());
         // 上限随牌保存，拆栈与重载不改变收纳袋重量。旧牌组仍沿用物品的原始容量。
         card.set(DataComponents.MAX_STACK_SIZE, 1);
-        if (stone.uses() == CardRegistry.baseUses(stone.type())
-                && !CardRegistry.DODGE_COUNTER_TYPE.equals(stone.type())) {
+        if (stone.uses() == CardRegistry.baseUses(stone.type())) {
             CustomData.update(DataComponents.CUSTOM_DATA, card, tag -> tag.putInt(BASE_USES_BACKUP, stone.uses()));
         }
     }

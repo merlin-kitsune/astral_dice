@@ -101,6 +101,7 @@ public final class DamageRuleRegistry {
         private final String sourceId;
         private final Category category;
         private final boolean counter;
+        private boolean suppressCounter;
         private final LivingEntity meleeAttacker;
         private final boolean attackerUsesEquipment;
         private final boolean defenderUsesEquipment;
@@ -182,6 +183,14 @@ public final class DamageRuleRegistry {
 
         public boolean isCounter() {
             return counter;
+        }
+
+        public void suppressCounter() {
+            this.suppressCounter = true;
+        }
+
+        public boolean suppressesCounter() {
+            return suppressCounter;
         }
 
         public boolean attackerUsesEquipment() {

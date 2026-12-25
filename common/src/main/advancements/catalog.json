@@ -32,7 +32,7 @@
   "n23": {"icon": "friendship_badge_chip", "title": "有没有车车", "description": "通过邀请在星之骰戏中与另一名玩家正式组队。", "parent": "n01"},
   "n24": {"icon": "bonnie_sign", "title": "接头成功", "description": "秘密侦探施加隐匿调查，队内击杀该目标。进入调查阶段后，由另一名队员打出标记追加伤害。", "parent": "n23"},
   "n25": {"icon": "tea_cake_chip", "title": "有来有回", "description": "获得反击层数后，让敌人的近战攻击开启反击，当场击中它。", "parent": "n05"},
-  "n26": {"icon": "defense_card_dodge_counter", "title": "躲得漂亮", "description": "把闪避反击装入骰子。成功闪避一次攻击，消耗这张牌换来 1 层反击。", "parent": "n25"},
+  "n26": {"icon": "defense_card_dodge_counter", "title": "躲得漂亮", "description": "把闪避反击装入骰子。成功闪避一次攻击，消耗 1 点耐久换来 1 层反击（下次受击触发）。", "parent": "n25"},
   "n27": {"icon": "lulu_sign", "title": "两位老搭档", "description": "亲自在星愿铁砧激发任意 2 种不同立牌的潜能。", "parent": "n21"},
   "n28": {"icon": "party_terminal", "title": "首次结题", "description": "在派对社区终端完成任意 1 项流派或高阶研究并取得许可。", "parent": "n01"},
   "n29": {"icon": "mystery_flash_advanced", "title": "全部归档", "description": "完成派对社区终端全部 5 项研究（星光、治愈、标记、充能与高阶）。", "parent": "n28", "steps": ["starlight", "healing", "mark", "charge", "advanced"]},

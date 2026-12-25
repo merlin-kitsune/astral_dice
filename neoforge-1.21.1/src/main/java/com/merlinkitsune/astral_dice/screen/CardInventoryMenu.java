@@ -266,9 +266,7 @@ public class CardInventoryMenu extends AbstractContainerMenu {
             if (defense ? defenseIndex >= cardSlots : attackIndex >= attackSlots) continue;
             ItemStack stack = stoneToItem(stone);
             if (stack.isEmpty()) continue;
-            if (!CardRegistry.DODGE_COUNTER_TYPE.equals(stone.type())) {
-                DiceLoadoutAccess.restoreCardUses(stack, stone);
-            }
+            DiceLoadoutAccess.restoreCardUses(stack, stone);
             if (stone.temporary()) {
                 TemporaryCardUtil.mark(player, stack, stone.ownerId());
             }

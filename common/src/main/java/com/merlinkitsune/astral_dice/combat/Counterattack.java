@@ -37,7 +37,7 @@ public final class Counterattack {
     }
 
     static void onHurt(LivingEntity player, DamageSource incoming, DamageRuleRegistry.Hit hit) {
-        if (resolving || hit.isCounter() || DiceCombatEvents.isInternalAoe()) return;
+        if (resolving || hit.isCounter() || hit.suppressesCounter() || DiceCombatEvents.isInternalAoe()) return;
         if (!(incoming.getEntity() instanceof LivingEntity attacker) || attacker == player) return;
         if (hit.meleeAttacker() != attacker) return;
         if (CounterStateManager.ready(player)) fire(player, attacker, false);

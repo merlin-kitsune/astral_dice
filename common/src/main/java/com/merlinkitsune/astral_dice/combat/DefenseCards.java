@@ -48,8 +48,14 @@ final class DefenseCards {
             var card = cards.get(i);
             if (!CardRegistry.DODGE_COUNTER_TYPE.equals(card.type()) || card.uses() <= 0) continue;
             var remaining = new ArrayList<>(cards);
-            remaining.remove(i);
-            update(die, loadout, remaining, MisakiSignItem.effectiveCost(defender, card.type()));
+            int freed = 0;
+            if (card.uses() <= 1) {
+                remaining.remove(i);
+                freed = MisakiSignItem.effectiveCost(defender, card.type());
+            } else {
+                remaining.set(i, card.withUses(card.uses() - 1));
+            }
+            update(die, loadout, remaining, freed);
             CounterStateManager.grantEntity(defender, 1);
             if (defender instanceof Player player) Adv.award(player, "n26");
             return;

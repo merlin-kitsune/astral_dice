@@ -30,10 +30,11 @@ import com.merlinkitsune.astral_dice.combat.CardRegistry;
  */
 public record AppliedStone(String type, int uses, boolean temporary, String owner, BlessingState blessingState, long mountId,
                            boolean pristine) {
-    // 旧存档可能保存了闪避反击的部分耐久。该牌现在只在兑换时整张移除。
+    // 旧存档中闪避反击为无限耐久(Integer.MAX_VALUE)，迁移为当前默认耐久(50)。
     public AppliedStone {
-        if (com.merlinkitsune.astral_dice.combat.CardRegistry.DODGE_COUNTER_TYPE.equals(type)) {
-            uses = Integer.MAX_VALUE;
+        if (com.merlinkitsune.astral_dice.combat.CardRegistry.DODGE_COUNTER_TYPE.equals(type)
+                && uses == Integer.MAX_VALUE) {
+            uses = com.merlinkitsune.astral_dice.combat.CardRegistry.defaultUses(type);
         }
     }
 

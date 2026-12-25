@@ -827,7 +827,11 @@ public class DiceCombatEvents {
 
 
         if (hasShadowStrike && !player.level().isClientSide()) {
-            PlayerEffectProtection.apply(target, new MobEffectInstance(MobEffects.DARKNESS, 60, 0, false, false));
+            if (target instanceof Player) {
+                hit.suppressCounter();
+            } else {
+                ShadowStrikeRules.onMobHit(player, target);
+            }
         }
 
         // 攻击牌耐久在触发赐福的攻击结算后扣除，防御牌按受击结算。
@@ -1492,20 +1496,10 @@ public class DiceCombatEvents {
             event.setCanceled(true);
             return;
         }
-        if (!(newTarget instanceof Player player)) return;
-        if (player.level().isClientSide()) return;
-        if (!player.hasEffect(ModEffects.DICE_BLESSING.get())) return;
-        var curios = CuriosCompat.getCuriosInventory(player);
-        if (curios.isEmpty()) return;
-        var diceResult = curios.get().findFirstCurio(DiceCurioItem::isDiceItem);
-        if (diceResult.isEmpty()) return;
-        WeaponEnhancement enhancement = ModDataComponents.WEAPON_ENHANCEMENT.getOrDefault(diceResult.get().stack(), null);
-        if (enhancement == null) return;
-        for (var stone : enhancement.appliedStones()) {
-            if (!stone.deferred() && "shadow_strike".equals(stone.type())) {
-                event.setCanceled(true);
-                return;
-            }
+        // 暗影突袭(R5): 命中敌对生物后的 3 秒内阻止其重新索敌(每个目标仅触发一次)。
+        if (newTarget != null && !newTarget.level().isClientSide()
+                && ShadowStrikeRules.isTargetingSuppressed(event.getEntity(), newTarget)) {
+            event.setCanceled(true);
         }
     }
 
@@ -2197,6 +2191,10 @@ public class DiceCombatEvents {
         if (dodgeCards > 0) DefenseCards.redeem(target, defenderDie);
         onDodgedAttack(target, source, amount);
         hit.commitRollEffects();
+        if (target instanceof Player && attacker != null && ShadowStrikeRules.hasActiveCard(hit.attackerDie())) {
+            hit.suppressCounter();
+            counterReady = false;
+        }
         if (counterReady) Counterattack.onBrokenDodge(target, attacker);
     }
 
