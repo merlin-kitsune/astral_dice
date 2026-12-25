@@ -22,4 +22,9 @@ public class SykeTentacleRenderer extends GeoEntityRenderer<SykeTentacleEntity> 
     public SykeTentacleRenderer(EntityRendererProvider.Context context) {
         super(context, new SykeTentacleModel());
     }
+
+    @Override
+    public boolean shouldShowName(SykeTentacleEntity animatable) {
+        return false;
+    }
 }
