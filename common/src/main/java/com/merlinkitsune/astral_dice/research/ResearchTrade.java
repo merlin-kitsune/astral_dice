@@ -315,7 +315,7 @@ public final class ResearchTrade {
             bindNative(player, menu, candidate);
     }
 
-    private static boolean hasExternalSlots(AbstractContainerMenu menu, Player player) {
+    static boolean hasExternalSlots(AbstractContainerMenu menu, Player player) {
         for (var slot : menu.slots) {
             if (slot.container != player.getInventory()) return true;
         }

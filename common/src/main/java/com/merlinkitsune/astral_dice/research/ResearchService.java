@@ -166,7 +166,8 @@ public final class ResearchService implements ResearchAccess {
     @Override public void killed(ServerPlayer player, LivingEntity victim, DamageSource damage) {
         require(player);
         if (victim != null && victim.level() == player.level() && !victim.isAlive()
-                && damage != null && damage.getEntity() == player) ResearchCombat.killed(player, victim, damage);
+                && damage != null && (damage.getEntity() == player || victim.getKillCredit() == player))
+            ResearchCombat.killed(player, victim, damage);
     }
     @Override public void absorbed(ServerPlayer player, Mob target) {
         require(player);
@@ -211,6 +212,9 @@ public final class ResearchService implements ResearchAccess {
                 ResearchTrade.trackAddonMenu(player, container, inventory, key, generated);
                 return;
             }
+        }
+        if (ResearchTrade.hasExternalSlots(player.containerMenu, player)) {
+            ResearchTrade.trackAddonMenu(player, container, container, key, generated);
         }
     }
 

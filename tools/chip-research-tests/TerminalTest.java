@@ -432,8 +432,12 @@ public final class TerminalTest {
                     check(task.requirements().equals(Map.of("plots", 16)), "healing crops");
                 if (topic == HEALING && index == 2)
                     check(task.goal() == 3 && task.requirements().equals(Map.of("births", 1)), "healing breeding");
+                if (topic == MARK && index == 1)
+                    check(task.goal() == 24 && task.requirements().equals(Map.of("types", 3, "elites", 3)), "hunt");
                 if (topic == MARK && index == 2)
-                    check(task.requirements().equals(Map.of("dimensionElites", 2, "minDimensions", 2, "totalElites", 8)), "pursuit");
+                    check(task.goal() == 8 && task.requirements().equals(Map.of("dimensionElites", 2, "minDimensions", 2, "totalElites", 8)), "pursuit");
+                if (topic == CHARGE && index == 1)
+                    check(task.goal() == 10 && task.requirements().isEmpty(), "charge absorb");
                 if (topic == CHARGE && index == 2)
                     check(task.goal() == 4 && task.requirements().equals(Map.of("surge", 1)), "charge surge");
                 if (topic == ADVANCED && index == 2)

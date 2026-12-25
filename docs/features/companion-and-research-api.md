@@ -26,14 +26,26 @@
 | --- | --- |
 | INSTALL / EJECT | INSTALL 传入 0 至 35 的背包槽号，必须是对应的单枚闪存。换盘时把旧盘放回该槽。EJECT 传当前已安装的主题 ID，索引为 -1，背包须有空位。 |
 | SEEN / ACCEPT / READ | 标记已见、接取、读取已完成任务。READ 指定任务索引。 |
-| SUBMIT | 内置项目首项先满足制作量，再按原账单提交材料。索引为 -1。附属项目传从 0 开始的任务索引。 |
-| LOCK_TARGET | 标记研究使用现有追击锁定逻辑。完成后返回 ALREADY_DONE。 |
+| SUBMIT | 内置项目首项直接核对账单并扣料（已取消合成前置），索引为 -1。附属项目传从 0 开始的任务索引。 |
+| LOCK_TARGET | 旧版潜行锁定追击已替换为跨界追缉；枚举保留以维持二进制兼容，完成后返回 ALREADY_DONE，其余返回 NO_TARGET。 |
 | REQUEST / CONFIRM | 完成后先请求，待玩家另行确认，再在同一会话提交确认。中间的其他操作会消耗待确认状态。 |
 | RECORD / RECEIVE / SKIP | 进阶研究确认后闪存已消耗。RECORD 按当前行 0 至 2 推进，播完后领取或按原流程跳过。 |
 
-`crafted`、`signUsed`、`effectCardUsed`、`killed`、`absorbed`、`traded`、`block`、`newborn`、`openedLoot` 只补报附属独立完成且本体看不到的真实事件。不要重报本体已监听的行为，也不要自动把随从行为折成主人研究进度。管理策略和强制修改留在 `PackAccess`。
+### 内置研究契约（2.0.0-pre.4）
 
-`openedLoot` 只接受当前菜单内、具有持久位置或实体标识的容器。多容器菜单逐个上报。附属上报时传有持久身份的实际方块实体或实体容器。远程菜单使用来源维度，关闭时必须仍然加载并且来源一致。原生箱子和 Lootr 视图由本体按实际打开的菜单与箱体核对。双箱传实际生成战利品的方块容器，不传没有位置的组合视图。关闭菜单时检查整个可见或已隐藏的库存，双箱两侧都要清空星骰物品。监听回调内不允许重入终端操作，需要继续操作时在下个服务端刻重新校验会话。
+所有 5 项内置研究任务均无先后前置（`prerequisite = -1`），可按任意顺序完成。
+
+| 主题 ID | 任务与目标（`goal` / `requirements`） | `details` 键 |
+| --- | --- | --- |
+| `starlight` | 0: 材料账单；1: 商路拓展（`goal=5`, `trades: 5`，任意币种含绿宝石骰子星币支付）；2: 寻宝勘探（`goal=2`, `chests: 3, ores: 128`，兼容第三方容器与精准采集） | `trades`, `chests`, `pendingChests`, `gold`, `diamond`, `redstone` |
+| `healing` | 0: 材料账单；1: 四季试验田（`goal=4`, `plots: 16`）；2: 牧场新生（`goal=3`, `births: 1`） | `crop1`, `crop2`, `crop3`, `crop4`, `species` |
+| `mark` | 0: 材料账单；1: 清剿敌怪（`goal=24`, `types: 3, elites: 3`）；2: 跨界追缉（`goal=8`, `dimensionElites: 2, minDimensions: 2, totalElites: 8`） | `types`, `elites`, `dimensionElites`, `totalElites`, `qualifiedDimensions` |
+| `charge` | 0: 材料账单；1: 拦截者（`goal=10`, `{}`）；2: 能量突击（`goal=4`, `surge: 1`，不限击杀方式与充能层数） | `surge` |
+| `advanced` | 0: 材料账单；1: 双派许可（`goal=2`）；2: 双派实战（`goal=1`, `actions: 7, schools: 2`，任意方式击杀 1 只首领）；3: 据点决胜（`goal=2`, `total: 6, elite: 1`，兼容原版/模组/数据包结构且不限战斗方式） | `actions`, `total`, `elite`, `actionSpent`, `siegeSpent` |
+
+`crafted`、`signUsed`、`effectCardUsed`、`killed`、`absorbed`、`traded`、`block`、`newborn`、`openedLoot` 只补报附属独立完成且本体看不到的真实事件。不要重报本体已监听的行为，也不要自动把随从行为折成主人研究进度。`killed` 接受 `damage.getEntity() == player` 或 `victim.getKillCredit() == player` 的玩家归属击杀（`mark` 与 `charge` 的特定判定仍按直接击杀类型校验）。管理策略和强制修改留在 `PackAccess`。
+
+`openedLoot` 只接受当前菜单内、具有持久位置或实体标识的容器。多容器菜单逐个上报。附属上报时传有持久身份的实际方块实体或实体容器，也兼容底层为 `SlotItemHandler` 等外部槽位的自定义容器菜单（关闭时同时检查背包容器与菜单外部槽位）。远程菜单使用来源维度，关闭时必须仍然加载并且来源一致。原生箱子和 Lootr 视图由本体按实际打开的菜单与箱体核对。双箱传实际生成战利品的方块容器，不传没有位置的组合视图。关闭菜单时检查整个可见或已隐藏的库存，双箱两侧都要清空星骰物品。监听回调内不允许重入终端操作，需要继续操作时在下个服务端刻重新校验会话。
 
 `research().observe` 监听研究记录，首次采样没有前值。库存变化和时钟不单独触发通知，显示实时值时重新读取状态。观察者返回的 Runnable 用于取消订阅。
 
