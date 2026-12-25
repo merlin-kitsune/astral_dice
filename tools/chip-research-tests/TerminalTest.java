@@ -50,16 +50,11 @@ public final class TerminalTest {
             check(!clone.confirm(topic), "missing bill");
             Map<ResearchTopic.Cost, Integer> held = new HashMap<>();
             for (var cost : topic.costs) held.put(cost, cost.count());
-            check(!ResearchTasks.pay(p, held::get, held::remove), "picked-up materials passed");
-            p.crafted(topic.goal(0) - 1);
-            check(!ResearchTasks.pay(p, held::get, held::remove), "short craft");
-            p.crafted(4);
-            check(p.progress(0) == topic.goal(0) && !p.done(0), "personal craft cap");
             var last = topic.costs.get(topic.costs.size() - 1);
             held.put(last, last.count() - 1);
             check(!ResearchTasks.pay(p, held::get, held::remove) && held.size() == topic.costs.size(), "partial charge");
             held.put(last, last.count());
-            check(ResearchTasks.pay(p, held::get, held::remove) && held.isEmpty(), "payment");
+            check(ResearchTasks.pay(p, held::get, held::remove) && held.isEmpty() && p.done(0), "direct payment without crafting");
             check(!ResearchTasks.pay(p, held::get, held::remove), "payment replay");
             check(p.order() == (topic == ADVANCED ? 0x1432 : 0x132), "chronological replies");
             check(clone.confirm(topic) && !clone.confirm(topic), "one confirmation");

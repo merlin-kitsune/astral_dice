@@ -188,7 +188,6 @@ public final class TerminalSession implements ResearchAccess.Session {
         }
         if (action == Action.SUBMIT) {
             if (project.done(0)) return Result.ALREADY_DONE;
-            if (project.progress(0) < topic.goal(0)) return Result.PREREQUISITE;
             return ResearchTasks.submit(player, topic) ? Result.OK : Result.MISSING_ITEMS;
         }
         if (!project.complete()) return Result.INCOMPLETE;

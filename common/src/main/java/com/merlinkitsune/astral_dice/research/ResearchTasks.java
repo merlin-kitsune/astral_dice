@@ -46,12 +46,14 @@ public final class ResearchTasks {
     public static void crafted(ServerPlayer player, ItemStack result) {
         if (result.isEmpty()) return;
         AddonResearch.INSTANCE.crafted(player, result);
-        for (ResearchTopic t : ResearchTopic.ALL) {
-            if (!t.costs.get(0).matches(result)) continue;
-            Project p = active(player, t);
-            if (p != null) p.crafted(result.getCount());
-            return;
+    }
+
+    public static int satisfiedCosts(Inventory inventory, ResearchTopic topic) {
+        int satisfied = 0;
+        for (var cost : topic.costs) {
+            if (inventoryCount(inventory, cost) >= cost.count()) satisfied++;
         }
+        return satisfied;
     }
 
     public static int inventoryCount(Inventory inventory, ResearchTopic.Cost cost) {
@@ -64,7 +66,7 @@ public final class ResearchTasks {
     }
 
     static boolean pay(Project project, ToIntFunction<ResearchTopic.Cost> available, Consumer<ResearchTopic.Cost> take) {
-        if (project == null || project.done(0) || project.progress(0) < project.topic().goal(0)) return false;
+        if (project == null || project.done(0)) return false;
         for (var cost : project.topic().costs) {
             if (available.applyAsInt(cost) < cost.count()) return false;
         }

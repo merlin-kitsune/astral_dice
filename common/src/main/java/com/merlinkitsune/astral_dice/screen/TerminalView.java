@@ -519,20 +519,27 @@ final class TerminalView {
                 mode = Mode.CONFIRM;
                 page = 0;
             });
-        } else if (job == 0 && !done && canPay()) {
-            button(242, 156, 60, 18, tr("submit"), true, () -> { mode = Mode.DELIVER; page = 0; });
         } else {
             button(242, 156, 60, 18, tr("eject"), false, this::eject);
         }
         String key = "task." + job + ".";
-        String description;
-        if (tab == 2) description = progress();
-        else if (job == 0) description = tab == 0 ? materials() : info("recipe");
-        else description = info(key + (tab == 0 ? "brief" : "more"));
-        String header = tab == 0 ? title(job) : tr(tab == 2 ? "progress" : job == 0 ? "recipe" : "details");
+        if (job == 0) {
+            body(title(0), progress(), done, null);
+            if (done) {
+                footer(ingredient(), info(key + "kind"), null, tr("task_done"), null);
+            } else {
+                footer(ingredient(), info(key + "kind"), null, tr("submit_short"), () -> {
+                    if (canPay()) { mode = Mode.DELIVER; page = 0; }
+                    else alert("missing");
+                });
+            }
+            return;
+        }
+        String description = tab == 2 ? progress() : info(key + (tab == 0 ? "brief" : "more"));
+        String header = tab == 0 ? title(job) : tr(tab == 2 ? "progress" : "details");
         body(header, description, done, null);
-        String more = tr(tab == 0 ? job == 0 ? "recipe" : "details" : tab == 1 ? "progress" : "back");
-        footer(job == 0 ? ingredient() : flash(), info(key + "kind"), null, more, () -> {
+        String more = tr(tab == 0 ? "details" : tab == 1 ? "progress" : "back");
+        footer(flash(), info(key + "kind"), null, more, () -> {
             tab = (tab + 1) % 3;
             page = 0;
         });
@@ -542,20 +549,10 @@ final class TerminalView {
     private ItemStack ingredient() { return topic.costs.get(0).item().get().getDefaultInstance(); }
 
     private boolean canPay() {
-        if (state.progress(0) < topic.goal(0)) return false;
         for (var cost : topic.costs) {
             if (ResearchTasks.inventoryCount(menu.inventory, cost) < cost.count()) return false;
         }
         return true;
-    }
-
-    private String materials() {
-        List<String> entries = new ArrayList<>();
-        for (var cost : topic.costs) {
-            String name = cost.item().get().getDefaultInstance().getHoverName().getString();
-            entries.add(name + " × " + cost.count());
-        }
-        return String.join("\n", entries);
     }
 
     private String progress() {

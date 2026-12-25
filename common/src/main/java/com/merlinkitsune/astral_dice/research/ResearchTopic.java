@@ -40,7 +40,7 @@ public enum ResearchTopic {
         this.permission = permission;
         this.flash = flash;
         this.costs = List.of(costs);
-        this.goals = new int[]{costs[0].count(), second, third, 2};
+        this.goals = new int[]{costs.length, second, third, 2};
     }
 
     private static Cost plates(int count) { return new Cost(() -> ModItems.STAR_PLATE.get(), count); }

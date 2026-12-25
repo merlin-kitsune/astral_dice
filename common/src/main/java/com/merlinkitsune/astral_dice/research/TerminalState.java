@@ -76,7 +76,8 @@ public final class TerminalState extends SimpleContainerData {
         for (int i = PROGRESS; i < INSTALLED; i++) set(i, 0);
         Project current = installed == null ? null : journal.project(installed);
         if (current != null) {
-            for (int i = 0; i < installed.jobs(); i++) set(PROGRESS + i, current.progress(i));
+            set(PROGRESS, current.done(0) ? installed.goal(0) : ResearchTasks.satisfiedCosts(player.getInventory(), installed));
+            for (int i = 1; i < installed.jobs(); i++) set(PROGRESS + i, current.progress(i));
             details(player, current);
         }
         set(INSTALLED, installed == null ? 0 : installed.ordinal() + 1);
