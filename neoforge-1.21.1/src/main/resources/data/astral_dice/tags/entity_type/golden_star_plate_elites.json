@@ -21,6 +21,19 @@
       "required": false
     },
     {
+      "id": "minecraft:bogged",
+      "required": false
+    },
+    "minecraft:guardian",
+    "minecraft:magma_cube",
+    {
+      "id": "minecraft:parched",
+      "required": false
+    },
+    "minecraft:phantom",
+    "minecraft:piglin",
+    "minecraft:zoglin",
+    {
       "id": "cataclysm:ender_golem",
       "required": false
     },

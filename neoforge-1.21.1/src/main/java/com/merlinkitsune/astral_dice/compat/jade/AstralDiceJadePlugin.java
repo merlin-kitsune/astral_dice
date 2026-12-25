@@ -4,6 +4,7 @@ import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.astral_dice.block.CardShopBlock;
 import com.merlinkitsune.astral_dice.block.ChipShopBlock;
 import com.merlinkitsune.astral_dice.block.EventDrawBlock;
+import net.minecraft.world.entity.LivingEntity;
 import snownee.jade.api.IWailaClientRegistration;
 import snownee.jade.api.IWailaCommonRegistration;
 import snownee.jade.api.IWailaPlugin;
@@ -38,6 +39,7 @@ public final class AstralDiceJadePlugin implements IWailaPlugin {
         registration.registerBlockDataProvider(ShopCooldownServerDataProvider.INSTANCE, CardShopBlock.class);
         registration.registerBlockDataProvider(ShopCooldownServerDataProvider.INSTANCE, ChipShopBlock.class);
         registration.registerBlockDataProvider(ShopCooldownServerDataProvider.INSTANCE, EventDrawBlock.class);
+        registration.registerEntityDataProvider(MobTierServerDataProvider.INSTANCE, LivingEntity.class);
     }
 
     @Override
@@ -46,5 +48,6 @@ public final class AstralDiceJadePlugin implements IWailaPlugin {
         registration.registerBlockComponent(ShopCooldownClientProvider.INSTANCE, ChipShopBlock.class);
         registration.registerBlockComponent(ShopCooldownClientProvider.INSTANCE, EventDrawBlock.class);
         registration.registerBlockComponent(EventDrawerCostProvider.INSTANCE, EventDrawBlock.class);
+        registration.registerEntityComponent(MobTierClientProvider.INSTANCE, LivingEntity.class);
     }
 }

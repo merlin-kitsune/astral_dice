@@ -225,26 +225,44 @@ public final class TerminalTest {
         check(mark.done(1) && mark.progress(1) == 24, "top up after 24");
         ResearchChallenges.pursue(mark, "d", "a", false);
         check(mark.progress(2) == 0 && ResearchChallenges.pursuitTotalElites(mark) == 0, "non-elite ignored");
-        for (String kind : List.of("a", "a", "b", "c")) {
+        // 6 distinct elites in first dim: qualified dims = 1, still not done (needs 8 total & >=2 dims).
+        for (String kind : List.of("a", "a", "b", "c", "d", "e", "f")) {
             ResearchChallenges.pursue(mark, "d", kind, true);
         }
-        check(mark.progress(2) == 0 && ResearchChallenges.pursuitDimensionElites(mark, "d") == 3
-                && ResearchChallenges.pursuitTotalElites(mark) == 3, "three elites insufficient in first dim");
-        ResearchChallenges.pursue(mark, "d", "d", true);
-        check(mark.progress(2) == 1 && ResearchChallenges.pursuitDimensionElites(mark, "d") == 4
-                && ResearchChallenges.pursuitTotalElites(mark) == 4, "first dim done with 4 distinct elites");
-        for (String kind : List.of("a", "b", "c", "d")) {
+        check(!mark.done(2) && mark.progress(2) == 6
+                && ResearchChallenges.pursuitDimensionElites(mark, "d") == 6
+                && ResearchChallenges.pursuitQualifiedDimensions(mark) == 1
+                && ResearchChallenges.pursuitTotalElites(mark) == 6, "six elites in one dim tracked without cap");
+        // Cross-dimension duplicates ignored.
+        for (String kind : List.of("a", "b", "c", "d", "e", "f")) {
             ResearchChallenges.pursue(mark, "n", kind, true);
         }
-        check(mark.progress(2) == 1 && ResearchChallenges.pursuitDimensionElites(mark, "n") == 0
-                && ResearchChallenges.pursuitTotalElites(mark) == 4, "cross-dimension duplicate elites ignored");
-        for (String kind : List.of("e", "f", "g")) {
-            ResearchChallenges.pursue(mark, "n", kind, true);
-        }
-        check(!mark.done(2) && ResearchChallenges.pursuitDimensionElites(mark, "n") == 3
-                && ResearchChallenges.pursuitTotalElites(mark) == 7, "seven elites insufficient");
+        check(!mark.done(2) && ResearchChallenges.pursuitDimensionElites(mark, "n") == 0
+                && ResearchChallenges.pursuitTotalElites(mark) == 6, "cross-dimension duplicate elites ignored");
+        var eliteEntries = ResearchChallenges.pursuitEliteEntries(mark);
+        check(eliteEntries.size() == 6 && eliteEntries.get(0).key().endsWith(".a")
+                && eliteEntries.get(5).key().endsWith(".f"), "pursuit entries preserved in order: " + eliteEntries);
+        // 1 new elite in second dim: 7 total, 1 qualified dim.
+        ResearchChallenges.pursue(mark, "n", "g", true);
+        check(!mark.done(2) && mark.progress(2) == 7
+                && ResearchChallenges.pursuitDimensionElites(mark, "n") == 1
+                && ResearchChallenges.pursuitQualifiedDimensions(mark) == 1, "seven elites insufficient");
+        // 2nd new elite in second dim: 8 total & 2 qualified dims -> complete!
         ResearchChallenges.pursue(mark, "n", "h", true);
-        check(mark.done(2) && mark.progress(2) == 2 && ResearchChallenges.pursuitTotalElites(mark) == 8, "pursuit");
+        check(mark.done(2) && mark.progress(2) == 8 && ResearchChallenges.pursuitTotalElites(mark) == 8
+                && ResearchChallenges.pursuitQualifiedDimensions(mark) == 2, "6+2 pursuit completes");
+
+        // 8 elites in a single dim must NOT soft-lock; killing 2 new elites in second dim completes.
+        Project oneDim = start(MARK);
+        for (String kind : List.of("e1", "e2", "e3", "e4", "e5", "e6", "e7", "e8")) {
+            ResearchChallenges.pursue(oneDim, "d", kind, true);
+        }
+        check(!oneDim.done(2) && oneDim.progress(2) == 8
+                && ResearchChallenges.pursuitQualifiedDimensions(oneDim) == 1, "8 in one dim waits for 2nd dim");
+        ResearchChallenges.pursue(oneDim, "n", "e9", true);
+        check(!oneDim.done(2) && ResearchChallenges.pursuitDimensionElites(oneDim, "n") == 1, "9th elite, 1 in 2nd dim");
+        ResearchChallenges.pursue(oneDim, "n", "e10", true);
+        check(oneDim.done(2) && oneDim.progress(2) == 8, "10th elite (2nd in 2nd dim) finishes without soft-lock");
         Project charge = start(CHARGE);
         for (int i = 0; i < 9; i++) {
             ResearchChallenges.absorbed(charge, "id" + i);
@@ -382,7 +400,7 @@ public final class TerminalTest {
                 if (topic == HEALING && index == 2)
                     check(task.goal() == 3 && task.requirements().equals(Map.of("births", 1)), "healing breeding");
                 if (topic == MARK && index == 2)
-                    check(task.requirements().equals(Map.of("dimensionElites", 4, "totalElites", 8)), "pursuit");
+                    check(task.requirements().equals(Map.of("dimensionElites", 2, "minDimensions", 2, "totalElites", 8)), "pursuit");
                 if (topic == ADVANCED && index == 3)
                     check(task.requirements().equals(Map.of("total", 6, "elite", 1, "dice", 2, "cards", 1)), "siege");
                 check(task.prerequisite() == (topic == ADVANCED && index >= 2 ? index - 1 : -1), "prerequisite");

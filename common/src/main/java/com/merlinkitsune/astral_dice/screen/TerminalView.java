@@ -573,7 +573,7 @@ final class TerminalView {
             case STARLIGHT -> job == 1 ? tr("vendor", d(0), d(1), d(2), d(3))
                     : tr("treasure", d(4), d(5), Math.min(128, d(6) + d(7) + d(8)), d(6), d(7), d(8));
             case HEALING -> job == 1 ? healingCropsProgress() : healingBirthProgress();
-            case MARK -> job == 1 ? tr("foes", d(0), d(1)) : tr("pursuit", d(2), d(3));
+            case MARK -> job == 1 ? tr("foes", d(0), d(1)) : markPursuitProgress();
             case CHARGE -> job == 1 ? tr("absorbed", state.progress(1)) : tr("surge", d(0), state.progress(2));
             case ADVANCED -> switch (job) {
                 case 1 -> tr("licenses", state.progress(1));
@@ -612,6 +612,20 @@ final class TerminalView {
         List<String> linesOut = new ArrayList<>(1 + details.species().size());
         linesOut.add(header);
         for (var entry : details.species()) {
+            linesOut.add(label(entry.key()) + " ✓");
+        }
+        return String.join("\n", linesOut);
+    }
+
+    private String markPursuitProgress() {
+        String header = tr("pursuit", d(4), d(2), d(3));
+        var details = menu.terminalDetails;
+        if (details == null || details.menu() != menu.containerId || details.elites().isEmpty()) {
+            return header;
+        }
+        List<String> linesOut = new ArrayList<>(1 + details.elites().size());
+        linesOut.add(header);
+        for (var entry : details.elites()) {
             linesOut.add(label(entry.key()) + " ✓");
         }
         return String.join("\n", linesOut);

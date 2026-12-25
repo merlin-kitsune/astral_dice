@@ -135,13 +135,14 @@ public final class ProjectProtocol {
 
     public record DetailEntry(String key, int count, int goal, boolean done) {}
 
-    public record Details(int menu, List<DetailEntry> crops, List<DetailEntry> species) {
+    public record Details(int menu, List<DetailEntry> crops, List<DetailEntry> species, List<DetailEntry> elites) {
         private static final int MAX_DETAILS = 32;
 
         public Details {
             crops = List.copyOf(crops);
             species = List.copyOf(species);
-            if (crops.size() > MAX_DETAILS || species.size() > MAX_DETAILS) {
+            elites = List.copyOf(elites);
+            if (crops.size() > MAX_DETAILS || species.size() > MAX_DETAILS || elites.size() > MAX_DETAILS) {
                 throw new IllegalArgumentException("Invalid terminal details size");
             }
         }
@@ -150,10 +151,11 @@ public final class ProjectProtocol {
             out.writeVarInt(menu);
             writeEntries(out, crops);
             writeEntries(out, species);
+            writeEntries(out, elites);
         }
 
         public static Details read(FriendlyByteBuf in) {
-            return new Details(in.readVarInt(), readEntries(in), readEntries(in));
+            return new Details(in.readVarInt(), readEntries(in), readEntries(in), readEntries(in));
         }
 
         private static void writeEntries(FriendlyByteBuf out, List<DetailEntry> list) {

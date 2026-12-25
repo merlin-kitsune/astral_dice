@@ -69,6 +69,7 @@ public final class ResearchService implements ResearchAccess {
                     : Map.of("births", ResearchFarm.BIRTHS_PER_SPECIES);
             case MARK -> index == 1 ? Map.of("types", 3, "elites", 3)
                     : Map.of("dimensionElites", ResearchChallenges.PURSUIT_DIM_ELITES,
+                            "minDimensions", ResearchChallenges.PURSUIT_MIN_DIMS,
                             "totalElites", ResearchChallenges.PURSUIT_TOTAL_ELITES);
             case CHARGE -> index == 1 ? Map.of() : Map.of("surge", 1, "charges", 8);
             case ADVANCED -> switch (index) {
@@ -109,7 +110,7 @@ public final class ResearchService implements ResearchAccess {
         List<String> keys = switch (t) {
             case STARLIGHT -> List.of("sales", "buys", "earned", "spent", "chests", "pendingChests", "gold", "diamond", "redstone");
             case HEALING -> List.of("crop1", "crop2", "crop3", "crop4", "species");
-            case MARK -> List.of("types", "elites", "dimensionElites", "totalElites");
+            case MARK -> List.of("types", "elites", "dimensionElites", "totalElites", "qualifiedDimensions");
             case CHARGE -> List.of("surge");
             case ADVANCED -> List.of("actions", "total", "elite", "dice", "cards", "spent");
         };

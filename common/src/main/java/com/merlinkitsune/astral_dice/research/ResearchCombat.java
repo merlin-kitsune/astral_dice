@@ -8,6 +8,7 @@ import com.merlinkitsune.astral_dice.item.ChargeManager;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.sign.LinglingSignManager;
+import com.merlinkitsune.astral_dice.network.ActionBars;
 import com.merlinkitsune.astral_dice.research.ResearchJournal.Project;
 import com.merlinkitsune.astral_dice.shop.ChipResearch;
 import com.merlinkitsune.astral_dice.shop.ChipShopCatalog.School;
@@ -35,7 +36,8 @@ public final class ResearchCombat {
 
     private static boolean hostile(ServerPlayer player, LivingEntity target) {
         return target instanceof Mob && (target instanceof Enemy || target.getType().getCategory() == MobCategory.MONSTER
-                || DiceKillLootHandler.isResearchElite(target)) && PartyRelations.principalId(target) == null
+                || DiceKillLootHandler.isResearchElite(target) || DiceKillLootHandler.isBoss(target))
+                && PartyRelations.principalId(target) == null
                 && !PartyRelations.isSameTeam(player, target);
     }
 
@@ -127,16 +129,27 @@ public final class ResearchCombat {
         boolean card = source.is(ModDamageTypes.CARD_SPELL);
         boolean ranged = kind == DamageRuleRegistry.Category.RANGED || kind == DamageRuleRegistry.Category.GUN;
         if (!dice && !card && !ranged) return;
-        boolean elite = DiceKillLootHandler.isResearchElite(target);
+        boolean elite = DiceKillLootHandler.isResearchElite(target) || DiceKillLootHandler.isBoss(target);
         ServerLevel level = (ServerLevel) target.level();
         if (mark != null) {
             String type = BuiltInRegistries.ENTITY_TYPE.getKey(target.getType()).toString();
-            if (card || ranged) ResearchChallenges.clearMob(mark, type, elite);
-            if (dice && elite) ResearchChallenges.pursue(mark, ResearchPlatform.dimension(level), type, true);
+            if ((card || ranged) && ResearchChallenges.clearMob(mark, type, elite) && !mark.done(1)) {
+                ActionBars.notice(player, "terminal.astral_dice.kill_clear",
+                        mark.progress(1), mark.value("types"), mark.value("elites"));
+            }
+            if (dice && elite && ResearchChallenges.pursue(mark, ResearchPlatform.dimension(level), type, true) && !mark.done(2)) {
+                ActionBars.notice(player, "terminal.astral_dice.kill_pursuit",
+                        target.getType().getDescription(),
+                        ResearchChallenges.pursuitTotalElites(mark),
+                        ResearchChallenges.pursuitQualifiedDimensions(mark));
+            }
         }
         if (dice && charge != null && !charge.done(2) && charge.value("surge") != 0
                 && ResearchPlatform.surge(player) != null && LinglingSignManager.isEquipped(player)) {
-            ResearchChallenges.surgeKill(charge, ChargeManager.getStacks(player), LinglingSignManager.isTrackedByAny(target));
+            if (ResearchChallenges.surgeKill(charge, ChargeManager.getStacks(player), LinglingSignManager.isTrackedByAny(target))
+                    && !charge.done(2)) {
+                ActionBars.notice(player, "terminal.astral_dice.kill_surge", charge.progress(2));
+            }
         }
         if (advanced == null || !advanced.done(1) || advanced.done(3) || advanced.value("spent") != 0
                 || !dice && !card || ResearchPlatform.blessing(player) == null || player.level() != level) return;
@@ -149,7 +162,13 @@ public final class ResearchCombat {
         for (var start : level.structureManager().startsForStructure(new ChunkPos(pos.getX() >> 4, pos.getZ() >> 4), structure -> true)) {
             if (!start.isValid() || !start.getBoundingBox().isInside(pos)) continue;
             String site = ResearchPlatform.site(level, start);
-            if (ResearchChallenges.battle(advanced, site, dice, elite, target.getMaxHealth())) break;
+            if (ResearchChallenges.battle(advanced, site, dice, elite, target.getMaxHealth())) {
+                if (!advanced.done(3)) {
+                    ActionBars.notice(player, "terminal.astral_dice.kill_siege",
+                            advanced.value("total"), advanced.value("elite"));
+                }
+                break;
+            }
         }
     }
 }

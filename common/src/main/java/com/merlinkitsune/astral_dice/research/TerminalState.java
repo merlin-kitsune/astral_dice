@@ -106,6 +106,7 @@ public final class TerminalState extends SimpleContainerData {
                 String dimension = ResearchPlatform.dimension((ServerLevel) player.level());
                 set(DETAIL + 2, ResearchChallenges.pursuitDimensionElites(p, dimension));
                 set(DETAIL + 3, ResearchChallenges.pursuitTotalElites(p));
+                set(DETAIL + 4, ResearchChallenges.pursuitQualifiedDimensions(p));
             }
             case CHARGE -> {
                 if (ResearchPlatform.surge(player) != null) set(DETAIL, p.value("surge"));

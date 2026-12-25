@@ -494,13 +494,22 @@ public final class ResearchFarm {
     }
 
     public static ProjectProtocol.Details detailsSnapshot(int menuId, ServerPlayer player, ResearchTopic installed) {
-        if (installed != HEALING || player == null) {
-            return new ProjectProtocol.Details(menuId, List.of(), List.of());
+        if (player == null || installed == null) {
+            return new ProjectProtocol.Details(menuId, List.of(), List.of(), List.of());
         }
-        Project p = ResearchJournal.of(player).project(HEALING);
-        if (p == null) {
-            return new ProjectProtocol.Details(menuId, List.of(), List.of());
+        ResearchJournal journal = ResearchJournal.of(player);
+        if (installed == HEALING) {
+            Project p = journal.project(HEALING);
+            return p == null
+                    ? new ProjectProtocol.Details(menuId, List.of(), List.of(), List.of())
+                    : new ProjectProtocol.Details(menuId, cropEntries(p), speciesEntries(p), List.of());
         }
-        return new ProjectProtocol.Details(menuId, cropEntries(p), speciesEntries(p));
+        if (installed == ResearchTopic.MARK) {
+            Project p = journal.project(ResearchTopic.MARK);
+            return p == null
+                    ? new ProjectProtocol.Details(menuId, List.of(), List.of(), List.of())
+                    : new ProjectProtocol.Details(menuId, List.of(), List.of(), ResearchChallenges.pursuitEliteEntries(p));
+        }
+        return new ProjectProtocol.Details(menuId, List.of(), List.of(), List.of());
     }
 }

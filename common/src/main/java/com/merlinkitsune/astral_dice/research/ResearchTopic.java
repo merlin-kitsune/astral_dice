@@ -15,7 +15,7 @@ public enum ResearchTopic {
             new Cost(() -> ModItems.STAR_COIN_DUST.get(), 48), new Cost(() -> Items.GOLD_INGOT, 16), plates(4), gold(1)),
     HEALING(ChipResearch.HEALING, () -> ModItems.MYSTERY_FLASH_HEALING.get(), 4, 3,
             new Cost(() -> ModItems.REGENERATION_REAGENT.get(), 18), new Cost(() -> Items.HAY_BLOCK, 8), plates(4), gold(1)),
-    MARK(ChipResearch.MARK, () -> ModItems.MYSTERY_FLASH_MARK.get(), 24, 2,
+    MARK(ChipResearch.MARK, () -> ModItems.MYSTERY_FLASH_MARK.get(), 24, 8,
             new Cost(() -> ModItems.MARK_PAINT.get(), 12), new Cost(() -> Items.ENDER_PEARL, 12), plates(4), gold(1)),
     CHARGE(ChipResearch.CHARGE, () -> ModItems.MYSTERY_FLASH_CHARGE.get(), 10, 4,
             new Cost(() -> ModItems.CONDUCTIVE_WIRE.get(), 2), new Cost(() -> Items.REDSTONE_LAMP, 12),

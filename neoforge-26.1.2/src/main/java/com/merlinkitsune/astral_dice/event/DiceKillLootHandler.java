@@ -189,11 +189,23 @@ public final class DiceKillLootHandler {
         }
     }
 
+    public static final float DYNAMIC_ELITE_MIN_MAX_HEALTH = 30.0F;
+    public static final int DYNAMIC_ELITE_MIN_DEFENSE = 10;
+
     public static boolean isResearchElite(LivingEntity victim) {
-        return victim.getType().builtInRegistryHolder().is(ELITES);
+        if (victim == null || victim instanceof Player || isPlayerOwned(victim)) return false;
+        if (com.merlinkitsune.starengine.combat.PartyRelations.principalId(victim) != null) return false;
+        if (victim instanceof net.minecraft.world.entity.monster.MagmaCube cube) {
+            return cube.getSize() >= 4;
+        }
+        if (victim.getType().builtInRegistryHolder().is(ELITES)) return true;
+        if (!isHostileMonster(victim) || isBoss(victim)) return false;
+        if (victim.getMaxHealth() >= DYNAMIC_ELITE_MIN_MAX_HEALTH) return true;
+        return com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.defensePowerBeforeRolls(victim) >= DYNAMIC_ELITE_MIN_DEFENSE;
     }
 
     public static boolean isBoss(LivingEntity victim) {
+        if (victim == null) return false;
         if (victim.getType().builtInRegistryHolder().is(BOSSES) || victim.entityTags().contains(BOSS_COMMAND_TAG)) return true;
         var id = BuiltInRegistries.ENTITY_TYPE.getKey(victim.getType());
         return id != null && !"minecraft".equals(id.getNamespace()) && BossEntityUtil.isBossEntity(victim);
