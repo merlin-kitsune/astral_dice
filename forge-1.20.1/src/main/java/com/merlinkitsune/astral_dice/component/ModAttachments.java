@@ -1973,6 +1973,7 @@ public class ModAttachments {
             SYNCED_KEYS.add(HIRO_GROWTH);
             SYNCED_KEYS.add(ALANA_PASSIVE_BONUS);
             SYNCED_KEYS.add(Z3000_ATTACK_STACKS);
+            SYNCED_KEYS.add(SYKES_ATTACK_BONUS);
         }
         return SYNCED_KEYS;
     }
@@ -2991,6 +2992,22 @@ public class ModAttachments {
 
     public static final AttachedDataKey<Integer> Z3000_ATTACK_STACKS =
             register(AttachedDataKey.builder("z3000_attack_stacks", Codec.INT, () -> 0).sync().build());
+
+    // 运行态镜像：Attributes.ATTACK_DAMAGE 不向客户端同步，供顶部数值栏读取。
+    public static final AttachedDataKey<Integer> SYKES_ATTACK_BONUS =
+            register(AttachedDataKey.builder("sykes_attack_bonus", Codec.INT, () -> 0).sync().build());
+
+    public static int getSykesAttackBonus(net.minecraft.world.entity.LivingEntity holder) {
+        return holder == null ? 0 : Math.max(0, SYKES_ATTACK_BONUS.get(holder));
+    }
+
+    public static void setSykesAttackBonus(net.minecraft.world.entity.LivingEntity holder, int value) {
+        if (holder == null) return;
+        int next = Math.max(0, value);
+        if (getSykesAttackBonus(holder) != next) {
+            SYKES_ATTACK_BONUS.set(holder, next);
+        }
+    }
 
     public static final AttachedDataKey<Integer> Z3000_HEALTHY_KILLS =
             register(AttachedDataKey.builder("z3000_healthy_kills", Codec.INT, () -> 0).build());

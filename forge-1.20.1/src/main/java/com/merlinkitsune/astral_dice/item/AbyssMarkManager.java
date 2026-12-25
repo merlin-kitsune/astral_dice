@@ -191,6 +191,7 @@ public final class AbyssMarkManager {
     public static void refreshAttackBonus(LivingEntity holder) {
         if (holder == null) return;
         int count = com.merlinkitsune.astral_dice.item.sign.SykesSignItem.wearsSign(holder) ? countMarkedFor(holder) : 0;
+        com.merlinkitsune.astral_dice.component.ModAttachments.setSykesAttackBonus(holder, count);
         com.merlinkitsune.astral_dice.item.sign.SignAttributeUtil.apply(holder,
                 net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE,
                 ATTACK_BONUS_KEY, count, net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADDITION);
@@ -203,6 +204,7 @@ public final class AbyssMarkManager {
 
     public static void clearAttackBonus(LivingEntity holder) {
         if (holder == null) return;
+        com.merlinkitsune.astral_dice.component.ModAttachments.setSykesAttackBonus(holder, 0);
         com.merlinkitsune.astral_dice.item.sign.SignAttributeUtil.remove(holder,
                 net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE, ATTACK_BONUS_KEY);
     }

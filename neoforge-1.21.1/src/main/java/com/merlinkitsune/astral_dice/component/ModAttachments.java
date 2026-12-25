@@ -3335,6 +3335,25 @@ public class ModAttachments {
                     .sync(ByteBufCodecs.INT)
                     .build());
 
+    // 运行态镜像：Attributes.ATTACK_DAMAGE 不向客户端同步，供顶部数值栏读取。
+    public static final DeferredHolder<AttachmentType<?>, AttachmentType<Integer>> SYKES_ATTACK_BONUS =
+            ATTACHMENTS.register("sykes_attack_bonus", () -> AttachmentType.builder(() -> 0)
+                    .sync(ByteBufCodecs.VAR_INT)
+                    .build());
+
+    public static int getSykesAttackBonus(net.minecraft.world.entity.LivingEntity holder) {
+        return holder != null && holder.hasData(SYKES_ATTACK_BONUS.get())
+                ? Math.max(0, holder.getData(SYKES_ATTACK_BONUS.get())) : 0;
+    }
+
+    public static void setSykesAttackBonus(net.minecraft.world.entity.LivingEntity holder, int value) {
+        if (holder == null) return;
+        int next = Math.max(0, value);
+        if (getSykesAttackBonus(holder) != next) {
+            holder.setData(SYKES_ATTACK_BONUS.get(), next);
+        }
+    }
+
     public static final DeferredHolder<AttachmentType<?>, AttachmentType<Integer>> Z3000_HEALTHY_KILLS =
             ATTACHMENTS.register("z3000_healthy_kills", () -> AttachmentType.builder(() -> 0)
                     .serialize(Codec.INT)

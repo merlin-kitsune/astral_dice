@@ -2,12 +2,11 @@ package com.merlinkitsune.astral_dice.item.sign;
 
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.component.ModDataComponents;
+import com.merlinkitsune.astral_dice.effect.ModEffects;
 import com.merlinkitsune.astral_dice.effect.SherryReasoningEffect;
 import com.merlinkitsune.astral_dice.effect.WeaknessRevealEffect;
-import com.merlinkitsune.astral_dice.item.AbyssMarkManager;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.item.StarLightManager;
-import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
@@ -71,8 +70,10 @@ public final class SignPassiveStatSummary {
                     atk += growth;
                     maxHp += growth;
                 }
-                case "inkshadow_sign" -> atk += (int) Math.round(
-                        SignAttributeUtil.modifierAmount(player, Attributes.ATTACK_DAMAGE, InkShadowSignItem.ATTACK_MODIFIER_KEY));
+                case "inkshadow_sign" -> {
+                    var eff = player.getEffect(ModEffects.INKSHADOW_STACK.get());
+                    if (eff != null) atk += (eff.getAmplifier() + 1) * (int) InkShadowSignItem.STACK_ATTACK_BONUS;
+                }
                 case "mamushi_sign" -> {
                     if (MamushiSignItem.isDragonForm(player)) atk += MamushiSignItem.DRAGON_FORM_ATTACK_BONUS;
                 }
@@ -96,8 +97,7 @@ public final class SignPassiveStatSummary {
                 }
                 case "sherry_sign" -> atk += SherryReasoningEffect.getStacks(player);
                 case "souri_sign" -> def += SouriSignManager.getGoldScales(player) * SouriSignManager.DEFENSE_PER_SCALE;
-                case "sykes_sign" -> atk += (int) Math.round(
-                        SignAttributeUtil.modifierAmount(player, Attributes.ATTACK_DAMAGE, AbyssMarkManager.ATTACK_BONUS_KEY));
+                case "sykes_sign" -> atk += ModAttachments.getSykesAttackBonus(player);
                 case "z3000_sign" -> atk += Math.min(Z3000SignItem.ATTACK_CAP, ModAttachments.getZ3000AttackStacks(player));
                 default -> {
                 }
