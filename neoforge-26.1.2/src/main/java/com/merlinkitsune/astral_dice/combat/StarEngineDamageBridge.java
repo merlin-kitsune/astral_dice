@@ -79,8 +79,11 @@ public final class StarEngineDamageBridge {
         float damage = event.getInflictedDamage();
         if (damage > 0.0F) {
             var hit = DamageRuleRegistry.currentHit(event.getSource(), event.getEntity());
-            if (hit != null && (!hit.hasHealthMeasurement() || hit.actualHealthDamage() > 0 || damage > event.getHealthDamage()))
-                hit.confirmHit(event.getEntity(), event.getSource());
+            if (hit != null) {
+                if (!hit.hasHealthMeasurement()) hit.actualLoss(event.getHealthDamage());
+                if (hit.actualHealthDamage() > 0 || damage > event.getHealthDamage())
+                    hit.confirmHit(event.getEntity(), event.getSource());
+            }
         }
         ElectricShockDamage.confirmSettledStrike(event.getSource(), damage);
         DamageBridge.fire(DamagePhase.POST, event.getEntity(), event.getSource(), event.getHealthDamage());

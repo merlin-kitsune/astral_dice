@@ -148,6 +148,24 @@ public abstract class LivingDamageHitMixin implements DamageRuleRegistry.HitLook
         }
     }
 
+    @Inject(method = "actuallyHurt(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/damagesource/DamageSource;F)V",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;setHealth(F)V"))
+    private void astralDice$beforeHealthWrite(ServerLevel level, DamageSource source, float amount, CallbackInfo callback) {
+        LivingEntity living = (LivingEntity) (Object) this;
+        if (living instanceof Player) return;
+        var hit = DamageRuleRegistry.currentHit(source, living);
+        if (hit != null) hit.captureHealthBeforeWrite(living.getHealth());
+    }
+
+    @Inject(method = "actuallyHurt(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/damagesource/DamageSource;F)V",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;setHealth(F)V", shift = At.Shift.AFTER))
+    private void astralDice$afterHealthWrite(ServerLevel level, DamageSource source, float amount, CallbackInfo callback) {
+        LivingEntity living = (LivingEntity) (Object) this;
+        if (living instanceof Player) return;
+        var hit = DamageRuleRegistry.currentHit(source, living);
+        if (hit != null) hit.captureHealthAfterWrite(living.getHealth());
+    }
+
     @Redirect(method = "applyItemBlocking", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/item/component/BlocksAttacks;hurtBlockingItem(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/InteractionHand;FI)V"))
     private void astralDice$shieldDurability(BlocksAttacks blocking, Level itemLevel, ItemStack stack,

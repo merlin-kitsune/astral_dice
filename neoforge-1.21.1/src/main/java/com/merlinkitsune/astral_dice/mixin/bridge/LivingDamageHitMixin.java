@@ -128,6 +128,24 @@ public abstract class LivingDamageHitMixin implements DamageRuleRegistry.HitLook
         DamageRuleRegistry.runShieldEffect(target, source, () -> hurtCurrentlyUsedShield(wear));
     }
 
+    @Inject(method = "actuallyHurt(Lnet/minecraft/world/damagesource/DamageSource;F)V",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;setHealth(F)V"))
+    private void astralDice$beforeHealthWrite(DamageSource source, float amount, CallbackInfo callback) {
+        LivingEntity living = (LivingEntity) (Object) this;
+        if (living instanceof Player) return;
+        var hit = DamageRuleRegistry.currentHit(source, living);
+        if (hit != null) hit.captureHealthBeforeWrite(living.getHealth());
+    }
+
+    @Inject(method = "actuallyHurt(Lnet/minecraft/world/damagesource/DamageSource;F)V",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;setHealth(F)V", shift = At.Shift.AFTER))
+    private void astralDice$afterHealthWrite(DamageSource source, float amount, CallbackInfo callback) {
+        LivingEntity living = (LivingEntity) (Object) this;
+        if (living instanceof Player) return;
+        var hit = DamageRuleRegistry.currentHit(source, living);
+        if (hit != null) hit.captureHealthAfterWrite(living.getHealth());
+    }
+
     @Redirect(method = "hurt", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/entity/LivingEntity;blockUsingShield(Lnet/minecraft/world/entity/LivingEntity;)V"))
     private void astralDice$shieldReaction(LivingEntity target, LivingEntity attacker, DamageSource source, float amount) {
