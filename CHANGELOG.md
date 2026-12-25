@@ -4,6 +4,15 @@
 > The two files correspond one-to-one by version number: each version appears once in both files, and every change must update both together — never only one side.
 > Convention: later edits to an entry already recorded for this version are merged into that entry — only the final version is kept, no “updated again” follow-ups.
 
+## 2.0.0-pre.5
+
+- Fixed Mimi Sign's active skill rolling exclusive cards and Full Power Attack by unifying it onto the standard random card pool.
+- Improved Party Community Terminal UI and texts: tinted footer progress text with the active flash theme color, added top-right pagination indicators (e.g., `1/2`), removed crafting prerequisites across all 5 flashes in favor of a direct material submission button, and rewrote task texts across all 4 locales for readability.
+- Reworked all 5 Mystery Flash Drive quests: Healing (register any 4 crops and harvest 16 each, supporting berries, nether wart, melons/pumpkins, and modded crops; breed 1 newborn from any 3 animal species), Mark (expanded vanilla elites plus HP >= 30 or converted defense >= 10 elite rule, bosses counted alongside elites, Pursuit lowered to 2 distinct types per dimension across 8 total, Jade elite/boss colored tags and kill notices), Starlight (fixed Emerald Dice villager trading to 5 villagers x 5 trades with no emerald amount limit, third-party loot container tracking, Silk Touch allowed for mining), Charge (Reinforced Repulsion now pulls unaggroed hostiles, Energy Surge drops charge-stack and kill-method restrictions), and Neon (removed sequential prerequisites, Dual Drills requires 1 boss kill by any method in a round, Stronghold Showdown supports vanilla/modded/datapack structures without combat-type or 20-HP limits); synced Mimi's Design Draft and the research API documentation.
+- Migrated 61 non-transient ActionBar notices to prefixed chat messages and added 28 recipient chat notifications for transfers, card gifts, friendly sign skills, friendly effect cards, and team chips.
+- Shortened Gemini Sign's Twin Stars active cooldown from 3:00 to 2:00 and rewrote its skill descriptions; moved all 4 AI signs' Token notes to the Shift upgrade page with matching pink styling and improved all 4 locales of Token and Token Wallet panel texts.
+- Removed 45 unreferenced legacy loot tables (13 entity tables and 2 unused chest tables per loader) across all 3 loaders to prevent third-party loot resolver warnings; synced all 4 design spreadsheets and the tier list workbook to `2.0.0-pre.5`.
+
 ## 2.0.0-pre.4
 
 - Updated Al's default and ending portraits in the Party Community Terminal (`Mystery Flash Drive - Neon`) and synced page 18 of Ren's Rulebook; added a centered prompt asking players to insert a flash drive when the terminal is empty; highlighted the speaker name in bright yellow (`0xffffff55`) when the player speaks in terminal dialogue.
