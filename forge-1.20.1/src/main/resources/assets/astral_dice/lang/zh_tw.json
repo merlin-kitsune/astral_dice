@@ -1615,7 +1615,7 @@
   "tooltip.astral_dice.temporary_card": "臨時牌：不可丟棄或轉移，放入其它容器即銷燬，女王特權結束後消失",
   "tooltip.astral_dice.weird_dice_heal": "主動技能結束後，恢復 §e5§a 點生命值",
   "tooltip.astral_dice.weird_dice_lowroll": "戰鬥骰低點數（§e1-3§c）機率提升 §e50%%§r",
-  "gui.astral_dice.list_target.title": "選擇目標",
+  "gui.astral_dice.list_target.title": "選擇施放技能的目標玩家",
   "gui.astral_dice.list_target.search_hint": "搜尋玩家名稱",
   "gui.astral_dice.list_target.refresh": "重新整理名單",
   "gui.astral_dice.list_target.back": "取消並返回",

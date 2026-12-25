@@ -1615,7 +1615,7 @@
   "tooltip.astral_dice.temporary_card": "Temporary card: cannot be dropped or transferred; destroyed if put into another container; disappears when Queen's Privilege ends",
   "tooltip.astral_dice.weird_dice_heal": "After your active skill ends, restore §e5§a HP",
   "tooltip.astral_dice.weird_dice_lowroll": "Low rolls (§e1-3§c) are §e50%%§c more likely",
-  "gui.astral_dice.list_target.title": "Select Target",
+  "gui.astral_dice.list_target.title": "Select a target player for the skill",
   "gui.astral_dice.list_target.search_hint": "Search player",
   "gui.astral_dice.list_target.refresh": "Refresh list",
   "gui.astral_dice.list_target.back": "Cancel and return",

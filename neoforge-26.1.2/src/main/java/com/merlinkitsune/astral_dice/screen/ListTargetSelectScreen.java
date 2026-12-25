@@ -37,6 +37,7 @@ public class ListTargetSelectScreen extends Screen {
     private static final int PANEL_H = 183;
     private static final int BG_W = 107;
     private static final int BG_H = 183;
+    private static final int TITLE_Y = -14;
 
     private static final int SEARCH_X = 4;
     private static final int SEARCH_Y = 4;
@@ -227,6 +228,8 @@ public class ListTargetSelectScreen extends Screen {
 
         guiGraphics.pose().pushMatrix();
         guiGraphics.pose().translate((float) this.panelX, (float) this.panelY);
+        guiGraphics.centeredText(this.font, this.title, PANEL_W / 2,
+                Math.max(-this.panelY + 4, TITLE_Y), COLOR_WHITE);
         blitAbs(guiGraphics, TEX_BG, 0, 0, BG_W, BG_H);
         blitAbs(guiGraphics, TEX_SEARCH, SEARCH_X, SEARCH_Y, SEARCH_W, SEARCH_H);
 
