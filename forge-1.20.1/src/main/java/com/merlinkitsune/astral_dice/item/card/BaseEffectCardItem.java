@@ -418,6 +418,7 @@ public abstract class BaseEffectCardItem extends Item {
         // 故此处**静默**返回(不发 actionbar、不写日志)——玩家主动右键时的提示见 useViaSelector。
         if (EventAnimationLock.isAnimating(player)) return;
         if (TargetSelectionManager.isSelecting(player)) return;
+        if (com.merlinkitsune.astral_dice.target.ListTargetSelectionManager.isSelecting(player)) return;
         ItemStack stack = player.getMainHandItem();
         if (!(stack.getItem() instanceof BaseEffectCardItem card) || card.selectorActionId() == null) return;
         // 显式取消过的动作:牌还在手里时不自动重开(要先把牌移出主手再握回来,见 TargetSelectionManager 的抑制闩)

@@ -77,6 +77,7 @@ public final class EventCardService {
                 // 动画窗结束后玩家仍手持效果牌时自然自动重开；若走旧 token 版 cancel 会写 HOLD_SUPPRESSED，
                 // 反而把「动画结束即可选」变成「必须先把牌移出主手」。
                 com.merlinkitsune.astral_dice.target.TargetSelectionManager.cancel(sp, "animation");
+                com.merlinkitsune.astral_dice.target.ListTargetSelectionManager.forceClose(sp, "animation");
             }
         }
         QUEUE.add(new Pending(level, level.getGameTime() + DELAY_TICKS, action));

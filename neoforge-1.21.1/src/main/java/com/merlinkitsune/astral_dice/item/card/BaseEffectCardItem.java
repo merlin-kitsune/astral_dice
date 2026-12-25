@@ -415,6 +415,7 @@ public abstract class BaseEffectCardItem extends Item {
         // 窗结束那一 tick 自然重开,正好就是「窗结束即可用」;不落手持抑制闩,玩家无需换手。
         if (EventAnimationLock.isAnimating(player)) return;
         if (TargetSelectionManager.isSelecting(player)) return;
+        if (com.merlinkitsune.astral_dice.target.ListTargetSelectionManager.isSelecting(player)) return;
         ItemStack stack = player.getMainHandItem();
         if (!(stack.getItem() instanceof BaseEffectCardItem card) || card.selectorActionId() == null) return;
         // 显式取消过的动作:牌还在手里时不自动重开(要先把牌移出主手再握回来,见 TargetSelectionManager 的抑制闩)

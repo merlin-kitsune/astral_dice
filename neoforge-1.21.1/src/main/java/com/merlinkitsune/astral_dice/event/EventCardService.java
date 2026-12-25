@@ -71,6 +71,7 @@ public final class EventCardService {
                 EventAnimationLock.begin(sp, DELAY_TICKS);
                 EventChoiceManager.cancelFor(sp, "animation");
                 com.merlinkitsune.astral_dice.target.TargetSelectionManager.cancel(sp, "animation");
+                com.merlinkitsune.astral_dice.target.ListTargetSelectionManager.forceClose(sp, "animation");
                 PacketDistributor.sendToPlayer(sp, new EventCardPayload(event.id(), event.defaultDurationTicks(), tier));
                 SoundPlayback.playTo(sp, ModSounds.EVENT_FADE_IN.get());
             }

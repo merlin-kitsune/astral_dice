@@ -212,7 +212,10 @@ public final class ListTargetSelectionManager {
             boolean teammate = PartyRelations.isSameTeam(selector, candidate);
             entries.add(ListTargetEntry.of(candidate, teammate));
         }
-        entries.sort(Comparator.comparing(ListTargetEntry::teammate).reversed()
+        UUID selfId = selector.getUUID();
+        entries.sort(Comparator
+                .comparing((ListTargetEntry e) -> e.id().equals(selfId)).reversed()
+                .thenComparing(Comparator.comparing(ListTargetEntry::teammate).reversed())
                 .thenComparing(e -> e.name().toLowerCase(Locale.ROOT)));
         return List.copyOf(entries);
     }

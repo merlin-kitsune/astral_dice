@@ -7,6 +7,8 @@ import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.settings.KeyConflictContext;
+import net.neoforged.neoforge.client.settings.KeyModifier;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
@@ -25,6 +27,33 @@ public class KeyBindingSetup {
             "key.astral_dice.open_card_inventory",
             InputConstants.Type.KEYSYM,
             GLFW.GLFW_KEY_H,
+            "key.categories.astral_dice"
+    );
+
+    public static final KeyMapping TARGET_SELECT_CONFIRM_KEY = new KeyMapping(
+            "key.astral_dice.target_select_confirm",
+            KeyConflictContext.IN_GAME,
+            KeyModifier.NONE,
+            InputConstants.Type.MOUSE,
+            GLFW.GLFW_MOUSE_BUTTON_LEFT,
+            "key.categories.astral_dice"
+    );
+
+    public static final KeyMapping TARGET_SELECT_SELF_KEY = new KeyMapping(
+            "key.astral_dice.target_select_self",
+            KeyConflictContext.IN_GAME,
+            KeyModifier.CONTROL,
+            InputConstants.Type.MOUSE,
+            GLFW.GLFW_MOUSE_BUTTON_LEFT,
+            "key.categories.astral_dice"
+    );
+
+    public static final KeyMapping TARGET_SELECT_CANCEL_KEY = new KeyMapping(
+            "key.astral_dice.target_select_cancel",
+            KeyConflictContext.IN_GAME,
+            KeyModifier.NONE,
+            InputConstants.Type.MOUSE,
+            GLFW.GLFW_MOUSE_BUTTON_RIGHT,
             "key.categories.astral_dice"
     );
 
@@ -55,6 +84,9 @@ public class KeyBindingSetup {
                     PacketDistributor.sendToServer(new OpenCardInventoryPayload());
                 }
             }
+            while (TARGET_SELECT_CONFIRM_KEY.consumeClick()) {}
+            while (TARGET_SELECT_SELF_KEY.consumeClick()) {}
+            while (TARGET_SELECT_CANCEL_KEY.consumeClick()) {}
         }
     }
 }

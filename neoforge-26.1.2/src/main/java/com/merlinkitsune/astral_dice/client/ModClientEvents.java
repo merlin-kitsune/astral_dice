@@ -199,6 +199,9 @@ public class ModClientEvents {
     public static void registerKeyMappings(RegisterKeyMappingsEvent event) {
         event.register(KeyBindingSetup.ACTIVATE_SIGN_KEY);
         event.register(KeyBindingSetup.OPEN_CARD_INVENTORY_KEY);
+        event.register(KeyBindingSetup.TARGET_SELECT_CONFIRM_KEY);
+        event.register(KeyBindingSetup.TARGET_SELECT_SELF_KEY);
+        event.register(KeyBindingSetup.TARGET_SELECT_CANCEL_KEY);
 
         // 附属注册的按键（B5）；翻译键 key.astral_dice.<id>，分类复用 KeyBindingSetup.CATEGORY。
         for (AstralKeyBindings.Request request : AstralKeyBindings.registered()) {

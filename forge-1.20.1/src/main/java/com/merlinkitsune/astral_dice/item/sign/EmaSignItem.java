@@ -57,6 +57,47 @@ public final class EmaSignItem extends BaseSignItem {
         return ACTION_ID;
     }
 
+    @Override
+    protected boolean usesListTargetSelector() {
+        return true;
+    }
+
+    @Override
+    protected com.merlinkitsune.astral_dice.target.ListTargetRequest createListTargetRequest(
+            ServerPlayer player, ItemStack stack) {
+        boolean hasTeam = PartyRelations.hasTeam(player);
+        com.merlinkitsune.astral_dice.target.ListTargetScope scope = hasTeam
+                ? com.merlinkitsune.astral_dice.target.ListTargetScope.TEAMMATES_ONLY
+                : com.merlinkitsune.astral_dice.target.ListTargetScope.ALL_PLAYERS;
+        return com.merlinkitsune.astral_dice.target.ListTargetRequest.builder(
+                        ACTION_ID, scope, EmaSignItem::applyListGift)
+                .includeSelf(false)
+                .requiresDice(true)
+                .gateActiveSkill(true)
+                .build();
+    }
+
+    private static void applyListGift(ServerPlayer player, ServerPlayer target) {
+        var pending = SignSelectionGate.take(player, ACTION_ID);
+        if (pending == null) return;
+        ItemStack equipped = SignEquipCheck.findActiveSign(player, ModItems.EMA_SIGN.get());
+        if (equipped.isEmpty() || !isActiveSkillSource(player, equipped) || !canListTarget(player, target)) return;
+        boolean opened = ShopCardChoiceMenu.open(player,
+                () -> isEquipped(player) && isActiveSkillSource(player, equipped) && canListTarget(player, target),
+                card -> {
+                    giveGift(player, target, card);
+                    completeTargetedSkill(player, pending.stack());
+                });
+        if (!opened) sendSignActionBarColored(player, ChatFormatting.RED, "msg.astral_dice.ema_no_choice");
+    }
+
+    private static boolean canListTarget(ServerPlayer actor, ServerPlayer target) {
+        if (actor == null || target == null || target == actor || !target.isAlive() || target.isSpectator()) {
+            return false;
+        }
+        return !PartyRelations.hasTeam(actor) || PartyRelations.isSameTeam(actor, target);
+    }
+
     public static boolean isEquipped(LivingEntity holder) {
         return holder != null && SignEquipCheck.isEquipped(holder, ModItems.EMA_SIGN.get());
     }

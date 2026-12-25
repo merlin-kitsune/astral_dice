@@ -52,6 +52,7 @@ public final class Outsourcing {
         final LivingEntity issuer, recipient;
         final long deadline;
         final int bonus;
+        final boolean teamScoped;
         final Progress progress = new Progress();
         boolean paidByCard;
         int hitsAfterCard;
@@ -64,6 +65,7 @@ public final class Outsourcing {
             this.issuer = issuer;
             this.recipient = recipient;
             this.bonus = bonus;
+            this.teamScoped = PartyRelations.hasTeam(issuer);
             deadline = TokenWallet.now(issuer) + DURATION;
             if (recipient instanceof ServerPlayer sp) {
                 lastWalk = walked(sp);
@@ -75,7 +77,7 @@ public final class Outsourcing {
         boolean valid() {
             return TokenWallet.now(issuer) < deadline && live(issuer)
                     && (issuer != recipient || active(issuer, ModItems.DEEPSEEK_SIGN.get()))
-                    && live(recipient) && together(issuer, recipient) && AiEffect.ORDER.has(recipient);
+                    && live(recipient) && (!teamScoped || together(issuer, recipient)) && AiEffect.ORDER.has(recipient);
         }
     }
 

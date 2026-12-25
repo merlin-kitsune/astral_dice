@@ -185,7 +185,8 @@ public abstract class BaseSignItem extends Item implements AstralCurioItem {
         //    ⚠️ 「手持即选择」会话(效果牌握在主手时自动开启,由物品而非按键驱动)不在此列 ——
         //    玩家从未按过键开它,故不得拦住主动技能键(2026-09-24 用户报 BUG:
         //    「手持活体书页时,无法触发主动技能」)。
-        if (com.merlinkitsune.astral_dice.target.TargetSelectionManager.isSelectingByKey(player)) return;
+        if (com.merlinkitsune.astral_dice.target.TargetSelectionManager.isSelectingByKey(player)
+                || com.merlinkitsune.astral_dice.target.ListTargetSelectionManager.isSelecting(player)) return;
         // 2.5 「目标选择器类」立牌的前置门控:按下主动键**只**开启目标选择会话并立即返回。
         //     本次主动的效果、玩家级冷却/锁定、电流核心充能、风扇筹码发牌与立牌主动响应事件(含默认提示)
         //     **全部推迟到确认合法目标之后**(恢复点见 resumeGatedActiveSkill);效果与冷却/充能由各
@@ -209,6 +210,14 @@ public abstract class BaseSignItem extends Item implements AstralCurioItem {
             //     返回 false ⇒ 只发提示并立即返回 —— 不开选择会话、不发牌、不进冷却/锁定、不充能。
             //     缺省实现恒为 true ⇒ 其余立牌走与原流程逐字相同的分支。
             if (!sign.canBeginSelectorSession(player)) return;
+            if (sign.usesListTargetSelector()) {
+                var req = sign.createListTargetRequest(serverPlayer, stack);
+                if (req != null && com.merlinkitsune.astral_dice.target.ListTargetSelectionManager.open(serverPlayer, req)) {
+                    com.merlinkitsune.starengine.target.SignSelectionGate.arm(player, gatedActionId, stack);
+                    playSkillUseSound(player);
+                }
+                return;
+            }
             if (com.merlinkitsune.astral_dice.target.TargetSelectionManager.start(serverPlayer, gatedActionId, true)) {
                 com.merlinkitsune.starengine.target.SignSelectionGate.arm(player, gatedActionId, stack);
             }
@@ -259,6 +268,17 @@ public abstract class BaseSignItem extends Item implements AstralCurioItem {
      * 确认合法目标后由 {@link #resumeGatedActiveSkill} 恢复原流程的剩余步骤。
      */
     protected String selectorActionId() {
+        return null;
+    }
+
+    /** 是否改用「列表目标选择器」（默认 false，保持原有射线/3D 选择器）。 */
+    protected boolean usesListTargetSelector() {
+        return false;
+    }
+
+    /** 构建列表目标选择器的打开请求（仅在 {@link #usesListTargetSelector()} 为 true 时调用）。 */
+    protected com.merlinkitsune.astral_dice.target.ListTargetRequest createListTargetRequest(
+            net.minecraft.server.level.ServerPlayer player, ItemStack stack) {
         return null;
     }
 

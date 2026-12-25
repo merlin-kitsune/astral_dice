@@ -1553,7 +1553,6 @@ public class ModTooltipHandler {
         if (stack.is(ModItems.ZHAO_SIGN.get())) {
             addSignActiveTitle(tooltip, "tooltip.astral_dice.sign.zhao.active");
             addSignLines(tooltip, "tooltip.astral_dice.sign.zhao_active",
-                    SignSkillUpgrade.ZHAO_TARGET_RANGE.value(stack, (int) GameplayConstants.TARGET_SELECT_RADIUS),
                     SignSkillUpgrade.ZHAO_CAST_FU_CARDS.value(stack, 1));
             addSignPassiveTitle(tooltip, "tooltip.astral_dice.sign.zhao.passive");
             addSignLines(tooltip, "tooltip.astral_dice.sign.zhao_passive");
@@ -1569,8 +1568,7 @@ public class ModTooltipHandler {
         // 教主立牌(teru):被动「狐光」(层数资源 + 两条防刷守卫) + 主动「降神」(只能选其它玩家)
         if (stack.is(ModItems.TERU_SIGN.get())) {
             addSignActiveTitle(tooltip, "tooltip.astral_dice.sign.teru.active");
-            addSignLines(tooltip, "tooltip.astral_dice.sign.teru_active",
-                    SignSkillUpgrade.TERU_TARGET_RANGE.value(stack, (int) GameplayConstants.TARGET_SELECT_RADIUS));
+            addSignLines(tooltip, "tooltip.astral_dice.sign.teru_active");
             addSignPassiveTitle(tooltip, "tooltip.astral_dice.sign.teru.passive");
             addSignLines(tooltip, "tooltip.astral_dice.sign.teru_passive",
                     SignSkillUpgrade.TERU_CAST_LAYERS.value(stack, TeruSignItem.HUGUANG_ON_ACTIVE));

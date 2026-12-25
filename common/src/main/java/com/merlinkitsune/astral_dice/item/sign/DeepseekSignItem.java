@@ -18,6 +18,42 @@ public final class DeepseekSignItem extends AiTargetSignItem {
         return eligible((LivingEntity) player, target);
     }
 
+    @Override protected boolean usesListTargetSelector() {
+        return true;
+    }
+
+    @Override protected com.merlinkitsune.astral_dice.target.ListTargetRequest createListTargetRequest(
+            ServerPlayer player, ItemStack stack) {
+        boolean hasTeam = com.merlinkitsune.starengine.combat.PartyRelations.hasTeam(player);
+        com.merlinkitsune.astral_dice.target.ListTargetScope scope = hasTeam
+                ? com.merlinkitsune.astral_dice.target.ListTargetScope.TEAMMATES_ONLY
+                : com.merlinkitsune.astral_dice.target.ListTargetScope.ALL_PLAYERS;
+        return com.merlinkitsune.astral_dice.target.ListTargetRequest.builder(ACTION_ID, scope, this::applyListOrder)
+                .includeSelf(true)
+                .requiresDice(true)
+                .gateActiveSkill(true)
+                .filter((sel, target) -> !Outsourcing.busy(target))
+                .build();
+    }
+
+    private void applyListOrder(ServerPlayer player, ServerPlayer target) {
+        var pending = com.merlinkitsune.starengine.target.SignSelectionGate.take(player, ACTION_ID);
+        if (pending == null || !player.isAlive() || player.isSpectator() || isSignActiveLocked(player)
+                || com.merlinkitsune.astral_dice.component.ModAttachments.getSignActiveCooldownEnd(player) > player.level().getGameTime()
+                || !com.merlinkitsune.astral_dice.item.CurioSlotUtil.hasDiceEquipped(player)) return;
+        ItemStack sign = equippedSignStack(player);
+        boolean teamAllowed = !com.merlinkitsune.starengine.combat.PartyRelations.hasTeam(player)
+                || com.merlinkitsune.starengine.combat.PartyRelations.isSameTeam(player, target);
+        if (!sign.is(this) || !target.isAlive() || target.isSpectator() || !teamAllowed
+                || Outsourcing.busy(target) || !cast(player, target, sign)) {
+            sendSignActionBarColored(player, net.minecraft.ChatFormatting.RED, "msg.astral_dice.target_select.invalid_target");
+            return;
+        }
+        recordActiveCooldown(player, SIGN_ID, !getSignActiveLockSignId(player).isEmpty());
+        com.merlinkitsune.astral_dice.item.chip.CurrentCoreChipItem.onActiveSkillUsed(player);
+        completeTargetedSkill(player, sign);
+    }
+
     static boolean eligible(LivingEntity caster, LivingEntity target) {
         return ally(caster, target) && (target.level().isClientSide() || !Outsourcing.busy(target));
     }

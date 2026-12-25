@@ -7,6 +7,8 @@ import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.settings.KeyConflictContext;
+import net.neoforged.neoforge.client.settings.KeyModifier;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
@@ -40,6 +42,33 @@ public class KeyBindingSetup {
             CATEGORY
     );
 
+    public static final KeyMapping TARGET_SELECT_CONFIRM_KEY = new KeyMapping(
+            "key.astral_dice.target_select_confirm",
+            KeyConflictContext.IN_GAME,
+            KeyModifier.NONE,
+            InputConstants.Type.MOUSE,
+            GLFW.GLFW_MOUSE_BUTTON_LEFT,
+            CATEGORY
+    );
+
+    public static final KeyMapping TARGET_SELECT_SELF_KEY = new KeyMapping(
+            "key.astral_dice.target_select_self",
+            KeyConflictContext.IN_GAME,
+            KeyModifier.CONTROL,
+            InputConstants.Type.MOUSE,
+            GLFW.GLFW_MOUSE_BUTTON_LEFT,
+            CATEGORY
+    );
+
+    public static final KeyMapping TARGET_SELECT_CANCEL_KEY = new KeyMapping(
+            "key.astral_dice.target_select_cancel",
+            KeyConflictContext.IN_GAME,
+            KeyModifier.NONE,
+            InputConstants.Type.MOUSE,
+            GLFW.GLFW_MOUSE_BUTTON_RIGHT,
+            CATEGORY
+    );
+
     // 目标选择器无独立键盘确认键：确认 = 鼠标左键、取消 = 右键+潜行 / ESC 菜单
     // （Create 强力胶式语义；旧的 Enter 确认键与客户端键盘拦截 Mixin 已删除）
     // 26.1.2 移植 B2：H 键仅在「手持即选择」类会话下放行（2026-10-03「按键收口」）；
@@ -70,6 +99,9 @@ public class KeyBindingSetup {
                     net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new OpenCardInventoryPayload());
                 }
             }
+            while (TARGET_SELECT_CONFIRM_KEY.consumeClick()) {}
+            while (TARGET_SELECT_SELF_KEY.consumeClick()) {}
+            while (TARGET_SELECT_CANCEL_KEY.consumeClick()) {}
         }
     }
 }

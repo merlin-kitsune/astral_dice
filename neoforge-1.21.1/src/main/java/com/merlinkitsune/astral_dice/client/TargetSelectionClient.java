@@ -10,9 +10,11 @@ import com.merlinkitsune.starengine.target.SelectorTargets;
 import com.merlinkitsune.astral_dice.network.ActionBars;
 import com.merlinkitsune.starengine.client.ActionBarManager;
 import com.merlinkitsune.starengine.api.target.TargetType;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.PauseScreen;
@@ -32,6 +34,7 @@ import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
+import net.neoforged.neoforge.client.settings.KeyModifier;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.apache.maven.artifact.versioning.DefaultArtifactVersion;
 import org.lwjgl.glfw.GLFW;
@@ -583,24 +586,43 @@ public final class TargetSelectionClient {
      */
     private static Component steadyPrompt() {
         String base = holdToSelect ? "msg.astral_dice.target_select.prompt.hold" : "msg.astral_dice.target_select.prompt";
+        Component confirmKey = KeyBindingSetup.TARGET_SELECT_CONFIRM_KEY.getTranslatedKeyMessage();
+        Component selfKey = KeyBindingSetup.TARGET_SELECT_SELF_KEY.getTranslatedKeyMessage();
+        Component cancelKey = KeyBindingSetup.TARGET_SELECT_CANCEL_KEY.getTranslatedKeyMessage();
         Component main;
         if (groundAiming) {
-            main = Component.translatable(groundValid
-                            ? "msg.astral_dice.target_select.ground.valid"
-                            : "msg.astral_dice.target_select.ground.invalid")
+            main = (groundValid
+                    ? Component.translatable("msg.astral_dice.target_select.ground.valid", confirmKey, cancelKey)
+                    : Component.translatable("msg.astral_dice.target_select.ground.invalid", cancelKey))
                     .withStyle(groundValid ? ChatFormatting.GREEN : ChatFormatting.RED);
-        } else if (currentTarget != null) {
-            main = Component.translatable(base + ".valid")
-                    .withStyle(ChatFormatting.GREEN);
-        } else if (rejectedTarget != null) {
-            main = Component.translatable(base + ".rejected", categoryName())
-                    .withStyle(ChatFormatting.RED);
-        } else if (allowSelf()) {
-            main = Component.translatable(base + ".no_target_self", categoryName())
-                    .withStyle(ChatFormatting.WHITE);
+        } else if (holdToSelect) {
+            if (currentTarget != null) {
+                main = Component.translatable(base + ".valid", confirmKey)
+                        .withStyle(ChatFormatting.GREEN);
+            } else if (rejectedTarget != null) {
+                main = Component.translatable(base + ".rejected", categoryName())
+                        .withStyle(ChatFormatting.RED);
+            } else if (allowSelf()) {
+                main = Component.translatable(base + ".no_target_self", categoryName(), selfKey)
+                        .withStyle(ChatFormatting.WHITE);
+            } else {
+                main = Component.translatable(base + ".no_target", categoryName())
+                        .withStyle(ChatFormatting.WHITE);
+            }
         } else {
-            main = Component.translatable(base + ".no_target", categoryName())
-                    .withStyle(ChatFormatting.WHITE);
+            if (currentTarget != null) {
+                main = Component.translatable(base + ".valid", confirmKey, cancelKey)
+                        .withStyle(ChatFormatting.GREEN);
+            } else if (rejectedTarget != null) {
+                main = Component.translatable(base + ".rejected", categoryName(), cancelKey)
+                        .withStyle(ChatFormatting.RED);
+            } else if (allowSelf()) {
+                main = Component.translatable(base + ".no_target_self", categoryName(), selfKey, cancelKey)
+                        .withStyle(ChatFormatting.WHITE);
+            } else {
+                main = Component.translatable(base + ".no_target", categoryName(), cancelKey)
+                        .withStyle(ChatFormatting.WHITE);
+            }
         }
         if (holdToSelect) {
             // 无倒计时 ⇒ 不拼「（剩余 N 秒）」
@@ -805,39 +827,90 @@ public final class TargetSelectionClient {
      * 否则「点一下暂停菜单」会顺手确认一个目标或在菜单里弹提示。
      * 界面关闭后会话状态原样保留、照旧继续（{@code holdToSelect} 的收官判据仍是「物品离开主手」）。
      */
+    private enum SelectorAction {
+        NONE, CONFIRM, SELF, CANCEL
+    }
+
+    private static boolean matchesModifier(KeyMapping mapping, InputConstants.Key input) {
+        return !mapping.isUnbound() && mapping.getKey().equals(input)
+                && mapping.getKeyModifier() != KeyModifier.NONE
+                && mapping.getKeyModifier().isActive(null);
+    }
+
+    private static boolean matchesPlain(KeyMapping mapping, InputConstants.Key input) {
+        return !mapping.isUnbound() && mapping.getKey().equals(input)
+                && mapping.getKeyModifier() == KeyModifier.NONE;
+    }
+
+    private static boolean matchesKeyCode(KeyMapping mapping, InputConstants.Key input) {
+        return !mapping.isUnbound() && mapping.getKey().equals(input);
+    }
+
+    private static SelectorAction resolveAction(InputConstants.Key input) {
+        if (allowSelf() && matchesModifier(KeyBindingSetup.TARGET_SELECT_SELF_KEY, input)) return SelectorAction.SELF;
+        if (!holdToSelect && matchesModifier(KeyBindingSetup.TARGET_SELECT_CANCEL_KEY, input)) return SelectorAction.CANCEL;
+        if (matchesModifier(KeyBindingSetup.TARGET_SELECT_CONFIRM_KEY, input)) return SelectorAction.CONFIRM;
+
+        if (allowSelf() && matchesPlain(KeyBindingSetup.TARGET_SELECT_SELF_KEY, input)) return SelectorAction.SELF;
+        if (!holdToSelect && matchesPlain(KeyBindingSetup.TARGET_SELECT_CANCEL_KEY, input)) return SelectorAction.CANCEL;
+        if (matchesPlain(KeyBindingSetup.TARGET_SELECT_CONFIRM_KEY, input)) return SelectorAction.CONFIRM;
+        return SelectorAction.NONE;
+    }
+
+    private static boolean shouldSwallowMouse(InputConstants.Key input) {
+        if (matchesKeyCode(KeyBindingSetup.TARGET_SELECT_CONFIRM_KEY, input)) return true;
+        if (allowSelf() && matchesKeyCode(KeyBindingSetup.TARGET_SELECT_SELF_KEY, input)) return true;
+        return !holdToSelect && matchesKeyCode(KeyBindingSetup.TARGET_SELECT_CANCEL_KEY, input);
+    }
+
+    private static void confirmSelf() {
+        if (!isActive() || !allowSelf()) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) return;
+        int selfId = mc.player.getId();
+        LOGGER.debug("[Astral Dice][TargetSelectionClient] self-confirm sent token={} target={}(self)",
+                token, selfId);
+        PacketDistributor.sendToServer(new TargetSelectConfirmPayload(token, selfId));
+        deactivate();
+    }
+
+    private static void dispatchAction(SelectorAction action) {
+        switch (action) {
+            case CONFIRM -> confirmByPrimaryClick();
+            case SELF -> confirmSelf();
+            case CANCEL -> {
+                logPrompt("cancel_binding", "cancel");
+                cancel("cancel_binding");
+            }
+            case NONE -> {}
+        }
+    }
+
     @SubscribeEvent
     public static void onMouseButton(InputEvent.MouseButton.Pre event) {
-        // 界面打开（ESC 菜单 / 背包 / 本模组卡牌栏 / 聊天栏）时鼠标属于界面：原版 MouseHandler 本会把
-        // 这次按下转交 `Screen#mouseClicked`，而我们取消事件会让它提前 return（源码行号见上方 javadoc），
-        // 所以这一行必须在**任何会话动作之前**。
         if (Minecraft.getInstance().screen != null) return;
+        InputConstants.Key input = InputConstants.Type.MOUSE.getOrCreate(event.getButton());
         if (!isActive()) {
-            // 未进入选择会话时，左键也可提示本轮次数已用尽及剩余冷却。
-            if (event.getAction() == GLFW.GLFW_PRESS && event.getButton() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+            if (event.getAction() == GLFW.GLFW_PRESS
+                    && (matchesKeyCode(KeyBindingSetup.TARGET_SELECT_CONFIRM_KEY, input)
+                    || matchesKeyCode(KeyBindingSetup.TARGET_SELECT_SELF_KEY, input))) {
                 notifyHeldSelectorBlocked();
             }
             return;
         }
         if (event.getAction() == GLFW.GLFW_PRESS) {
-            if (event.getButton() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
-                confirmByPrimaryClick();
-            } else if (event.getButton() == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
-                Minecraft mc = Minecraft.getInstance();
-                boolean sneaking = mc.player != null && mc.player.isShiftKeyDown();
-                if (sneaking) {
-                    logPrompt("right_sneak", "cancel");
-                    cancel("right_sneak");
-                } else {
-                    useOnSelfBySecondaryClick();
-                }
-            }
+            dispatchAction(resolveAction(input));
         }
-        // 2026-10-03「按键收口」:选择期间只接管「释放」（左键）与「收起」（右键，含 +潜行）两个按键 ——
-        // 中键 / 侧键一律放行（原实现无条件 setCanceled(true),把选取方块等也一并吞掉了）。
-        if (event.getButton() == GLFW.GLFW_MOUSE_BUTTON_LEFT
-                || event.getButton() == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
+        if (shouldSwallowMouse(input)) {
             event.setCanceled(true);
         }
+    }
+
+    @SubscribeEvent
+    public static void onKeyInput(InputEvent.Key event) {
+        if (Minecraft.getInstance().screen != null || !isActive() || event.getAction() != GLFW.GLFW_PRESS) return;
+        InputConstants.Key input = InputConstants.getKey(event.getKey(), event.getScanCode());
+        dispatchAction(resolveAction(input));
     }
 
     /**
@@ -892,12 +965,12 @@ public final class TargetSelectionClient {
     public static void onScreenOpening(ScreenEvent.Opening event) {
         if (!isActive() || event.getScreen() == null) return;
         if (event.getScreen() instanceof ChatScreen) return;
-        if (holdToSelect) return;
         if (event.getScreen() instanceof PauseScreen) {
             logPrompt("esc", "cancel");
             cancel("esc");
             return;
         }
+        if (holdToSelect) return;
         cancel("screen");
     }
 }

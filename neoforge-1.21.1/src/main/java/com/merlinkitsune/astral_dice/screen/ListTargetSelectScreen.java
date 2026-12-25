@@ -91,6 +91,7 @@ public class ListTargetSelectScreen extends Screen {
     private static final int COLOR_GRAY = 0xFFB0B0B0;
     private static final int COLOR_WHITE = 0xFFFFFFFF;
     private static final int COLOR_YELLOW = 0xFFFFFF55;
+    private static final int COLOR_PINK = 0xFFFF55FF;
 
     private static final ResourceLocation TEX_BG = tex("shop_transfer_bg.png");
     private static final ResourceLocation TEX_SEARCH = tex("shop_transfer_search.png");
@@ -295,8 +296,10 @@ public class ListTargetSelectScreen extends Screen {
         int nameOffset = marqueeOffset(overflow);
         guiGraphics.enableScissor(this.panelX + NAME_X, this.panelY + rowY,
                 this.panelX + NAME_X + NAME_MAX_W, this.panelY + rowY + ROW_H);
-        guiGraphics.drawString(this.font, name, NAME_X - nameOffset, rowY,
-                entry.teammate() ? COLOR_YELLOW : COLOR_WHITE, false);
+        boolean isSelf = this.minecraft != null && this.minecraft.player != null
+                && entry.id().equals(this.minecraft.player.getUUID());
+        int nameColor = isSelf ? COLOR_PINK : (entry.teammate() ? COLOR_YELLOW : COLOR_WHITE);
+        guiGraphics.drawString(this.font, name, NAME_X - nameOffset, rowY, nameColor, false);
         guiGraphics.disableScissor();
 
         blitAbs(guiGraphics, TEX_HEALTH, HEALTH_ICON_X, rowY + HEALTH_ICON_Y_OFF, HEALTH_ICON_SIZE, HEALTH_ICON_SIZE);

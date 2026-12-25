@@ -92,6 +92,29 @@ public class AlSignItem extends BaseSignItem {
         return ACTION_ID;
     }
 
+    @Override
+    protected boolean usesListTargetSelector() {
+        return true;
+    }
+
+    @Override
+    protected com.merlinkitsune.astral_dice.target.ListTargetRequest createListTargetRequest(
+            ServerPlayer player, ItemStack stack) {
+        return com.merlinkitsune.astral_dice.target.ListTargetRequest.builder(
+                        ACTION_ID, com.merlinkitsune.astral_dice.target.ListTargetScope.ALL_PLAYERS,
+                        (sel, target) -> {
+                            var action = TargetSelectionRegistry.get(ACTION_ID);
+                            if (action != null) {
+                                action.apply(sel, target);
+                                resumeGatedActiveSkill(sel, ACTION_ID);
+                            }
+                        })
+                .includeSelf(false)
+                .requiresDice(true)
+                .gateActiveSkill(true)
+                .build();
+    }
+
     /** 背包里可用的卡牌数量（战斗牌 + 效果牌）。 */
     public static int countCards(Player player) {
         int count = 0;
