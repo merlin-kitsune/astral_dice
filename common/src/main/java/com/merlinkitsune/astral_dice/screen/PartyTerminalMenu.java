@@ -5,6 +5,8 @@ import com.merlinkitsune.astral_dice.item.PartyTerminalItem;
 import com.merlinkitsune.astral_dice.research.TerminalSession;
 import com.merlinkitsune.astral_dice.research.ProjectProtocol;
 import com.merlinkitsune.astral_dice.research.ProjectPanel;
+import com.merlinkitsune.astral_dice.research.ProjectWire;
+import com.merlinkitsune.astral_dice.research.ResearchFarm;
 import com.merlinkitsune.starengine.api.astral.ResearchAccess;
 import com.merlinkitsune.starengine.api.astral.ResearchAccess.Action;
 import com.merlinkitsune.starengine.api.astral.ResearchAccess.Request;
@@ -34,6 +36,8 @@ public final class PartyTerminalMenu extends TerminalContainer {
     private ResearchAccess.Session actions;
     private final ProjectPanel projects = new ProjectPanel(this);
     public ProjectProtocol.View projectView;
+    public ProjectProtocol.Details terminalDetails;
+    private ProjectProtocol.Details lastDetails;
 
     public PartyTerminalMenu(int id, Inventory inventory, FriendlyByteBuf buf) {
         this(id, inventory, buf.readEnum(InteractionHand.class), buf.readUtf());
@@ -73,7 +77,17 @@ public final class PartyTerminalMenu extends TerminalContainer {
     public void broadcastChanges() {
         refresh();
         super.broadcastChanges();
-        if (inventory.player instanceof ServerPlayer server) projects.poll(server);
+        if (inventory.player instanceof ServerPlayer server) {
+            projects.poll(server);
+            if (ProjectWire.availableDetails(server)) {
+                ProjectProtocol.Details next = ResearchFarm.detailsSnapshot(
+                        containerId, server, ResearchTopic.flashOf(PartyTerminalItem.flash(terminal)));
+                if (!next.equals(lastDetails)) {
+                    lastDetails = next;
+                    ProjectWire.sendDetails(server, next);
+                }
+            }
+        }
     }
 
     public void projectOrder(ServerPlayer player, ProjectProtocol.Order order) {

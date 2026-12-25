@@ -133,11 +133,58 @@ public final class ProjectProtocol {
         return keys;
     }
 
+    public record DetailEntry(String key, int count, int goal, boolean done) {}
+
+    public record Details(int menu, List<DetailEntry> crops, List<DetailEntry> species) {
+        private static final int MAX_DETAILS = 32;
+
+        public Details {
+            crops = List.copyOf(crops);
+            species = List.copyOf(species);
+            if (crops.size() > MAX_DETAILS || species.size() > MAX_DETAILS) {
+                throw new IllegalArgumentException("Invalid terminal details size");
+            }
+        }
+
+        public void write(FriendlyByteBuf out) {
+            out.writeVarInt(menu);
+            writeEntries(out, crops);
+            writeEntries(out, species);
+        }
+
+        public static Details read(FriendlyByteBuf in) {
+            return new Details(in.readVarInt(), readEntries(in), readEntries(in));
+        }
+
+        private static void writeEntries(FriendlyByteBuf out, List<DetailEntry> list) {
+            out.writeVarInt(list.size());
+            for (DetailEntry entry : list) {
+                out.writeUtf(entry.key, MAX_KEY);
+                out.writeVarInt(entry.count);
+                out.writeVarInt(entry.goal);
+                out.writeBoolean(entry.done);
+            }
+        }
+
+        private static List<DetailEntry> readEntries(FriendlyByteBuf in) {
+            int size = bounded(in, MAX_DETAILS);
+            var list = new ArrayList<DetailEntry>(size);
+            for (int i = 0; i < size; i++) {
+                list.add(new DetailEntry(in.readUtf(MAX_KEY), in.readVarInt(), in.readVarInt(), in.readBoolean()));
+            }
+            return list;
+        }
+    }
+
     // Installed by the client menu constructor. The common networking classes never load client-only types.
     private static WeakReference<PartyTerminalMenu> client = new WeakReference<>(null);
     public static void bind(PartyTerminalMenu menu) { client = new WeakReference<>(menu); }
     public static void receive(View view) {
         var menu = client.get();
         if (menu != null && menu.containerId == view.menu()) menu.projectView = view;
+    }
+    public static void receive(Details details) {
+        var menu = client.get();
+        if (menu != null && menu.containerId == details.menu()) menu.terminalDetails = details;
     }
 }

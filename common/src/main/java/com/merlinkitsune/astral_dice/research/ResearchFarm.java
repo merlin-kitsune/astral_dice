@@ -11,12 +11,18 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.AgeableMob;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.BonemealableBlock;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CocoaBlock;
 import net.minecraft.world.level.block.CropBlock;
+import net.minecraft.world.level.block.NetherWartBlock;
+import net.minecraft.world.level.block.PitcherCropBlock;
+import net.minecraft.world.level.block.SweetBerryBushBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -28,9 +34,10 @@ import static com.merlinkitsune.astral_dice.research.ResearchJournal.child;
 import static com.merlinkitsune.astral_dice.research.ResearchTopic.HEALING;
 
 public final class ResearchFarm {
-    static final int CROP_GOAL = 32;
+    static final int CROP_GOAL = 16;
     static final int BIRTHS_PER_SPECIES = 1;
-    private static final String BASE_SUFFIX = ":base";
+    private static final int MAX_DETAIL_ENTRIES = 32;
+    private static final String PLACED_FRUIT = "placed_fruit";
     private static final String[] LEGACY_CROPS = {
             "minecraft:wheat", "minecraft:carrots", "minecraft:potatoes", "minecraft:beetroots"
     };
@@ -49,31 +56,122 @@ public final class ResearchFarm {
         PENDING_HARVESTS.clear();
     }
 
-    private static String cropId(BlockState state) {
-        if (state == null || !(state.getBlock() instanceof CropBlock)) return null;
+    private static void removePending(ServerPlayer player, long posKey) {
+        if (player == null) return;
+        UUID id = player.getUUID();
+        PendingHarvest pending = PENDING_HARVESTS.get(id);
+        if (pending == null) return;
+        pending.candidates().remove(posKey);
+        if (pending.candidates().isEmpty()) {
+            PENDING_HARVESTS.remove(id);
+        }
+    }
+
+    private static String blockId(BlockState state) {
+        if (state == null) return null;
         var key = BuiltInRegistries.BLOCK.getKey(state.getBlock());
         return key == null ? null : key.toString();
     }
 
-    private static boolean isBasePlant(BlockState state) {
-        return state != null && !(state.getBlock() instanceof CropBlock)
-                && state.getBlock() instanceof BonemealableBlock && !state.canOcclude();
+    private static String normalizeCropId(String raw) {
+        if (raw == null || raw.isEmpty()) return null;
+        return switch (raw) {
+            case "minecraft:pumpkin_stem", "minecraft:attached_pumpkin_stem" -> "minecraft:pumpkin";
+            case "minecraft:melon_stem", "minecraft:attached_melon_stem" -> "minecraft:melon";
+            case "farmersdelight:budding_tomatoes" -> "farmersdelight:tomatoes";
+            case "farmersdelight:rice_panicles" -> "farmersdelight:rice";
+            default -> raw;
+        };
     }
 
-    private static boolean ownsCrop(ResearchPlots plots, BlockPos pos, String playerId, String cropId) {
-        long key = pos.asLong();
-        return plots.owns(key, playerId + ":" + cropId)
-                || plots.owns(key, playerId + BASE_SUFFIX)
-                || plots.owns(pos.below().asLong(), playerId + BASE_SUFFIX);
+    static String plantCropId(BlockState state) {
+        if (state == null) return null;
+        if (state.getBlock() instanceof CropBlock crop) {
+            return crop.getAge(state) == 0 ? normalizeCropId(blockId(state)) : null;
+        }
+        if (state.getBlock() instanceof SweetBerryBushBlock) {
+            return state.getValue(SweetBerryBushBlock.AGE) == 0 ? "minecraft:sweet_berry_bush" : null;
+        }
+        if (state.getBlock() instanceof NetherWartBlock) {
+            return state.getValue(NetherWartBlock.AGE) == 0 ? "minecraft:nether_wart" : null;
+        }
+        if (state.getBlock() instanceof CocoaBlock) {
+            return state.getValue(CocoaBlock.AGE) == 0 ? "minecraft:cocoa" : null;
+        }
+        if (state.getBlock() instanceof PitcherCropBlock) {
+            return state.getValue(PitcherCropBlock.AGE) == 0 ? "minecraft:pitcher_crop" : null;
+        }
+        if (state.is(Blocks.PUMPKIN_STEM)) return "minecraft:pumpkin";
+        if (state.is(Blocks.MELON_STEM)) return "minecraft:melon";
+        String raw = blockId(state);
+        if ("farmersdelight:budding_tomatoes".equals(raw) || "farmersdelight:rice".equals(raw)) {
+            return normalizeCropId(raw);
+        }
+        return null;
+    }
+
+    static String harvestCropId(BlockState state) {
+        if (state == null) return null;
+        if (state.getBlock() instanceof CropBlock crop) {
+            return crop.isMaxAge(state) ? normalizeCropId(blockId(state)) : null;
+        }
+        if (state.getBlock() instanceof SweetBerryBushBlock) {
+            return state.getValue(SweetBerryBushBlock.AGE) >= 2 ? "minecraft:sweet_berry_bush" : null;
+        }
+        if (state.getBlock() instanceof NetherWartBlock) {
+            return state.getValue(NetherWartBlock.AGE) >= NetherWartBlock.MAX_AGE ? "minecraft:nether_wart" : null;
+        }
+        if (state.getBlock() instanceof CocoaBlock) {
+            return state.getValue(CocoaBlock.AGE) >= CocoaBlock.MAX_AGE ? "minecraft:cocoa" : null;
+        }
+        if (state.getBlock() instanceof PitcherCropBlock) {
+            return state.getValue(PitcherCropBlock.AGE) >= PitcherCropBlock.MAX_AGE
+                    && state.getValue(PitcherCropBlock.HALF) == DoubleBlockHalf.LOWER ? "minecraft:pitcher_crop" : null;
+        }
+        if (state.is(Blocks.PUMPKIN)) return "minecraft:pumpkin";
+        if (state.is(Blocks.MELON)) return "minecraft:melon";
+        return null;
+    }
+
+    private static boolean wasHarvested(BlockState before, BlockState now) {
+        if (before == null || now == null) return false;
+        if (!now.is(before.getBlock())) return true;
+        if (now.getBlock() instanceof CropBlock crop) {
+            return !crop.isMaxAge(now);
+        }
+        if (now.getBlock() instanceof SweetBerryBushBlock) {
+            return now.getValue(SweetBerryBushBlock.AGE) < before.getValue(SweetBerryBushBlock.AGE);
+        }
+        if (now.getBlock() instanceof NetherWartBlock) {
+            return now.getValue(NetherWartBlock.AGE) < before.getValue(NetherWartBlock.AGE);
+        }
+        if (now.getBlock() instanceof CocoaBlock) {
+            return now.getValue(CocoaBlock.AGE) < before.getValue(CocoaBlock.AGE);
+        }
+        if (now.getBlock() instanceof PitcherCropBlock) {
+            return now.getValue(PitcherCropBlock.AGE) < before.getValue(PitcherCropBlock.AGE);
+        }
+        return false;
+    }
+
+    private static boolean isTrackedCrop(Project p, String cropId) {
+        if (p == null || cropId == null || p.done(1)) return false;
+        if (!(p.tag().get("crops") instanceof CompoundTag all)) return false;
+        if (!(all.get(cropId) instanceof CompoundTag entry)) return false;
+        return !entry.contains("passed");
+    }
+
+    private static boolean isFruitBlock(BlockState state) {
+        return state != null && (state.is(Blocks.PUMPKIN) || state.is(Blocks.MELON));
     }
 
     public static void beginHarvestProbe(ServerLevel level, ServerPlayer player, BlockPos center, int radius) {
         if (level == null || player == null || center == null || player.isSpectator()) return;
         Project p = ResearchTasks.active(player, HEALING);
         if (p == null || p.done(1)) return;
+        migrateCrops(p);
         ResearchPlots plots = ResearchPlots.get(level);
         UUID playerId = player.getUUID();
-        String pid = playerId.toString();
         int r = Math.max(0, radius);
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
         Map<Long, MatureCandidate> target = null;
@@ -84,9 +182,9 @@ public final class ResearchFarm {
                 for (int dz = -r; dz <= r; dz++) {
                     cursor.set(x, y, center.getZ() + dz);
                     BlockState state = level.getBlockState(cursor);
-                    String id = cropId(state);
-                    if (id == null || !((CropBlock) state.getBlock()).isMaxAge(state)) continue;
-                    if (!ownsCrop(plots, cursor, pid, id)) continue;
+                    String id = harvestCropId(state);
+                    if (id == null || !isTrackedCrop(p, id)) continue;
+                    if (isFruitBlock(state) && plots.owns(cursor.asLong(), PLACED_FRUIT)) continue;
                     if (target == null) {
                         PendingHarvest existing = PENDING_HARVESTS.get(playerId);
                         if (existing != null && existing.dimension().equals(level.dimension())) {
@@ -115,13 +213,10 @@ public final class ResearchFarm {
         while (it.hasNext()) {
             MatureCandidate cand = it.next().getValue();
             BlockState now = level.getBlockState(cand.pos());
-            if (!now.is(cand.state().getBlock())) {
-                harvest(level, player, cand.pos(), cand.state());
-                it.remove();
-            } else if (!((CropBlock) now.getBlock()).isMaxAge(now)) {
-                harvest(level, player, cand.pos(), cand.state());
-                if (((CropBlock) now.getBlock()).getAge(now) == 0) {
-                    plant(level, player, cand.pos(), now);
+            if (wasHarvested(cand.state(), now)) {
+                if (!isFruitBlock(cand.state()) || !ResearchPlots.get(level).harvest(cand.pos().asLong(), PLACED_FRUIT)) {
+                    Project p = ResearchTasks.active(player, HEALING);
+                    if (p != null) harvest(p, harvestCropId(cand.state()));
                 }
                 it.remove();
             }
@@ -144,60 +239,72 @@ public final class ResearchFarm {
     }
 
     public static void plant(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState state) {
-        String id = cropId(state);
-        if (id != null) {
-            Project p = player == null ? null : ResearchTasks.active(player, HEALING);
-            String owner = p != null && !p.done(1) && cropCount(p, id) < CROP_GOAL
-                    && ((CropBlock) state.getBlock()).getAge(state) == 0 ? player.getUUID() + ":" + id : null;
-            ResearchPlots.get(level).plant(pos.asLong(), owner);
-        } else if (isBasePlant(state)) {
-            Project p = player == null ? null : ResearchTasks.active(player, HEALING);
-            String owner = p != null && !p.done(1) ? player.getUUID() + BASE_SUFFIX : null;
-            ResearchPlots.get(level).plant(pos.asLong(), owner);
+        if (level == null || pos == null || state == null) return;
+        if (isFruitBlock(state)) {
+            ResearchPlots.get(level).plant(pos.asLong(), PLACED_FRUIT);
+            return;
         }
+        if (player == null) return;
+        String id = plantCropId(state);
+        if (id == null) return;
+        Project p = ResearchTasks.active(player, HEALING);
+        if (p != null) registerCrop(p, id);
     }
 
     public static void harvest(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState state) {
-        String id = cropId(state);
-        if (id == null) {
-            if (isBasePlant(state)) ResearchPlots.get(level).plant(pos.asLong(), null);
-            return;
-        }
-        ResearchPlots plots = ResearchPlots.get(level);
+        if (level == null || pos == null || state == null) return;
         long posKey = pos.asLong();
-        if (player == null || !((CropBlock) state.getBlock()).isMaxAge(state)) {
-            plots.harvest(posKey, "");
-            return;
+        if (isFruitBlock(state)) {
+            boolean placedByPlayer = ResearchPlots.get(level).harvest(posKey, PLACED_FRUIT);
+            removePending(player, posKey);
+            if (placedByPlayer) return;
         }
-        String pid = player.getUUID().toString();
-        boolean owned;
-        if (plots.owns(posKey, pid + BASE_SUFFIX)) {
-            owned = plots.harvest(posKey, pid + BASE_SUFFIX);
-        } else {
-            owned = plots.harvest(posKey, pid + ":" + id);
-        }
-        if (!owned) {
-            owned = plots.owns(pos.below().asLong(), pid + BASE_SUFFIX);
-        }
-        if (!owned) return;
+        String id = harvestCropId(state);
+        if (id == null || player == null) return;
+        removePending(player, posKey);
         Project p = ResearchTasks.active(player, HEALING);
-        if (p != null) harvest(p, id, ResearchPlatform.dimension(level) + "/" + posKey);
+        if (p != null) harvest(p, id);
+    }
+
+    private static int nextOrder(CompoundTag parent) {
+        int max = 0;
+        for (String key : ResearchNbt.keys(parent)) {
+            if (parent.get(key) instanceof CompoundTag entry) {
+                max = Math.max(max, ResearchNbt.number(entry, "order"));
+            }
+        }
+        return max + 1;
+    }
+
+    static void registerCrop(Project p, String cropId) {
+        if (p == null || p.done(1) || cropId == null || cropId.isEmpty()) return;
+        migrateCrops(p);
+        CompoundTag all = child(p.tag(), "crops");
+        if (!all.contains(cropId)) {
+            int order = nextOrder(all);
+            CompoundTag entry = child(all, cropId);
+            entry.putInt("order", order);
+            entry.putInt("count", 0);
+            entry.putBoolean("planted", true);
+        } else if (all.get(cropId) instanceof CompoundTag entry) {
+            entry.putBoolean("planted", true);
+        }
     }
 
     static void migrateCrops(Project p) {
+        if (p == null || p.done(1)) return;
         for (int i = 0; i < LEGACY_CROPS.length; i++) {
             String countKey = "crop" + i;
             String plotsKey = "plots" + i;
             if (!p.tag().contains(countKey) && !p.tag().contains(plotsKey)) continue;
             CompoundTag entry = child(child(p.tag(), "crops"), LEGACY_CROPS[i]);
-            CompoundTag plots = child(entry, "plots");
-            if (p.tag().get(plotsKey) instanceof CompoundTag oldPlots) {
-                for (String key : ResearchNbt.keys(oldPlots)) {
-                    if (plots.size() < CROP_GOAL) plots.putBoolean(key, true);
-                }
+            int plotCount = p.tag().get(plotsKey) instanceof CompoundTag oldPlots ? oldPlots.size() : 0;
+            if (entry.get("plots") instanceof CompoundTag innerPlots) {
+                plotCount = Math.max(plotCount, innerPlots.size());
             }
-            int count = Math.min(CROP_GOAL, Math.max(Math.max(p.value(countKey), ResearchNbt.number(entry, "count")), plots.size()));
+            int count = Math.min(CROP_GOAL, Math.max(Math.max(p.value(countKey), ResearchNbt.number(entry, "count")), plotCount));
             entry.putInt("count", count);
+            entry.putBoolean("planted", true);
             if (count >= CROP_GOAL) {
                 entry.putBoolean("passed", true);
                 entry.remove("plots");
@@ -205,9 +312,47 @@ public final class ResearchFarm {
             p.tag().remove(countKey);
             p.tag().remove(plotsKey);
         }
+        if (!(p.tag().get("crops") instanceof CompoundTag all)) return;
+        List<String> keys = new ArrayList<>(ResearchNbt.keys(all));
+        Collections.sort(keys);
+        int orderCursor = 0;
+        for (String key : keys) {
+            if (all.get(key) instanceof CompoundTag entry) {
+                orderCursor = Math.max(orderCursor, ResearchNbt.number(entry, "order"));
+            }
+        }
+        int passedCount = 0;
+        for (String key : keys) {
+            if (!(all.get(key) instanceof CompoundTag entry)) continue;
+            if (ResearchNbt.number(entry, "order") <= 0) {
+                entry.putInt("order", ++orderCursor);
+            }
+            entry.putBoolean("planted", true);
+            int innerPlots = entry.get("plots") instanceof CompoundTag oldPlots ? oldPlots.size() : 0;
+            int count = Math.min(CROP_GOAL, Math.max(ResearchNbt.number(entry, "count"), innerPlots));
+            entry.putInt("count", count);
+            if (entry.contains("passed") || count >= CROP_GOAL) {
+                entry.putBoolean("passed", true);
+                entry.putInt("count", CROP_GOAL);
+                entry.remove("plots");
+                passedCount++;
+            } else {
+                entry.remove("plots");
+            }
+        }
+        if (passedCount > p.progress(1)) {
+            int target = Math.min(HEALING.goal(1), passedCount);
+            while (p.progress(1) < target) {
+                if (p.increment(1)) {
+                    p.tag().remove("crops");
+                    return;
+                }
+            }
+        }
     }
 
     static int cropCount(Project p, String cropId) {
+        if (p == null || cropId == null) return 0;
         migrateCrops(p);
         if (!(p.tag().get("crops") instanceof CompoundTag all)) return 0;
         if (!(all.get(cropId) instanceof CompoundTag entry)) return 0;
@@ -231,14 +376,13 @@ public final class ResearchFarm {
         return top;
     }
 
-    static void harvest(Project p, String cropId, String plot) {
-        if (p.done(1) || cropId == null || cropId.isEmpty()) return;
+    static void harvest(Project p, String cropId) {
+        if (p == null || p.done(1) || cropId == null || cropId.isEmpty()) return;
         migrateCrops(p);
-        CompoundTag entry = child(child(p.tag(), "crops"), cropId);
+        if (!(p.tag().get("crops") instanceof CompoundTag all)) return;
+        if (!(all.get(cropId) instanceof CompoundTag entry)) return;
         if (entry.contains("passed")) return;
-        CompoundTag plots = child(entry, "plots");
-        if (plots.size() < CROP_GOAL) plots.putBoolean(plot, true);
-        int count = Math.min(CROP_GOAL, Math.max(ResearchNbt.number(entry, "count"), plots.size()));
+        int count = Math.min(CROP_GOAL, ResearchNbt.number(entry, "count") + 1);
         entry.putInt("count", count);
         if (count >= CROP_GOAL) {
             entry.putBoolean("passed", true);
@@ -256,8 +400,20 @@ public final class ResearchFarm {
             return;
         }
         if (p.tag().get("species") instanceof CompoundTag all) {
-            for (String key : new ArrayList<>(ResearchNbt.keys(all))) {
-                if (!(all.get(key) instanceof CompoundTag rec) || rec.contains("passed")) continue;
+            List<String> keys = new ArrayList<>(ResearchNbt.keys(all));
+            Collections.sort(keys);
+            int orderCursor = 0;
+            for (String key : keys) {
+                if (all.get(key) instanceof CompoundTag rec) {
+                    orderCursor = Math.max(orderCursor, ResearchNbt.number(rec, "order"));
+                }
+            }
+            for (String key : keys) {
+                if (!(all.get(key) instanceof CompoundTag rec)) continue;
+                if (ResearchNbt.number(rec, "order") <= 0) {
+                    rec.putInt("order", ++orderCursor);
+                }
+                if (rec.contains("passed")) continue;
                 if (rec.get("young") instanceof CompoundTag young && young.size() >= BIRTHS_PER_SPECIES) {
                     rec.putBoolean("passed", true);
                     if (p.increment(2)) {
@@ -281,7 +437,12 @@ public final class ResearchFarm {
         if (p.done(2) || species == null || species.isEmpty() || offspring == null || offspring.isEmpty()) return;
         reconcileLegacy(p);
         if (p.done(2)) return;
-        CompoundTag record = child(child(p.tag(), "species"), species);
+        CompoundTag all = child(p.tag(), "species");
+        boolean isNew = !all.contains(species);
+        CompoundTag record = child(all, species);
+        if (isNew || ResearchNbt.number(record, "order") <= 0) {
+            record.putInt("order", nextOrder(all));
+        }
         if (record.contains("passed")) return;
         CompoundTag young = child(record, "young");
         if (young.contains(offspring)) return;
@@ -290,5 +451,56 @@ public final class ResearchFarm {
             record.putBoolean("passed", true);
             if (p.increment(2)) p.tag().remove("species");
         }
+    }
+
+    private record OrderedEntry(int order, String id, int count, boolean done) {}
+
+    static List<ProjectProtocol.DetailEntry> cropEntries(Project p) {
+        if (p == null || p.done(1)) return List.of();
+        migrateCrops(p);
+        if (!(p.tag().get("crops") instanceof CompoundTag all)) return List.of();
+        List<OrderedEntry> ordered = new ArrayList<>();
+        for (String key : ResearchNbt.keys(all)) {
+            if (!(all.get(key) instanceof CompoundTag entry)) continue;
+            boolean done = entry.contains("passed");
+            int count = done ? CROP_GOAL : Math.min(CROP_GOAL, ResearchNbt.number(entry, "count"));
+            ordered.add(new OrderedEntry(ResearchNbt.number(entry, "order"), key, count, done));
+        }
+        ordered.sort(Comparator.comparingInt(OrderedEntry::order).thenComparing(OrderedEntry::id));
+        List<ProjectProtocol.DetailEntry> result = new ArrayList<>(Math.min(MAX_DETAIL_ENTRIES, ordered.size()));
+        for (OrderedEntry item : ordered) {
+            if (result.size() >= MAX_DETAIL_ENTRIES) break;
+            result.add(new ProjectProtocol.DetailEntry(ResearchPlatform.blockNameKey(item.id()), item.count(), CROP_GOAL, item.done()));
+        }
+        return result;
+    }
+
+    static List<ProjectProtocol.DetailEntry> speciesEntries(Project p) {
+        if (p == null || p.done(2)) return List.of();
+        reconcileLegacy(p);
+        if (!(p.tag().get("species") instanceof CompoundTag all)) return List.of();
+        List<OrderedEntry> ordered = new ArrayList<>();
+        for (String key : ResearchNbt.keys(all)) {
+            if (!(all.get(key) instanceof CompoundTag rec) || !rec.contains("passed")) continue;
+            ordered.add(new OrderedEntry(ResearchNbt.number(rec, "order"), key, 1, true));
+        }
+        ordered.sort(Comparator.comparingInt(OrderedEntry::order).thenComparing(OrderedEntry::id));
+        List<ProjectProtocol.DetailEntry> result = new ArrayList<>(Math.min(MAX_DETAIL_ENTRIES, ordered.size()));
+        for (OrderedEntry item : ordered) {
+            if (result.size() >= MAX_DETAIL_ENTRIES) break;
+            result.add(new ProjectProtocol.DetailEntry(ResearchPlatform.entityNameKey(item.id()), 1, 1, true));
+        }
+        return result;
+    }
+
+    public static ProjectProtocol.Details detailsSnapshot(int menuId, ServerPlayer player, ResearchTopic installed) {
+        if (installed != HEALING || player == null) {
+            return new ProjectProtocol.Details(menuId, List.of(), List.of());
+        }
+        Project p = ResearchJournal.of(player).project(HEALING);
+        if (p == null) {
+            return new ProjectProtocol.Details(menuId, List.of(), List.of());
+        }
+        return new ProjectProtocol.Details(menuId, cropEntries(p), speciesEntries(p));
     }
 }

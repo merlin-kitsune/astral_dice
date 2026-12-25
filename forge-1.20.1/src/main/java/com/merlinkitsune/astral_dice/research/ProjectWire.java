@@ -29,14 +29,25 @@ public final class ProjectWire {
                     context.get().enqueueWork(() -> ProjectProtocol.receive(view));
                     context.get().setPacketHandled(true);
                 }, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(2, ProjectProtocol.Details.class, ProjectProtocol.Details::write, ProjectProtocol.Details::read,
+                (details, context) -> {
+                    context.get().enqueueWork(() -> ProjectProtocol.receive(details));
+                    context.get().setPacketHandled(true);
+                }, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
     }
 
     static boolean available(ServerPlayer player) {
         return player.connection != null && (player.connection.connection.isMemoryConnection()
                 || CHANNEL.isRemotePresent(player.connection.connection));
     }
+    public static boolean availableDetails(ServerPlayer player) {
+        return available(player);
+    }
     static void send(ServerPlayer player, ProjectProtocol.View view) {
         CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), view);
+    }
+    public static void sendDetails(ServerPlayer player, ProjectProtocol.Details details) {
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), details);
     }
     public static void request(ProjectProtocol.Order order) { CHANNEL.sendToServer(order); }
 }

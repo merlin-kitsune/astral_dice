@@ -572,7 +572,7 @@ final class TerminalView {
         return switch (topic) {
             case STARLIGHT -> job == 1 ? tr("vendor", d(0), d(1), d(2), d(3))
                     : tr("treasure", d(4), d(5), Math.min(128, d(6) + d(7) + d(8)), d(6), d(7), d(8));
-            case HEALING -> job == 1 ? tr("crops", d(0), d(1), d(2), d(3)) : tr("birth", state.progress(2));
+            case HEALING -> job == 1 ? healingCropsProgress() : healingBirthProgress();
             case MARK -> job == 1 ? tr("foes", d(0), d(1)) : tr("pursuit", d(2), d(3));
             case CHARGE -> job == 1 ? tr("absorbed", state.progress(1)) : tr("surge", d(0), state.progress(2));
             case ADVANCED -> switch (job) {
@@ -586,6 +586,36 @@ final class TerminalView {
     }
 
     private int d(int i) { return state.detail(i); }
+
+    private String healingCropsProgress() {
+        var details = menu.terminalDetails;
+        if (details == null || details.menu() != menu.containerId) {
+            return tr("crops", d(0), d(1), d(2), d(3));
+        }
+        var crops = details.crops();
+        if (crops.isEmpty()) {
+            return tr("crops_empty");
+        }
+        List<String> linesOut = new ArrayList<>(crops.size());
+        for (var entry : crops) {
+            linesOut.add(label(entry.key()) + " " + entry.count() + "/" + entry.goal() + (entry.done() ? " ✓" : ""));
+        }
+        return String.join("\n", linesOut);
+    }
+
+    private String healingBirthProgress() {
+        String header = tr("birth", state.progress(2));
+        var details = menu.terminalDetails;
+        if (details == null || details.menu() != menu.containerId || details.species().isEmpty()) {
+            return header;
+        }
+        List<String> linesOut = new ArrayList<>(1 + details.species().size());
+        linesOut.add(header);
+        for (var entry : details.species()) {
+            linesOut.add(label(entry.key()) + " ✓");
+        }
+        return String.join("\n", linesOut);
+    }
 
     private Runnable body(String caption, String text, boolean happy, Runnable next) {
         return body(caption, tint(), text, happy, next);

@@ -130,38 +130,61 @@ public final class TerminalTest {
         Project p = start(HEALING);
         String[] crops = {
                 "minecraft:wheat", "farmersdelight:cabbages",
-                "kaleidoscope_cookery:chili", "kaleidoscope_cookery:rice"
+                "minecraft:sweet_berry_bush", "minecraft:pumpkin"
         };
+        // Harvesting before planting does not count.
+        ResearchFarm.harvest(p, crops[0]);
+        check(p.progress(1) == 0 && ResearchFarm.cropEntries(p).isEmpty(), "unplanted harvest ignored");
+
         for (int i = 0; i < crops.length; i++) {
-            for (int n = 0; n < 31; n++) {
-                ResearchFarm.harvest(p, crops[i], "d/" + n);
-                ResearchFarm.harvest(p, crops[i], "d/" + n);
+            ResearchFarm.registerCrop(p, crops[i]);
+            check(ResearchFarm.cropCount(p, crops[i]) == 0, "registered crop starts at 0");
+            for (int n = 0; n < 15; n++) {
+                ResearchFarm.harvest(p, crops[i]);
             }
-            check(p.progress(1) == i, "plot counted twice for " + crops[i]);
+            check(p.progress(1) == i, "15 harvests insufficient for " + crops[i]);
             int[] top = ResearchFarm.topCropCounts(p);
-            check(top[0] == (i > 0 ? 32 : 31), "top crop count before finish");
-            ResearchFarm.harvest(p, crops[i], "n/1");
+            check(top[0] == (i > 0 ? 16 : 15), "top crop count before finish");
+            ResearchFarm.harvest(p, crops[i]);
             check(p.progress(1) == i + 1, "crop completed " + crops[i]);
         }
-        check(p.done(1), "four arbitrary crops complete job 1");
+        check(p.done(1), "four registered crops complete job 1 at 16 each");
+
+        // Order preserved & extra 5th planted crop supported.
+        Project ordered = start(HEALING);
+        ResearchFarm.registerCrop(ordered, "minecraft:wheat");
+        ResearchFarm.registerCrop(ordered, "minecraft:potatoes");
+        ResearchFarm.registerCrop(ordered, "minecraft:beetroots");
+        ResearchFarm.registerCrop(ordered, "minecraft:carrots");
+        ResearchFarm.registerCrop(ordered, "minecraft:nether_wart");
+        var entries = ResearchFarm.cropEntries(ordered);
+        check(entries.size() == 5, "five registered crops listed");
+        check(entries.get(0).key().contains("wheat") && entries.get(1).key().contains("potato")
+                && entries.get(2).key().contains("beetroot") && entries.get(3).key().contains("carrot")
+                && entries.get(4).key().contains("nether_wart"), "crop entry order preserved: " + entries);
 
         String[] species = {"minecraft:cow", "minecraft:pig", "minecraft:sheep"};
         ResearchFarm.birth(p, species[0], "id0");
         ResearchFarm.birth(p, species[0], "id0");
         ResearchFarm.birth(p, species[0], "id1");
         check(p.progress(2) == 1 && !p.done(2), "duplicate or extra young of same species must not double-count");
+        var spEntries = ResearchFarm.speciesEntries(p);
+        check(spEntries.size() == 1 && spEntries.get(0).key().contains("cow"), "species entry tracked in order");
         ResearchFarm.birth(p, species[1], "id2");
         check(p.progress(2) == 2 && !p.done(2), "two species insufficient");
+        spEntries = ResearchFarm.speciesEntries(p);
+        check(spEntries.size() == 2 && spEntries.get(1).key().contains("pig"), "second species order preserved");
         ResearchFarm.birth(p, species[2], "id3");
         check(p.done(2), "three distinct species complete job 2");
 
-        // Legacy crop + breeding NBT migration.
+        // Legacy crop + breeding NBT migration (crop0=32 -> passed, crop1=18 -> auto-passed at 16, crop2=10 -> 10/16).
         Project legacy = start(HEALING);
         legacy.set("crop0", 32);
-        legacy.set("crop1", 10);
+        legacy.set("crop1", 18);
+        legacy.set("crop2", 10);
         CompoundTag oldPlots = new CompoundTag();
         for (int n = 0; n < 10; n++) oldPlots.putBoolean("d/" + n, true);
-        legacy.tag().put("plots1", oldPlots);
+        legacy.tag().put("plots2", oldPlots);
         legacy.progress(1, 1);
         CompoundTag oldSpecies = new CompoundTag();
         CompoundTag cow = new CompoundTag(), cowYoung = new CompoundTag();
@@ -181,9 +204,10 @@ public final class TerminalTest {
 
         ResearchFarm.reconcileLegacy(legacy);
         int[] migrated = ResearchFarm.topCropCounts(legacy);
-        check(migrated[0] == 32 && migrated[1] == 10 && migrated[2] == 0 && migrated[3] == 0,
-                "legacy crop counts preserved");
-        check(!legacy.tag().contains("crop0") && !legacy.tag().contains("plots1"), "legacy crop tags cleaned");
+        check(migrated[0] == 16 && migrated[1] == 16 && migrated[2] == 10 && migrated[3] == 0,
+                "legacy crop counts migrated to cap 16: " + java.util.Arrays.toString(migrated));
+        check(legacy.progress(1) == 2 && !legacy.done(1), "legacy crop1>=16 auto-passed");
+        check(!legacy.tag().contains("crop0") && !legacy.tag().contains("plots2"), "legacy crop tags cleaned");
         check(legacy.done(2), "legacy species reconciled to done");
 
         // Legacy progress(2) == 3 without done(2).
@@ -354,7 +378,7 @@ public final class TerminalTest {
                 if (topic == STARLIGHT && index == 2)
                     check(task.requirements().get("chests") == 3 && task.requirements().get("ores") == 128, "treasure");
                 if (topic == HEALING && index == 1)
-                    check(task.requirements().equals(Map.of("plots", 32)), "healing crops");
+                    check(task.requirements().equals(Map.of("plots", 16)), "healing crops");
                 if (topic == HEALING && index == 2)
                     check(task.goal() == 3 && task.requirements().equals(Map.of("births", 1)), "healing breeding");
                 if (topic == MARK && index == 2)

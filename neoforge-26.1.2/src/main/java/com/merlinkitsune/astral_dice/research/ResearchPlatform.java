@@ -51,4 +51,36 @@ final class ResearchPlatform {
     static boolean canHarvest(ServerPlayer player, BlockState state) {
         return player.hasCorrectToolForDrops(state);
     }
+
+    private static volatile boolean registriesUnavailable;
+
+    static String blockNameKey(String id) {
+        if (id == null || id.isEmpty()) return "";
+        if (!registriesUnavailable) {
+            try {
+                var rl = net.minecraft.resources.Identifier.tryParse(id);
+                if (rl != null && net.minecraft.core.registries.BuiltInRegistries.BLOCK.containsKey(rl)) {
+                    return net.minecraft.core.registries.BuiltInRegistries.BLOCK.getValue(rl).getDescriptionId();
+                }
+            } catch (IllegalArgumentException | LinkageError ignored) {
+                registriesUnavailable = true;
+            }
+        }
+        return "block." + id.replace(':', '.');
+    }
+
+    static String entityNameKey(String id) {
+        if (id == null || id.isEmpty()) return "";
+        if (!registriesUnavailable) {
+            try {
+                var rl = net.minecraft.resources.Identifier.tryParse(id);
+                if (rl != null && net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.containsKey(rl)) {
+                    return net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getValue(rl).getDescriptionId();
+                }
+            } catch (IllegalArgumentException | LinkageError ignored) {
+                registriesUnavailable = true;
+            }
+        }
+        return "entity." + id.replace(':', '.');
+    }
 }
