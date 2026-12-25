@@ -72,7 +72,7 @@ public class AlSignItem extends BaseSignItem {
     /** A 面：一次给牌事件双方各获得的星光层数。 */
     public static final int STARLIGHT_PER_GIFT = 1;
     /** 每多少层星光 +1 攻/+1 防。 */
-    private static final int STARLIGHT_PER_ATTRIBUTE = 4;
+    static final int STARLIGHT_PER_ATTRIBUTE = 4;
     private static final String ATTACK_KEY = "al_starlight_attack";
     private static final String ARMOR_KEY = "al_starlight_armor";
     /** 同 tick 去重窗口（tick）。 */

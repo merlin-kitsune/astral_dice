@@ -72,6 +72,7 @@ public final class SignDiceState {
         AbyssMarkManager.clearAttackBonus(player);
         SignAttributeUtil.remove(player, Attributes.ARMOR, "fen_def_armor");
         SignAttributeUtil.remove(player, Attributes.ARMOR, "jasmine_def_armor");
+        JasmineSignItem.clearPotentialEffects(player, true);
         SignAttributeUtil.remove(player, Attributes.ARMOR, "padman_def_armor");
         SignAttributeUtil.remove(player, Attributes.MOVEMENT_SPEED, "padman_active_speed");
         SignAttributeUtil.remove(player, Attributes.ARMOR, "papara_def_armor");

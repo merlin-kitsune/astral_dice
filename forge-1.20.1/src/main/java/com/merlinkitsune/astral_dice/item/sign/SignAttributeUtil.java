@@ -57,4 +57,12 @@ public final class SignAttributeUtil {
         UUID id = idOf(key);
         if (instance.getModifier(id) != null) instance.removeModifier(id);
     }
+
+    public static double modifierAmount(LivingEntity entity, Attribute attribute, String key) {
+        if (entity == null) return 0.0D;
+        AttributeInstance instance = entity.getAttribute(attribute);
+        if (instance == null) return 0.0D;
+        AttributeModifier modifier = instance.getModifier(idOf(key));
+        return modifier == null ? 0.0D : modifier.getAmount();
+    }
 }

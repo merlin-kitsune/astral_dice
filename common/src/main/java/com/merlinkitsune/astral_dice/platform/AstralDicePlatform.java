@@ -1,6 +1,7 @@
 package com.merlinkitsune.astral_dice.platform;
 
 import com.merlinkitsune.astral_dice.component.AppliedStone;
+import com.merlinkitsune.astral_dice.item.sign.SignLevelUpgrade;
 import java.util.List;
 import com.merlinkitsune.starengine.api.astral.combat.AttackPowerModifier;
 import com.merlinkitsune.starengine.api.astral.combat.DefensePowerModifier;
@@ -74,6 +75,11 @@ public interface AstralDicePlatform {
     /** Finds the equipped stand that supplies a skill for a player or sign-capable registered actor. */
     default ItemStack findActiveSign(LivingEntity holder, Predicate<ItemStack> matches) {
         return holder instanceof Player player ? findActiveSign(player, matches) : ItemStack.EMPTY;
+    }
+
+    /** Passive-skill attribute bonuses displayed in the top summary bar of a sign tooltip. */
+    default SignLevelUpgrade.StatBonuses signPassiveSkillBonuses(ItemStack stack, Player player, boolean equipped) {
+        return SignLevelUpgrade.NO_BONUSES;
     }
 
     /** 实体身上是否有"骰子祝福"效果。 */

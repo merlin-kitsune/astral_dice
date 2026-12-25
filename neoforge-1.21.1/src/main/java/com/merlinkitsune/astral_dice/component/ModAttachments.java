@@ -221,6 +221,7 @@ public class ModAttachments {
     public static final DeferredHolder<AttachmentType<?>, AttachmentType<Integer>> HIRO_GROWTH =
             ATTACHMENTS.register("hiro_growth", () -> AttachmentType.builder(() -> 0)
                     .serialize(Codec.INT)
+                    .sync(ByteBufCodecs.VAR_INT)
                     .copyOnDeath()
                     .build());
 

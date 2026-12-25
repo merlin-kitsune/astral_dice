@@ -73,6 +73,14 @@ public final class SignAttributeUtil {
         if (instance.getModifier(id) != null) instance.removeModifier(id);
     }
 
+    public static double modifierAmount(LivingEntity entity, Holder<Attribute> attribute, String key) {
+        if (entity == null) return 0.0D;
+        AttributeInstance instance = entity.getAttribute(attribute);
+        if (instance == null) return 0.0D;
+        AttributeModifier modifier = instance.getModifier(modifierId(key));
+        return modifier == null ? 0.0D : modifier.amount();
+    }
+
     static ResourceLocation modifierId(String key) {
         return ResourceLocation.fromNamespaceAndPath(AstralDiceMod.MODID, key);
     }

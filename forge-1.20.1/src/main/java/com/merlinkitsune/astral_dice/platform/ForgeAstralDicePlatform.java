@@ -141,6 +141,12 @@ public final class ForgeAstralDicePlatform implements AstralDicePlatform {
     }
 
     @Override
+    public com.merlinkitsune.astral_dice.item.sign.SignLevelUpgrade.StatBonuses signPassiveSkillBonuses(
+            ItemStack stack, Player player, boolean equipped) {
+        return com.merlinkitsune.astral_dice.item.sign.SignPassiveStatSummary.bonuses(stack, player, equipped);
+    }
+
+    @Override
     public boolean hasDiceBlessing(LivingEntity entity) {
         return entity != null && entity.hasEffect(ModEffects.DICE_BLESSING.get());
     }

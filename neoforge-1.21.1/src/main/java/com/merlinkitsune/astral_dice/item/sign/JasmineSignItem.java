@@ -9,8 +9,10 @@ import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.component.ModDataComponents;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
 import com.merlinkitsune.astral_dice.item.ModItems;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stats;
 import net.minecraft.world.entity.player.Player;
@@ -20,19 +22,25 @@ import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.SlotContext;
 
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
 
-public class JasmineSignItem extends BaseSignItem implements SignStackCounters {
+public class JasmineSignItem extends BaseSignItem implements SignStackCounters, SignPotentialUpgrade.Awakenable {
     // 原版将步行与飞行、骑乘等移动方式记入不同统计项。
     public static final int WALK_THRESHOLD_CM = 50_000;
+    public static final int POTENTIAL_WALK_THRESHOLD_CM = WALK_THRESHOLD_CM / 2;
     public static final int MAX_BONUS = 10;
 
     /** 主动技能「清扫」的持续时间(2 分钟) */
     private static final int DURATION_TICKS = 2400;
+    private static final int POTENTIAL_LUCK_REFRESH_TICKS = 40;
 
     private static final Map<UUID, WalkProgress> WALKING = new HashMap<>();
+    private static final Set<UUID> POTENTIAL_ACTIVE_CAST = new HashSet<>();
 
     private record WalkProgress(int stat, int remainder) {}
 
@@ -41,14 +49,31 @@ public class JasmineSignItem extends BaseSignItem implements SignStackCounters {
     }
 
     @Override
+    public List<Component> potentialDescription(ItemStack stack) {
+        return List.of(
+                Component.translatable("tooltip.astral_dice.sign.jasmine_potential_luck"),
+                Component.translatable("tooltip.astral_dice.sign.jasmine_potential_walk", POTENTIAL_WALK_THRESHOLD_CM / 100),
+                Component.translatable("tooltip.astral_dice.sign.jasmine_potential_active"));
+    }
+
+    @Override
     protected void onCurioTick(SlotContext slotContext, ItemStack stack) {
         if (!(slotContext.entity() instanceof Player player)) return;
         if (player.level().isClientSide()) return;
+        boolean potentialActive = SignPotentialUpgrade.isActive(player, stack);
+        if (potentialActive) {
+            refreshHiddenLuck(player);
+        } else {
+            clearHiddenLuck(player);
+        }
+        if (!player.hasEffect(ModEffects.JASMINE_SWEEP)) {
+            POTENTIAL_ACTIVE_CAST.remove(player.getUUID());
+        }
         // 被动:步行距离累计
-        tickJasmineWalk(player, stack);
+        tickJasmineWalk(player, stack, potentialActive);
         // 防御力折算为真实护甲(1 防御力 = 1÷护甲系数 护甲值;经 ARMOR 属性,骰战与原版伤害均生效)
         com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.setDefenseArmorBonus(
-                player, "jasmine_def_armor", getDefenseBonus(stack));
+                player, "jasmine_def_armor", getTotalDefenseBonus(stack));
     }
 
     @Override
@@ -58,6 +83,7 @@ public class JasmineSignItem extends BaseSignItem implements SignStackCounters {
         stack.set(ModDataComponents.JASMINE_ATK_BONUS.get(), 0);
         stack.set(ModDataComponents.JASMINE_DEF_BONUS.get(), 0);
         WALKING.remove(player.getUUID());
+        clearPotentialEffects(player, true);
         com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.setDefenseArmorBonus(player, "jasmine_def_armor", 0);
     }
 
@@ -69,6 +95,7 @@ public class JasmineSignItem extends BaseSignItem implements SignStackCounters {
             stack.set(ModDataComponents.JASMINE_DEF_BONUS.get(), 0);
         }
         WALKING.remove(holder.getUUID());
+        POTENTIAL_ACTIVE_CAST.remove(holder.getUUID());
         com.merlinkitsune.starengine.event.ModEffectRemoval.remove(holder, ModEffects.JASMINE_SWEEP);
         com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.setDefenseArmorBonus(holder, "jasmine_def_armor", 0);
     }
@@ -78,6 +105,13 @@ public class JasmineSignItem extends BaseSignItem implements SignStackCounters {
         if (!level.isClientSide) {
             // 主动:获得"清扫"效果 2 分钟(迅捷 + 护甲 -30%)
             PlayerEffectProtection.apply(player, new MobEffectInstance(ModEffects.JASMINE_SWEEP, DURATION_TICKS, 0, false, false, true));
+            if (SignPotentialUpgrade.isActive(player, stack)) {
+                PlayerEffectProtection.apply(player, new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, DURATION_TICKS, 0, false, true, true));
+                PlayerEffectProtection.apply(player, new MobEffectInstance(MobEffects.FIRE_RESISTANCE, DURATION_TICKS, 0, false, true, true));
+                POTENTIAL_ACTIVE_CAST.add(player.getUUID());
+            } else {
+                POTENTIAL_ACTIVE_CAST.remove(player.getUUID());
+            }
         }
         return InteractionResultHolder.success(stack);
     }
@@ -141,7 +175,7 @@ public class JasmineSignItem extends BaseSignItem implements SignStackCounters {
     }
 
     // === 被动:步行距离累计 ===
-    private static void tickJasmineWalk(Player player, ItemStack stack) {
+    private static void tickJasmineWalk(Player player, ItemStack stack, boolean potentialActive) {
         if (!(player instanceof ServerPlayer serverPlayer)) return;
         UUID id = player.getUUID();
         int current = serverPlayer.getStats().getValue(Stats.CUSTOM.get(Stats.WALK_ONE_CM));
@@ -156,12 +190,56 @@ public class JasmineSignItem extends BaseSignItem implements SignStackCounters {
             return;
         }
         long walked = previous.remainder() + Math.max(0L, (long) current - previous.stat());
-        int threshold = WALK_THRESHOLD_CM;
+        int threshold = potentialActive ? POTENTIAL_WALK_THRESHOLD_CM : WALK_THRESHOLD_CM;
         int awards = (int) Math.min(walked / threshold, 2L * MAX_BONUS);
         for (int i = 0; i < awards; i++) {
             applyMovementBonus(stack);
         }
         WALKING.put(id, new WalkProgress(current, (int) (walked % threshold)));
+    }
+
+    private static void refreshHiddenLuck(Player player) {
+        MobEffectInstance luck = player.getEffect(MobEffects.LUCK);
+        if (luck == null || (!luck.isVisible() && !luck.showIcon() && luck.getAmplifier() == 0 && luck.getDuration() <= 20)) {
+            PlayerEffectProtection.apply(player,
+                    new MobEffectInstance(MobEffects.LUCK, POTENTIAL_LUCK_REFRESH_TICKS, 0, true, false, false));
+        }
+    }
+
+    private static void clearHiddenLuck(Player player) {
+        MobEffectInstance luck = player.getEffect(MobEffects.LUCK);
+        if (luck != null && !luck.isVisible() && !luck.showIcon()
+                && luck.getAmplifier() == 0 && luck.getDuration() <= POTENTIAL_LUCK_REFRESH_TICKS) {
+            PlayerEffectProtection.removeNow(player, MobEffects.LUCK);
+        }
+    }
+
+    public static void clearPotentialEffects(Player player, boolean clearActiveBuffs) {
+        if (player == null) return;
+        clearHiddenLuck(player);
+        if (clearActiveBuffs && POTENTIAL_ACTIVE_CAST.remove(player.getUUID())) {
+            MobEffectInstance resistance = player.getEffect(MobEffects.DAMAGE_RESISTANCE);
+            if (resistance != null && resistance.getAmplifier() == 0 && resistance.getDuration() <= DURATION_TICKS) {
+                PlayerEffectProtection.removeNow(player, MobEffects.DAMAGE_RESISTANCE);
+            }
+            MobEffectInstance fire = player.getEffect(MobEffects.FIRE_RESISTANCE);
+            if (fire != null && fire.getAmplifier() == 0 && fire.getDuration() <= DURATION_TICKS) {
+                PlayerEffectProtection.removeNow(player, MobEffects.FIRE_RESISTANCE);
+            }
+        }
+    }
+
+    public static int walkThresholdMeters(ItemStack stack) {
+        return (SignPotentialUpgrade.isAwakened(stack) ? POTENTIAL_WALK_THRESHOLD_CM : WALK_THRESHOLD_CM) / 100;
+    }
+
+    public static int getFullStackDefenseBonus(ItemStack stack) {
+        return getAttackBonus(stack) >= MAX_BONUS && getDefenseBonus(stack) >= MAX_BONUS
+                ? SignSkillUpgrade.JASMINE_FULL_STACK_DEFENSE.value(stack, 0) : 0;
+    }
+
+    public static int getTotalDefenseBonus(ItemStack stack) {
+        return getDefenseBonus(stack) + getFullStackDefenseBonus(stack);
     }
 
     // === 被动:交替增加攻击力/防御力(骰神赐福点数,各自上限 MAX_BONUS) ===

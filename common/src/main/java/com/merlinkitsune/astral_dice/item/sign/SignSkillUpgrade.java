@@ -16,7 +16,8 @@ import net.minecraft.world.item.ItemStack;
 /** A stand's level-five skill reward. Durations are in ticks and chances are in percentage points. */
 public enum SignSkillUpgrade {
     PARUNAN_DISCOUNT("parunan_sign", 15),
-    JASMINE_ACTIVE_ATTACK("jasmine_sign", 2),
+    JASMINE_ACTIVE_ATTACK("jasmine_sign", 3),
+    JASMINE_FULL_STACK_DEFENSE("jasmine_sign", 3),
     MISAKI_ACTIVE_ATTACK("misaki_sign", 5),
     MISAKI_MEITO_COST("misaki_sign", 1),
     MIMI_RETURN_COUNT("mimi_sign", 40),

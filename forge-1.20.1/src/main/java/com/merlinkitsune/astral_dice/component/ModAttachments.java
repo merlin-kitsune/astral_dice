@@ -1970,6 +1970,9 @@ public class ModAttachments {
             // 金鲤立牌(souri,2026-11-09):两个计数器行的真值都要客户端可见(tooltip + HUD 镜像)
             SYNCED_KEYS.add(SOURI_AWAKENING);
             SYNCED_KEYS.add(SOURI_GOLD_SCALES);
+            SYNCED_KEYS.add(HIRO_GROWTH);
+            SYNCED_KEYS.add(ALANA_PASSIVE_BONUS);
+            SYNCED_KEYS.add(Z3000_ATTACK_STACKS);
         }
         return SYNCED_KEYS;
     }

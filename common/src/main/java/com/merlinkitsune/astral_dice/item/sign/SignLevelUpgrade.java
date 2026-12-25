@@ -18,7 +18,7 @@ public final class SignLevelUpgrade {
     public static final String REWARD_CONTINUATION_KEY = REWARD_LINE_KEY + ".continuation";
     private static final int STAT_UPGRADE_LEVEL = 3;
     private static final int SHOP_REWARD_LEVEL = 6;
-    static final StatBonuses NO_BONUSES = new StatBonuses(0, 0, 0, 0);
+    public static final StatBonuses NO_BONUSES = new StatBonuses(0, 0, 0, 0);
     private static final StatBonuses DEFENSE_STATS = new StatBonuses(1, 2, 2, 0);
     private static final StatBonuses MOVEMENT_STATS = new StatBonuses(2, 1, 0, 5);
     private static final StatBonuses ATTACK_STATS = new StatBonuses(2, 1, 2, 0);
@@ -243,6 +243,14 @@ public final class SignLevelUpgrade {
     }
 
     public record StatBonuses(int attackPower, int defensePower, int maxHealth, int movementSpeedPercent) {
+        public StatBonuses add(StatBonuses other) {
+            if (other == null || other == NO_BONUSES) return this;
+            return new StatBonuses(
+                    attackPower + other.attackPower,
+                    defensePower + other.defensePower,
+                    maxHealth + other.maxHealth,
+                    movementSpeedPercent + other.movementSpeedPercent);
+        }
         private Component description() {
             if (movementSpeedPercent > 0) {
                 return Component.translatable("tooltip.astral_dice.sign_level_reward.stats_movement",

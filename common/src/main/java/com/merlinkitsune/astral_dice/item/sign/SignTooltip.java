@@ -6,6 +6,7 @@ import com.merlinkitsune.astral_dice.item.ChargeManager;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.item.card.EffectCardPeriod;
 import com.merlinkitsune.astral_dice.item.chip.CurrentCoreChipItem;
+import com.merlinkitsune.astral_dice.platform.AstralDicePlatforms;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -26,6 +27,10 @@ public final class SignTooltip {
     public static void appendSummary(ItemStack stack, List<Component> tooltip, Player player,
                                      boolean equipped, String activationKey) {
         var bonuses = SignLevelUpgrade.passiveBonuses(stack);
+        var platform = AstralDicePlatforms.get();
+        if (platform != null) {
+            bonuses = bonuses.add(platform.signPassiveSkillBonuses(stack, player, equipped));
+        }
         tooltip.add(Component.translatable(ATTRIBUTES,
                 signed(bonuses.attackPower()), signed(bonuses.defensePower()),
                 signedPercent(bonuses.movementSpeedPercent()), signed(bonuses.maxHealth()))

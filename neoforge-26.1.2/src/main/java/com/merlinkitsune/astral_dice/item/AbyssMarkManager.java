@@ -38,7 +38,7 @@ public final class AbyssMarkManager {
     private static final String OWNER_TAG_PREFIX = "astral_dice_abyss_owner:";
 
     /** 佩戴者攻击力修饰符的固定 key。 */
-    private static final String ATTACK_BONUS_KEY = "sykes_abyss_attack";
+    public static final String ATTACK_BONUS_KEY = "sykes_abyss_attack";
 
     private static final String BONUS_COUNT = "astral_dice:sykes_bonus_count";
     private static final String BONUS_END = "astral_dice:sykes_bonus_end";

@@ -723,9 +723,11 @@ public class ModTooltipHandler {
             if (activeAttack > 0) addSignLines(tooltip, "tooltip.astral_dice.sign.jasmine_active.attack", activeAttack);
             addSignPassiveTitle(tooltip, "tooltip.astral_dice.sign.jasmine.passive");
             addSignLines(tooltip, "tooltip.astral_dice.sign.jasmine_passive",
-                    JasmineSignItem.WALK_THRESHOLD_CM / 100, JasmineSignItem.MAX_BONUS);
+                    JasmineSignItem.walkThresholdMeters(stack), JasmineSignItem.MAX_BONUS);
+            int fullDef = SignSkillUpgrade.JASMINE_FULL_STACK_DEFENSE.value(stack, 0);
+            if (fullDef > 0) addSignLines(tooltip, "tooltip.astral_dice.sign.jasmine_passive.full_defense", fullDef);
             int atkBonus = JasmineSignItem.getAttackBonus(stack);
-            int defBonus = JasmineSignItem.getDefenseBonus(stack);
+            int defBonus = JasmineSignItem.getTotalDefenseBonus(stack);
             addSignCounter(tooltip, "tooltip.astral_dice.sign.jasmine_bonus", atkBonus, defBonus);
         }
         if (stack.is(ModItems.MISAKI_SIGN.get())) {
