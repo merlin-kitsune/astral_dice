@@ -87,7 +87,7 @@ public final class EmaSignItem extends BaseSignItem {
             double range = radius();
             boolean opened = ShopCardChoiceMenu.open(player,
                     () -> isEquipped(player) && isActiveSkillSource(player, equipped)
-                            && canTarget(player, target) && player.distanceToSqr(target) <= range * range,
+                            && canTarget(player, target) && com.merlinkitsune.astral_dice.target.TargetRangeRules.withinRange(TargetType.PLAYER_OR_REGISTERED, range, player, target),
                     card -> {
                         giveGift(player, target, card);
                         completeTargetedSkill(player, pending.stack());

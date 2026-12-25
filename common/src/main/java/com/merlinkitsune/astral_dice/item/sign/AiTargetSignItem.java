@@ -21,12 +21,14 @@ import net.minecraft.world.item.ItemStack;
 public abstract class AiTargetSignItem extends BaseSignItem {
     private final String signId, action;
     private final int range;
+    private final TargetType targetType;
 
     AiTargetSignItem(Properties properties, String signId, String action, int range, TargetType type, boolean self) {
         super(properties);
         this.signId = signId;
         this.action = action;
         this.range = range;
+        this.targetType = type;
         TargetSelectionRegistry.register(new Selection(type, self));
     }
 
@@ -41,7 +43,7 @@ public abstract class AiTargetSignItem extends BaseSignItem {
         ItemStack stack = equippedSignStack(player);
         if (!(stack.getItem() instanceof AiTargetSignItem sign) || !sign.action.equals(id)
                 || !target.isAlive() || target.isSpectator() || target.level() != player.level()
-                || player.distanceToSqr(target) > sign.range * sign.range
+                || !com.merlinkitsune.astral_dice.target.TargetRangeRules.withinRange(sign.targetType, sign.range, player, target)
                 || (target != player && !player.hasLineOfSight(target))) return false;
         return sign.eligible(player, target);
     }
