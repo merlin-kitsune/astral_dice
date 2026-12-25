@@ -202,8 +202,7 @@ public class JasmineSignItem extends BaseSignItem implements SignStackCounters, 
     private static void refreshHiddenLuck(Player player) {
         MobEffectInstance luck = player.getEffect(MobEffects.LUCK);
         if (luck == null || (!luck.isVisible() && !luck.showIcon() && luck.getAmplifier() == 0 && luck.getDuration() <= 20)) {
-            PlayerEffectProtection.apply(player,
-                    new MobEffectInstance(MobEffects.LUCK, POTENTIAL_LUCK_REFRESH_TICKS, 0, true, false, false));
+            player.addEffect(new MobEffectInstance(MobEffects.LUCK, POTENTIAL_LUCK_REFRESH_TICKS, 0, true, false, false));
         }
     }
 
@@ -211,7 +210,7 @@ public class JasmineSignItem extends BaseSignItem implements SignStackCounters, 
         MobEffectInstance luck = player.getEffect(MobEffects.LUCK);
         if (luck != null && !luck.isVisible() && !luck.showIcon()
                 && luck.getAmplifier() == 0 && luck.getDuration() <= POTENTIAL_LUCK_REFRESH_TICKS) {
-            PlayerEffectProtection.removeNow(player, MobEffects.LUCK);
+            com.merlinkitsune.starengine.event.ModEffectRemoval.remove(player, MobEffects.LUCK);
         }
     }
 
