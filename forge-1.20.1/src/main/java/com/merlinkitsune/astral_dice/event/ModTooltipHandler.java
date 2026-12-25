@@ -350,6 +350,9 @@ public class ModTooltipHandler {
             if (net.minecraftforge.fml.loading.FMLEnvironment.dist == net.minecraftforge.api.distmarker.Dist.CLIENT
                     && SignAttributeTooltip.isShowingUpgrades()) {
                 SignLevelUpgrade.appendTooltip(stack, tooltip);
+                AiSignText.appendTokens(stack,
+                        (key, args) -> addSignNoteLines(tooltip, key, args),
+                        () -> tooltip.add(Component.empty()));
                 itemTooltip.addAll(Math.min(1, itemTooltip.size()), tooltip);
                 return;
             }

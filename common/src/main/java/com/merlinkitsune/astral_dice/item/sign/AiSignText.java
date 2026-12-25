@@ -9,14 +9,22 @@ public final class AiSignText {
     private AiSignText() {}
     @FunctionalInterface public interface Lines { void add(String key, Object... args); }
 
+    private static String signId(ItemStack stack) {
+        if (stack.getItem() instanceof DeepseekSignItem) return "deepseek";
+        if (stack.getItem() instanceof ClaudeSignItem) return "claude";
+        if (stack.getItem() instanceof GptSignItem) return "gpt";
+        if (stack.getItem() instanceof GeminiSignItem) return "gemini";
+        return null;
+    }
+
+    public static boolean isAiSign(ItemStack stack) {
+        return signId(stack) != null;
+    }
+
     public static void append(ItemStack stack, Consumer<String> active, Consumer<String> passive,
                               Lines description, Lines notes, Runnable gap) {
-        String id;
-        if (stack.getItem() instanceof DeepseekSignItem) id = "deepseek";
-        else if (stack.getItem() instanceof ClaudeSignItem) id = "claude";
-        else if (stack.getItem() instanceof GptSignItem) id = "gpt";
-        else if (stack.getItem() instanceof GeminiSignItem) id = "gemini";
-        else return;
+        String id = signId(stack);
+        if (id == null) return;
         String key = "tooltip.astral_dice.sign." + id;
         boolean upgraded = SignLevelUpgrade.level(stack) >= SignSkillUpgrade.LEVEL;
         active.accept(key + ".active");
@@ -41,6 +49,12 @@ public final class AiSignText {
         gap.run();
         if ("claude".equals(id)) notes.add(key + (upgraded ? "_permit_lv5" : "_permit"));
         notes.add(key + "_synergy");
-        notes.add(key + "_tokens");
+    }
+
+    public static void appendTokens(ItemStack stack, Lines notes, Runnable gap) {
+        String id = signId(stack);
+        if (id == null) return;
+        gap.run();
+        notes.add("tooltip.astral_dice.sign." + id + "_tokens");
     }
 }

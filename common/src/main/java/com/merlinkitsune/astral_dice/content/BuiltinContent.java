@@ -153,7 +153,7 @@ public final class BuiltinContent {
             new SignEntry("luka_sign", 180),
             new SignEntry("claude_sign", 180),
             new SignEntry("gpt_sign", 180),
-            new SignEntry("gemini_sign", 180),
+            new SignEntry("gemini_sign", 120),
             new SignEntry("kangel_sign", 180),
             new SignEntry("ame_sign", 180),
             new SignEntry("megas_sign", 180),

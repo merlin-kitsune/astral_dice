@@ -32,7 +32,10 @@ public final class SignTooltip {
                 .withStyle(ChatFormatting.GRAY));
         Component key = activationKey == null ? null : highlight(activationKey);
         tooltip.add(skillStatus(stack, player, equipped, key));
-        tooltip.add(Component.translatable("tooltip.astral_dice.sign.upgrade_hint", highlight("Shift"))
+        String hintKey = AiSignText.isAiSign(stack)
+                ? "tooltip.astral_dice.sign.upgrade_hint_ai"
+                : "tooltip.astral_dice.sign.upgrade_hint";
+        tooltip.add(Component.translatable(hintKey, highlight("Shift"))
                 .withStyle(ChatFormatting.WHITE));
         tooltip.add(Component.empty());
     }
