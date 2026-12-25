@@ -216,5 +216,26 @@ public class ModPayloads {
                 ChipShopDenyPayload.STREAM_CODEC,
                 ChipShopDenyPayload::handle
         );
+        // 列表目标选择器（S2C 打开/刷新 / S2C 关闭 / C2S 确认 / C2S 刷新或取消）
+        registrar.playToClient(
+                ListTargetOpenPayload.TYPE,
+                ListTargetOpenPayload.STREAM_CODEC,
+                ListTargetOpenPayload::handle
+        );
+        registrar.playToClient(
+                ListTargetClosePayload.TYPE,
+                ListTargetClosePayload.STREAM_CODEC,
+                ListTargetClosePayload::handle
+        );
+        registrar.playToServer(
+                ListTargetConfirmPayload.TYPE,
+                ListTargetConfirmPayload.STREAM_CODEC,
+                ListTargetConfirmPayload::handle
+        );
+        registrar.playToServer(
+                ListTargetActionPayload.TYPE,
+                ListTargetActionPayload.STREAM_CODEC,
+                ListTargetActionPayload::handle
+        );
     }
 }

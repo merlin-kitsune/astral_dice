@@ -1624,5 +1624,15 @@
   "tooltip.astral_dice.star_level": "星级：§e★%s§r",
   "tooltip.astral_dice.temporary_card": "临时牌：不可丢弃或转移，放入其它容器即销毁，女王特权结束后消失",
   "tooltip.astral_dice.weird_dice_heal": "主动技能结束后，恢复 §e5§a 点生命值",
-  "tooltip.astral_dice.weird_dice_lowroll": "战斗骰低点数（§e1-3§c）概率提升 §e50%%§r"
+  "tooltip.astral_dice.weird_dice_lowroll": "战斗骰低点数（§e1-3§c）概率提升 §e50%%§r",
+  "gui.astral_dice.list_target.title": "选择目标",
+  "gui.astral_dice.list_target.search_hint": "搜索玩家名",
+  "gui.astral_dice.list_target.refresh": "刷新名单",
+  "gui.astral_dice.list_target.back": "取消并返回",
+  "gui.astral_dice.list_target.confirm": "确认选择目标",
+  "gui.astral_dice.list_target.select_hint": "请先选择一名玩家",
+  "gui.astral_dice.list_target.empty": "暂无可选目标",
+  "gui.astral_dice.list_target.empty_teammate": "暂无可选队友",
+  "gui.astral_dice.list_target.no_match": "无匹配玩家",
+  "msg.astral_dice.list_target.target_lost": "目标已失效，请重新选择"
 }

@@ -1614,5 +1614,15 @@
   "tooltip.astral_dice.star_level": "§e★§6レベル：§e★%s§r",
   "tooltip.astral_dice.temporary_card": "一時カード：破棄や受け渡しはできず、他のコンテナに入れると即座に破棄され、女王の特権の終了時に消える",
   "tooltip.astral_dice.weird_dice_heal": "アクティブスキル終了後、体力を §e5§a 回復",
-  "tooltip.astral_dice.weird_dice_lowroll": "戦闘ダイスの低点数（§e1-3§c）の確率が §e50%%§c 上昇"
+  "tooltip.astral_dice.weird_dice_lowroll": "戦闘ダイスの低点数（§e1-3§c）の確率が §e50%%§c 上昇",
+  "gui.astral_dice.list_target.title": "対象を選択",
+  "gui.astral_dice.list_target.search_hint": "プレイヤー検索",
+  "gui.astral_dice.list_target.refresh": "リストを更新",
+  "gui.astral_dice.list_target.back": "キャンセルして戻る",
+  "gui.astral_dice.list_target.confirm": "対象を確定",
+  "gui.astral_dice.list_target.select_hint": "先にプレイヤーを選択してください",
+  "gui.astral_dice.list_target.empty": "選択可能な対象がいません",
+  "gui.astral_dice.list_target.empty_teammate": "選択可能なチームメイトがいません",
+  "gui.astral_dice.list_target.no_match": "一致するプレイヤーがいません",
+  "msg.astral_dice.list_target.target_lost": "対象が無効になりました。再選択してください"
 }

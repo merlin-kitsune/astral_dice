@@ -10,6 +10,7 @@
 - Reworked Dodge Counter: changed durability to 50 and removed full-card consumption; it now wears down on normal hits like other defense cards, and dodging grants 1 Counter charge (triggers on the next incoming attack, never immediately on the same hit), with matching advancement description update.
 - Merged Utility Knife (Basic) and Utility Knife (Sharp) status indicators into a single Utility Knife icon (reusing the Sharp texture, with amplifier showing active count); added a Full Power Attack status indicator (reusing the Full Power Attack icon) shown while equipped during Dice God's Blessing.
 - Changed Fight Poison With Poison's delayed effect to Regeneration (duration stays 30 s); changed Problem Delivery damage interval to every 3 seconds, up to 5 hits.
+- Added a standalone List Target Selector screen and server session API (reusing the transfer panel's left layout, search bar, scrollbar, and teammate-first gold sorting, keeping only back and confirm buttons on the right, showing health as white `current/max` with a redrawn 7×7 heart icon, and using a smaller redrawn pink selection arrow); interfaces are reserved via `ListTargetSelectionManager` without replacing existing sign/card selectors yet.
 
 ## 2.0.0-pre.5
 

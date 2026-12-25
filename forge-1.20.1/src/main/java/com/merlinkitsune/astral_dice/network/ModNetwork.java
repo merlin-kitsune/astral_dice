@@ -149,6 +149,23 @@ public final class ModNetwork {
                 TargetSelectGroundConfirmMessage::encode, TargetSelectGroundConfirmMessage::decode,
                 TargetSelectGroundConfirmMessage::handle,
                 java.util.Optional.of(net.minecraftforge.network.NetworkDirection.PLAY_TO_SERVER));
+        // 列表目标选择器（严格追加在末尾，保持既有消息 id 顺序）
+        CHANNEL.registerMessage(id++, ListTargetOpenMessage.class,
+                ListTargetOpenMessage::encode, ListTargetOpenMessage::decode,
+                ListTargetOpenMessage::handle,
+                java.util.Optional.of(net.minecraftforge.network.NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(id++, ListTargetCloseMessage.class,
+                ListTargetCloseMessage::encode, ListTargetCloseMessage::decode,
+                ListTargetCloseMessage::handle,
+                java.util.Optional.of(net.minecraftforge.network.NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(id++, ListTargetConfirmMessage.class,
+                ListTargetConfirmMessage::encode, ListTargetConfirmMessage::decode,
+                ListTargetConfirmMessage::handle,
+                java.util.Optional.of(net.minecraftforge.network.NetworkDirection.PLAY_TO_SERVER));
+        CHANNEL.registerMessage(id++, ListTargetActionMessage.class,
+                ListTargetActionMessage::encode, ListTargetActionMessage::decode,
+                ListTargetActionMessage::handle,
+                java.util.Optional.of(net.minecraftforge.network.NetworkDirection.PLAY_TO_SERVER));
     }
 
     // === 发送助手(对应 1.21 PacketDistributor 静态方法) ===
@@ -888,6 +905,159 @@ public final class ModNetwork {
         public static void handle(CardShopDenyMessage msg, Supplier<NetworkEvent.Context> ctx) {
             ctx.get().enqueueWork(() ->
                     com.merlinkitsune.astral_dice.client.CardShopClientState.notifyDeny(msg.reason));
+            ctx.get().setPacketHandled(true);
+        }
+    }
+
+    // === 列表目标选择器（S→C 打开/刷新 / S→C 关闭 / C→S 确认 / C→S 刷新或取消） ===
+
+    public static class ListTargetOpenMessage {
+        private static final int MAX_ENTRIES = 1024;
+        private final int token;
+        private final String actionId;
+        private final boolean teammatesOnly;
+        private final boolean refresh;
+        private final List<com.merlinkitsune.astral_dice.target.ListTargetEntry> entries;
+
+        public ListTargetOpenMessage(int token, String actionId, boolean teammatesOnly, boolean refresh,
+                                     List<com.merlinkitsune.astral_dice.target.ListTargetEntry> entries) {
+            this.token = token;
+            this.actionId = actionId;
+            this.teammatesOnly = teammatesOnly;
+            this.refresh = refresh;
+            this.entries = List.copyOf(entries);
+        }
+
+        public static void encode(ListTargetOpenMessage msg, FriendlyByteBuf buf) {
+            buf.writeVarInt(msg.token);
+            buf.writeUtf(msg.actionId);
+            buf.writeBoolean(msg.teammatesOnly);
+            buf.writeBoolean(msg.refresh);
+            buf.writeVarInt(msg.entries.size());
+            for (var entry : msg.entries) {
+                buf.writeUUID(entry.id());
+                buf.writeUtf(entry.name());
+                buf.writeVarInt(entry.health());
+                buf.writeVarInt(entry.maxHealth());
+                buf.writeBoolean(entry.teammate());
+            }
+        }
+
+        public static ListTargetOpenMessage decode(FriendlyByteBuf buf) {
+            int token = buf.readVarInt();
+            String actionId = buf.readUtf();
+            boolean teammatesOnly = buf.readBoolean();
+            boolean refresh = buf.readBoolean();
+            int count = buf.readVarInt();
+            if (count < 0 || count > MAX_ENTRIES) {
+                throw new io.netty.handler.codec.DecoderException("list_target_open: invalid entry count " + count);
+            }
+            List<com.merlinkitsune.astral_dice.target.ListTargetEntry> entries = new java.util.ArrayList<>(count);
+            for (int i = 0; i < count; i++) {
+                entries.add(new com.merlinkitsune.astral_dice.target.ListTargetEntry(
+                        buf.readUUID(), buf.readUtf(), buf.readVarInt(), buf.readVarInt(), buf.readBoolean()));
+            }
+            return new ListTargetOpenMessage(token, actionId, teammatesOnly, refresh, entries);
+        }
+
+        public static void handle(ListTargetOpenMessage msg, Supplier<NetworkEvent.Context> ctx) {
+            ctx.get().enqueueWork(() -> {
+                if (net.minecraftforge.fml.loading.FMLEnvironment.dist == net.minecraftforge.api.distmarker.Dist.CLIENT) {
+                    com.merlinkitsune.astral_dice.client.ListTargetClientHandler.openOrUpdate(
+                            msg.token, msg.actionId, msg.teammatesOnly, msg.refresh, msg.entries);
+                }
+            });
+            ctx.get().setPacketHandled(true);
+        }
+    }
+
+    public static class ListTargetCloseMessage {
+        private final int token;
+
+        public ListTargetCloseMessage(int token) {
+            this.token = token;
+        }
+
+        public static void encode(ListTargetCloseMessage msg, FriendlyByteBuf buf) {
+            buf.writeVarInt(msg.token);
+        }
+
+        public static ListTargetCloseMessage decode(FriendlyByteBuf buf) {
+            return new ListTargetCloseMessage(buf.readVarInt());
+        }
+
+        public static void handle(ListTargetCloseMessage msg, Supplier<NetworkEvent.Context> ctx) {
+            ctx.get().enqueueWork(() -> {
+                if (net.minecraftforge.fml.loading.FMLEnvironment.dist == net.minecraftforge.api.distmarker.Dist.CLIENT) {
+                    com.merlinkitsune.astral_dice.client.ListTargetClientHandler.closeIfToken(msg.token);
+                }
+            });
+            ctx.get().setPacketHandled(true);
+        }
+    }
+
+    public static class ListTargetConfirmMessage {
+        private final int token;
+        private final UUID targetId;
+
+        public ListTargetConfirmMessage(int token, UUID targetId) {
+            this.token = token;
+            this.targetId = targetId;
+        }
+
+        public static void encode(ListTargetConfirmMessage msg, FriendlyByteBuf buf) {
+            buf.writeVarInt(msg.token);
+            buf.writeUUID(msg.targetId);
+        }
+
+        public static ListTargetConfirmMessage decode(FriendlyByteBuf buf) {
+            return new ListTargetConfirmMessage(buf.readVarInt(), buf.readUUID());
+        }
+
+        public static void handle(ListTargetConfirmMessage msg, Supplier<NetworkEvent.Context> ctx) {
+            ctx.get().enqueueWork(() -> {
+                ServerPlayer serverPlayer = ctx.get().getSender();
+                if (serverPlayer != null) {
+                    com.merlinkitsune.astral_dice.target.ListTargetSelectionManager.confirm(
+                            serverPlayer, msg.token, msg.targetId);
+                }
+            });
+            ctx.get().setPacketHandled(true);
+        }
+    }
+
+    public static class ListTargetActionMessage {
+        public static final int ACTION_REFRESH = 0;
+        public static final int ACTION_CANCEL = 1;
+        private final int token;
+        private final int action;
+
+        public ListTargetActionMessage(int token, int action) {
+            this.token = token;
+            this.action = action;
+        }
+
+        public static void encode(ListTargetActionMessage msg, FriendlyByteBuf buf) {
+            buf.writeVarInt(msg.token);
+            buf.writeVarInt(msg.action);
+        }
+
+        public static ListTargetActionMessage decode(FriendlyByteBuf buf) {
+            return new ListTargetActionMessage(buf.readVarInt(), buf.readVarInt());
+        }
+
+        public static void handle(ListTargetActionMessage msg, Supplier<NetworkEvent.Context> ctx) {
+            ctx.get().enqueueWork(() -> {
+                ServerPlayer serverPlayer = ctx.get().getSender();
+                if (serverPlayer == null) {
+                    return;
+                }
+                if (msg.action == ACTION_REFRESH) {
+                    com.merlinkitsune.astral_dice.target.ListTargetSelectionManager.refresh(serverPlayer, msg.token);
+                } else if (msg.action == ACTION_CANCEL) {
+                    com.merlinkitsune.astral_dice.target.ListTargetSelectionManager.cancel(serverPlayer, msg.token);
+                }
+            });
             ctx.get().setPacketHandled(true);
         }
     }
