@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.research;
 
+import com.merlinkitsune.astral_dice.advancement.Adv;
 import com.merlinkitsune.astral_dice.apiimpl.PackService;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.shop.ChipResearch;
@@ -141,9 +142,11 @@ public final class PackResearch {
             if (!wasUnlocked && t.permission.unlocked(player)) unlocked(player, t.permission);
         }
         PackService.emit(Kind.RESEARCH_COMPLETED, player, null, t.id(), 1);
+        Adv.research(player);
     }
 
     public static void unlocked(ServerPlayer player, ChipResearch topic) {
         PackService.emit(Kind.RESEARCH_UNLOCKED, player, null, topic.id(), 1);
+        Adv.research(player);
     }
 }

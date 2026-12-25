@@ -35,18 +35,18 @@ final class MimiPages {
     private static final String[] VANILLA = {"speed","weakness","slowness","hunger","darkness","regeneration",
             "resistance","instant_health","absorption","strength","mining_fatigue","blindness","nausea","poison","wither"};
 
-    private static final Set<Integer> CARDS_HINTS = Set.of(3, 64, 442);
-    private static final Set<Integer> SKILL_HINTS = Set.of(18, 443);
-    private static final int IDX_DODGE_COUNTER = 80, IDX_FIGHT_POISON = 100,
-            IDX_ICON_NUMBERS = 202, IDX_SCHOOL_LIMIT = 203,
-            IDX_HEALING = 204, IDX_STARLIGHT = 205, IDX_MARKED = 206, IDX_CHARGE = 207,
-            IDX_INVESTIGATION = 243, IDX_GAIN_STARLIGHT = 282,
-            IDX_PERMIT = 295, IDX_GARBLED = 296;
-    private static final List<Integer> FLASH_INDICES = List.of(297, 301, 305, 309, 313);
+    private static final Set<Integer> CARDS_HINTS = Set.of(3, 65, 446);
+    private static final Set<Integer> SKILL_HINTS = Set.of(18, 447);
+    private static final int IDX_DODGE_COUNTER = 81, IDX_FIGHT_POISON = 101,
+            IDX_ICON_NUMBERS = 203, IDX_SCHOOL_LIMIT = 204,
+            IDX_HEALING = 205, IDX_STARLIGHT = 206, IDX_MARKED = 207, IDX_CHARGE = 208,
+            IDX_INVESTIGATION = 244, IDX_GAIN_STARLIGHT = 283,
+            IDX_PERMIT = 296, IDX_GARBLED = 297;
+    private static final List<Integer> FLASH_INDICES = List.of(298, 302, 306, 310, 314);
     private static final Map<Integer, Integer> SCHOOL_FLASH = Map.of(
-            IDX_STARLIGHT, 297, IDX_HEALING, 301, IDX_MARKED, 305, IDX_CHARGE, 309);
+            IDX_STARLIGHT, 298, IDX_HEALING, 302, IDX_MARKED, 306, IDX_CHARGE, 310);
     private static final Map<String, Integer> GATE_FLASH = Map.of(
-            "星光许可", 297, "治愈许可", 301, "标记许可", 305, "充能许可", 309, "高阶许可", 313);
+            "星光许可", 298, "治愈许可", 302, "标记许可", 306, "充能许可", 310, "高阶许可", 314);
 
     enum Action { GO, BACK, SEARCH, MARK, NEXT, PREV, CLOSE, HINT }
     record Hit(int x, int y, int w, int h, String label, Action action, Place target) {

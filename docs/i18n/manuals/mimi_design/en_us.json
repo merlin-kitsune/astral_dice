@@ -113,21 +113,21 @@
           "page": 1,
           "ico": "mimi_sign",
           "chapter": 0,
-          "go": 161,
+          "go": 163,
           "id": ""
         },
         {
           "section": "Cover",
           "title": "Table of Contents",
-          "l": "From Gear to Events\n\n01  Dice Guide  p. 7+\n02  Character Signs  p. 37+\n03  Card Guide  p. 129+\n04  Chip Guide  p. 207+\n05  Combat Rules  p. 373+\n06  Effects & Schools  p. 405+\n07  Global Events  p. 453+",
-          "r": "Party, Economy & Search\n\n08  Party & Synergies  p. 493+\n09  Shops & Wallets  p. 543+\n10  Astral Anvil  p. 573+\n11  Terminal Research  p. 589+\n12  Materials & Drops  p. 637+\nA  Advancement Index  p. 669+\nB  Terms & Controls  p. 881+",
+          "l": "From Gear to Events\n\n01  Dice Guide  p. 7+\n02  Character Signs  p. 37+\n03  Card Guide  p. 131+\n04  Chip Guide  p. 209+\n05  Combat Rules  p. 375+\n06  Effects & Schools  p. 407+\n07  Global Events  p. 455+",
+          "r": "Party, Economy & Search\n\n08  Party & Synergies  p. 495+\n09  Shops & Wallets  p. 545+\n10  Astral Anvil  p. 575+\n11  Terminal Research  p. 591+\n12  Materials & Drops  p. 639+\nA  Advancement Index  p. 671+\nB  Terms & Controls  p. 889+",
           "ref": "Where Dice Battles Start",
           "kw": "",
           "gate": "",
           "page": 3,
           "ico": "mimi_sign",
           "chapter": 0,
-          "go": 373,
+          "go": 375,
           "id": ""
         },
         {
@@ -141,7 +141,7 @@
           "page": 5,
           "ico": "mimi_sign",
           "chapter": 0,
-          "go": 591,
+          "go": 593,
           "id": ""
         }
       ],
@@ -166,7 +166,7 @@
           "page": 7,
           "ico": "amethyst_dice",
           "chapter": 1,
-          "go": 577,
+          "go": 579,
           "id": ""
         },
         {
@@ -180,7 +180,7 @@
           "page": 9,
           "ico": "nether_star_dice",
           "chapter": 1,
-          "go": 129,
+          "go": 131,
           "id": ""
         },
         {
@@ -298,7 +298,7 @@
           "page": 15,
           "ico": "glass_dice",
           "chapter": 1,
-          "go": 139,
+          "go": 141,
           "id": "glass_dice",
           "grid": [
             [
@@ -350,7 +350,7 @@
           "page": 17,
           "ico": "netherrack_dice",
           "chapter": 1,
-          "go": 647,
+          "go": 649,
           "id": "netherrack_dice",
           "grid": [
             [
@@ -402,7 +402,7 @@
           "page": 19,
           "ico": "diamond_dice",
           "chapter": 1,
-          "go": 649,
+          "go": 651,
           "id": "diamond_dice",
           "grid": [
             [
@@ -454,7 +454,7 @@
           "page": 21,
           "ico": "emerald_dice",
           "chapter": 1,
-          "go": 595,
+          "go": 597,
           "id": "emerald_dice",
           "grid": [
             [
@@ -506,7 +506,7 @@
           "page": 23,
           "ico": "obsidian_dice",
           "chapter": 1,
-          "go": 395,
+          "go": 397,
           "id": "obsidian_dice",
           "grid": [
             [
@@ -662,7 +662,7 @@
           "page": 29,
           "ico": "netherite_dice",
           "chapter": 1,
-          "go": 653,
+          "go": 655,
           "id": "netherite_dice",
           "grid": [
             [
@@ -714,7 +714,7 @@
           "page": 31,
           "ico": "crimson_dice",
           "chapter": 1,
-          "go": 399,
+          "go": 401,
           "id": "crimson_dice",
           "grid": [
             [
@@ -766,7 +766,7 @@
           "page": 33,
           "ico": "ender_dice",
           "chapter": 1,
-          "go": 341,
+          "go": 343,
           "id": "ender_dice",
           "grid": [
             [
@@ -868,7 +868,7 @@
       "code": "02",
       "title": "Character Signs",
       "sheet": "02 Character Signs",
-      "summary": "Skills, LV1–LV6 growth, recipes, and both Potentials for all 42 Signs.",
+      "summary": "Skills, LV1–LV6 growth, recipes, and 3 Potentials for all 42 Signs.",
       "rows": [
         {
           "section": "Basics",
@@ -881,7 +881,7 @@
           "page": 37,
           "ico": "mimi_sign",
           "chapter": 2,
-          "go": 581,
+          "go": 583,
           "id": ""
         },
         {
@@ -895,7 +895,7 @@
           "page": 39,
           "ico": "mimi_sign",
           "chapter": 2,
-          "go": 887,
+          "go": 895,
           "id": ""
         },
         {
@@ -909,7 +909,7 @@
           "page": 41,
           "ico": "mimi_sign",
           "chapter": 2,
-          "go": 561,
+          "go": 563,
           "id": "mimi_sign",
           "grid": [
             [
@@ -961,7 +961,7 @@
           "page": 43,
           "ico": "parunan_sign",
           "chapter": 2,
-          "go": 545,
+          "go": 547,
           "id": "parunan_sign",
           "grid": [
             [
@@ -1065,7 +1065,7 @@
           "page": 47,
           "ico": "alana_sign",
           "chapter": 2,
-          "go": 377,
+          "go": 379,
           "id": "alana_sign",
           "grid": [
             [
@@ -1117,7 +1117,7 @@
           "page": 49,
           "ico": "komachi_sign",
           "chapter": 2,
-          "go": 133,
+          "go": 135,
           "id": "komachi_sign",
           "grid": [
             [
@@ -1169,7 +1169,7 @@
           "page": 51,
           "ico": "padman_sign",
           "chapter": 2,
-          "go": 379,
+          "go": 381,
           "id": "padman_sign",
           "grid": [
             [
@@ -1221,7 +1221,7 @@
           "page": 53,
           "ico": "papara_sign",
           "chapter": 2,
-          "go": 247,
+          "go": 249,
           "id": "papara_sign",
           "grid": [
             [
@@ -1273,7 +1273,7 @@
           "page": 55,
           "ico": "ren_sign",
           "chapter": 2,
-          "go": 417,
+          "go": 419,
           "id": "ren_sign",
           "grid": [
             [
@@ -1325,7 +1325,7 @@
           "page": 57,
           "ico": "z3000_sign",
           "chapter": 2,
-          "go": 887,
+          "go": 895,
           "id": "z3000_sign",
           "grid": [
             [
@@ -1377,7 +1377,7 @@
           "page": 59,
           "ico": "pandaman_sign",
           "chapter": 2,
-          "go": 391,
+          "go": 393,
           "id": "pandaman_sign",
           "grid": [
             [
@@ -1481,7 +1481,7 @@
           "page": 63,
           "ico": "fen_sign",
           "chapter": 2,
-          "go": 503,
+          "go": 505,
           "id": "fen_sign",
           "grid": [
             [
@@ -1533,7 +1533,7 @@
           "page": 65,
           "ico": "haiqing_sign",
           "chapter": 2,
-          "go": 179,
+          "go": 181,
           "id": "haiqing_sign",
           "grid": [
             [
@@ -1585,7 +1585,7 @@
           "page": 67,
           "ico": "misaki_sign",
           "chapter": 2,
-          "go": 145,
+          "go": 147,
           "id": "misaki_sign",
           "grid": [
             [
@@ -1637,7 +1637,7 @@
           "page": 69,
           "ico": "nardis_sign",
           "chapter": 2,
-          "go": 129,
+          "go": 131,
           "id": "nardis_sign",
           "grid": [
             [
@@ -1681,15 +1681,15 @@
         {
           "section": "Standard",
           "title": "Jasmine Sign",
-          "l": "Rare  Base Cooldown 2:00\n\nActive  Energy Overload\nGain Sweep (2:00). While active, Movement Speed +20% and Armor -30%.\n\nPassive  Motion Charge\nEvery 500 meters walked, alternately gain +1 ATK and +1 DEF (up to 10 each). After using Hurry Hurry, immediately reduce your active skill's cooldown by 50% of its max cooldown.",
-          "r": "LV1  DEF +2\nLV2  Max Health +2\nLV3  ATK +2, DEF +1, Movement Speed +5%\nLV4  ATK +3, Max Health +4, Fire Protection I\nLV5  While the active skill is active, ATK +2\nLV6  Chip Shop refreshes +2 on level up.\n      While equipped, gain +1 more whenever a die stars up or tiers up.",
+          "l": "Rare  Base Cooldown 2:00\n\nActive  Energy Overload\nGain Sweep (2:00). While active, Movement Speed +20% and Armor -30%.\n\nPassive  Motion Charge\nEvery 500 meters walked, alternately gain +1 ATK and +1 DEF (up to 10 each). After using Hurry Hurry, immediately reduce your active skill's cooldown by 50% of its max cooldown.\nAwakened: permanent hidden Luck I, walking threshold halved to 250 m, and active also grants Resistance I and Fire Resistance I (2:00).",
+          "r": "LV1  DEF +2\nLV2  Max Health +2\nLV3  ATK +2, DEF +1, Movement Speed +5%\nLV4  ATK +3, Max Health +4, Fire Protection I\nLV5  While the active skill is active, ATK +3; at full Movement Charge stacks, DEF +3\nLV6  Chip Shop refreshes +2 on level up.\n      While equipped, gain +1 more whenever a die stars up or tiers up.",
           "ref": "Hurry Hurry",
           "kw": "Energy Overload, Motion Charge, Sweep",
           "gate": "",
           "page": 71,
           "ico": "jasmine_sign",
           "chapter": 2,
-          "go": 191,
+          "go": 193,
           "id": "jasmine_sign",
           "grid": [
             [
@@ -1741,7 +1741,7 @@
           "page": 73,
           "ico": "luka_sign",
           "chapter": 2,
-          "go": 403,
+          "go": 405,
           "id": "luka_sign",
           "grid": [
             [
@@ -1793,7 +1793,7 @@
           "page": 75,
           "ico": "nancy_lu_sign",
           "chapter": 2,
-          "go": 421,
+          "go": 423,
           "id": "nancy_lu_sign",
           "grid": [
             [
@@ -1845,7 +1845,7 @@
           "page": 77,
           "ico": "megas_sign",
           "chapter": 2,
-          "go": 425,
+          "go": 427,
           "id": "megas_sign",
           "grid": [
             [
@@ -1897,7 +1897,7 @@
           "page": 79,
           "ico": "zhao_sign",
           "chapter": 2,
-          "go": 503,
+          "go": 505,
           "id": "zhao_sign",
           "grid": [
             [
@@ -1949,7 +1949,7 @@
           "page": 81,
           "ico": "al_sign",
           "chapter": 2,
-          "go": 555,
+          "go": 557,
           "id": "al_sign",
           "grid": [
             [
@@ -2001,7 +2001,7 @@
           "page": 83,
           "ico": "rin_sign",
           "chapter": 2,
-          "go": 177,
+          "go": 179,
           "id": "rin_sign",
           "grid": [
             [
@@ -2053,7 +2053,7 @@
           "page": 85,
           "ico": "teru_sign",
           "chapter": 2,
-          "go": 431,
+          "go": 433,
           "id": "teru_sign",
           "grid": [
             [
@@ -2105,7 +2105,7 @@
           "page": 87,
           "ico": "moses_sign",
           "chapter": 2,
-          "go": 419,
+          "go": 421,
           "id": "moses_sign",
           "grid": [
             [
@@ -2157,7 +2157,7 @@
           "page": 89,
           "ico": "mamushi_sign",
           "chapter": 2,
-          "go": 505,
+          "go": 507,
           "id": "mamushi_sign",
           "grid": [
             [
@@ -2209,7 +2209,7 @@
           "page": 91,
           "ico": "inkshadow_sign",
           "chapter": 2,
-          "go": 437,
+          "go": 439,
           "id": "inkshadow_sign",
           "grid": [
             [
@@ -2261,7 +2261,7 @@
           "page": 93,
           "ico": "bonnie_sign",
           "chapter": 2,
-          "go": 487,
+          "go": 489,
           "id": "bonnie_sign",
           "grid": [
             [
@@ -2313,7 +2313,7 @@
           "page": 95,
           "ico": "lingling_sign",
           "chapter": 2,
-          "go": 199,
+          "go": 201,
           "id": "lingling_sign",
           "grid": [
             [
@@ -2365,7 +2365,7 @@
           "page": 97,
           "ico": "sykes_sign",
           "chapter": 2,
-          "go": 427,
+          "go": 429,
           "id": "sykes_sign",
           "grid": [
             [
@@ -2417,7 +2417,7 @@
           "page": 99,
           "ico": "souri_sign",
           "chapter": 2,
-          "go": 505,
+          "go": 507,
           "id": "souri_sign",
           "grid": [
             [
@@ -2469,7 +2469,7 @@
           "page": 101,
           "ico": "kangel_sign",
           "chapter": 2,
-          "go": 507,
+          "go": 509,
           "id": "kangel_sign",
           "grid": [
             [
@@ -2521,7 +2521,7 @@
           "page": 103,
           "ico": "ame_sign",
           "chapter": 2,
-          "go": 507,
+          "go": 509,
           "id": "ame_sign",
           "grid": [
             [
@@ -2573,7 +2573,7 @@
           "page": 105,
           "ico": "jill_sign",
           "chapter": 2,
-          "go": 509,
+          "go": 511,
           "id": "jill_sign",
           "grid": [
             [
@@ -2625,7 +2625,7 @@
           "page": 107,
           "ico": "dorothy_sign",
           "chapter": 2,
-          "go": 511,
+          "go": 513,
           "id": "dorothy_sign",
           "grid": [
             [
@@ -2677,7 +2677,7 @@
           "page": 109,
           "ico": "hanna_sign",
           "chapter": 2,
-          "go": 513,
+          "go": 515,
           "id": "hanna_sign",
           "grid": [
             [
@@ -2729,7 +2729,7 @@
           "page": 111,
           "ico": "sherry_sign",
           "chapter": 2,
-          "go": 513,
+          "go": 515,
           "id": "sherry_sign",
           "grid": [
             [
@@ -2781,7 +2781,7 @@
           "page": 113,
           "ico": "hiro_sign",
           "chapter": 2,
-          "go": 515,
+          "go": 517,
           "id": "hiro_sign",
           "grid": [
             [
@@ -2833,7 +2833,7 @@
           "page": 115,
           "ico": "ema_sign",
           "chapter": 2,
-          "go": 515,
+          "go": 517,
           "id": "ema_sign",
           "grid": [
             [
@@ -2885,7 +2885,7 @@
           "page": 117,
           "ico": "deepseek_sign",
           "chapter": 2,
-          "go": 519,
+          "go": 521,
           "id": "deepseek_sign",
           "grid": [
             [
@@ -2937,7 +2937,7 @@
           "page": 119,
           "ico": "claude_sign",
           "chapter": 2,
-          "go": 525,
+          "go": 527,
           "id": "claude_sign",
           "grid": [
             [
@@ -2989,7 +2989,7 @@
           "page": 121,
           "ico": "gpt_sign",
           "chapter": 2,
-          "go": 531,
+          "go": 533,
           "id": "gpt_sign",
           "grid": [
             [
@@ -3033,7 +3033,7 @@
         {
           "section": "AI Girls",
           "title": "Hachimi Sign",
-          "l": "Exotic  Base Cooldown 3:00\n\nActive  Twin Stars\nGain Twin Stars (0:30). While active, each time you initiate a dice battle, add your Starshadow value to your ATK for that attack. On your first successful hit, Starshadow is set to 7 − that attack roll, guaranteeing Perfect Sync. Subsequent hits set Starshadow to the previous successful attack roll.\n\nPassive  Perfect Sync\nWhen initiating a dice battle, if your attack roll matches Starshadow or the two sum to 7, gain ATK +3 for that attack. After a successful hit, record your attack roll as the new Starshadow.",
+          "l": "Exotic  Base Cooldown 2:00\n\nActive  Twin Stars\nGain Twin Stars (0:30). While active, each time you initiate a dice battle, add your Starshadow value to your ATK for that attack. On your first successful hit, Starshadow is set to 7 − that attack roll, guaranteeing Perfect Sync. Subsequent hits set Starshadow to the previous successful attack roll.\n\nPassive  Perfect Sync\nWhen initiating a dice battle, if your attack roll matches Starshadow or the two sum to 7, gain ATK +3 for that attack. After a successful hit, record your attack roll as the new Starshadow.",
           "r": "LV1  ATK +2\nLV2  Max HP +2\nLV3  ATK +2, DEF +1, Movement Speed +5%\nLV4  ATK +3, Max HP +4, Fire Protection I\nLV5  During Twin Stars, ATK +6 when Starshadow is 1 or 6, +5 at 2 or 5, and +4 at 3 or 4. Matching still checks the original Starshadow\nLV6  Chip Shop refreshes +2 on upgrade.\n     While equipped, +1 more each time a die gains a star or tier.",
           "ref": "Hachimi's Star Shadow",
           "kw": "Twin Stars, Perfect Sync",
@@ -3041,7 +3041,7 @@
           "page": 123,
           "ico": "gemini_sign",
           "chapter": 2,
-          "go": 537,
+          "go": 539,
           "id": "gemini_sign",
           "grid": [
             [
@@ -3109,10 +3109,24 @@
           "chapter": 2,
           "go": 61,
           "id": ""
+        },
+        {
+          "section": "Awakening",
+          "title": "Jasmine Awakening",
+          "l": "Jasmine Sign  LV6\nGrants permanent hidden Luck I while equipped (no status icon).\nHalves the walking threshold for Movement Charge to 250 m.\nUsing the active skill also grants Resistance I and Fire Resistance I for the same duration (2:00).",
+          "r": "Hidden Luck refreshes silently without overwriting stronger or longer external Luck effects, and clears automatically when the sign or dice is removed.\n\nResistance and Fire Resistance last through Energy Overload, offsetting the armor reduction alongside LV5's full-stack DEF bonus.",
+          "ref": "Jasmine Sign",
+          "kw": "Awakening, Jasmine Sign, Luck, Resistance, Fire Resistance",
+          "gate": "",
+          "page": 129,
+          "ico": "jasmine_sign",
+          "chapter": 2,
+          "go": 71,
+          "id": ""
         }
       ],
       "first": 37,
-      "last": 128,
+      "last": 130,
       "cover": "mimi_sign"
     },
     {
@@ -3129,7 +3143,7 @@
           "ref": "Slots by Tier",
           "kw": "",
           "gate": "",
-          "page": 129,
+          "page": 131,
           "ico": "attack_card_medium",
           "chapter": 3,
           "go": 9,
@@ -3143,10 +3157,10 @@
           "ref": "Dodge Counter",
           "kw": "",
           "gate": "",
-          "page": 131,
+          "page": 133,
           "ico": "defense_card_dodge_counter",
           "chapter": 3,
-          "go": 161,
+          "go": 163,
           "id": ""
         },
         {
@@ -3157,10 +3171,10 @@
           "ref": "Charge",
           "kw": "",
           "gate": "",
-          "page": 133,
+          "page": 135,
           "ico": "defense_card_dodge_counter",
           "chapter": 3,
-          "go": 415,
+          "go": 417,
           "id": ""
         },
         {
@@ -3171,10 +3185,10 @@
           "ref": "Card Shop",
           "kw": "",
           "gate": "",
-          "page": 135,
+          "page": 137,
           "ico": "defense_card_dodge_counter",
           "chapter": 3,
-          "go": 545,
+          "go": 547,
           "id": ""
         },
         {
@@ -3185,10 +3199,10 @@
           "ref": "Equipping Combat Cards",
           "kw": "Universal, Attack Card",
           "gate": "",
-          "page": 137,
+          "page": 139,
           "ico": "attack_card_medium",
           "chapter": 3,
-          "go": 129,
+          "go": 131,
           "id": "attack_card_medium",
           "large": "gui/shop/card/attack_card_medium"
         },
@@ -3200,7 +3214,7 @@
           "ref": "Glass Dice",
           "kw": "Universal, Attack Card",
           "gate": "",
-          "page": 139,
+          "page": 141,
           "ico": "attack_card_large",
           "chapter": 3,
           "go": 15,
@@ -3215,7 +3229,7 @@
           "ref": "Slots by Tier",
           "kw": "Universal, Attack Card",
           "gate": "",
-          "page": 141,
+          "page": 143,
           "ico": "attack_card_epic",
           "chapter": 3,
           "go": 9,
@@ -3230,10 +3244,10 @@
           "ref": "Where Dice Battles Start",
           "kw": "Universal, Attack Card",
           "gate": "",
-          "page": 143,
+          "page": 145,
           "ico": "attack_card_shadow_strike",
           "chapter": 3,
-          "go": 373,
+          "go": 375,
           "id": "attack_card_shadow_strike",
           "large": "gui/shop/card/attack_card_shadow_strike"
         },
@@ -3245,7 +3259,7 @@
           "ref": "Misaki Sign",
           "kw": "Universal, Attack Card",
           "gate": "",
-          "page": 145,
+          "page": 147,
           "ico": "attack_card_meito",
           "chapter": 3,
           "go": 67,
@@ -3260,10 +3274,10 @@
           "ref": "Full Power Attack",
           "kw": "Universal, Attack Card",
           "gate": "",
-          "page": 147,
+          "page": 149,
           "ico": "attack_card_charge",
           "chapter": 3,
-          "go": 149,
+          "go": 151,
           "id": "attack_card_charge",
           "large": "gui/shop/card/attack_card_charge"
         },
@@ -3275,10 +3289,10 @@
           "ref": "Attack & Defense Order",
           "kw": "Special, Attack Card",
           "gate": "",
-          "page": 149,
+          "page": 151,
           "ico": "attack_card_full_power",
           "chapter": 3,
-          "go": 379,
+          "go": 381,
           "id": "attack_card_full_power",
           "large": "gui/shop/card/attack_card_full_power"
         },
@@ -3290,7 +3304,7 @@
           "ref": "Mamushi Sign",
           "kw": "Exclusive, Attack Card",
           "gate": "",
-          "page": 151,
+          "page": 153,
           "ico": "attack_card_bite",
           "chapter": 3,
           "go": 89,
@@ -3304,7 +3318,7 @@
           "ref": "Mamushi Sign",
           "kw": "Exclusive, Attack Card, Armor Break (Dragon's Roar)",
           "gate": "",
-          "page": 153,
+          "page": 155,
           "ico": "attack_card_dragon_roar",
           "chapter": 3,
           "go": 89,
@@ -3318,10 +3332,10 @@
           "ref": "Swapping Cards During Blessing",
           "kw": "Universal, Defense Card",
           "gate": "",
-          "page": 155,
+          "page": 157,
           "ico": "defense_card_medium",
           "chapter": 3,
-          "go": 131,
+          "go": 133,
           "id": "defense_card_medium",
           "large": "gui/shop/card/defense_card_medium"
         },
@@ -3333,10 +3347,10 @@
           "ref": "Equipping Combat Cards",
           "kw": "Universal, Defense Card",
           "gate": "",
-          "page": 157,
+          "page": 159,
           "ico": "defense_card_large",
           "chapter": 3,
-          "go": 129,
+          "go": 131,
           "id": "defense_card_large",
           "large": "gui/shop/card/defense_card_large"
         },
@@ -3348,7 +3362,7 @@
           "ref": "Glass Dice",
           "kw": "Universal, Defense Card",
           "gate": "",
-          "page": 159,
+          "page": 161,
           "ico": "defense_card_epic",
           "chapter": 3,
           "go": 15,
@@ -3363,10 +3377,10 @@
           "ref": "Counterattack",
           "kw": "Universal, Defense Card",
           "gate": "",
-          "page": 161,
+          "page": 163,
           "ico": "defense_card_dodge_counter",
           "chapter": 3,
-          "go": 391,
+          "go": 393,
           "id": "defense_card_dodge_counter",
           "large": "gui/shop/card/defense_card_dodge_counter"
         },
@@ -3378,10 +3392,10 @@
           "ref": "Self-Damage & Reduction",
           "kw": "Universal, Effect Card",
           "gate": "",
-          "page": 163,
+          "page": 165,
           "ico": "effect_card_king_power",
           "chapter": 3,
-          "go": 399,
+          "go": 401,
           "id": "effect_card_king_power",
           "large": "gui/shop/card/effect_card_king_power"
         },
@@ -3393,10 +3407,10 @@
           "ref": "Attack & Defense Order",
           "kw": "Universal, Effect Card",
           "gate": "",
-          "page": 165,
+          "page": 167,
           "ico": "effect_card_berserk",
           "chapter": 3,
-          "go": 379,
+          "go": 381,
           "id": "effect_card_berserk",
           "large": "gui/shop/card/effect_card_berserk"
         },
@@ -3408,10 +3422,10 @@
           "ref": "Attack & Defense Order",
           "kw": "Universal, Effect Card",
           "gate": "",
-          "page": 167,
+          "page": 169,
           "ico": "effect_card_unwavering",
           "chapter": 3,
-          "go": 379,
+          "go": 381,
           "id": "effect_card_unwavering",
           "large": "gui/shop/card/effect_card_unwavering"
         },
@@ -3423,10 +3437,10 @@
           "ref": "Ancient Staff",
           "kw": "Universal, Effect Card",
           "gate": "",
-          "page": 169,
+          "page": 171,
           "ico": "effect_card_monster_laser",
           "chapter": 3,
-          "go": 359,
+          "go": 361,
           "id": "effect_card_monster_laser",
           "large": "gui/shop/card/effect_card_monster_laser"
         },
@@ -3438,10 +3452,10 @@
           "ref": "Assault Challenge",
           "kw": "Universal, Effect Card",
           "gate": "",
-          "page": 171,
+          "page": 173,
           "ico": "effect_card_monster_brick",
           "chapter": 3,
-          "go": 195,
+          "go": 197,
           "id": "effect_card_monster_brick",
           "large": "gui/shop/card/effect_card_monster_brick"
         },
@@ -3453,10 +3467,10 @@
           "ref": "Survey Satellite",
           "kw": "Universal, Effect Card",
           "gate": "",
-          "page": 173,
+          "page": 175,
           "ico": "effect_card_orbital_strike",
           "chapter": 3,
-          "go": 265,
+          "go": 267,
           "id": "effect_card_orbital_strike",
           "large": "gui/shop/card/effect_card_orbital_strike"
         },
@@ -3468,10 +3482,10 @@
           "ref": "Range & Distance",
           "kw": "Universal, Effect Card",
           "gate": "",
-          "page": 175,
+          "page": 177,
           "ico": "effect_card_directional_blast",
           "chapter": 3,
-          "go": 401,
+          "go": 403,
           "id": "effect_card_directional_blast",
           "large": "gui/shop/card/effect_card_directional_blast"
         },
@@ -3483,7 +3497,7 @@
           "ref": "Rin Sign",
           "kw": "Exclusive, Effect Card",
           "gate": "",
-          "page": 177,
+          "page": 179,
           "ico": "effect_card_living_page",
           "chapter": 3,
           "go": 83,
@@ -3497,7 +3511,7 @@
           "ref": "HaiQing Sign",
           "kw": "Exclusive, Effect Card",
           "gate": "",
-          "page": 179,
+          "page": 181,
           "ico": "effect_card_fate_guidance",
           "chapter": 3,
           "go": 65,
@@ -3511,10 +3525,10 @@
           "ref": "Dessert Flag",
           "kw": "Universal, Effect Card",
           "gate": "",
-          "page": 181,
+          "page": 183,
           "ico": "effect_card_chocolate_cake",
           "chapter": 3,
-          "go": 371,
+          "go": 373,
           "id": "effect_card_chocolate_cake",
           "large": "gui/shop/card/effect_card_chocolate_cake"
         },
@@ -3526,7 +3540,7 @@
           "ref": "Pandaman Sign",
           "kw": "Universal, Effect Card",
           "gate": "",
-          "page": 183,
+          "page": 185,
           "ico": "effect_card_hamburger",
           "chapter": 3,
           "go": 59,
@@ -3541,7 +3555,7 @@
           "ref": "Pandaman Sign",
           "kw": "Universal, Effect Card",
           "gate": "",
-          "page": 185,
+          "page": 187,
           "ico": "effect_card_donut",
           "chapter": 3,
           "go": 59,
@@ -3556,7 +3570,7 @@
           "ref": "Pandaman Sign",
           "kw": "Universal, Effect Card",
           "gate": "",
-          "page": 187,
+          "page": 189,
           "ico": "effect_card_luxury_feast",
           "chapter": 3,
           "go": 59,
@@ -3571,7 +3585,7 @@
           "ref": "Ema Sign",
           "kw": "Universal, Effect Card",
           "gate": "",
-          "page": 189,
+          "page": 191,
           "ico": "effect_card_you_have_i_have",
           "chapter": 3,
           "go": 115,
@@ -3586,7 +3600,7 @@
           "ref": "Jasmine Sign",
           "kw": "Universal, Effect Card",
           "gate": "",
-          "page": 191,
+          "page": 193,
           "ico": "effect_card_express_delivery",
           "chapter": 3,
           "go": 71,
@@ -3601,10 +3615,10 @@
           "ref": "Range & Distance",
           "kw": "Universal, Effect Card",
           "gate": "",
-          "page": 193,
+          "page": 195,
           "ico": "effect_card_rally",
           "chapter": 3,
-          "go": 401,
+          "go": 403,
           "id": "effect_card_rally",
           "large": "gui/shop/card/effect_card_rally"
         },
@@ -3616,10 +3630,10 @@
           "ref": "Warp Engine",
           "kw": "Universal, Effect Card",
           "gate": "",
-          "page": 195,
+          "page": 197,
           "ico": "effect_card_assault_challenge",
           "chapter": 3,
-          "go": 327,
+          "go": 329,
           "id": "effect_card_assault_challenge",
           "large": "gui/shop/card/effect_card_assault_challenge"
         },
@@ -3631,7 +3645,7 @@
           "ref": "LingLing Sign",
           "kw": "Universal, Effect Card",
           "gate": "",
-          "page": 197,
+          "page": 199,
           "ico": "effect_card_barricade",
           "chapter": 3,
           "go": 95,
@@ -3646,7 +3660,7 @@
           "ref": "LingLing Sign",
           "kw": "Exclusive, Effect Card",
           "gate": "",
-          "page": 199,
+          "page": 201,
           "ico": "effect_card_repulsion",
           "chapter": 3,
           "go": 95,
@@ -3661,10 +3675,10 @@
           "ref": "Card Plays & Cooldown",
           "kw": "Universal, Effect Card",
           "gate": "",
-          "page": 201,
+          "page": 203,
           "ico": "effect_card_fight_poison_with_poison",
           "chapter": 3,
-          "go": 133,
+          "go": 135,
           "id": "effect_card_fight_poison_with_poison",
           "large": "gui/shop/card/effect_card_fight_poison_with_poison"
         },
@@ -3676,7 +3690,7 @@
           "ref": "Zhao Sign",
           "kw": "Exclusive, Effect Card",
           "gate": "",
-          "page": 203,
+          "page": 205,
           "ico": "fu_card",
           "chapter": 3,
           "go": 79,
@@ -3690,15 +3704,15 @@
           "ref": "Talisman Card - Fortune",
           "kw": "Exclusive, Effect Card, Misfortune",
           "gate": "",
-          "page": 205,
+          "page": 207,
           "ico": "huo_card",
           "chapter": 3,
-          "go": 203,
+          "go": 205,
           "id": "huo_card"
         }
       ],
-      "first": 129,
-      "last": 206,
+      "first": 131,
+      "last": 208,
       "cover": "defense_card_dodge_counter"
     },
     {
@@ -3715,10 +3729,10 @@
           "ref": "School Equipment Limit",
           "kw": "",
           "gate": "",
-          "page": 207,
+          "page": 209,
           "ico": "blank_chip",
           "chapter": 4,
-          "go": 407,
+          "go": 409,
           "id": ""
         },
         {
@@ -3729,10 +3743,10 @@
           "ref": "Permit",
           "kw": "",
           "gate": "",
-          "page": 209,
+          "page": 211,
           "ico": "party_terminal",
           "chapter": 4,
-          "go": 591,
+          "go": 593,
           "id": ""
         },
         {
@@ -3743,10 +3757,10 @@
           "ref": "Attack & Defense Order",
           "kw": "Universal, Rare",
           "gate": "",
-          "page": 211,
+          "page": 213,
           "ico": "boxing_gloves_low_chip",
           "chapter": 4,
-          "go": 379,
+          "go": 381,
           "id": "boxing_gloves_low_chip",
           "large": "gui/chip_shop/chips/boxing_gloves_low_chip"
         },
@@ -3758,7 +3772,7 @@
           "ref": "Jasmine Sign",
           "kw": "Universal, Rare",
           "gate": "",
-          "page": 213,
+          "page": 215,
           "ico": "speed_skates_low_chip",
           "chapter": 4,
           "go": 71,
@@ -3773,10 +3787,10 @@
           "ref": "Attack & Defense Order",
           "kw": "Universal, Rare",
           "gate": "",
-          "page": 215,
+          "page": 217,
           "ico": "moto_helmet_low_chip",
           "chapter": 4,
-          "go": 379,
+          "go": 381,
           "id": "moto_helmet_low_chip",
           "large": "gui/chip_shop/chips/moto_helmet_low_chip"
         },
@@ -3788,10 +3802,10 @@
           "ref": "Hamburger",
           "kw": "Universal, Rare",
           "gate": "",
-          "page": 217,
+          "page": 219,
           "ico": "sandwich_low_chip",
           "chapter": 4,
-          "go": 183,
+          "go": 185,
           "id": "sandwich_low_chip",
           "large": "gui/chip_shop/chips/sandwich_low_chip"
         },
@@ -3803,10 +3817,10 @@
           "ref": "Card Shop",
           "kw": "Universal, Rare",
           "gate": "",
-          "page": 219,
+          "page": 221,
           "ico": "member_recommendation_chip",
           "chapter": 4,
-          "go": 545,
+          "go": 547,
           "id": "member_recommendation_chip",
           "large": "gui/chip_shop/chips/member_recommendation_chip"
         },
@@ -3818,10 +3832,10 @@
           "ref": "Damage Categories",
           "kw": "Universal, Rare",
           "gate": "",
-          "page": 221,
+          "page": 223,
           "ico": "bookmark_chip",
           "chapter": 4,
-          "go": 395,
+          "go": 397,
           "id": "bookmark_chip",
           "large": "gui/chip_shop/chips/bookmark_chip"
         },
@@ -3833,10 +3847,10 @@
           "ref": "Card Plays & Cooldown",
           "kw": "Universal, Rare",
           "gate": "",
-          "page": 223,
+          "page": 225,
           "ico": "piggy_bank_chip",
           "chapter": 4,
-          "go": 133,
+          "go": 135,
           "id": "piggy_bank_chip",
           "large": "gui/chip_shop/chips/piggy_bank_chip"
         },
@@ -3848,10 +3862,10 @@
           "ref": "Chip Vouchers",
           "kw": "Universal, Rare",
           "gate": "",
-          "page": 225,
+          "page": 227,
           "ico": "recurrence_chip",
           "chapter": 4,
-          "go": 561,
+          "go": 563,
           "id": "recurrence_chip",
           "large": "gui/chip_shop/chips/recurrence_chip"
         },
@@ -3863,10 +3877,10 @@
           "ref": "Dodging",
           "kw": "Universal, Rare",
           "gate": "",
-          "page": 227,
+          "page": 229,
           "ico": "elegant_feather_chip",
           "chapter": 4,
-          "go": 387,
+          "go": 389,
           "id": "elegant_feather_chip",
           "large": "gui/chip_shop/chips/elegant_feather_chip"
         },
@@ -3878,10 +3892,10 @@
           "ref": "Counterattack",
           "kw": "Universal, Rare",
           "gate": "",
-          "page": 229,
+          "page": 231,
           "ico": "tea_cake_chip",
           "chapter": 4,
-          "go": 391,
+          "go": 393,
           "id": "tea_cake_chip",
           "large": "gui/chip_shop/chips/tea_cake_chip"
         },
@@ -3893,10 +3907,10 @@
           "ref": "Railgun",
           "kw": "Universal, Epic, Magic Tome Play Count",
           "gate": "",
-          "page": 231,
+          "page": 233,
           "ico": "magic_tome_chip",
           "chapter": 4,
-          "go": 173,
+          "go": 175,
           "id": "magic_tome_chip",
           "large": "gui/chip_shop/chips/magic_tome_chip"
         },
@@ -3908,10 +3922,10 @@
           "ref": "Card Plays & Cooldown",
           "kw": "Universal, Epic",
           "gate": "",
-          "page": 233,
+          "page": 235,
           "ico": "big_backpack_chip",
           "chapter": 4,
-          "go": 133,
+          "go": 135,
           "id": "big_backpack_chip",
           "large": "gui/chip_shop/chips/big_backpack_chip"
         },
@@ -3923,10 +3937,10 @@
           "ref": "Attack & Defense Order",
           "kw": "Universal, Epic",
           "gate": "",
-          "page": 235,
+          "page": 237,
           "ico": "boxing_gloves_medium_chip",
           "chapter": 4,
-          "go": 379,
+          "go": 381,
           "id": "boxing_gloves_medium_chip",
           "large": "gui/chip_shop/chips/boxing_gloves_medium_chip"
         },
@@ -3938,7 +3952,7 @@
           "ref": "Dorothy Sign",
           "kw": "Universal, Epic",
           "gate": "",
-          "page": 237,
+          "page": 239,
           "ico": "speed_skates_medium_chip",
           "chapter": 4,
           "go": 107,
@@ -3953,10 +3967,10 @@
           "ref": "Damage Categories",
           "kw": "Universal, Epic",
           "gate": "",
-          "page": 239,
+          "page": 241,
           "ico": "moto_helmet_medium_chip",
           "chapter": 4,
-          "go": 395,
+          "go": 397,
           "id": "moto_helmet_medium_chip",
           "large": "gui/chip_shop/chips/moto_helmet_medium_chip"
         },
@@ -3968,10 +3982,10 @@
           "ref": "Adrenaline - Regular",
           "kw": "Universal, Epic",
           "gate": "",
-          "page": 241,
+          "page": 243,
           "ico": "sandwich_medium_chip",
           "chapter": 4,
-          "go": 243,
+          "go": 245,
           "id": "sandwich_medium_chip",
           "large": "gui/chip_shop/chips/sandwich_medium_chip"
         },
@@ -3983,10 +3997,10 @@
           "ref": "Dodging",
           "kw": "Universal, Epic",
           "gate": "",
-          "page": 243,
+          "page": 245,
           "ico": "adrenaline_low_chip",
           "chapter": 4,
-          "go": 387,
+          "go": 389,
           "id": "adrenaline_low_chip",
           "large": "gui/chip_shop/chips/adrenaline_low_chip"
         },
@@ -3998,10 +4012,10 @@
           "ref": "Membership Recommendation Letter",
           "kw": "Universal, Epic",
           "gate": "",
-          "page": 245,
+          "page": 247,
           "ico": "smart_watch_chip",
           "chapter": 4,
-          "go": 219,
+          "go": 221,
           "id": "smart_watch_chip",
           "large": "gui/chip_shop/chips/smart_watch_chip"
         },
@@ -4013,7 +4027,7 @@
           "ref": "Papara Sign",
           "kw": "Universal, Epic",
           "gate": "",
-          "page": 247,
+          "page": 249,
           "ico": "whetstone_chip",
           "chapter": 4,
           "go": 53,
@@ -4028,7 +4042,7 @@
           "ref": "After Unequipping a Sign",
           "kw": "Universal, Epic",
           "gate": "",
-          "page": 249,
+          "page": 251,
           "ico": "extra_battery_chip",
           "chapter": 4,
           "go": 39,
@@ -4043,10 +4057,10 @@
           "ref": "Dice God's Blessing",
           "kw": "Universal, Epic",
           "gate": "",
-          "page": 251,
+          "page": 253,
           "ico": "little_snake_plush_chip",
           "chapter": 4,
-          "go": 377,
+          "go": 379,
           "id": "little_snake_plush_chip",
           "large": "gui/chip_shop/chips/little_snake_plush_chip"
         },
@@ -4058,10 +4072,10 @@
           "ref": "Counterattack",
           "kw": "Universal, Epic",
           "gate": "",
-          "page": 253,
+          "page": 255,
           "ico": "little_carp_plush_chip",
           "chapter": 4,
-          "go": 391,
+          "go": 393,
           "id": "little_carp_plush_chip",
           "large": "gui/chip_shop/chips/little_carp_plush_chip"
         },
@@ -4073,10 +4087,10 @@
           "ref": "Boxing Gloves - Basic",
           "kw": "Universal, Legendary",
           "gate": "",
-          "page": 255,
+          "page": 257,
           "ico": "boxing_gloves_high_chip",
           "chapter": 4,
-          "go": 211,
+          "go": 213,
           "id": "boxing_gloves_high_chip",
           "large": "gui/chip_shop/chips/boxing_gloves_high_chip"
         },
@@ -4088,10 +4102,10 @@
           "ref": "Speed Roller Skates - Fairly Good",
           "kw": "Universal, Legendary",
           "gate": "",
-          "page": 257,
+          "page": 259,
           "ico": "speed_skates_high_chip",
           "chapter": 4,
-          "go": 237,
+          "go": 239,
           "id": "speed_skates_high_chip",
           "large": "gui/chip_shop/chips/speed_skates_high_chip"
         },
@@ -4103,10 +4117,10 @@
           "ref": "Motorcycle Helmet - Fairly Good",
           "kw": "Universal, Legendary",
           "gate": "",
-          "page": 259,
+          "page": 261,
           "ico": "moto_helmet_high_chip",
           "chapter": 4,
-          "go": 239,
+          "go": 241,
           "id": "moto_helmet_high_chip",
           "large": "gui/chip_shop/chips/moto_helmet_high_chip"
         },
@@ -4118,10 +4132,10 @@
           "ref": "Hamburger",
           "kw": "Universal, Legendary",
           "gate": "",
-          "page": 261,
+          "page": 263,
           "ico": "sandwich_high_chip",
           "chapter": 4,
-          "go": 183,
+          "go": 185,
           "id": "sandwich_high_chip",
           "large": "gui/chip_shop/chips/sandwich_high_chip"
         },
@@ -4133,7 +4147,7 @@
           "ref": "Papara Sign",
           "kw": "Universal, Legendary",
           "gate": "",
-          "page": 263,
+          "page": 265,
           "ico": "adrenaline_high_chip",
           "chapter": 4,
           "go": 53,
@@ -4148,10 +4162,10 @@
           "ref": "Railgun",
           "kw": "Universal, Legendary",
           "gate": "",
-          "page": 265,
+          "page": 267,
           "ico": "satellite_chip",
           "chapter": 4,
-          "go": 173,
+          "go": 175,
           "id": "satellite_chip",
           "large": "gui/chip_shop/chips/satellite_chip"
         },
@@ -4163,10 +4177,10 @@
           "ref": "Starlight",
           "kw": "Starlight School, Rare",
           "gate": "Starlight Permit",
-          "page": 267,
+          "page": 269,
           "ico": "eight_sided_dice_chip",
           "chapter": 4,
-          "go": 411,
+          "go": 413,
           "id": "eight_sided_dice_chip",
           "large": "gui/chip_shop/chips/eight_sided_dice_chip"
         },
@@ -4178,10 +4192,10 @@
           "ref": "Transfers and Money Bomb",
           "kw": "Starlight School, Rare",
           "gate": "Starlight Permit",
-          "page": 269,
+          "page": 271,
           "ico": "atm_chip",
           "chapter": 4,
-          "go": 553,
+          "go": 555,
           "id": "atm_chip",
           "large": "gui/chip_shop/chips/atm_chip"
         },
@@ -4193,10 +4207,10 @@
           "ref": "Starlight Exchange",
           "kw": "Starlight School, Rare",
           "gate": "Starlight Permit",
-          "page": 271,
+          "page": 273,
           "ico": "bank_card_low_chip",
           "chapter": 4,
-          "go": 551,
+          "go": 553,
           "id": "bank_card_low_chip",
           "large": "gui/chip_shop/chips/bank_card_low_chip"
         },
@@ -4208,10 +4222,10 @@
           "ref": "Starlight",
           "kw": "Starlight School, Epic",
           "gate": "Starlight Permit",
-          "page": 273,
+          "page": 275,
           "ico": "flashlight_chip",
           "chapter": 4,
-          "go": 411,
+          "go": 413,
           "id": "flashlight_chip",
           "large": "gui/chip_shop/chips/flashlight_chip"
         },
@@ -4223,10 +4237,10 @@
           "ref": "Range & Distance",
           "kw": "Starlight School, Epic",
           "gate": "Starlight Permit",
-          "page": 275,
+          "page": 277,
           "ico": "fortune_stick_chip",
           "chapter": 4,
-          "go": 401,
+          "go": 403,
           "id": "fortune_stick_chip",
           "large": "gui/chip_shop/chips/fortune_stick_chip"
         },
@@ -4238,10 +4252,10 @@
           "ref": "Starlight Exchange",
           "kw": "Starlight School, Epic",
           "gate": "Starlight Permit",
-          "page": 277,
+          "page": 279,
           "ico": "bank_card_high_chip",
           "chapter": 4,
-          "go": 551,
+          "go": 553,
           "id": "bank_card_high_chip",
           "large": "gui/chip_shop/chips/bank_card_high_chip"
         },
@@ -4253,10 +4267,10 @@
           "ref": "Shooting Star - Gold",
           "kw": "Starlight School, Epic",
           "gate": "Starlight Permit",
-          "page": 279,
+          "page": 281,
           "ico": "purple_shooting_star_chip",
           "chapter": 4,
-          "go": 287,
+          "go": 289,
           "id": "purple_shooting_star_chip",
           "large": "gui/chip_shop/chips/purple_shooting_star_chip"
         },
@@ -4268,10 +4282,10 @@
           "ref": "Flashlight - Bright",
           "kw": "Starlight School, Legendary",
           "gate": "Starlight Permit",
-          "page": 281,
+          "page": 283,
           "ico": "flashlight_burst_chip",
           "chapter": 4,
-          "go": 273,
+          "go": 275,
           "id": "flashlight_burst_chip",
           "large": "gui/chip_shop/chips/flashlight_burst_chip"
         },
@@ -4283,10 +4297,10 @@
           "ref": "Starlight Exchange",
           "kw": "Starlight School, Legendary",
           "gate": "Starlight Permit",
-          "page": 283,
+          "page": 285,
           "ico": "bank_card_unlimited_chip",
           "chapter": 4,
-          "go": 551,
+          "go": 553,
           "id": "bank_card_unlimited_chip",
           "large": "gui/chip_shop/chips/bank_card_unlimited_chip"
         },
@@ -4298,10 +4312,10 @@
           "ref": "Star Coin Wallet",
           "kw": "Starlight School, Legendary",
           "gate": "Starlight Permit",
-          "page": 285,
+          "page": 287,
           "ico": "star_coin_hammer_chip",
           "chapter": 4,
-          "go": 543,
+          "go": 545,
           "id": "star_coin_hammer_chip",
           "large": "gui/chip_shop/chips/star_coin_hammer_chip"
         },
@@ -4313,10 +4327,10 @@
           "ref": "Shooting Star - Purple",
           "kw": "Starlight School, Legendary",
           "gate": "Starlight Permit",
-          "page": 287,
+          "page": 289,
           "ico": "golden_shooting_star_chip",
           "chapter": 4,
-          "go": 279,
+          "go": 281,
           "id": "golden_shooting_star_chip",
           "large": "gui/chip_shop/chips/golden_shooting_star_chip"
         },
@@ -4328,10 +4342,10 @@
           "ref": "Healing",
           "kw": "Healing School, Rare",
           "gate": "Healing Permit",
-          "page": 289,
+          "page": 291,
           "ico": "medkit_emergency_chip",
           "chapter": 4,
-          "go": 409,
+          "go": 411,
           "id": "medkit_emergency_chip",
           "large": "gui/chip_shop/chips/medkit_emergency_chip"
         },
@@ -4343,10 +4357,10 @@
           "ref": "Healing",
           "kw": "Healing School, Rare",
           "gate": "Healing Permit",
-          "page": 291,
+          "page": 293,
           "ico": "buffer_shield_chip",
           "chapter": 4,
-          "go": 409,
+          "go": 411,
           "id": "buffer_shield_chip",
           "large": "gui/chip_shop/chips/buffer_shield_chip"
         },
@@ -4358,10 +4372,10 @@
           "ref": "Card Shop",
           "kw": "Healing School, Epic",
           "gate": "Healing Permit",
-          "page": 293,
+          "page": 295,
           "ico": "vitamin_pill_chip",
           "chapter": 4,
-          "go": 545,
+          "go": 547,
           "id": "vitamin_pill_chip",
           "large": "gui/chip_shop/chips/vitamin_pill_chip"
         },
@@ -4373,10 +4387,10 @@
           "ref": "Mouse Shield & Absorption",
           "kw": "Healing School, Epic",
           "gate": "Healing Permit",
-          "page": 295,
+          "page": 297,
           "ico": "abyss_reagent_chip",
           "chapter": 4,
-          "go": 417,
+          "go": 419,
           "id": "abyss_reagent_chip",
           "large": "gui/chip_shop/chips/abyss_reagent_chip"
         },
@@ -4388,10 +4402,10 @@
           "ref": "Healing",
           "kw": "Healing School, Epic",
           "gate": "Healing Permit",
-          "page": 297,
+          "page": 299,
           "ico": "cutter_chip",
           "chapter": 4,
-          "go": 409,
+          "go": 411,
           "id": "cutter_chip",
           "large": "gui/chip_shop/chips/cutter_chip"
         },
@@ -4403,10 +4417,10 @@
           "ref": "Card Plays & Cooldown",
           "kw": "Healing School, Epic",
           "gate": "Healing Permit",
-          "page": 299,
+          "page": 301,
           "ico": "candy_chip",
           "chapter": 4,
-          "go": 133,
+          "go": 135,
           "id": "candy_chip",
           "large": "gui/chip_shop/chips/candy_chip"
         },
@@ -4418,10 +4432,10 @@
           "ref": "Healing",
           "kw": "Healing School, Epic",
           "gate": "Healing Permit",
-          "page": 301,
+          "page": 303,
           "ico": "friendship_badge_chip",
           "chapter": 4,
-          "go": 409,
+          "go": 411,
           "id": "friendship_badge_chip",
           "large": "gui/chip_shop/chips/friendship_badge_chip"
         },
@@ -4433,10 +4447,10 @@
           "ref": "Medical Kit - Emergency Treatment",
           "kw": "Healing School, Legendary",
           "gate": "Healing Permit",
-          "page": 303,
+          "page": 305,
           "ico": "medkit_complete_chip",
           "chapter": 4,
-          "go": 289,
+          "go": 291,
           "id": "medkit_complete_chip",
           "large": "gui/chip_shop/chips/medkit_complete_chip"
         },
@@ -4448,10 +4462,10 @@
           "ref": "Utility Knife - Basic",
           "kw": "Healing School, Legendary",
           "gate": "Healing Permit",
-          "page": 305,
+          "page": 307,
           "ico": "cutter_blade_chip",
           "chapter": 4,
-          "go": 297,
+          "go": 299,
           "id": "cutter_blade_chip",
           "large": "gui/chip_shop/chips/cutter_blade_chip"
         },
@@ -4463,10 +4477,10 @@
           "ref": "Healing",
           "kw": "Healing School, Legendary",
           "gate": "Healing Permit",
-          "page": 307,
+          "page": 309,
           "ico": "big_bowl_stew_chip",
           "chapter": 4,
-          "go": 409,
+          "go": 411,
           "id": "big_bowl_stew_chip",
           "large": "gui/chip_shop/chips/big_bowl_stew_chip"
         },
@@ -4478,10 +4492,10 @@
           "ref": "Marked",
           "kw": "Marked School, Rare",
           "gate": "Mark Permit",
-          "page": 309,
+          "page": 311,
           "ico": "target_chip",
           "chapter": 4,
-          "go": 413,
+          "go": 415,
           "id": "target_chip",
           "large": "gui/chip_shop/chips/target_chip"
         },
@@ -4493,10 +4507,10 @@
           "ref": "Magic Quiver",
           "kw": "Marked School, Rare",
           "gate": "Mark Permit",
-          "page": 311,
+          "page": 313,
           "ico": "marker_sprayer_chip",
           "chapter": 4,
-          "go": 321,
+          "go": 323,
           "id": "marker_sprayer_chip",
           "large": "gui/chip_shop/chips/marker_sprayer_chip"
         },
@@ -4508,10 +4522,10 @@
           "ref": "Handheld Fan - Large",
           "kw": "Marked School, Rare",
           "gate": "Mark Permit",
-          "page": 313,
+          "page": 315,
           "ico": "hand_fan_small_chip",
           "chapter": 4,
-          "go": 319,
+          "go": 321,
           "id": "hand_fan_small_chip",
           "large": "gui/chip_shop/chips/hand_fan_small_chip"
         },
@@ -4523,10 +4537,10 @@
           "ref": "Broken & Precision",
           "kw": "Marked School, Rare",
           "gate": "Mark Permit",
-          "page": 315,
+          "page": 317,
           "ico": "sensor_chip",
           "chapter": 4,
-          "go": 419,
+          "go": 421,
           "id": "sensor_chip",
           "large": "gui/chip_shop/chips/sensor_chip"
         },
@@ -4538,10 +4552,10 @@
           "ref": "Magic Quiver",
           "kw": "Marked School, Epic",
           "gate": "Mark Permit",
-          "page": 317,
+          "page": 319,
           "ico": "scope_chip",
           "chapter": 4,
-          "go": 321,
+          "go": 323,
           "id": "scope_chip",
           "large": "gui/chip_shop/chips/scope_chip"
         },
@@ -4553,10 +4567,10 @@
           "ref": "Ninja Throwing Darts",
           "kw": "Mark School, Epic",
           "gate": "Mark Permit",
-          "page": 319,
+          "page": 321,
           "ico": "hand_fan_big_chip",
           "chapter": 4,
-          "go": 325,
+          "go": 327,
           "id": "hand_fan_big_chip",
           "large": "gui/chip_shop/chips/hand_fan_big_chip"
         },
@@ -4568,10 +4582,10 @@
           "ref": "Standard Sight",
           "kw": "Mark School, Epic",
           "gate": "Mark Permit",
-          "page": 321,
+          "page": 323,
           "ico": "magic_quiver_chip",
           "chapter": 4,
-          "go": 317,
+          "go": 319,
           "id": "magic_quiver_chip",
           "large": "gui/chip_shop/chips/magic_quiver_chip"
         },
@@ -4583,10 +4597,10 @@
           "ref": "Marked",
           "kw": "Mark School, Legendary",
           "gate": "Mark Permit",
-          "page": 323,
+          "page": 325,
           "ico": "eagle_scope_chip",
           "chapter": 4,
-          "go": 413,
+          "go": 415,
           "id": "eagle_scope_chip",
           "large": "gui/chip_shop/chips/eagle_scope_chip"
         },
@@ -4598,10 +4612,10 @@
           "ref": "Marked",
           "kw": "Mark School, Legendary",
           "gate": "Mark Permit",
-          "page": 325,
+          "page": 327,
           "ico": "ninja_star_chip",
           "chapter": 4,
-          "go": 413,
+          "go": 415,
           "id": "ninja_star_chip",
           "large": "gui/chip_shop/chips/ninja_star_chip"
         },
@@ -4613,10 +4627,10 @@
           "ref": "Assault Challenge",
           "kw": "Charge School, Rare",
           "gate": "Charge Permit",
-          "page": 327,
+          "page": 329,
           "ico": "warp_engine_chip",
           "chapter": 4,
-          "go": 195,
+          "go": 197,
           "id": "warp_engine_chip",
           "large": "gui/chip_shop/chips/warp_engine_chip"
         },
@@ -4628,10 +4642,10 @@
           "ref": "Charge",
           "kw": "Charge School, Rare",
           "gate": "Charge Permit",
-          "page": 329,
+          "page": 331,
           "ico": "energy_recycler_chip",
           "chapter": 4,
-          "go": 415,
+          "go": 417,
           "id": "energy_recycler_chip",
           "large": "gui/chip_shop/chips/energy_recycler_chip"
         },
@@ -4643,10 +4657,10 @@
           "ref": "Charge",
           "kw": "Charge School, Rare",
           "gate": "Charge Permit",
-          "page": 331,
+          "page": 333,
           "ico": "electric_sword_chip",
           "chapter": 4,
-          "go": 415,
+          "go": 417,
           "id": "electric_sword_chip",
           "large": "gui/chip_shop/chips/electric_sword_chip"
         },
@@ -4658,10 +4672,10 @@
           "ref": "Charge",
           "kw": "Charge School, Epic",
           "gate": "Charge Permit",
-          "page": 333,
+          "page": 335,
           "ico": "infinite_grid_chip",
           "chapter": 4,
-          "go": 415,
+          "go": 417,
           "id": "infinite_grid_chip",
           "large": "gui/chip_shop/chips/infinite_grid_chip"
         },
@@ -4673,10 +4687,10 @@
           "ref": "Perpetual Motion Machine",
           "kw": "Charge School, Epic",
           "gate": "Charge Permit",
-          "page": 335,
+          "page": 337,
           "ico": "advanced_peripherals_chip",
           "chapter": 4,
-          "go": 343,
+          "go": 345,
           "id": "advanced_peripherals_chip",
           "large": "gui/chip_shop/chips/advanced_peripherals_chip"
         },
@@ -4688,10 +4702,10 @@
           "ref": "When Active Skills Cool Down",
           "kw": "Charge School, Epic",
           "gate": "Charge Permit",
-          "page": 337,
+          "page": 339,
           "ico": "current_core_chip",
           "chapter": 4,
-          "go": 887,
+          "go": 895,
           "id": "current_core_chip",
           "large": "gui/chip_shop/chips/current_core_chip"
         },
@@ -4703,10 +4717,10 @@
           "ref": "Railgun",
           "kw": "Charge School, Epic",
           "gate": "Charge Permit",
-          "page": 339,
+          "page": 341,
           "ico": "electric_glove_chip",
           "chapter": 4,
-          "go": 345,
+          "go": 347,
           "id": "electric_glove_chip",
           "large": "gui/chip_shop/chips/electric_glove_chip"
         },
@@ -4718,7 +4732,7 @@
           "ref": "Ender Dice",
           "kw": "Charge School, Epic",
           "gate": "Charge Permit",
-          "page": 341,
+          "page": 343,
           "ico": "airbag_chip",
           "chapter": 4,
           "go": 33,
@@ -4733,10 +4747,10 @@
           "ref": "Charge",
           "kw": "Charge School, Legendary",
           "gate": "Charge Permit",
-          "page": 343,
+          "page": 345,
           "ico": "perpetual_motion_chip",
           "chapter": 4,
-          "go": 415,
+          "go": 417,
           "id": "perpetual_motion_chip",
           "large": "gui/chip_shop/chips/perpetual_motion_chip"
         },
@@ -4748,10 +4762,10 @@
           "ref": "Shock Gloves",
           "kw": "Charge School, Legendary",
           "gate": "Charge Permit",
-          "page": 345,
+          "page": 347,
           "ico": "railgun_chip",
           "chapter": 4,
-          "go": 339,
+          "go": 341,
           "id": "railgun_chip",
           "large": "gui/chip_shop/chips/railgun_chip"
         },
@@ -4763,10 +4777,10 @@
           "ref": "Electric Core",
           "kw": "Charge School, Legendary, Empower",
           "gate": "Charge Permit",
-          "page": 347,
+          "page": 349,
           "ico": "primordial_core_chip",
           "chapter": 4,
-          "go": 337,
+          "go": 339,
           "id": "primordial_core_chip",
           "large": "gui/chip_shop/chips/primordial_core_chip"
         },
@@ -4778,10 +4792,10 @@
           "ref": "Revenge Halberd",
           "kw": "Advanced, Rare, Blue Curse",
           "gate": "Advanced Permit",
-          "page": 349,
+          "page": 351,
           "ico": "cursed_sword_chip",
           "chapter": 4,
-          "go": 355,
+          "go": 357,
           "id": "cursed_sword_chip",
           "large": "gui/chip_shop/chips/cursed_sword_chip"
         },
@@ -4793,10 +4807,10 @@
           "ref": "Self-Damage & Reduction",
           "kw": "Advanced, Rare",
           "gate": "Advanced Permit",
-          "page": 351,
+          "page": 353,
           "ico": "surging_tide_charm_chip",
           "chapter": 4,
-          "go": 399,
+          "go": 401,
           "id": "surging_tide_charm_chip",
           "large": "gui/chip_shop/chips/surging_tide_charm_chip"
         },
@@ -4808,10 +4822,10 @@
           "ref": "Broken & Precision",
           "kw": "Advanced, Rare",
           "gate": "Advanced Permit",
-          "page": 353,
+          "page": 355,
           "ico": "psychedelic_seafood_soup_chip",
           "chapter": 4,
-          "go": 419,
+          "go": 421,
           "id": "psychedelic_seafood_soup_chip",
           "large": "gui/chip_shop/chips/psychedelic_seafood_soup_chip"
         },
@@ -4823,10 +4837,10 @@
           "ref": "Cursed Sword",
           "kw": "Advanced, Epic",
           "gate": "Advanced Permit",
-          "page": 355,
+          "page": 357,
           "ico": "revenge_halberd_chip",
           "chapter": 4,
-          "go": 349,
+          "go": 351,
           "id": "revenge_halberd_chip",
           "large": "gui/chip_shop/chips/revenge_halberd_chip"
         },
@@ -4838,10 +4852,10 @@
           "ref": "Holy Sword Guard",
           "kw": "Advanced, Epic, Holy Sword Guard",
           "gate": "Advanced Permit",
-          "page": 357,
+          "page": 359,
           "ico": "sword_in_stone_epic_chip",
           "chapter": 4,
-          "go": 429,
+          "go": 431,
           "id": "sword_in_stone_epic_chip",
           "large": "gui/chip_shop/chips/sword_in_stone_epic_chip"
         },
@@ -4853,10 +4867,10 @@
           "ref": "Range & Distance",
           "kw": "Advanced, Epic",
           "gate": "Advanced Permit",
-          "page": 359,
+          "page": 361,
           "ico": "ancient_staff_chip",
           "chapter": 4,
-          "go": 401,
+          "go": 403,
           "id": "ancient_staff_chip",
           "large": "gui/chip_shop/chips/ancient_staff_chip"
         },
@@ -4868,10 +4882,10 @@
           "ref": "Counterattack",
           "kw": "Advanced, Epic",
           "gate": "Advanced Permit",
-          "page": 361,
+          "page": 363,
           "ico": "sword_shield_pendant_chip",
           "chapter": 4,
-          "go": 391,
+          "go": 393,
           "id": "sword_shield_pendant_chip",
           "large": "gui/chip_shop/chips/sword_shield_pendant_chip"
         },
@@ -4883,10 +4897,10 @@
           "ref": "Attack & Defense Order",
           "kw": "Advanced, Legendary",
           "gate": "Advanced Permit",
-          "page": 363,
+          "page": 365,
           "ico": "piercing_gun_chip",
           "chapter": 4,
-          "go": 379,
+          "go": 381,
           "id": "piercing_gun_chip",
           "large": "gui/chip_shop/chips/piercing_gun_chip"
         },
@@ -4898,10 +4912,10 @@
           "ref": "Dice God's Blessing",
           "kw": "Advanced, Legendary",
           "gate": "Advanced Permit",
-          "page": 365,
+          "page": 367,
           "ico": "sword_in_stone_legendary_chip",
           "chapter": 4,
-          "go": 377,
+          "go": 379,
           "id": "sword_in_stone_legendary_chip",
           "large": "gui/chip_shop/chips/sword_in_stone_legendary_chip"
         },
@@ -4913,10 +4927,10 @@
           "ref": "Dice God's Blessing",
           "kw": "Advanced, Legendary, Super Energy",
           "gate": "Advanced Permit",
-          "page": 367,
+          "page": 369,
           "ico": "perfect_branch_chip",
           "chapter": 4,
-          "go": 377,
+          "go": 379,
           "id": "perfect_branch_chip",
           "large": "gui/chip_shop/chips/perfect_branch_chip"
         },
@@ -4928,10 +4942,10 @@
           "ref": "Counterattack",
           "kw": "Advanced, Legendary",
           "gate": "Advanced Permit",
-          "page": 369,
+          "page": 371,
           "ico": "fine_sword_shield_chip",
           "chapter": 4,
-          "go": 391,
+          "go": 393,
           "id": "fine_sword_shield_chip",
           "large": "gui/chip_shop/chips/fine_sword_shield_chip"
         },
@@ -4943,16 +4957,16 @@
           "ref": "Chocolate Cake",
           "kw": "Advanced, Legendary",
           "gate": "Advanced Permit",
-          "page": 371,
+          "page": 373,
           "ico": "dessert_flag_chip",
           "chapter": 4,
-          "go": 181,
+          "go": 183,
           "id": "dessert_flag_chip",
           "large": "gui/chip_shop/chips/dessert_flag_chip"
         }
       ],
-      "first": 207,
-      "last": 372,
+      "first": 209,
+      "last": 374,
       "cover": "blank_chip"
     },
     {
@@ -4969,10 +4983,10 @@
           "ref": "Who Rolls the Dice",
           "kw": "",
           "gate": "",
-          "page": 373,
+          "page": 375,
           "ico": "sword",
           "chapter": 5,
-          "go": 375,
+          "go": 377,
           "id": ""
         },
         {
@@ -4983,10 +4997,10 @@
           "ref": "Where Dice Battles Start",
           "kw": "",
           "gate": "",
-          "page": 375,
+          "page": 377,
           "ico": "sword",
           "chapter": 5,
-          "go": 373,
+          "go": 375,
           "id": ""
         },
         {
@@ -4997,10 +5011,10 @@
           "ref": "Swapping Cards During Blessing",
           "kw": "",
           "gate": "",
-          "page": 377,
+          "page": 379,
           "ico": "mob_effect/dice_blessing",
           "chapter": 5,
-          "go": 131,
+          "go": 133,
           "id": ""
         },
         {
@@ -5011,10 +5025,10 @@
           "ref": "Sample Dice Battle Math",
           "kw": "",
           "gate": "",
-          "page": 379,
+          "page": 381,
           "ico": "sword",
           "chapter": 5,
-          "go": 381,
+          "go": 383,
           "id": ""
         },
         {
@@ -5025,10 +5039,10 @@
           "ref": "Blocking & Damage Reduction",
           "kw": "",
           "gate": "",
-          "page": 381,
+          "page": 383,
           "ico": "sword",
           "chapter": 5,
-          "go": 389,
+          "go": 391,
           "id": ""
         },
         {
@@ -5039,10 +5053,10 @@
           "ref": "Full Power Attack",
           "kw": "",
           "gate": "",
-          "page": 383,
+          "page": 385,
           "ico": "enchant",
           "chapter": 5,
-          "go": 149,
+          "go": 151,
           "id": ""
         },
         {
@@ -5053,7 +5067,7 @@
           "ref": "Padman Sign",
           "kw": "",
           "gate": "",
-          "page": 385,
+          "page": 387,
           "ico": "diamond_dice",
           "chapter": 5,
           "go": 51,
@@ -5067,10 +5081,10 @@
           "ref": "Dodge Counter",
           "kw": "",
           "gate": "",
-          "page": 387,
+          "page": 389,
           "ico": "sword",
           "chapter": 5,
-          "go": 161,
+          "go": 163,
           "id": ""
         },
         {
@@ -5081,10 +5095,10 @@
           "ref": "Mouse Shield & Absorption",
           "kw": "",
           "gate": "",
-          "page": 389,
+          "page": 391,
           "ico": "sword",
           "chapter": 5,
-          "go": 417,
+          "go": 419,
           "id": ""
         },
         {
@@ -5095,10 +5109,10 @@
           "ref": "Counterattack Damage",
           "kw": "",
           "gate": "",
-          "page": 391,
+          "page": 393,
           "ico": "mob_effect/ren_counter",
           "chapter": 5,
-          "go": 393,
+          "go": 395,
           "id": ""
         },
         {
@@ -5109,10 +5123,10 @@
           "ref": "Counterattack",
           "kw": "",
           "gate": "",
-          "page": 393,
+          "page": 395,
           "ico": "mob_effect/ren_counter",
           "chapter": 5,
-          "go": 391,
+          "go": 393,
           "id": ""
         },
         {
@@ -5123,10 +5137,10 @@
           "ref": "Magic & Skill Damage",
           "kw": "",
           "gate": "",
-          "page": 395,
+          "page": 397,
           "ico": "sword",
           "chapter": 5,
-          "go": 397,
+          "go": 399,
           "id": ""
         },
         {
@@ -5137,10 +5151,10 @@
           "ref": "Self-Damage & Reduction",
           "kw": "",
           "gate": "",
-          "page": 397,
+          "page": 399,
           "ico": "sword",
           "chapter": 5,
-          "go": 399,
+          "go": 401,
           "id": ""
         },
         {
@@ -5151,10 +5165,10 @@
           "ref": "Talisman Card - Misfortune",
           "kw": "",
           "gate": "",
-          "page": 399,
+          "page": 401,
           "ico": "sword",
           "chapter": 5,
-          "go": 205,
+          "go": 207,
           "id": ""
         },
         {
@@ -5165,10 +5179,10 @@
           "ref": "Choosing Targets",
           "kw": "",
           "gate": "",
-          "page": 401,
+          "page": 403,
           "ico": "sword",
           "chapter": 5,
-          "go": 499,
+          "go": 501,
           "id": ""
         },
         {
@@ -5179,15 +5193,15 @@
           "ref": "Luka Sign",
           "kw": "",
           "gate": "",
-          "page": 403,
+          "page": 405,
           "ico": "luka_sign",
           "chapter": 5,
           "go": 73,
           "id": ""
         }
       ],
-      "first": 373,
-      "last": 404,
+      "first": 375,
+      "last": 406,
       "cover": "sword"
     },
     {
@@ -5204,10 +5218,10 @@
           "ref": "Counterattack",
           "kw": "",
           "gate": "",
-          "page": 405,
+          "page": 407,
           "ico": "mob_effect/healing",
           "chapter": 6,
-          "go": 391,
+          "go": 393,
           "id": ""
         },
         {
@@ -5218,10 +5232,10 @@
           "ref": "Check Chip Slots First",
           "kw": "",
           "gate": "",
-          "page": 407,
+          "page": 409,
           "ico": "mob_effect/charge",
           "chapter": 6,
-          "go": 207,
+          "go": 209,
           "id": ""
         },
         {
@@ -5232,7 +5246,7 @@
           "ref": "Mini Slime",
           "kw": "",
           "gate": "",
-          "page": 409,
+          "page": 411,
           "ico": "mob_effect/healing",
           "chapter": 6,
           "go": 127,
@@ -5246,10 +5260,10 @@
           "ref": "Starlight Exchange",
           "kw": "Starlight school",
           "gate": "",
-          "page": 411,
+          "page": 413,
           "ico": "starlight",
           "chapter": 6,
-          "go": 551,
+          "go": 553,
           "id": ""
         },
         {
@@ -5260,7 +5274,7 @@
           "ref": "Bonnie Sign",
           "kw": "damage mark, Marked school",
           "gate": "",
-          "page": 413,
+          "page": 415,
           "ico": "mob_effect/marked",
           "chapter": 6,
           "go": 93,
@@ -5274,10 +5288,10 @@
           "ref": "Card Plays & Cooldown",
           "kw": "",
           "gate": "",
-          "page": 415,
+          "page": 417,
           "ico": "mob_effect/charge",
           "chapter": 6,
-          "go": 133,
+          "go": 135,
           "id": ""
         },
         {
@@ -5288,7 +5302,7 @@
           "ref": "Ren Sign",
           "kw": "yellow hearts, absorption shield",
           "gate": "",
-          "page": 417,
+          "page": 419,
           "ico": "mob_effect/ren_shield",
           "chapter": 6,
           "go": 55,
@@ -5302,7 +5316,7 @@
           "ref": "Moses Sign",
           "kw": "",
           "gate": "",
-          "page": 419,
+          "page": 421,
           "ico": "mob_effect/moses_broken",
           "chapter": 6,
           "go": 87,
@@ -5316,7 +5330,7 @@
           "ref": "Hiro Sign",
           "kw": "",
           "gate": "",
-          "page": 421,
+          "page": 423,
           "ico": "mob_effect/hiro_stealth",
           "chapter": 6,
           "go": 113,
@@ -5330,7 +5344,7 @@
           "ref": "Pandaman Sign",
           "kw": "",
           "gate": "",
-          "page": 423,
+          "page": 425,
           "ico": "mob_effect/pandaman_taunt",
           "chapter": 6,
           "go": 59,
@@ -5344,7 +5358,7 @@
           "ref": "Megas Sign",
           "kw": "",
           "gate": "",
-          "page": 425,
+          "page": 427,
           "ico": "mob_effect/precision_strike",
           "chapter": 6,
           "go": 77,
@@ -5358,7 +5372,7 @@
           "ref": "Sykes Sign",
           "kw": "",
           "gate": "",
-          "page": 427,
+          "page": 429,
           "ico": "mob_effect/abyss_mark",
           "chapter": 6,
           "go": 97,
@@ -5372,10 +5386,10 @@
           "ref": "Sword in the Stone - Refined",
           "kw": "",
           "gate": "Advanced Permit",
-          "page": 429,
+          "page": 431,
           "ico": "mob_effect/holy_sword_guard",
           "chapter": 6,
-          "go": 357,
+          "go": 359,
           "id": ""
         },
         {
@@ -5386,7 +5400,7 @@
           "ref": "Teru Sign",
           "kw": "",
           "gate": "",
-          "page": 431,
+          "page": 433,
           "ico": "mob_effect/teru_descent",
           "chapter": 6,
           "go": 85,
@@ -5400,7 +5414,7 @@
           "ref": "Zhao Sign",
           "kw": "",
           "gate": "",
-          "page": 433,
+          "page": 435,
           "ico": "mob_effect/zhao_blessing",
           "chapter": 6,
           "go": 79,
@@ -5414,10 +5428,10 @@
           "ref": "Dragon's Roar",
           "kw": "",
           "gate": "",
-          "page": 435,
+          "page": 437,
           "ico": "mob_effect/mamushi_dragon",
           "chapter": 6,
-          "go": 153,
+          "go": 155,
           "id": ""
         },
         {
@@ -5428,7 +5442,7 @@
           "ref": "InkShadow Sign",
           "kw": "Gate Placement Invisibility, Twin Shadows, Start Gate, End Gate",
           "gate": "",
-          "page": 437,
+          "page": 439,
           "ico": "inkshadow_sign",
           "chapter": 6,
           "go": 91,
@@ -5442,7 +5456,7 @@
           "ref": "Rin Sign",
           "kw": "",
           "gate": "",
-          "page": 439,
+          "page": 441,
           "ico": "mob_effect/rin_page_range",
           "chapter": 6,
           "go": 83,
@@ -5456,7 +5470,7 @@
           "ref": "Papara Sign",
           "kw": "",
           "gate": "",
-          "page": 441,
+          "page": 443,
           "ico": "starlight",
           "chapter": 6,
           "go": 53,
@@ -5470,10 +5484,10 @@
           "ref": "Best Friend's Hope & Trust",
           "kw": "",
           "gate": "",
-          "page": 443,
+          "page": 445,
           "ico": "hiro_sign",
           "chapter": 6,
-          "go": 515,
+          "go": 517,
           "id": ""
         },
         {
@@ -5484,10 +5498,10 @@
           "ref": "Token Wallet",
           "kw": "",
           "gate": "",
-          "page": 445,
+          "page": 447,
           "ico": "starlight",
           "chapter": 6,
-          "go": 563,
+          "go": 565,
           "id": ""
         },
         {
@@ -5498,10 +5512,10 @@
           "ref": "King's Power",
           "kw": "",
           "gate": "",
-          "page": 447,
+          "page": 449,
           "ico": "starlight",
           "chapter": 6,
-          "go": 163,
+          "go": 165,
           "id": ""
         },
         {
@@ -5512,10 +5526,10 @@
           "ref": "Card Plays & Cooldown",
           "kw": "",
           "gate": "",
-          "page": 449,
+          "page": 451,
           "ico": "starlight",
           "chapter": 6,
-          "go": 133,
+          "go": 135,
           "id": ""
         },
         {
@@ -5526,15 +5540,15 @@
           "ref": "Perfect Branch",
           "kw": "",
           "gate": "Advanced Permit",
-          "page": 451,
+          "page": 453,
           "ico": "starlight",
           "chapter": 6,
-          "go": 367,
+          "go": 369,
           "id": ""
         }
       ],
-      "first": 405,
-      "last": 452,
+      "first": 407,
+      "last": 454,
       "cover": "starlight"
     },
     {
@@ -5551,10 +5565,10 @@
           "ref": "Undercover Investigation",
           "kw": "",
           "gate": "",
-          "page": 453,
+          "page": 455,
           "ico": "event_ticket",
           "chapter": 7,
-          "go": 487,
+          "go": 489,
           "id": ""
         },
         {
@@ -5565,10 +5579,10 @@
           "ref": "Lottery Box",
           "kw": "",
           "gate": "",
-          "page": 455,
+          "page": 457,
           "ico": "event_ticket",
           "chapter": 7,
-          "go": 457,
+          "go": 459,
           "id": "event_ticket"
         },
         {
@@ -5579,10 +5593,10 @@
           "ref": "Blank Chip",
           "kw": "",
           "gate": "",
-          "page": 457,
+          "page": 459,
           "ico": "event_drawer",
           "chapter": 7,
-          "go": 645,
+          "go": 647,
           "id": "event_drawer",
           "grid": [
             [
@@ -5631,10 +5645,10 @@
           "ref": "Attack & Defense Order",
           "kw": "All Players",
           "gate": "",
-          "page": 459,
+          "page": 461,
           "ico": "gui/event/red_heat_warning",
           "chapter": 7,
-          "go": 379,
+          "go": 381,
           "id": "red_heat_warning"
         },
         {
@@ -5645,7 +5659,7 @@
           "ref": "Jasmine Sign",
           "kw": "All Players",
           "gate": "",
-          "page": 461,
+          "page": 463,
           "ico": "gui/event/swift_stride",
           "chapter": 7,
           "go": 71,
@@ -5659,10 +5673,10 @@
           "ref": "Range & Distance",
           "kw": "All players and hostile mobs near affected players",
           "gate": "",
-          "page": 463,
+          "page": 465,
           "ico": "gui/event/storm_approaching",
           "chapter": 7,
-          "go": 401,
+          "go": 403,
           "id": "storm_approaching"
         },
         {
@@ -5673,10 +5687,10 @@
           "ref": "Blocking & Damage Reduction",
           "kw": "Lowest- and highest-HP affected players",
           "gate": "",
-          "page": 465,
+          "page": 467,
           "ico": "gui/event/learn_from_others",
           "chapter": 7,
-          "go": 389,
+          "go": 391,
           "id": "learn_from_others"
         },
         {
@@ -5687,10 +5701,10 @@
           "ref": "Card Shop",
           "kw": "All Players",
           "gate": "",
-          "page": 467,
+          "page": 469,
           "ico": "gui/event/shop_bonanza",
           "chapter": 7,
-          "go": 545,
+          "go": 547,
           "id": "shop_bonanza"
         },
         {
@@ -5701,10 +5715,10 @@
           "ref": "Equipping Combat Cards",
           "kw": "All Players",
           "gate": "",
-          "page": 469,
+          "page": 471,
           "ico": "gui/event/hand_erasure",
           "chapter": 7,
-          "go": 129,
+          "go": 131,
           "id": "hand_erasure"
         },
         {
@@ -5715,10 +5729,10 @@
           "ref": "Damage Categories",
           "kw": "All Players",
           "gate": "",
-          "page": 471,
+          "page": 473,
           "ico": "gui/event/world_collapse",
           "chapter": 7,
-          "go": 395,
+          "go": 397,
           "id": "world_collapse"
         },
         {
@@ -5729,7 +5743,7 @@
           "ref": "Ema Sign",
           "kw": "All Players",
           "gate": "",
-          "page": 473,
+          "page": 475,
           "ico": "gui/event/gift_from_sky",
           "chapter": 7,
           "go": 115,
@@ -5743,10 +5757,10 @@
           "ref": "Healing",
           "kw": "All Players",
           "gate": "",
-          "page": 475,
+          "page": 477,
           "ico": "gui/event/angel_descent",
           "chapter": 7,
-          "go": 409,
+          "go": 411,
           "id": "angel_descent"
         },
         {
@@ -5757,10 +5771,10 @@
           "ref": "Fight Fire with Fire",
           "kw": "All Players",
           "gate": "",
-          "page": 477,
+          "page": 479,
           "ico": "gui/event/problem_delivery",
           "chapter": 7,
-          "go": 201,
+          "go": 203,
           "id": "problem_delivery"
         },
         {
@@ -5771,10 +5785,10 @@
           "ref": "Who's in Your Party",
           "kw": "All Players",
           "gate": "",
-          "page": 479,
+          "page": 481,
           "ico": "gui/event/crowded_passage",
           "chapter": 7,
-          "go": 493,
+          "go": 495,
           "id": "crowded_passage"
         },
         {
@@ -5785,10 +5799,10 @@
           "ref": "ATK UP (G)",
           "kw": "All Players",
           "gate": "",
-          "page": 481,
+          "page": 483,
           "ico": "gui/event/battle_frenzy",
           "chapter": 7,
-          "go": 141,
+          "go": 143,
           "id": "battle_frenzy"
         },
         {
@@ -5799,10 +5813,10 @@
           "ref": "Transfers and Money Bomb",
           "kw": "Triggerer gets the bomb; blast hits holder and players/mobs within 4 blocks",
           "gate": "",
-          "page": 483,
+          "page": 485,
           "ico": "gui/event/money_bomb",
           "chapter": 7,
-          "go": 553,
+          "go": 555,
           "id": "money_bomb"
         },
         {
@@ -5813,10 +5827,10 @@
           "ref": "Chip Vouchers",
           "kw": "All Players",
           "gate": "",
-          "page": 485,
+          "page": 487,
           "ico": "gui/event/chip_clearance",
           "chapter": 7,
-          "go": 561,
+          "go": 563,
           "id": "chip_clearance"
         },
         {
@@ -5827,10 +5841,10 @@
           "ref": "Investigation Stages & Rewards",
           "kw": "Applier and triggerer teams",
           "gate": "",
-          "page": 487,
+          "page": 489,
           "ico": "gui/event/investigation_stage",
           "chapter": 7,
-          "go": 489,
+          "go": 491,
           "id": "investigation_stage"
         },
         {
@@ -5841,7 +5855,7 @@
           "ref": "Bonnie Sign",
           "kw": "Concealment",
           "gate": "",
-          "page": 489,
+          "page": 491,
           "ico": "mob_effect/undercover_investigation",
           "chapter": 7,
           "go": 93,
@@ -5873,15 +5887,15 @@
           "ref": "Fanny Sign",
           "kw": "",
           "gate": "",
-          "page": 491,
+          "page": 493,
           "ico": "event_ticket",
           "chapter": 7,
           "go": 45,
           "id": ""
         }
       ],
-      "first": 453,
-      "last": 492,
+      "first": 455,
+      "last": 494,
       "cover": "event_ticket"
     },
     {
@@ -5898,10 +5912,10 @@
           "ref": "Inviting Friends from Other Teams",
           "kw": "",
           "gate": "",
-          "page": 493,
+          "page": 495,
           "ico": "book/team",
           "chapter": 8,
-          "go": 495,
+          "go": 497,
           "id": ""
         },
         {
@@ -5912,10 +5926,10 @@
           "ref": "Who's in Your Party",
           "kw": "",
           "gate": "",
-          "page": 495,
+          "page": 497,
           "ico": "book/team",
           "chapter": 8,
-          "go": 493,
+          "go": 495,
           "id": ""
         },
         {
@@ -5926,10 +5940,10 @@
           "ref": "Choosing Targets",
           "kw": "",
           "gate": "",
-          "page": 497,
+          "page": 499,
           "ico": "book/team",
           "chapter": 8,
-          "go": 499,
+          "go": 501,
           "id": ""
         },
         {
@@ -5940,10 +5954,10 @@
           "ref": "Range & Distance",
           "kw": "",
           "gate": "",
-          "page": 499,
+          "page": 501,
           "ico": "book/team",
           "chapter": 8,
-          "go": 401,
+          "go": 403,
           "id": ""
         },
         {
@@ -5954,7 +5968,7 @@
           "ref": "After Unequipping a Sign",
           "kw": "",
           "gate": "",
-          "page": 501,
+          "page": 503,
           "ico": "book/team",
           "chapter": 8,
           "go": 39,
@@ -5968,7 +5982,7 @@
           "ref": "Zhao Sign",
           "kw": "",
           "gate": "",
-          "page": 503,
+          "page": 505,
           "ico": "fen_sign",
           "chapter": 8,
           "go": 79,
@@ -5982,7 +5996,7 @@
           "ref": "Amakawa Souri Sign",
           "kw": "Gourd Drink, Immortal Brew",
           "gate": "",
-          "page": 505,
+          "page": 507,
           "ico": "mamushi_sign",
           "chapter": 8,
           "go": 99,
@@ -5996,7 +6010,7 @@
           "ref": "Ame Sign",
           "kw": "",
           "gate": "",
-          "page": 507,
+          "page": 509,
           "ico": "ame_sign",
           "chapter": 8,
           "go": 103,
@@ -6010,7 +6024,7 @@
           "ref": "Jill Sign",
           "kw": "",
           "gate": "",
-          "page": 509,
+          "page": 511,
           "ico": "jill_sign",
           "chapter": 8,
           "go": 105,
@@ -6024,7 +6038,7 @@
           "ref": "Dorothy Sign",
           "kw": "Bartender, Dorothy, Jill, Warmth, Mix",
           "gate": "",
-          "page": 511,
+          "page": 513,
           "ico": "jill_sign",
           "chapter": 8,
           "go": 107,
@@ -6038,7 +6052,7 @@
           "ref": "Hanna Sign",
           "kw": "",
           "gate": "",
-          "page": 513,
+          "page": 515,
           "ico": "hanna_sign",
           "chapter": 8,
           "go": 109,
@@ -6052,7 +6066,7 @@
           "ref": "Ema Sign",
           "kw": "",
           "gate": "",
-          "page": 515,
+          "page": 517,
           "ico": "ema_sign",
           "chapter": 8,
           "go": 115,
@@ -6066,10 +6080,10 @@
           "ref": "What you have, I have.",
           "kw": "",
           "gate": "",
-          "page": 517,
+          "page": 519,
           "ico": "ema_sign",
           "chapter": 8,
-          "go": 189,
+          "go": 191,
           "id": ""
         },
         {
@@ -6080,7 +6094,7 @@
           "ref": "Big Fat Fish Sign",
           "kw": "Outsourcing, Paid Lunch",
           "gate": "",
-          "page": 519,
+          "page": 521,
           "ico": "deepseek_sign",
           "chapter": 8,
           "go": 117,
@@ -6094,10 +6108,10 @@
           "ref": "Big Fat Fish's Contract Ledger",
           "kw": "Token, Who's the Strongest Maid",
           "gate": "",
-          "page": 521,
+          "page": 523,
           "ico": "deepseek_sign",
           "chapter": 8,
-          "go": 519,
+          "go": 521,
           "id": ""
         },
         {
@@ -6108,10 +6122,10 @@
           "ref": "Whose Share Pays for Enhancements?",
           "kw": "Token, Outsourcing, Paid Lunch",
           "gate": "",
-          "page": 523,
+          "page": 525,
           "ico": "deepseek_sign",
           "chapter": 8,
-          "go": 569,
+          "go": 571,
           "id": ""
         },
         {
@@ -6122,7 +6136,7 @@
           "ref": "Miss Claude Sign",
           "kw": "Access Control, Appeal, Ban, Special Permit, Restricted",
           "gate": "",
-          "page": 525,
+          "page": 527,
           "ico": "claude_sign",
           "chapter": 8,
           "go": 119,
@@ -6136,10 +6150,10 @@
           "ref": "Miss Claude's Permissions",
           "kw": "Token, Special Treatment",
           "gate": "",
-          "page": 527,
+          "page": 529,
           "ico": "claude_sign",
           "chapter": 8,
-          "go": 525,
+          "go": 527,
           "id": ""
         },
         {
@@ -6150,10 +6164,10 @@
           "ref": "Whose Share Pays for Enhancements?",
           "kw": "Token, Access Control, Appeal",
           "gate": "",
-          "page": 529,
+          "page": 531,
           "ico": "claude_sign",
           "chapter": 8,
-          "go": 569,
+          "go": 571,
           "id": ""
         },
         {
@@ -6164,7 +6178,7 @@
           "ref": "Dragon Girl Sign",
           "kw": "Generative Breath, In-Context Learning",
           "gate": "",
-          "page": 531,
+          "page": 533,
           "ico": "gpt_sign",
           "chapter": 8,
           "go": 121,
@@ -6178,10 +6192,10 @@
           "ref": "Dragon Girl's Dragon Scales",
           "kw": "Token, Cross-Session Memory",
           "gate": "",
-          "page": 533,
+          "page": 535,
           "ico": "gpt_sign",
           "chapter": 8,
-          "go": 531,
+          "go": 533,
           "id": ""
         },
         {
@@ -6192,10 +6206,10 @@
           "ref": "Whose Share Pays for Enhancements?",
           "kw": "Token, Generative Breath, In-Context Learning",
           "gate": "",
-          "page": 535,
+          "page": 537,
           "ico": "gpt_sign",
           "chapter": 8,
-          "go": 569,
+          "go": 571,
           "id": ""
         },
         {
@@ -6206,7 +6220,7 @@
           "ref": "Hachimi Sign",
           "kw": "Twin Stars, Perfect Sync",
           "gate": "",
-          "page": 537,
+          "page": 539,
           "ico": "gemini_sign",
           "chapter": 8,
           "go": 123,
@@ -6220,10 +6234,10 @@
           "ref": "Hachimi's Star Shadow",
           "kw": "Token, Stellar Relay",
           "gate": "",
-          "page": 539,
+          "page": 541,
           "ico": "gemini_sign",
           "chapter": 8,
-          "go": 537,
+          "go": 539,
           "id": ""
         },
         {
@@ -6234,15 +6248,15 @@
           "ref": "Whose Share Pays for Enhancements?",
           "kw": "Token, Twin Stars, Perfect Sync",
           "gate": "",
-          "page": 541,
+          "page": 543,
           "ico": "gemini_sign",
           "chapter": 8,
-          "go": 569,
+          "go": 571,
           "id": ""
         }
       ],
-      "first": 493,
-      "last": 542,
+      "first": 495,
+      "last": 544,
       "cover": "book/team"
     },
     {
@@ -6259,10 +6273,10 @@
           "ref": "Star Coin Bag",
           "kw": "currency, withdraw",
           "gate": "",
-          "page": 543,
+          "page": 545,
           "ico": "star_coin",
           "chapter": 9,
-          "go": 641,
+          "go": 643,
           "id": ""
         },
         {
@@ -6273,10 +6287,10 @@
           "ref": "How the Card Shelf Restocks",
           "kw": "card shop",
           "gate": "",
-          "page": 545,
+          "page": 547,
           "ico": "card_shop",
           "chapter": 9,
-          "go": 547,
+          "go": 549,
           "id": "card_shop",
           "grid": [
             [
@@ -6325,10 +6339,10 @@
           "ref": "Charge",
           "kw": "",
           "gate": "",
-          "page": 547,
+          "page": 549,
           "ico": "card_shop",
           "chapter": 9,
-          "go": 147,
+          "go": 149,
           "id": ""
         },
         {
@@ -6339,7 +6353,7 @@
           "ref": "Parunan Sign",
           "kw": "",
           "gate": "",
-          "page": 549,
+          "page": 551,
           "ico": "card_shop",
           "chapter": 9,
           "go": 43,
@@ -6353,10 +6367,10 @@
           "ref": "Starlight",
           "kw": "",
           "gate": "",
-          "page": 551,
+          "page": 553,
           "ico": "starlight",
           "chapter": 9,
-          "go": 411,
+          "go": 413,
           "id": ""
         },
         {
@@ -6367,10 +6381,10 @@
           "ref": "Money Bomb",
           "kw": "",
           "gate": "",
-          "page": 553,
+          "page": 555,
           "ico": "gui/event/money_bomb",
           "chapter": 9,
-          "go": 483,
+          "go": 485,
           "id": ""
         },
         {
@@ -6381,10 +6395,10 @@
           "ref": "Why Isn't It on the Shelf?",
           "kw": "",
           "gate": "",
-          "page": 555,
+          "page": 557,
           "ico": "chip_shop",
           "chapter": 9,
-          "go": 557,
+          "go": 559,
           "id": "chip_shop",
           "grid": [
             [
@@ -6433,10 +6447,10 @@
           "ref": "School Equipment Limit",
           "kw": "",
           "gate": "",
-          "page": 557,
+          "page": 559,
           "ico": "chip_shop",
           "chapter": 9,
-          "go": 407,
+          "go": 409,
           "id": ""
         },
         {
@@ -6447,10 +6461,10 @@
           "ref": "Blank Chip",
           "kw": "",
           "gate": "",
-          "page": 559,
+          "page": 561,
           "ico": "chip_shop",
           "chapter": 9,
-          "go": 645,
+          "go": 647,
           "id": ""
         },
         {
@@ -6461,7 +6475,7 @@
           "ref": "Mimi Sign",
           "kw": "",
           "gate": "",
-          "page": 561,
+          "page": 563,
           "ico": "chip_shop",
           "chapter": 9,
           "go": 41,
@@ -6475,10 +6489,10 @@
           "ref": "Joining and Leaving a Party",
           "kw": "",
           "gate": "",
-          "page": 563,
+          "page": 565,
           "ico": "gui/token",
           "chapter": 9,
-          "go": 567,
+          "go": 569,
           "id": ""
         },
         {
@@ -6489,10 +6503,10 @@
           "ref": "Starlight",
           "kw": "",
           "gate": "",
-          "page": 565,
+          "page": 567,
           "ico": "gui/token",
           "chapter": 9,
-          "go": 411,
+          "go": 413,
           "id": ""
         },
         {
@@ -6503,10 +6517,10 @@
           "ref": "Token Wallet",
           "kw": "",
           "gate": "",
-          "page": 567,
+          "page": 569,
           "ico": "gui/token",
           "chapter": 9,
-          "go": 563,
+          "go": 565,
           "id": ""
         },
         {
@@ -6517,10 +6531,10 @@
           "ref": "Miss Claude's Skill Upgrades",
           "kw": "",
           "gate": "",
-          "page": 569,
+          "page": 571,
           "ico": "gui/token",
           "chapter": 9,
-          "go": 529,
+          "go": 531,
           "id": ""
         },
         {
@@ -6531,15 +6545,15 @@
           "ref": "Transfers and Money Bomb",
           "kw": "",
           "gate": "",
-          "page": 571,
+          "page": 573,
           "ico": "gui/token",
           "chapter": 9,
-          "go": 553,
+          "go": 555,
           "id": ""
         }
       ],
-      "first": 543,
-      "last": 572,
+      "first": 545,
+      "last": 574,
       "cover": "star_coin"
     },
     {
@@ -6556,10 +6570,10 @@
           "ref": "Binding vs. Manual Input",
           "kw": "anvil, bind",
           "gate": "",
-          "page": 573,
+          "page": 575,
           "ico": "astral_anvil",
           "chapter": 10,
-          "go": 575,
+          "go": 577,
           "id": "astral_anvil",
           "shapeless": true,
           "grid": [
@@ -6609,10 +6623,10 @@
           "ref": "Astral Anvil",
           "kw": "",
           "gate": "",
-          "page": 575,
+          "page": 577,
           "ico": "astral_anvil",
           "chapter": 10,
-          "go": 573,
+          "go": 575,
           "id": ""
         },
         {
@@ -6623,10 +6637,10 @@
           "ref": "Dice Star Upgrade Costs",
           "kw": "",
           "gate": "",
-          "page": 577,
+          "page": 579,
           "ico": "astral_anvil",
           "chapter": 10,
-          "go": 579,
+          "go": 581,
           "id": ""
         },
         {
@@ -6637,7 +6651,7 @@
           "ref": "Slots by Tier",
           "kw": "",
           "gate": "",
-          "page": 579,
+          "page": 581,
           "ico": "astral_anvil",
           "chapter": 10,
           "go": 9,
@@ -6651,10 +6665,10 @@
           "ref": "Upgrade Shopping List",
           "kw": "",
           "gate": "",
-          "page": 581,
+          "page": 583,
           "ico": "blank_sign",
           "chapter": 10,
-          "go": 583,
+          "go": 585,
           "id": ""
         },
         {
@@ -6665,43 +6679,43 @@
           "ref": "Chip Refreshes",
           "kw": "",
           "gate": "",
-          "page": 583,
+          "page": 585,
           "ico": "astral_anvil",
           "chapter": 10,
-          "go": 559,
+          "go": 561,
           "id": ""
         },
         {
           "section": "Potential",
           "title": "Awakening",
-          "l": "Place an eligible LV6 sign, 60 Star Coins, and 1 Magic Core into the Astral Anvil (costs 30 XP levels). Currently available signs are Great Detective and Slime. Signs without a potential entry will not show this recipe even at max level.",
+          "l": "Place an eligible LV6 sign, 60 Star Coins, and 1 Magic Core into the Astral Anvil (costs 30 XP levels). Currently available signs are Great Detective, Slime, and Jasmine. Signs without a potential entry will not show this recipe even at max level.",
           "r": "Activation checks both the sign and its wearer. The sign itself must be awakened, and the current wearer must have personally awakened that type of sign.\nOnce you've awakened a Great Detective yourself, you can use a borrowed awakened one. Regular LV6 signs still have no potential.",
           "ref": "Magic Core",
           "kw": "",
           "gate": "",
-          "page": 585,
+          "page": 587,
           "ico": "magic_core",
           "chapter": 10,
-          "go": 653,
+          "go": 655,
           "id": ""
         },
         {
           "section": "Potential",
           "title": "What Max Level Unlocks",
           "l": "During Event Choice, Great Detective can reroll both candidates at once. You get only 1 refresh per cast, and the button disappears after clicking.",
-          "r": "Slime leaves behind a Mini Slime whenever Healing is consumed. Others can pick it up, and it melts over time.\nCheck the Potential section of the Character Signs chapter for full details on both effects.",
+          "r": "Slime leaves behind a Mini Slime whenever Healing is consumed. Others can pick it up, and it melts over time.\nJasmine gains permanent hidden Luck, a halved walking threshold, and Resistance plus Fire Resistance during her active skill.\nCheck the Potential section of the Character Signs chapter for full details on all 3 effects.",
           "ref": "Mini Slime",
           "kw": "",
           "gate": "",
-          "page": 587,
+          "page": 589,
           "ico": "magic_core",
           "chapter": 10,
           "go": 127,
           "id": ""
         }
       ],
-      "first": 573,
-      "last": 588,
+      "first": 575,
+      "last": 590,
       "cover": "astral_anvil"
     },
     {
@@ -6718,10 +6732,10 @@
           "ref": "Permit",
           "kw": "",
           "gate": "",
-          "page": 589,
+          "page": 591,
           "ico": "party_terminal",
           "chapter": 11,
-          "go": 591,
+          "go": 593,
           "id": "party_terminal",
           "grid": [
             [
@@ -6770,10 +6784,10 @@
           "ref": "Where to Find Flash Drives",
           "kw": "unlock, commission, flash drive, school, Advanced",
           "gate": "",
-          "page": 591,
+          "page": 593,
           "ico": "party_terminal",
           "chapter": 11,
-          "go": 659,
+          "go": 661,
           "id": ""
         },
         {
@@ -6784,10 +6798,10 @@
           "ref": "Permit",
           "kw": "",
           "gate": "",
-          "page": 593,
+          "page": 595,
           "ico": "blank_chip",
           "chapter": 11,
-          "go": 591,
+          "go": 593,
           "id": ""
         },
         {
@@ -6798,10 +6812,10 @@
           "ref": "Gold Standard",
           "kw": "Parunan, Starlight",
           "gate": "",
-          "page": 595,
+          "page": 597,
           "ico": "mystery_flash_starlight",
           "chapter": 11,
-          "go": 597,
+          "go": 599,
           "id": "mystery_flash_starlight",
           "actor": "parunan_sign"
         },
@@ -6813,10 +6827,10 @@
           "ref": "Star Coin Dust",
           "kw": "Mystery Flash Drive - Gilded, Parunan, Starlight",
           "gate": "",
-          "page": 597,
+          "page": 599,
           "ico": "parunan_sign",
           "chapter": 11,
-          "go": 661,
+          "go": 663,
           "id": "",
           "actor": "parunan_sign",
           "supply": [
@@ -6846,10 +6860,10 @@
           "ref": "Treasure Hunt",
           "kw": "Mystery Flash Drive - Gilded, Parunan, Starlight",
           "gate": "",
-          "page": 599,
+          "page": 601,
           "ico": "parunan_sign",
           "chapter": 11,
-          "go": 601,
+          "go": 603,
           "id": "",
           "actor": "parunan_sign"
         },
@@ -6861,10 +6875,10 @@
           "ref": "Mystery Flash Drive - Gilded",
           "kw": "Mystery Flash Drive - Gilded, Parunan, Starlight",
           "gate": "",
-          "page": 601,
+          "page": 603,
           "ico": "parunan_sign",
           "chapter": 11,
-          "go": 595,
+          "go": 597,
           "id": "",
           "actor": "parunan_sign"
         },
@@ -6876,10 +6890,10 @@
           "ref": "Cultures",
           "kw": "Lulu, Healing",
           "gate": "",
-          "page": 603,
+          "page": 605,
           "ico": "mystery_flash_healing",
           "chapter": 11,
-          "go": 605,
+          "go": 607,
           "id": "mystery_flash_healing",
           "actor": "lulu_sign"
         },
@@ -6891,10 +6905,10 @@
           "ref": "Regeneration Reagent",
           "kw": "Mystery Flash Drive - Bouncy, Lulu, Healing",
           "gate": "",
-          "page": 605,
+          "page": 607,
           "ico": "lulu_sign",
           "chapter": 11,
-          "go": 663,
+          "go": 665,
           "id": "",
           "actor": "lulu_sign",
           "supply": [
@@ -6924,10 +6938,10 @@
           "ref": "New Life",
           "kw": "Mystery Flash Drive - Bouncy, Lulu, Healing",
           "gate": "",
-          "page": 607,
+          "page": 609,
           "ico": "lulu_sign",
           "chapter": 11,
-          "go": 609,
+          "go": 611,
           "id": "",
           "actor": "lulu_sign"
         },
@@ -6939,10 +6953,10 @@
           "ref": "Mystery Flash Drive - Bouncy",
           "kw": "Mystery Flash Drive - Bouncy, Lulu, Healing",
           "gate": "",
-          "page": 609,
+          "page": 611,
           "ico": "lulu_sign",
           "chapter": 11,
-          "go": 603,
+          "go": 605,
           "id": "",
           "actor": "lulu_sign"
         },
@@ -6954,10 +6968,10 @@
           "ref": "Field Samples",
           "kw": "Bonnie, Mark",
           "gate": "",
-          "page": 611,
+          "page": 613,
           "ico": "mystery_flash_mark",
           "chapter": 11,
-          "go": 613,
+          "go": 615,
           "id": "mystery_flash_mark",
           "actor": "bonnie_sign"
         },
@@ -6969,10 +6983,10 @@
           "ref": "Mark Paint",
           "kw": "Mystery Flash Drive - Flashy, Bonnie, Mark",
           "gate": "",
-          "page": 613,
+          "page": 615,
           "ico": "bonnie_sign",
           "chapter": 11,
-          "go": 665,
+          "go": 667,
           "id": "",
           "actor": "bonnie_sign",
           "supply": [
@@ -7002,10 +7016,10 @@
           "ref": "Pursuit",
           "kw": "Mystery Flash Drive - Flashy, Bonnie, Mark",
           "gate": "",
-          "page": 615,
+          "page": 617,
           "ico": "bonnie_sign",
           "chapter": 11,
-          "go": 617,
+          "go": 619,
           "id": "",
           "actor": "bonnie_sign"
         },
@@ -7017,10 +7031,10 @@
           "ref": "Mystery Flash Drive - Flashy",
           "kw": "Mystery Flash Drive - Flashy, Bonnie, Mark",
           "gate": "",
-          "page": 617,
+          "page": 619,
           "ico": "bonnie_sign",
           "chapter": 11,
-          "go": 611,
+          "go": 613,
           "id": "",
           "actor": "bonnie_sign"
         },
@@ -7032,10 +7046,10 @@
           "ref": "Otherworld Wire",
           "kw": "LingLing, Charge",
           "gate": "",
-          "page": 619,
+          "page": 621,
           "ico": "mystery_flash_charge",
           "chapter": 11,
-          "go": 621,
+          "go": 623,
           "id": "mystery_flash_charge",
           "actor": "lingling_sign"
         },
@@ -7047,10 +7061,10 @@
           "ref": "Conductive Wire",
           "kw": "Mystery Flash Drive - Sparking, LingLing, Charge",
           "gate": "",
-          "page": 621,
+          "page": 623,
           "ico": "lingling_sign",
           "chapter": 11,
-          "go": 667,
+          "go": 669,
           "id": "",
           "actor": "lingling_sign",
           "supply": [
@@ -7084,10 +7098,10 @@
           "ref": "Energy Surge",
           "kw": "Mystery Flash Drive - Sparking, LingLing, Charge",
           "gate": "",
-          "page": 623,
+          "page": 625,
           "ico": "lingling_sign",
           "chapter": 11,
-          "go": 625,
+          "go": 627,
           "id": "",
           "actor": "lingling_sign"
         },
@@ -7099,10 +7113,10 @@
           "ref": "Mystery Flash Drive - Sparking",
           "kw": "Mystery Flash Drive - Sparking, LingLing, Charge",
           "gate": "",
-          "page": 625,
+          "page": 627,
           "ico": "lingling_sign",
           "chapter": 11,
-          "go": 619,
+          "go": 621,
           "id": "",
           "actor": "lingling_sign"
         },
@@ -7114,10 +7128,10 @@
           "ref": "Seed Capital",
           "kw": "A.L., Advanced, flash drive, USB",
           "gate": "",
-          "page": 627,
+          "page": 629,
           "ico": "mystery_flash_advanced",
           "chapter": 11,
-          "go": 629,
+          "go": 631,
           "id": "mystery_flash_advanced",
           "actor": "al_sign"
         },
@@ -7129,10 +7143,10 @@
           "ref": "Star Coin Bag",
           "kw": "Mystery Flash Drive - Neon, A.L., Advanced",
           "gate": "",
-          "page": 629,
+          "page": 631,
           "ico": "al_sign",
           "chapter": 11,
-          "go": 641,
+          "go": 643,
           "id": "",
           "actor": "al_sign",
           "supply": [
@@ -7162,10 +7176,10 @@
           "ref": "Dual Drills",
           "kw": "Mystery Flash Drive - Neon, A.L., Advanced",
           "gate": "",
-          "page": 631,
+          "page": 633,
           "ico": "al_sign",
           "chapter": 11,
-          "go": 633,
+          "go": 635,
           "id": "",
           "actor": "al_sign"
         },
@@ -7177,10 +7191,10 @@
           "ref": "Site Siege",
           "kw": "Mystery Flash Drive - Neon, A.L., Advanced",
           "gate": "",
-          "page": 633,
+          "page": 635,
           "ico": "al_sign",
           "chapter": 11,
-          "go": 635,
+          "go": 637,
           "id": "",
           "actor": "al_sign"
         },
@@ -7192,16 +7206,16 @@
           "ref": "Mystery Flash Drive - Neon",
           "kw": "Mystery Flash Drive - Neon, A.L., Advanced",
           "gate": "",
-          "page": 635,
+          "page": 637,
           "ico": "al_sign",
           "chapter": 11,
-          "go": 627,
+          "go": 629,
           "id": "",
           "actor": "al_sign"
         }
       ],
-      "first": 589,
-      "last": 636,
+      "first": 591,
+      "last": 638,
       "cover": "party_terminal"
     },
     {
@@ -7218,7 +7232,7 @@
           "ref": "Basic Dice",
           "kw": "",
           "gate": "",
-          "page": 637,
+          "page": 639,
           "ico": "dice",
           "chapter": 12,
           "go": 11,
@@ -7232,10 +7246,10 @@
           "ref": "Star Coin Wallet",
           "kw": "",
           "gate": "",
-          "page": 639,
+          "page": 641,
           "ico": "star_coin",
           "chapter": 12,
-          "go": 543,
+          "go": 545,
           "id": "star_coin"
         },
         {
@@ -7246,10 +7260,10 @@
           "ref": "Mystery Flash Drive - Neon",
           "kw": "",
           "gate": "",
-          "page": 641,
+          "page": 643,
           "ico": "star_coin_bag",
           "chapter": 12,
-          "go": 627,
+          "go": 629,
           "id": "star_coin_bag",
           "grid": [
             [
@@ -7298,7 +7312,7 @@
           "ref": "Where to Start with Signs",
           "kw": "",
           "gate": "",
-          "page": 643,
+          "page": 645,
           "ico": "blank_sign",
           "chapter": 12,
           "go": 37,
@@ -7350,10 +7364,10 @@
           "ref": "Chip Refreshes",
           "kw": "",
           "gate": "",
-          "page": 645,
+          "page": 647,
           "ico": "blank_chip",
           "chapter": 12,
-          "go": 559,
+          "go": 561,
           "id": "blank_chip"
         },
         {
@@ -7364,10 +7378,10 @@
           "ref": "Golden Star Plate",
           "kw": "Wither, Warden, Elder Guardian, Ender Dragon, Ghast",
           "gate": "",
-          "page": 647,
+          "page": 649,
           "ico": "star_plate",
           "chapter": 12,
-          "go": 649,
+          "go": 651,
           "id": "star_plate"
         },
         {
@@ -7378,10 +7392,10 @@
           "ref": "Golden Star Plate Chests",
           "kw": "",
           "gate": "",
-          "page": 649,
+          "page": 651,
           "ico": "golden_star_plate",
           "chapter": 12,
-          "go": 657,
+          "go": 659,
           "id": "golden_star_plate"
         },
         {
@@ -7392,10 +7406,10 @@
           "ref": "Golden Star Plate",
           "kw": "",
           "gate": "",
-          "page": 651,
+          "page": 653,
           "ico": "golden_star_plate",
           "chapter": 12,
-          "go": 649,
+          "go": 651,
           "id": ""
         },
         {
@@ -7406,10 +7420,10 @@
           "ref": "Awakening",
           "kw": "",
           "gate": "",
-          "page": 653,
+          "page": 655,
           "ico": "magic_core",
           "chapter": 12,
-          "go": 585,
+          "go": 587,
           "id": "magic_core"
         },
         {
@@ -7420,10 +7434,10 @@
           "ref": "Golden Star Plate Chests",
           "kw": "",
           "gate": "",
-          "page": 655,
+          "page": 657,
           "ico": "golden_star_plate",
           "chapter": 12,
-          "go": 657,
+          "go": 659,
           "id": ""
         },
         {
@@ -7434,10 +7448,10 @@
           "ref": "Golden Star Plate",
           "kw": "",
           "gate": "",
-          "page": 657,
+          "page": 659,
           "ico": "golden_star_plate",
           "chapter": 12,
-          "go": 649,
+          "go": 651,
           "id": ""
         },
         {
@@ -7448,10 +7462,10 @@
           "ref": "Party Community Terminal",
           "kw": "",
           "gate": "",
-          "page": 659,
+          "page": 661,
           "ico": "mystery_flash_starlight",
           "chapter": 12,
-          "go": 589,
+          "go": 591,
           "id": ""
         },
         {
@@ -7462,10 +7476,10 @@
           "ref": "Mystery Flash Drive - Gilded",
           "kw": "",
           "gate": "",
-          "page": 661,
+          "page": 663,
           "ico": "star_coin_dust",
           "chapter": 12,
-          "go": 595,
+          "go": 597,
           "id": "star_coin_dust",
           "shapeless": true,
           "grid": [
@@ -7515,10 +7529,10 @@
           "ref": "Mystery Flash Drive - Bouncy",
           "kw": "",
           "gate": "",
-          "page": 663,
+          "page": 665,
           "ico": "regeneration_reagent",
           "chapter": 12,
-          "go": 603,
+          "go": 605,
           "id": "regeneration_reagent",
           "shapeless": true,
           "grid": [
@@ -7568,10 +7582,10 @@
           "ref": "Mystery Flash Drive - Flashy",
           "kw": "",
           "gate": "",
-          "page": 665,
+          "page": 667,
           "ico": "mark_paint",
           "chapter": 12,
-          "go": 611,
+          "go": 613,
           "id": "mark_paint",
           "grid": [
             [
@@ -7620,10 +7634,10 @@
           "ref": "Mystery Flash Drive - Sparking",
           "kw": "",
           "gate": "",
-          "page": 667,
+          "page": 669,
           "ico": "conductive_wire",
           "chapter": 12,
-          "go": 619,
+          "go": 621,
           "id": "conductive_wire",
           "grid": [
             [
@@ -7665,8 +7679,8 @@
           ]
         }
       ],
-      "first": 637,
-      "last": 668,
+      "first": 639,
+      "last": 670,
       "cover": "golden_star_plate"
     },
     {
@@ -7679,11 +7693,11 @@
           "section": "Basics",
           "title": "Take Your Seat",
           "l": "Tree: Basics\n\nEquip any dice into the dice accessory slot.",
-          "r": "Tree root\nUnlocks: Roll Out!\nUnlocks: First Deal\nUnlocks: Enter the Protagonist\nUnlocks: First Chip\nUnlocks: Add a Star\nUnlocks: Got a Party?",
+          "r": "Tree root\nUnlocks: Roll Out!\nUnlocks: First Deal\nUnlocks: Enter the Protagonist\nUnlocks: First Chip\nUnlocks: Add a Star\nUnlocks: Got a Party?\nUnlocks: First Clearance",
           "ref": "How to Read a Die",
           "kw": "advancement, Basics, Basic Dice",
           "gate": "",
-          "page": 669,
+          "page": 671,
           "ico": "dice",
           "chapter": 13,
           "go": 7,
@@ -7697,10 +7711,10 @@
           "ref": "Where Dice Battles Start",
           "kw": "advancement, Basics, Golden Dice",
           "gate": "",
-          "page": 671,
+          "page": 673,
           "ico": "golden_dice",
           "chapter": 13,
-          "go": 373,
+          "go": 375,
           "id": "n02"
         },
         {
@@ -7711,10 +7725,10 @@
           "ref": "Card Shop",
           "kw": "advancement, Basics, Star Coin",
           "gate": "",
-          "page": 673,
+          "page": 675,
           "ico": "star_coin",
           "chapter": 13,
-          "go": 545,
+          "go": 547,
           "id": "n03"
         },
         {
@@ -7725,10 +7739,10 @@
           "ref": "Swapping Cards During Blessing",
           "kw": "advancement, Basics, ATK UP (L)",
           "gate": "",
-          "page": 675,
+          "page": 677,
           "ico": "attack_card_large",
           "chapter": 13,
-          "go": 131,
+          "go": 133,
           "id": "n04"
         },
         {
@@ -7739,10 +7753,10 @@
           "ref": "DEF UP (M)",
           "kw": "advancement, Basics, DEF UP (L)",
           "gate": "",
-          "page": 677,
+          "page": 679,
           "ico": "defense_card_large",
           "chapter": 13,
-          "go": 155,
+          "go": 157,
           "id": "n05"
         },
         {
@@ -7753,10 +7767,10 @@
           "ref": "Where Dice Battles Start",
           "kw": "advancement, Basics, Diamond Dice",
           "gate": "",
-          "page": 679,
+          "page": 681,
           "ico": "diamond_dice",
           "chapter": 13,
-          "go": 373,
+          "go": 375,
           "id": "n06"
         },
         {
@@ -7767,10 +7781,10 @@
           "ref": "Card Plays & Cooldown",
           "kw": "advancement, Basics, Donut",
           "gate": "",
-          "page": 681,
+          "page": 683,
           "ico": "effect_card_donut",
           "chapter": 13,
-          "go": 133,
+          "go": 135,
           "id": "n07"
         },
         {
@@ -7781,10 +7795,10 @@
           "ref": "When Active Skills Cool Down",
           "kw": "advancement, Basics, Blank Sign",
           "gate": "",
-          "page": 683,
+          "page": 685,
           "ico": "blank_sign",
           "chapter": 13,
-          "go": 887,
+          "go": 895,
           "id": "n08"
         },
         {
@@ -7795,10 +7809,10 @@
           "ref": "Check Chip Slots First",
           "kw": "advancement, Basics, Flashlight - Bright",
           "gate": "",
-          "page": 685,
+          "page": 687,
           "ico": "flashlight_chip",
           "chapter": 13,
-          "go": 207,
+          "go": 209,
           "id": "n09"
         },
         {
@@ -7809,10 +7823,10 @@
           "ref": "Permit",
           "kw": "advancement, Research, Mystery Flash Drive - Gilded",
           "gate": "",
-          "page": 687,
+          "page": 689,
           "ico": "mystery_flash_starlight",
           "chapter": 13,
-          "go": 591,
+          "go": 593,
           "id": "n10"
         },
         {
@@ -7823,10 +7837,10 @@
           "ref": "Starlight Exchange",
           "kw": "advancement, Basics, Star Coin",
           "gate": "",
-          "page": 689,
+          "page": 691,
           "ico": "star_coin",
           "chapter": 13,
-          "go": 551,
+          "go": 553,
           "id": "n11"
         },
         {
@@ -7837,10 +7851,10 @@
           "ref": "Dice Star Upgrade Costs",
           "kw": "advancement, Basics, Star Plate",
           "gate": "",
-          "page": 691,
+          "page": 693,
           "ico": "star_plate",
           "chapter": 13,
-          "go": 579,
+          "go": 581,
           "id": "n12"
         },
         {
@@ -7851,10 +7865,10 @@
           "ref": "Star & Tier Upgrades",
           "kw": "advancement, Basics, Golden Dice",
           "gate": "",
-          "page": 693,
+          "page": 695,
           "ico": "golden_dice",
           "chapter": 13,
-          "go": 577,
+          "go": 579,
           "id": "n13"
         },
         {
@@ -7865,10 +7879,10 @@
           "ref": "Sign Leveling",
           "kw": "advancement, Basics, Golden Star Plate",
           "gate": "",
-          "page": 695,
+          "page": 697,
           "ico": "golden_star_plate",
           "chapter": 13,
-          "go": 581,
+          "go": 583,
           "id": "n14"
         },
         {
@@ -7879,10 +7893,10 @@
           "ref": "Sign Leveling",
           "kw": "advancement, Research, Amethyst Dice",
           "gate": "",
-          "page": 697,
+          "page": 699,
           "ico": "amethyst_dice",
           "chapter": 13,
-          "go": 581,
+          "go": 583,
           "id": "n15"
         },
         {
@@ -7893,10 +7907,10 @@
           "ref": "Strange Question Mark",
           "kw": "advancement, Basics, Strange Question Mark",
           "gate": "",
-          "page": 699,
+          "page": 701,
           "ico": "event_ticket",
           "chapter": 13,
-          "go": 455,
+          "go": 457,
           "id": "n16"
         },
         {
@@ -7907,10 +7921,10 @@
           "ref": "Check Chip Slots First",
           "kw": "advancement, Research, Blank Chip",
           "gate": "",
-          "page": 701,
+          "page": 703,
           "ico": "blank_chip",
           "chapter": 13,
-          "go": 207,
+          "go": 209,
           "id": "n17_1"
         },
         {
@@ -7921,10 +7935,10 @@
           "ref": "Check Chip Slots First",
           "kw": "advancement, Research, Blank Chip",
           "gate": "",
-          "page": 703,
+          "page": 705,
           "ico": "blank_chip",
           "chapter": 13,
-          "go": 207,
+          "go": 209,
           "id": "n17_2"
         },
         {
@@ -7935,10 +7949,10 @@
           "ref": "Check Chip Slots First",
           "kw": "advancement, Research, Blank Chip",
           "gate": "",
-          "page": 705,
+          "page": 707,
           "ico": "blank_chip",
           "chapter": 13,
-          "go": 207,
+          "go": 209,
           "id": "n17_3"
         },
         {
@@ -7949,10 +7963,10 @@
           "ref": "Check Chip Slots First",
           "kw": "advancement, Research, Blank Chip",
           "gate": "",
-          "page": 707,
+          "page": 709,
           "ico": "blank_chip",
           "chapter": 13,
-          "go": 207,
+          "go": 209,
           "id": "n17_4"
         },
         {
@@ -7963,7 +7977,7 @@
           "ref": "Slots by Tier",
           "kw": "advancement, Research, Nether Star Dice",
           "gate": "",
-          "page": 709,
+          "page": 711,
           "ico": "nether_star_dice",
           "chapter": 13,
           "go": 9,
@@ -7977,7 +7991,7 @@
           "ref": "Slots by Tier",
           "kw": "advancement, Research, Nether Star Dice",
           "gate": "",
-          "page": 711,
+          "page": 713,
           "ico": "nether_star_dice",
           "chapter": 13,
           "go": 9,
@@ -7991,7 +8005,7 @@
           "ref": "Slots by Tier",
           "kw": "advancement, Research, Nether Star Dice",
           "gate": "",
-          "page": 713,
+          "page": 715,
           "ico": "nether_star_dice",
           "chapter": 13,
           "go": 9,
@@ -8005,7 +8019,7 @@
           "ref": "Slots by Tier",
           "kw": "advancement, Research, Nether Star Dice",
           "gate": "",
-          "page": 715,
+          "page": 717,
           "ico": "nether_star_dice",
           "chapter": 13,
           "go": 9,
@@ -8019,7 +8033,7 @@
           "ref": "Where to Start with Signs",
           "kw": "advancement, Research, Blank Sign",
           "gate": "",
-          "page": 717,
+          "page": 719,
           "ico": "blank_sign",
           "chapter": 13,
           "go": 37,
@@ -8033,7 +8047,7 @@
           "ref": "Where to Start with Signs",
           "kw": "advancement, Research, Blank Sign",
           "gate": "",
-          "page": 719,
+          "page": 721,
           "ico": "blank_sign",
           "chapter": 13,
           "go": 37,
@@ -8047,7 +8061,7 @@
           "ref": "Where to Start with Signs",
           "kw": "advancement, Research, Blank Sign",
           "gate": "",
-          "page": 721,
+          "page": 723,
           "ico": "blank_sign",
           "chapter": 13,
           "go": 37,
@@ -8061,7 +8075,7 @@
           "ref": "Where to Start with Signs",
           "kw": "advancement, Research, Blank Sign",
           "gate": "",
-          "page": 723,
+          "page": 725,
           "ico": "blank_sign",
           "chapter": 13,
           "go": 37,
@@ -8070,15 +8084,15 @@
         {
           "section": "Research",
           "title": "One Step Further",
-          "l": "Tree: Research\n\nWith a Netherite-tier or Nether Star-tier dice equipped, defeat the Wither or Ender Dragon to obtain a Magic Core. Then spend 1 Magic Core at the Astral Anvil to awaken the potential of a LV6 Fanny or Lulu Sign.",
-          "r": "Requires: Maxed Partner\nUnlocks: Two Old Partners\nUnlocks: Split in Two",
+          "l": "Tree: Research\n\nWith a Netherite-tier or Nether Star-tier dice equipped, defeat the Wither or Ender Dragon to obtain a Magic Core. Then spend 1 Magic Core at the Astral Anvil to awaken the potential of any eligible LV6 Sign.",
+          "r": "Requires: Maxed Partner\nUnlocks: Two Old Partners\nUnlocks: Split in Two\nUnlocks: Full-Power Sweep",
           "ref": "Awakening",
           "kw": "advancement, Research, Magic Core",
           "gate": "",
-          "page": 725,
+          "page": 727,
           "ico": "magic_core",
           "chapter": 13,
-          "go": 585,
+          "go": 587,
           "id": "n21"
         },
         {
@@ -8089,10 +8103,10 @@
           "ref": "Whose Share Pays for Enhancements?",
           "kw": "advancement, Basics, Big Fat Fish Sign",
           "gate": "",
-          "page": 727,
+          "page": 729,
           "ico": "deepseek_sign",
           "chapter": 13,
-          "go": 569,
+          "go": 571,
           "id": "n22"
         },
         {
@@ -8103,10 +8117,10 @@
           "ref": "Inviting Friends from Other Teams",
           "kw": "advancement, Team Challenges, Friendship Badge",
           "gate": "",
-          "page": 729,
+          "page": 731,
           "ico": "friendship_badge_chip",
           "chapter": 13,
-          "go": 495,
+          "go": 497,
           "id": "n23"
         },
         {
@@ -8117,10 +8131,10 @@
           "ref": "Investigation Stages & Rewards",
           "kw": "advancement, Team Challenges, Bonnie Sign",
           "gate": "",
-          "page": 731,
+          "page": 733,
           "ico": "bonnie_sign",
           "chapter": 13,
-          "go": 489,
+          "go": 491,
           "id": "n24"
         },
         {
@@ -8131,10 +8145,10 @@
           "ref": "Counterattack",
           "kw": "advancement, Basics, Tea Cake",
           "gate": "",
-          "page": 733,
+          "page": 735,
           "ico": "tea_cake_chip",
           "chapter": 13,
-          "go": 391,
+          "go": 393,
           "id": "n25"
         },
         {
@@ -8145,10 +8159,10 @@
           "ref": "Dodge Counter",
           "kw": "advancement, Basics, Dodge Counter",
           "gate": "",
-          "page": 735,
+          "page": 737,
           "ico": "defense_card_dodge_counter",
           "chapter": 13,
-          "go": 161,
+          "go": 163,
           "id": "n26"
         },
         {
@@ -8159,11 +8173,39 @@
           "ref": "What Max Level Unlocks",
           "kw": "advancement, Research, Lulu Sign",
           "gate": "",
-          "page": 737,
+          "page": 739,
           "ico": "lulu_sign",
           "chapter": 13,
-          "go": 587,
+          "go": 589,
           "id": "n27"
+        },
+        {
+          "section": "Research",
+          "title": "First Clearance",
+          "l": "Tree: Research\n\nComplete any 1 school or Advanced research topic at the Party Community Terminal and earn its permit.",
+          "r": "Requires: Take a Seat\nUnlocks: Full Archive",
+          "ref": "Research Permits",
+          "kw": "Advancement, Research, Party Community Terminal",
+          "gate": "",
+          "page": 741,
+          "ico": "party_terminal",
+          "chapter": 13,
+          "go": 593,
+          "id": "n28"
+        },
+        {
+          "section": "Research",
+          "title": "Full Archive",
+          "l": "Tree: Research\n\nComplete all 5 Party Community Terminal research topics (Starlight, Healing, Mark, Charge, and Advanced).",
+          "r": "Requires: First Clearance",
+          "ref": "Research Permits",
+          "kw": "Advancement, Research, Mystery Flash",
+          "gate": "",
+          "page": 743,
+          "ico": "mystery_flash_advanced",
+          "chapter": 13,
+          "go": 593,
+          "id": "n29"
         },
         {
           "section": "Gear & Combat",
@@ -8173,10 +8215,10 @@
           "ref": "Sample Dice Battle Math",
           "kw": "advancement, Gear & Combat, ATK UP (G)",
           "gate": "",
-          "page": 739,
+          "page": 745,
           "ico": "attack_card_epic",
           "chapter": 13,
-          "go": 381,
+          "go": 383,
           "id": "h01"
         },
         {
@@ -8187,7 +8229,7 @@
           "ref": "Moses Sign",
           "kw": "advancement, Sign Mastery, Moses Sign",
           "gate": "",
-          "page": 741,
+          "page": 747,
           "ico": "moses_sign",
           "chapter": 13,
           "go": 87,
@@ -8201,7 +8243,7 @@
           "ref": "Luka Sign",
           "kw": "advancement, Sign Mastery, Luka Sign",
           "gate": "",
-          "page": 743,
+          "page": 749,
           "ico": "luka_sign",
           "chapter": 13,
           "go": 73,
@@ -8215,7 +8257,7 @@
           "ref": "Dragon Girl Sign",
           "kw": "advancement, Sign Mastery, Dragon Girl Sign",
           "gate": "",
-          "page": 745,
+          "page": 751,
           "ico": "gpt_sign",
           "chapter": 13,
           "go": 121,
@@ -8229,7 +8271,7 @@
           "ref": "Candidate Event Refresh",
           "kw": "advancement, Sign Mastery, Fanny Sign",
           "gate": "",
-          "page": 747,
+          "page": 753,
           "ico": "fanny_sign",
           "chapter": 13,
           "go": 125,
@@ -8243,7 +8285,7 @@
           "ref": "Misaki Sign",
           "kw": "advancement, Sign Mastery, Misaki Sign",
           "gate": "",
-          "page": 749,
+          "page": 755,
           "ico": "misaki_sign",
           "chapter": 13,
           "go": 67,
@@ -8257,10 +8299,10 @@
           "ref": "Big Fat Fish's Contract Ledger",
           "kw": "advancement, Sign Mastery, Big Fat Fish Sign",
           "gate": "",
-          "page": 751,
+          "page": 757,
           "ico": "deepseek_sign",
           "chapter": 13,
-          "go": 519,
+          "go": 521,
           "id": "h07"
         },
         {
@@ -8271,10 +8313,10 @@
           "ref": "Miss Claude's Permissions",
           "kw": "advancement, Team Challenges, Miss Claude Sign",
           "gate": "",
-          "page": 753,
+          "page": 759,
           "ico": "claude_sign",
           "chapter": 13,
-          "go": 525,
+          "go": 527,
           "id": "h08"
         },
         {
@@ -8285,10 +8327,10 @@
           "ref": "Chip Vouchers",
           "kw": "advancement, Gear & Combat, Endless Cycle",
           "gate": "Hidden Advancement",
-          "page": 755,
+          "page": 761,
           "ico": "recurrence_chip",
           "chapter": 13,
-          "go": 561,
+          "go": 563,
           "id": "h09"
         },
         {
@@ -8299,10 +8341,10 @@
           "ref": "Where Dice Battles Start",
           "kw": "advancement, Gear & Combat, Weird Dice",
           "gate": "Hidden Advancement",
-          "page": 757,
+          "page": 763,
           "ico": "weird_dice",
           "chapter": 13,
-          "go": 373,
+          "go": 375,
           "id": "h10"
         },
         {
@@ -8313,10 +8355,10 @@
           "ref": "Hachimi's Synergy & Income",
           "kw": "advancement, Team Challenges, Hachimi Sign",
           "gate": "",
-          "page": 759,
+          "page": 765,
           "ico": "gemini_sign",
           "chapter": 13,
-          "go": 539,
+          "go": 541,
           "id": "h11"
         },
         {
@@ -8327,10 +8369,10 @@
           "ref": "Who's in Your Party",
           "kw": "advancement, Team Challenges, Magic Core",
           "gate": "",
-          "page": 761,
+          "page": 767,
           "ico": "star",
           "chapter": 13,
-          "go": 493,
+          "go": 495,
           "id": "h12"
         },
         {
@@ -8341,10 +8383,10 @@
           "ref": "Two Hearts as One",
           "kw": "advancement, Team Challenges, Ame Sign",
           "gate": "",
-          "page": 763,
+          "page": 769,
           "ico": "ame_sign",
           "chapter": 13,
-          "go": 507,
+          "go": 509,
           "id": "h13"
         },
         {
@@ -8355,10 +8397,10 @@
           "ref": "Two Hearts as One",
           "kw": "advancement, Team Challenges, KAngel Sign",
           "gate": "",
-          "page": 765,
+          "page": 771,
           "ico": "kangel_sign",
           "chapter": 13,
-          "go": 507,
+          "go": 509,
           "id": "h14"
         },
         {
@@ -8369,10 +8411,10 @@
           "ref": "Mixing & Socialite",
           "kw": "advancement, Team Challenges, Jill Sign",
           "gate": "",
-          "page": 767,
+          "page": 773,
           "ico": "jill_sign",
           "chapter": 13,
-          "go": 511,
+          "go": 513,
           "id": "h15"
         },
         {
@@ -8383,10 +8425,10 @@
           "ref": "How Three Cards Are Mixed",
           "kw": "advancement, Team Challenges, Dorothy Sign",
           "gate": "",
-          "page": 769,
+          "page": 775,
           "ico": "dorothy_sign",
           "chapter": 13,
-          "go": 509,
+          "go": 511,
           "id": "h16"
         },
         {
@@ -8397,10 +8439,10 @@
           "ref": "Best Friend's Guard & Blessing",
           "kw": "advancement, Team Challenges, Hanna Sign",
           "gate": "",
-          "page": 771,
+          "page": 777,
           "ico": "hanna_sign",
           "chapter": 13,
-          "go": 513,
+          "go": 515,
           "id": "h17"
         },
         {
@@ -8411,10 +8453,10 @@
           "ref": "Best Friend's Guard & Blessing",
           "kw": "advancement, Team Challenges, Sherry Sign",
           "gate": "",
-          "page": 773,
+          "page": 779,
           "ico": "sherry_sign",
           "chapter": 13,
-          "go": 513,
+          "go": 515,
           "id": "h18"
         },
         {
@@ -8425,10 +8467,10 @@
           "ref": "Best Friend's Hope & Trust",
           "kw": "Advancement, Team Challenges, Ema Sign",
           "gate": "",
-          "page": 775,
+          "page": 781,
           "ico": "ema_sign",
           "chapter": 13,
-          "go": 515,
+          "go": 517,
           "id": "h19"
         },
         {
@@ -8439,7 +8481,7 @@
           "ref": "Hanna Sign",
           "kw": "Advancement, Team Challenges, Hanna Sign",
           "gate": "",
-          "page": 777,
+          "page": 783,
           "ico": "hanna_sign",
           "chapter": 13,
           "go": 109,
@@ -8453,10 +8495,10 @@
           "ref": "Best Friend's Hope & Trust",
           "kw": "Advancement, Team Challenges, Hiro Sign",
           "gate": "Hidden Advancement",
-          "page": 779,
+          "page": 785,
           "ico": "hiro_sign",
           "chapter": 13,
-          "go": 515,
+          "go": 517,
           "id": "h21"
         },
         {
@@ -8467,10 +8509,10 @@
           "ref": "Best Friend's Hope & Trust",
           "kw": "Advancement, Team Challenges, Ema Sign",
           "gate": "",
-          "page": 781,
+          "page": 787,
           "ico": "ema_sign",
           "chapter": 13,
-          "go": 515,
+          "go": 517,
           "id": "h22"
         },
         {
@@ -8481,7 +8523,7 @@
           "ref": "Ame Sign",
           "kw": "Advancement, Sign Mastery, Ame Sign",
           "gate": "",
-          "page": 783,
+          "page": 789,
           "ico": "ame_sign",
           "chapter": 13,
           "go": 103,
@@ -8495,7 +8537,7 @@
           "ref": "KAngel Sign",
           "kw": "Advancement, Sign Mastery, KAngel Sign",
           "gate": "",
-          "page": 785,
+          "page": 791,
           "ico": "kangel_sign",
           "chapter": 13,
           "go": 101,
@@ -8509,7 +8551,7 @@
           "ref": "Jill Sign",
           "kw": "Advancement, Sign Mastery, Jill Sign",
           "gate": "",
-          "page": 787,
+          "page": 793,
           "ico": "jill_sign",
           "chapter": 13,
           "go": 105,
@@ -8523,7 +8565,7 @@
           "ref": "Dorothy Sign",
           "kw": "Advancement, Sign Mastery, Dorothy Sign",
           "gate": "",
-          "page": 789,
+          "page": 795,
           "ico": "dorothy_sign",
           "chapter": 13,
           "go": 107,
@@ -8537,7 +8579,7 @@
           "ref": "Sherry Sign",
           "kw": "Advancement, Sign Mastery, Sherry Sign",
           "gate": "",
-          "page": 791,
+          "page": 797,
           "ico": "sherry_sign",
           "chapter": 13,
           "go": 111,
@@ -8551,7 +8593,7 @@
           "ref": "Hanna Sign",
           "kw": "Advancement, Sign Mastery, Hanna Sign",
           "gate": "",
-          "page": 793,
+          "page": 799,
           "ico": "hanna_sign",
           "chapter": 13,
           "go": 109,
@@ -8565,7 +8607,7 @@
           "ref": "Hiro Sign",
           "kw": "Advancement, Sign Mastery, Hiro Sign",
           "gate": "",
-          "page": 795,
+          "page": 801,
           "ico": "hiro_sign",
           "chapter": 13,
           "go": 113,
@@ -8579,7 +8621,7 @@
           "ref": "Ema Sign",
           "kw": "Advancement, Sign Mastery, Ema Sign",
           "gate": "",
-          "page": 797,
+          "page": 803,
           "ico": "ema_sign",
           "chapter": 13,
           "go": 115,
@@ -8593,7 +8635,7 @@
           "ref": "Parunan Sign",
           "kw": "Advancement, Sign Mastery, Parunan Sign",
           "gate": "",
-          "page": 799,
+          "page": 805,
           "ico": "parunan_sign",
           "chapter": 13,
           "go": 43,
@@ -8607,7 +8649,7 @@
           "ref": "Jasmine Sign",
           "kw": "Advancement, Sign Mastery, Jasmine Sign",
           "gate": "",
-          "page": 801,
+          "page": 807,
           "ico": "jasmine_sign",
           "chapter": 13,
           "go": 71,
@@ -8621,7 +8663,7 @@
           "ref": "Mimi Sign",
           "kw": "Advancement, Sign Mastery, Mimi Sign",
           "gate": "",
-          "page": 803,
+          "page": 809,
           "ico": "mimi_sign",
           "chapter": 13,
           "go": 41,
@@ -8635,7 +8677,7 @@
           "ref": "Lulu Sign",
           "kw": "Advancement, Sign Mastery, Lulu Sign",
           "gate": "",
-          "page": 805,
+          "page": 811,
           "ico": "lulu_sign",
           "chapter": 13,
           "go": 61,
@@ -8649,7 +8691,7 @@
           "ref": "Komachi Sign",
           "kw": "Advancement, Sign Mastery, Komachi Sign",
           "gate": "",
-          "page": 807,
+          "page": 813,
           "ico": "komachi_sign",
           "chapter": 13,
           "go": 49,
@@ -8663,7 +8705,7 @@
           "ref": "Padman Sign",
           "kw": "Advancement, Sign Mastery, Padman Sign",
           "gate": "Hidden Advancement",
-          "page": 809,
+          "page": 815,
           "ico": "padman_sign",
           "chapter": 13,
           "go": 51,
@@ -8677,7 +8719,7 @@
           "ref": "Rin Sign",
           "kw": "Advancement, Sign Mastery, Rin Sign",
           "gate": "",
-          "page": 811,
+          "page": 817,
           "ico": "rin_sign",
           "chapter": 13,
           "go": 83,
@@ -8691,7 +8733,7 @@
           "ref": "A.L. Sign",
           "kw": "Advancement, Sign Mastery, A.L. Sign",
           "gate": "",
-          "page": 813,
+          "page": 819,
           "ico": "al_sign",
           "chapter": 13,
           "go": 81,
@@ -8705,7 +8747,7 @@
           "ref": "Papara Sign",
           "kw": "Advancement, Sign Mastery, Papara Sign",
           "gate": "",
-          "page": 815,
+          "page": 821,
           "ico": "papara_sign",
           "chapter": 13,
           "go": 53,
@@ -8719,7 +8761,7 @@
           "ref": "Bonnie Sign",
           "kw": "Advancement, Sign Mastery, Bonnie Sign",
           "gate": "",
-          "page": 817,
+          "page": 823,
           "ico": "bonnie_sign",
           "chapter": 13,
           "go": 93,
@@ -8733,7 +8775,7 @@
           "ref": "Fen Sign",
           "kw": "Advancement, Sign Mastery, Fen Sign",
           "gate": "",
-          "page": 819,
+          "page": 825,
           "ico": "fen_sign",
           "chapter": 13,
           "go": 63,
@@ -8747,7 +8789,7 @@
           "ref": "Nancy Lu Sign",
           "kw": "Advancement, Sign Mastery, Nancy Lu Sign",
           "gate": "",
-          "page": 821,
+          "page": 827,
           "ico": "nancy_lu_sign",
           "chapter": 13,
           "go": 75,
@@ -8761,7 +8803,7 @@
           "ref": "Pandaman Sign",
           "kw": "Advancement, Sign Mastery, Pandaman Sign",
           "gate": "",
-          "page": 823,
+          "page": 829,
           "ico": "pandaman_sign",
           "chapter": 13,
           "go": 59,
@@ -8775,7 +8817,7 @@
           "ref": "Ren Sign",
           "kw": "Advancement, Sign Mastery, Ren Sign",
           "gate": "",
-          "page": 825,
+          "page": 831,
           "ico": "ren_sign",
           "chapter": 13,
           "go": 55,
@@ -8789,7 +8831,7 @@
           "ref": "Zhao Sign",
           "kw": "Advancement, Sign Mastery, Zhao Sign",
           "gate": "",
-          "page": 827,
+          "page": 833,
           "ico": "zhao_sign",
           "chapter": 13,
           "go": 79,
@@ -8803,7 +8845,7 @@
           "ref": "Teru Sign",
           "kw": "Advancement, Team Challenges, Teru Sign",
           "gate": "",
-          "page": 829,
+          "page": 835,
           "ico": "teru_sign",
           "chapter": 13,
           "go": 85,
@@ -8817,7 +8859,7 @@
           "ref": "Nardis Sign",
           "kw": "Advancement, Sign Mastery, Nardis Sign",
           "gate": "",
-          "page": 831,
+          "page": 837,
           "ico": "nardis_sign",
           "chapter": 13,
           "go": 69,
@@ -8831,10 +8873,10 @@
           "ref": "Flood Dragon & Amakawa Souri",
           "kw": "Advancement, Team Challenges, Mamushi Sign",
           "gate": "",
-          "page": 833,
+          "page": 839,
           "ico": "mamushi_sign",
           "chapter": 13,
-          "go": 505,
+          "go": 507,
           "id": "h48"
         },
         {
@@ -8845,7 +8887,7 @@
           "ref": "Megas Sign",
           "kw": "Advancement, Sign Mastery, Megas Sign",
           "gate": "",
-          "page": 835,
+          "page": 841,
           "ico": "megas_sign",
           "chapter": 13,
           "go": 77,
@@ -8859,7 +8901,7 @@
           "ref": "LingLing Sign",
           "kw": "Advancement, Sign Mastery, LingLing Sign",
           "gate": "",
-          "page": 837,
+          "page": 843,
           "ico": "lingling_sign",
           "chapter": 13,
           "go": 95,
@@ -8873,7 +8915,7 @@
           "ref": "Amakawa Souri Sign",
           "kw": "Advancement, Sign Mastery, Amakawa Souri Sign",
           "gate": "",
-          "page": 839,
+          "page": 845,
           "ico": "souri_sign",
           "chapter": 13,
           "go": 99,
@@ -8887,7 +8929,7 @@
           "ref": "A.L. Sign",
           "kw": "Advancement, Team Challenges, A.L. Sign",
           "gate": "",
-          "page": 841,
+          "page": 847,
           "ico": "al_sign",
           "chapter": 13,
           "go": 81,
@@ -8901,7 +8943,7 @@
           "ref": "InkShadow Sign",
           "kw": "Advancement, Sign Mastery, InkShadow Sign",
           "gate": "",
-          "page": 843,
+          "page": 849,
           "ico": "inkshadow_sign",
           "chapter": 13,
           "go": 91,
@@ -8915,7 +8957,7 @@
           "ref": "Alana Sign",
           "kw": "Advancement, Sign Mastery, Alana Sign",
           "gate": "",
-          "page": 845,
+          "page": 851,
           "ico": "alana_sign",
           "chapter": 13,
           "go": 47,
@@ -8929,7 +8971,7 @@
           "ref": "Sykes Sign",
           "kw": "Advancement, Sign Mastery, Sykes Sign",
           "gate": "",
-          "page": 847,
+          "page": 853,
           "ico": "sykes_sign",
           "chapter": 13,
           "go": 97,
@@ -8943,7 +8985,7 @@
           "ref": "Z3000 Sign",
           "kw": "Advancement, Sign Mastery, Z3000 Sign",
           "gate": "",
-          "page": 849,
+          "page": 855,
           "ico": "z3000_sign",
           "chapter": 13,
           "go": 57,
@@ -8957,7 +8999,7 @@
           "ref": "Hachimi Sign",
           "kw": "Advancement, Sign Mastery, Hachimi Sign",
           "gate": "",
-          "page": 851,
+          "page": 857,
           "ico": "gemini_sign",
           "chapter": 13,
           "go": 123,
@@ -8971,10 +9013,10 @@
           "ref": "Graceful Feather",
           "kw": "Advancement, Gear & Combat, Graceful Feather",
           "gate": "",
-          "page": 853,
+          "page": 859,
           "ico": "elegant_feather_chip",
           "chapter": 13,
-          "go": 227,
+          "go": 229,
           "id": "h58"
         },
         {
@@ -8985,10 +9027,10 @@
           "ref": "Tea Cake",
           "kw": "Advancement, Gear & Combat, Tea Cake",
           "gate": "",
-          "page": 855,
+          "page": 861,
           "ico": "tea_cake_chip",
           "chapter": 13,
-          "go": 229,
+          "go": 231,
           "id": "h59"
         },
         {
@@ -8999,10 +9041,10 @@
           "ref": "Snake Plushie",
           "kw": "Advancement, Gear & Combat, Snake Plushie",
           "gate": "",
-          "page": 857,
+          "page": 863,
           "ico": "little_snake_plush_chip",
           "chapter": 13,
-          "go": 251,
+          "go": 253,
           "id": "h60"
         },
         {
@@ -9013,10 +9055,10 @@
           "ref": "Carp Plushie",
           "kw": "Advancement, Gear & Combat, Carp Plushie",
           "gate": "",
-          "page": 859,
+          "page": 865,
           "ico": "little_carp_plush_chip",
           "chapter": 13,
-          "go": 253,
+          "go": 255,
           "id": "h61"
         },
         {
@@ -9027,10 +9069,10 @@
           "ref": "Raging Wave Charm",
           "kw": "Advancement, Gear & Combat, Raging Wave Charm",
           "gate": "",
-          "page": 861,
+          "page": 867,
           "ico": "surging_tide_charm_chip",
           "chapter": 13,
-          "go": 351,
+          "go": 353,
           "id": "h62"
         },
         {
@@ -9041,10 +9083,10 @@
           "ref": "Psychedelic Seafood Soup",
           "kw": "Advancement, Gear & Combat, Psychedelic Seafood Soup",
           "gate": "",
-          "page": 863,
+          "page": 869,
           "ico": "psychedelic_seafood_soup_chip",
           "chapter": 13,
-          "go": 353,
+          "go": 355,
           "id": "h63"
         },
         {
@@ -9055,10 +9097,10 @@
           "ref": "Ancient Staff",
           "kw": "Advancement, Team Challenges, Ancient Staff",
           "gate": "",
-          "page": 865,
+          "page": 871,
           "ico": "ancient_staff_chip",
           "chapter": 13,
-          "go": 359,
+          "go": 361,
           "id": "h64"
         },
         {
@@ -9069,10 +9111,10 @@
           "ref": "Sword and Shield Pendant",
           "kw": "Advancement, Gear & Combat, Sword and Shield Pendant",
           "gate": "",
-          "page": 867,
+          "page": 873,
           "ico": "sword_shield_pendant_chip",
           "chapter": 13,
-          "go": 361,
+          "go": 363,
           "id": "h65"
         },
         {
@@ -9083,10 +9125,10 @@
           "ref": "Premium Sword and Shield",
           "kw": "Advancement, Gear & Combat, Premium Sword and Shield",
           "gate": "",
-          "page": 869,
+          "page": 875,
           "ico": "fine_sword_shield_chip",
           "chapter": 13,
-          "go": 369,
+          "go": 371,
           "id": "h66"
         },
         {
@@ -9097,10 +9139,10 @@
           "ref": "Dessert Flag",
           "kw": "Advancement, Gear & Combat, Dessert Flag",
           "gate": "",
-          "page": 871,
+          "page": 877,
           "ico": "dessert_flag_chip",
           "chapter": 13,
-          "go": 371,
+          "go": 373,
           "id": "h67"
         },
         {
@@ -9111,7 +9153,7 @@
           "ref": "Mini Slime",
           "kw": "Advancement, Sign Mastery, Lulu Sign",
           "gate": "",
-          "page": 873,
+          "page": 879,
           "ico": "lulu_sign",
           "chapter": 13,
           "go": 127,
@@ -9125,7 +9167,7 @@
           "ref": "Mini Slime",
           "kw": "Advancement, Team Challenges, Lulu Sign",
           "gate": "",
-          "page": 875,
+          "page": 881,
           "ico": "lulu_sign",
           "chapter": 13,
           "go": 127,
@@ -9139,7 +9181,7 @@
           "ref": "Moses Sign",
           "kw": "Advancement, Sign Mastery, Moses Sign",
           "gate": "",
-          "page": 877,
+          "page": 883,
           "ico": "moses_sign",
           "chapter": 13,
           "go": 87,
@@ -9153,15 +9195,29 @@
           "ref": "Chocolate Cake",
           "kw": "Advancement, Gear & Combat, Chocolate Cake",
           "gate": "Hidden Advancement",
-          "page": 879,
+          "page": 885,
           "ico": "effect_card_chocolate_cake",
           "chapter": 13,
-          "go": 181,
+          "go": 183,
           "id": "h71"
+        },
+        {
+          "section": "Sign Mastery",
+          "title": "Full-Power Sweep",
+          "l": "Tree: Sign Mastery\n\nAfter awakening Jasmine Sign, trigger Energy Overload at full Movement Charge stacks and defeat 1 hostile mob with an active dice battle while Resistance and Fire Resistance are active.",
+          "r": "Requires: One Step Further",
+          "ref": "Jasmine Awakening",
+          "kw": "Advancement, Sign Mastery, Jasmine Sign",
+          "gate": "",
+          "page": 887,
+          "ico": "jasmine_sign",
+          "chapter": 13,
+          "go": 129,
+          "id": "h72"
         }
       ],
-      "first": 669,
-      "last": 880,
+      "first": 671,
+      "last": 888,
       "cover": "star"
     },
     {
@@ -9178,7 +9234,7 @@
           "ref": "Table of Contents",
           "kw": "Mimi's Design Notes, Ren's Rulebook, lookup, bookmark, permit",
           "gate": "",
-          "page": 881,
+          "page": 889,
           "ico": "book",
           "chapter": 14,
           "go": 3,
@@ -9192,10 +9248,10 @@
           "ref": "Star Coin Wallet",
           "kw": "party, Star Coin Wallet, Token Wallet, Party Community Terminal",
           "gate": "",
-          "page": 883,
+          "page": 891,
           "ico": "book/team",
           "chapter": 14,
-          "go": 543,
+          "go": 545,
           "id": ""
         },
         {
@@ -9206,10 +9262,10 @@
           "ref": "Equipping Combat Cards",
           "kw": "Card Inventory, Attack Card, Defense Card, Effect Card, cost",
           "gate": "",
-          "page": 885,
+          "page": 893,
           "ico": "attack_card_medium",
           "chapter": 14,
-          "go": 129,
+          "go": 131,
           "id": ""
         },
         {
@@ -9220,7 +9276,7 @@
           "ref": "After Unequipping a Sign",
           "kw": "active skill, passive skill, cooldown, re-equip cooldown, duration",
           "gate": "",
-          "page": 887,
+          "page": 895,
           "ico": "book",
           "chapter": 14,
           "go": 39,
@@ -9229,15 +9285,15 @@
         {
           "section": "Growth",
           "title": "Upgrades, Tiers & Awakening",
-          "l": "Hover over a sign for base stats and skills; hold Shift to view LV1–LV6 upgrades and Awakening status.\nTier is the die type; star level is the stars on a die; level is a sign's LV; quality is item rarity.",
-          "r": "Awakening: at the Astral Anvil, spend 30 XP levels, 60 Star Coins, and 1 Magic Core on a supported LV6 sign (currently Great Detective and Slime).\nActivation checks both the sign and its wearer; check your own Awakening status when borrowing a sign.",
+          "l": "Hover over a sign for base stats and skills (passive ATK/DEF/speed/health bonuses also appear in the top stat bar); hold Shift to view LV1–LV6 upgrades and Awakening status.\nTier is the die type; star level is the stars on a die; level is a sign's LV; quality is item rarity.",
+          "r": "Awakening: at the Astral Anvil, spend 30 XP levels, 60 Star Coins, and 1 Magic Core on a supported LV6 sign (currently Great Detective, Slime, and Jasmine).\nActivation checks both the sign and its wearer; check your own Awakening status when borrowing a sign.",
           "ref": "Awakening",
           "kw": "tier, star level, level, quality, Awakening, Shift",
           "gate": "",
-          "page": 889,
+          "page": 897,
           "ico": "book",
           "chapter": 14,
-          "go": 585,
+          "go": 587,
           "id": ""
         },
         {
@@ -9248,10 +9304,10 @@
           "ref": "Attack & Defense Order",
           "kw": "Dice Battle, Dice God's Blessing, Attack, Defense, Extra Damage, Unreducible Damage, Damage Reduction, shield, armor, Effect Card damage",
           "gate": "",
-          "page": 891,
+          "page": 899,
           "ico": "book",
           "chapter": 14,
-          "go": 379,
+          "go": 381,
           "id": ""
         },
         {
@@ -9262,10 +9318,10 @@
           "ref": "Marked",
           "kw": "Marked, Broken, Weak Mark, Abyss Mark, Healing, Mix, Full Invisibility, stacks, cap",
           "gate": "",
-          "page": 893,
+          "page": 901,
           "ico": "book",
           "chapter": 14,
-          "go": 413,
+          "go": 415,
           "id": ""
         },
         {
@@ -9276,10 +9332,10 @@
           "ref": "Undercover Investigation",
           "kw": "Investigation Target, Undercover Investigation, Concealment, plays per round, cooldown, re-equip cooldown, duration",
           "gate": "",
-          "page": 895,
+          "page": 903,
           "ico": "book",
           "chapter": 14,
-          "go": 487,
+          "go": 489,
           "id": ""
         },
         {
@@ -9290,10 +9346,10 @@
           "ref": "Who Joins Global Events",
           "kw": "applier, triggerer, recipient, killer, maid kill, party, hostile, boss, actual healing",
           "gate": "",
-          "page": 897,
+          "page": 905,
           "ico": "book",
           "chapter": 14,
-          "go": 453,
+          "go": 455,
           "id": ""
         },
         {
@@ -9304,15 +9360,15 @@
           "ref": "Mimi's Note",
           "kw": "Star Coin, Star Plate, Golden Star Plate, Mystery Flash Drive, research method, cost, price, star-up, level-up, selection range",
           "gate": "",
-          "page": 899,
+          "page": 907,
           "ico": "book",
           "chapter": 14,
           "go": 1,
           "id": ""
         }
       ],
-      "first": 881,
-      "last": 900,
+      "first": 889,
+      "last": 908,
       "cover": "book"
     }
   ],
@@ -9737,7 +9793,7 @@
       "ico": "mob_effect/dragon_roar_break",
       "summary": "Lowers the target's DEF; hitting again refreshes duration",
       "condition": "Standard",
-      "go": 153,
+      "go": 155,
       "group": "Card Guide"
     },
     {
@@ -9746,7 +9802,7 @@
       "ico": "mob_effect/king_power",
       "summary": "+5 ATK per level; playing cards also deals self-damage",
       "condition": "Standard",
-      "go": 163,
+      "go": 165,
       "group": "Card Guide"
     },
     {
@@ -9755,7 +9811,7 @@
       "ico": "mob_effect/berserk",
       "summary": "+3 ATK and +1 damage taken per level",
       "condition": "Standard",
-      "go": 165,
+      "go": 167,
       "group": "Card Guide"
     },
     {
@@ -9764,7 +9820,7 @@
       "ico": "mob_effect/unwavering",
       "summary": "+6 DEF per level",
       "condition": "Standard",
-      "go": 167,
+      "go": 169,
       "group": "Card Guide"
     },
     {
@@ -9773,7 +9829,7 @@
       "ico": "mob_effect/monster_laser",
       "summary": "Check cast range and laser hit effects",
       "condition": "Standard",
-      "go": 169,
+      "go": 171,
       "group": "Card Guide"
     },
     {
@@ -9782,7 +9838,7 @@
       "ico": "mob_effect/monster_brick",
       "summary": "Check range, targets, and hit effects",
       "condition": "Standard",
-      "go": 171,
+      "go": 173,
       "group": "Card Guide"
     },
     {
@@ -9791,7 +9847,7 @@
       "ico": "mob_effect/orbital_strike",
       "summary": "Check targeting range and impact point",
       "condition": "Standard",
-      "go": 173,
+      "go": 175,
       "group": "Card Guide"
     },
     {
@@ -9800,7 +9856,7 @@
       "ico": "mob_effect/directional_blast",
       "summary": "Detonates 0.5s after selecting the target",
       "condition": "Standard",
-      "go": 175,
+      "go": 177,
       "group": "Card Guide"
     },
     {
@@ -9809,7 +9865,7 @@
       "ico": "mob_effect/living_page",
       "summary": "See this page's damage and pre-hit Marked application",
       "condition": "Standard",
-      "go": 177,
+      "go": 179,
       "group": "Card Guide"
     },
     {
@@ -9818,7 +9874,7 @@
       "ico": "mob_effect/fate_guidance",
       "summary": "Locks combat dice rolls to 6, with card-play and cooldown bonuses",
       "condition": "Standard",
-      "go": 179,
+      "go": 181,
       "group": "Card Guide"
     },
     {
@@ -9827,7 +9883,7 @@
       "ico": "mob_effect/rally",
       "summary": "Target and nearby allies gain +2 ATK",
       "condition": "Standard",
-      "go": 193,
+      "go": 195,
       "group": "Card Guide"
     },
     {
@@ -9836,7 +9892,7 @@
       "ico": "poison_status",
       "summary": "Applies Poison, then clears up to 3 vanilla negative effects",
       "condition": "Standard",
-      "go": 201,
+      "go": 203,
       "group": "Card Guide"
     },
     {
@@ -9845,7 +9901,7 @@
       "ico": "mob_effect/misfortune",
       "summary": "Resolves based on Talisman Card - Misfortune count held",
       "condition": "Standard",
-      "go": 205,
+      "go": 207,
       "group": "Card Guide"
     },
     {
@@ -9854,7 +9910,7 @@
       "ico": "mob_effect/recurrence",
       "summary": "Exchanges for a ticket after 5:00; the chip is consumed",
       "condition": "Standard",
-      "go": 225,
+      "go": 227,
       "group": "Chip Guide"
     },
     {
@@ -9863,7 +9919,7 @@
       "ico": "mob_effect/magic_tome_count",
       "summary": "Refunds the last card for every 3 Effect Cards played",
       "condition": "Standard",
-      "go": 231,
+      "go": 233,
       "group": "Chip Guide"
     },
     {
@@ -9872,7 +9928,7 @@
       "ico": "mob_effect/adrenaline_ready",
       "summary": "Check ATK, DEF, and evasion bonuses at or below half health",
       "condition": "Standard",
-      "go": 243,
+      "go": 245,
       "group": "Chip Guide"
     },
     {
@@ -9881,7 +9937,7 @@
       "ico": "mob_effect/whetstone_ready",
       "summary": "At or below half health: +4 ATK and -2 damage taken",
       "condition": "Standard",
-      "go": 247,
+      "go": 249,
       "group": "Chip Guide"
     },
     {
@@ -9890,7 +9946,7 @@
       "ico": "mob_effect/adrenaline_high_ready",
       "summary": "Check ATK, DEF, and evasion bonuses at or below half health",
       "condition": "Standard",
-      "go": 263,
+      "go": 265,
       "group": "Chip Guide"
     },
     {
@@ -9899,7 +9955,7 @@
       "ico": "mob_effect/flashlight_ready",
       "summary": "+1 attack damage per 4 Starlight stacks",
       "condition": "Starlight Permit",
-      "go": 273,
+      "go": 275,
       "group": "Chip Guide"
     },
     {
@@ -9908,7 +9964,7 @@
       "ico": "mob_effect/cutter_ready",
       "summary": "Active while health is at or above 60%",
       "condition": "Healing Permit",
-      "go": 297,
+      "go": 299,
       "group": "Chip Guide"
     },
     {
@@ -9917,7 +9973,7 @@
       "ico": "mob_effect/cutter_blade_ready",
       "summary": "Active while health is at or above 60%",
       "condition": "Healing Permit",
-      "go": 305,
+      "go": 307,
       "group": "Chip Guide"
     },
     {
@@ -9926,7 +9982,7 @@
       "ico": "mob_effect/electric_sword_ready",
       "summary": "Shows Charge stacks and valid kill count",
       "condition": "Charge Permit",
-      "go": 331,
+      "go": 333,
       "group": "Chip Guide"
     },
     {
@@ -9935,7 +9991,7 @@
       "ico": "mob_effect/airbag_guard_cd",
       "summary": "Cooldown indicator for lethal-hit protection",
       "condition": "Charge Permit",
-      "go": 341,
+      "go": 343,
       "group": "Chip Guide"
     },
     {
@@ -9944,7 +10000,7 @@
       "ico": "mob_effect/empower",
       "summary": "Builds when Charge is spent; loses 1 stack every 0:30",
       "condition": "Charge Permit",
-      "go": 347,
+      "go": 349,
       "group": "Chip Guide"
     },
     {
@@ -9953,7 +10009,7 @@
       "ico": "mob_effect/blue_curse",
       "summary": "-4 DEF",
       "condition": "Advanced Permit",
-      "go": 349,
+      "go": 351,
       "group": "Chip Guide"
     },
     {
@@ -9962,7 +10018,7 @@
       "ico": "mob_effect/cursed_sword_ready",
       "summary": "Tracks kills and bonus ATK gained during this blessing round",
       "condition": "Advanced Permit",
-      "go": 349,
+      "go": 351,
       "group": "Chip Guide"
     },
     {
@@ -9971,7 +10027,7 @@
       "ico": "mob_effect/revenge_halberd",
       "summary": "Converts negative effects into ATK and DEF bonuses",
       "condition": "Advanced Permit",
-      "go": 355,
+      "go": 357,
       "group": "Chip Guide"
     },
     {
@@ -9980,7 +10036,7 @@
       "ico": "mob_effect/holy_sword_guard",
       "summary": "Party gains +2 ATK and -2 damage taken",
       "condition": "Advanced Permit",
-      "go": 357,
+      "go": 359,
       "group": "Chip Guide"
     },
     {
@@ -9989,7 +10045,7 @@
       "ico": "mob_effect/super_energy",
       "summary": "+2 ATK and +1 DEF per stack",
       "condition": "Advanced Permit",
-      "go": 367,
+      "go": 369,
       "group": "Chip Guide"
     },
     {
@@ -9998,7 +10054,7 @@
       "ico": "mob_effect/dice_blessing",
       "summary": "Distinguishes 3 timings: trigger, duration, and end",
       "condition": "Standard",
-      "go": 377,
+      "go": 379,
       "group": "Combat Rules"
     },
     {
@@ -10007,7 +10063,7 @@
       "ico": "mob_effect/ren_counter",
       "summary": "Tracks stored stacks separately from active Counterattack state",
       "condition": "Standard",
-      "go": 391,
+      "go": 393,
       "group": "Combat Rules"
     },
     {
@@ -10016,7 +10072,7 @@
       "ico": "mob_effect/healing",
       "summary": "Heals and resolves stacks every 1:00",
       "condition": "Standard",
-      "go": 409,
+      "go": 411,
       "group": "Effects & Schools"
     },
     {
@@ -10025,7 +10081,7 @@
       "ico": "starlight",
       "summary": "Personal cap of 30 stacks; exchanged for Star Coins",
       "condition": "Standard",
-      "go": 411,
+      "go": 413,
       "group": "Effects & Schools"
     },
     {
@@ -10034,7 +10090,7 @@
       "ico": "mob_effect/marked",
       "summary": "Applied to targets, up to 20 stacks",
       "condition": "Standard",
-      "go": 413,
+      "go": 415,
       "group": "Effects & Schools"
     },
     {
@@ -10043,7 +10099,7 @@
       "ico": "mob_effect/charge",
       "summary": "Up to 20 stacks; affects Effect Card cooldown",
       "condition": "Standard",
-      "go": 415,
+      "go": 417,
       "group": "Effects & Schools"
     },
     {
@@ -10052,7 +10108,7 @@
       "ico": "inkshadow_sign",
       "summary": "InkShadow LV5: stealth while placing a gate, ends once placed",
       "condition": "Standard",
-      "go": 437,
+      "go": 439,
       "group": "Effects & Schools"
     },
     {
@@ -10061,7 +10117,7 @@
       "ico": "mob_effect/red_heat_warning",
       "summary": "Global +5 ATK",
       "condition": "Standard",
-      "go": 459,
+      "go": 461,
       "group": "Global Events"
     },
     {
@@ -10070,7 +10126,7 @@
       "ico": "mob_effect/storm_approaching",
       "summary": "Strengthens hostiles and spawns mobs near players",
       "condition": "Standard",
-      "go": 463,
+      "go": 465,
       "group": "Global Events"
     },
     {
@@ -10079,7 +10135,7 @@
       "ico": "mob_effect/shop_bonanza",
       "summary": "Adds 2 extra slots to the Card Shop",
       "condition": "Standard",
-      "go": 467,
+      "go": 469,
       "group": "Global Events"
     },
     {
@@ -10088,7 +10144,7 @@
       "ico": "mob_effect/problem_delivery",
       "summary": "Deals damage in ticks and briefly blocks healing",
       "condition": "Standard",
-      "go": 477,
+      "go": 479,
       "group": "Global Events"
     },
     {
@@ -10097,7 +10153,7 @@
       "ico": "mob_effect/money_bomb",
       "summary": "May pass along during transfers, keeping remaining time",
       "condition": "Standard",
-      "go": 483,
+      "go": 485,
       "group": "Global Events"
     },
     {
@@ -10106,7 +10162,7 @@
       "ico": "mob_effect/investigation_bonus",
       "summary": "Applies by applier & triggerer teams (stages 1-4)",
       "condition": "Standard",
-      "go": 487,
+      "go": 489,
       "group": "Global Events"
     },
     {
@@ -10115,7 +10171,7 @@
       "ico": "mob_effect/concealment",
       "summary": "No targeting until you attack; buffs last 1:00",
       "condition": "Standard",
-      "go": 489,
+      "go": 491,
       "group": "Global Events"
     },
     {
@@ -10124,7 +10180,7 @@
       "ico": "mob_effect/gourd_drink",
       "summary": "Temporarily boosts ATK on pickup",
       "condition": "Standard",
-      "go": 505,
+      "go": 507,
       "group": "Party & Synergies"
     },
     {
@@ -10133,7 +10189,7 @@
       "ico": "mob_effect/immortal_brew",
       "summary": "Restores health on pickup, plus ATK and speed bonuses",
       "condition": "Standard",
-      "go": 505,
+      "go": 507,
       "group": "Party & Synergies"
     },
     {
@@ -10142,7 +10198,7 @@
       "ico": "mob_effect/claude_ban",
       "summary": "Halts normal hostiles; registered mobs may still strike in place",
       "condition": "Standard",
-      "go": 525,
+      "go": 527,
       "group": "Party & Synergies"
     },
     {
@@ -10151,7 +10207,7 @@
       "ico": "mob_effect/claude_permit",
       "summary": "Grants ATK and Effect Card healing bonuses",
       "condition": "Standard",
-      "go": 525,
+      "go": 527,
       "group": "Party & Synergies"
     },
     {
@@ -10160,7 +10216,7 @@
       "ico": "mob_effect/claude_restriction",
       "summary": "Reduces damage dealt to players and registered mobs",
       "condition": "Standard",
-      "go": 525,
+      "go": 527,
       "group": "Party & Synergies"
     }
   ],

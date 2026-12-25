@@ -79,9 +79,9 @@ public final class MimiBookTest {
         int top = Math.round(911f * h / MimiPages.HEIGHT) - size * 14 / 16;
         int input = Math.round(455f * w / MimiPages.WIDTH);
         int inputTop = Math.round(519f * h / MimiPages.HEIGHT) - size / 2;
-        for (int page : new int[]{7, 37, 129, 885, 887}) {
+        for (int page : new int[]{7, 37, 131, 893, 895}) {
             book.set(Place.read(page / 2));
-            boolean skill = page == 37 || page == 887;
+            boolean skill = page == 37 || page == 895;
             String key = skill ? "J" : "H";
             String label = "当前按键　" + key;
             pages.paint(frame, false, "", "H", "J");
@@ -155,7 +155,7 @@ public final class MimiBookTest {
         checkInput(pages, 1068, 600, 16);
         checkInput(pages, 1600, 900, 24);
         BufferedImage frame = new BufferedImage(1600, 900, BufferedImage.TYPE_INT_ARGB);
-        check(book.atlas() == 450 && book.total() == 458 && book.statuses.size() == 94, "content");
+        check(book.atlas() == 454 && book.total() == 462 && book.statuses.size() == 94, "content");
         check(book.articles.stream().filter(a -> a.data().has("grid")).count() == 66, "recipes");
         int chip = book.titles.get("惊涛御守");
         int hidden = book.titles.get("这张券我先用");
@@ -165,7 +165,7 @@ public final class MimiBookTest {
         check(book.go(Place.read(hidden)) && book.toggleMark() && book.back(), "back");
         check(book.pos.index() == chip && book.results(marks).size() == 2, "history");
         check(book.search("42").equals(Place.read(20)), "even page");
-        check(book.search("900").equals(Place.read(449)), "last page");
+        check(book.search("908").equals(Place.read(453)), "last page");
         check(book.results(book.search("星盘")).stream().anyMatch(a -> a.data().has("grid")), "ingredient search");
         check(book.results(book.search("闪避反击")).get(0).title().equals("闪避反击"), "exact title");
         check(book.search("传送门放置隐形").index() >= book.atlas(), "status search");
@@ -213,7 +213,7 @@ public final class MimiBookTest {
         check(book.results(marks).size() == 2, "restore after grant");
         book.set(Place.read(book.atlas()));
         check(!book.turn(-1), "status atlas boundary");
-        book.set(Place.read(449));
+        book.set(Place.read(453));
         check(!book.turn(1), "body boundary");
         pages.paint(frame, true);
         check(pages.hits.isEmpty(), "search modal");

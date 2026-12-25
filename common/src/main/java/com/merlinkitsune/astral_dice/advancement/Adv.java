@@ -6,6 +6,8 @@ import com.merlinkitsune.astral_dice.item.chip.RecurrenceChipItem;
 import com.merlinkitsune.astral_dice.item.sign.BaseSignItem;
 import com.merlinkitsune.astral_dice.item.sign.SignLevelUpgrade;
 import com.merlinkitsune.astral_dice.platform.AstralDicePlatforms;
+import com.merlinkitsune.astral_dice.research.ResearchJournal;
+import com.merlinkitsune.astral_dice.research.ResearchTopic;
 import com.merlinkitsune.astral_dice.shop.ChipResearch;
 import com.merlinkitsune.astral_dice.shop.ChipSchoolRules;
 import com.merlinkitsune.astral_dice.shop.ChipShopCatalog.School;
@@ -81,10 +83,22 @@ public final class Adv {
             award(sp, "n27");
     }
 
+    public static void research(ServerPlayer player) {
+        if (player == null || player.isSpectator()) return;
+        var journal = ResearchJournal.of(player);
+        for (var topic : ResearchTopic.ALL) {
+            if (journal.archived(topic) || topic.permission.unlocked(player)) {
+                award(player, "n28");
+                step(player, "n29", topic.id());
+            }
+        }
+    }
+
     public static void login(ServerPlayer player) {
         inventory(player);
         equipment(player);
         potential(player, false);
+        research(player);
         if (ChipShopState.get(player).recurrence().redeemed()) index(player, "n17", "recurrence_chip");
     }
 

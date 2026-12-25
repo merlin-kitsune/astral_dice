@@ -63,7 +63,7 @@ public final class AdvancementTest {
                 nodes.put(id, JsonParser.parseString(Files.readString(file)).getAsJsonObject());
             }
         }
-        check(nodes.size() == 109, "expected 106 display nodes and 3 indexes");
+        check(nodes.size() == 112, "expected 109 display nodes and 3 indexes");
         int count = 0;
         for (var entry : nodes.entrySet()) {
             String id = entry.getKey();
@@ -100,6 +100,19 @@ public final class AdvancementTest {
         }
         check(!nodes.get("n01").has("parent") && !nodes.containsKey("n20"), "reviewed root and merged node");
         check(nodes.get("n21").getAsJsonObject("criteria").keySet().equals(Set.of("core", "done")), "n21");
+        check(!nodes.get("n21").getAsJsonObject("display").getAsJsonObject("description").get("fallback").getAsString().contains("大侦探或史莱姆"), "n21 generic description");
+        check(nodes.get("n28").get("parent").getAsString().equals("astral_dice:party/n01")
+                && nodes.get("n28").getAsJsonObject("display").get("frame").getAsString().equals("task"), "n28");
+        check(nodes.get("n29").get("parent").getAsString().equals("astral_dice:party/n28")
+                && nodes.get("n29").getAsJsonObject("display").get("frame").getAsString().equals("goal")
+                && nodes.get("n29").getAsJsonObject("criteria").keySet().equals(Set.of("starlight", "healing", "mark", "charge", "advanced")), "n29");
+        check(nodes.get("h72").get("parent").getAsString().equals("astral_dice:party/n21")
+                && nodes.get("h72").getAsJsonObject("display").get("frame").getAsString().equals("challenge"), "h72");
+        for (var potentialAdv : Map.of("h05", "fanny_sign", "h68", "lulu_sign", "h72", "jasmine_sign").entrySet()) {
+            var display = nodes.get(potentialAdv.getKey()).getAsJsonObject("display");
+            check(display.getAsJsonObject("icon").get(args[1]).getAsString().equals("astral_dice:" + potentialAdv.getValue()), potentialAdv.getKey() + " icon");
+            check(display.get("announce_to_chat").getAsBoolean(), potentialAdv.getKey() + " announce");
+        }
         for (var group : Map.of("n17", 81, "n18", 13, "n19", 42).entrySet()) {
             var index = nodes.get(group.getKey() + "_index").getAsJsonObject("criteria");
             check(index.size() == group.getValue() && index.keySet().stream().noneMatch(k -> k.startsWith("blank_")), group.getKey());

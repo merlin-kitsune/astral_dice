@@ -30,7 +30,7 @@ def generate = tasks.register('generateAstralAdvancements') {
             def display = [icon: legacy ? [item:icon] : [id:icon],
                            title: [translate:"advancement.astral_dice."+id+".title", fallback:row.title],
                            description: [translate:"advancement.astral_dice."+id+".description", fallback:row.description],
-                           frame: id.startsWith('h') ? 'challenge' : (id.endsWith('_4') || id in ['n15','n21','n27'] ? 'goal' : 'task'),
+                           frame: id.startsWith('h') ? 'challenge' : (id.endsWith('_4') || id in ['n15','n21','n27','n29'] ? 'goal' : 'task'),
                            hidden: row.hidden ?: false, announce_to_chat: id.startsWith('h')]
             def data = [display:display]
             if (row.parent) {

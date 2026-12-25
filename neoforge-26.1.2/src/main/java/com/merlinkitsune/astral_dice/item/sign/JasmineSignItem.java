@@ -228,6 +228,19 @@ public class JasmineSignItem extends BaseSignItem implements SignStackCounters, 
         }
     }
 
+    public static boolean isPotentialFullStackActive(Player player) {
+        if (player == null || !POTENTIAL_ACTIVE_CAST.contains(player.getUUID())) return false;
+        if (!player.hasEffect(ModEffects.JASMINE_SWEEP)
+                || !player.hasEffect(MobEffects.RESISTANCE)
+                || !player.hasEffect(MobEffects.FIRE_RESISTANCE)) {
+            return false;
+        }
+        ItemStack sign = BaseSignItem.equippedSignStack(player);
+        return !sign.isEmpty() && sign.getItem() instanceof JasmineSignItem
+                && SignPotentialUpgrade.isActive(player, sign)
+                && getAttackBonus(sign) >= MAX_BONUS && getDefenseBonus(sign) >= MAX_BONUS;
+    }
+
     public static int walkThresholdMeters(ItemStack stack) {
         return (SignPotentialUpgrade.isAwakened(stack) ? POTENTIAL_WALK_THRESHOLD_CM : WALK_THRESHOLD_CM) / 100;
     }

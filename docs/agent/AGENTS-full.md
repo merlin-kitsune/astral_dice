@@ -527,6 +527,7 @@ Forge 1.20.1、NeoForge 1.21.1 和 NeoForge 26.1.2 同属开发与交付范围�
 8. 若立牌有专属卡牌/事件等联动，专属卡注册到 `RandomCardHandler.registerExclusiveCard`；事件的**统一附加效果**(触发后 +星币/给牌等)接入 `AstralEventSystem.onEventTriggered`(事件本体由立牌自行实现，2026-09-12 起已无事件类型注册表)。
 9. 指定目标时按照「目标选择器规范」接入服务端确认、取消和前置门控。
 10. 更新《米米的设计稿》的角色条目、目录和关联链接，核对语言键。
+11. **潜能激发专属成就**：每开放一张立牌的潜能激发（`SignPotentialUpgrade.Awakenable`），必须同步新增至少 1 项该立牌专属潜能成就（`common/src/main/advancements/catalog.json`、触发逻辑、`tools/advancement-tests/AdvancementTest.java` 及《米米的设计稿》潜能条目与成就索引），并保持 `n21` 等通用描述不写死立牌列表。
 
 ### 注意：非立牌物品不受此规范约束
 
@@ -1233,7 +1234,7 @@ Forge 1.20.1、NeoForge 1.21.1 和 NeoForge 26.1.2 同属开发与交付范围�
 | 《恋的规则书》（Ren's Rulebook） | `astral_dice:astral_guide` | `docs/features/ren-rulebook.md` | `node tools/compile_ren_rulebook.cjs <html路径>` |
 | 《米米的设计稿》（Mimi's Design Notes） | `astral_dice:mimi_design` | `docs/features/mimi-design.md` | `node tools/compile_mimi_book.cjs <html路径>` |
 
-- **共用结构**：`astral_guide/en_us/entries/rules.json`（正文 24 页 + 末两页目录）与 `mimi_design/en_us/entries/design.json`（正文 900 页、14 章、8 组双页状态速查）。这里的 `en_us` 是 Patchouli 回退目录，书名和简介沿用中英日三语翻译键。
+- **共用结构**：`astral_guide/en_us/entries/rules.json`（正文 24 页 + 末两页目录）与 `mimi_design/en_us/entries/design.json`（正文 908 页、14 章、8 组双页状态速查）。这里的 `en_us` 是 Patchouli 回退目录，书名和简介沿用中英日三语翻译键。
 - **获取与前置**：未安装 Patchouli 时不注册额外书籍物品、配方或创造栏入口；开局首次入服仅赠送《恋的规则书》（受 `give_guide_book_on_first_join` 与 `guide_book_given` 死亡保留守卫控制）；《米米的设计稿》由书和星盘无序合成。
 - **动态键名与权限**：两本书的卡牌栏 / 立牌主动技能按键、研究许可与隐藏挑战状态均在客户端按实时状态渲染；改动《米米的设计稿》时需同步跑 `MimiBookTest`（见 `docs/features/mimi-design.md`），改动手册后运行 `python -B tools/audit_patchouli_keys.py`。
 - **资源重载与缩放**：两本书需兼容资源包增补条目与资源重载，并兼顾无 Modern UI 与装有 Modern UI / ImmediatelyFast 的分辨率缩放校验。

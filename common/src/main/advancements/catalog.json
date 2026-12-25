@@ -27,13 +27,15 @@
   "n19_2": {"icon": "blank_sign", "title": "换我来试试 II", "description": "收集 21 种不同的成品立牌。", "parent": "n19_1", "steps": ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21"]},
   "n19_3": {"icon": "blank_sign", "title": "换我来试试 III", "description": "收集 32 种不同的成品立牌。", "parent": "n19_2", "steps": ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32"]},
   "n19_4": {"icon": "blank_sign", "title": "换我来试试 IV", "description": "收集 42 种不同的成品立牌。", "parent": "n19_3", "steps": ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "33", "34", "35", "36", "37", "38", "39", "40", "41", "42"]},
-  "n21": {"icon": "magic_core", "title": "再进一步", "description": "佩戴下界合金级或下界之星级骰子，击杀凋灵或末影龙获得魔力晶核。再在星愿铁砧消耗 1 枚晶核，激发 LV6 大侦探或史莱姆立牌的潜能。", "parent": "n15", "steps": ["core", "done"]},
+  "n21": {"icon": "magic_core", "title": "再进一步", "description": "佩戴下界合金级或下界之星级骰子，击杀凋灵或末影龙获得魔力晶核。再在星愿铁砧消耗 1 枚晶核，激发任意已开放潜能的 LV6 立牌的潜能。", "parent": "n15", "steps": ["core", "done"]},
   "n22": {"icon": "deepseek_sign", "title": "算力花对了", "description": "佩戴骰子和任意 AI 娘立牌，亲自获得 Token，再用 Token 强化 1 次技能。", "parent": "n08", "steps": ["earned", "done"]},
   "n23": {"icon": "friendship_badge_chip", "title": "有没有车车", "description": "通过邀请在星之骰戏中与另一名玩家正式组队。", "parent": "n01"},
   "n24": {"icon": "bonnie_sign", "title": "接头成功", "description": "秘密侦探施加隐匿调查，队内击杀该目标。进入调查阶段后，由另一名队员打出标记追加伤害。", "parent": "n23"},
   "n25": {"icon": "tea_cake_chip", "title": "有来有回", "description": "获得反击层数后，让敌人的近战攻击开启反击，当场击中它。", "parent": "n05"},
   "n26": {"icon": "defense_card_dodge_counter", "title": "躲得漂亮", "description": "把闪避反击装入骰子。成功闪避一次攻击，消耗这张牌换来 1 层反击。", "parent": "n25"},
   "n27": {"icon": "lulu_sign", "title": "两位老搭档", "description": "亲自在星愿铁砧激发任意 2 种不同立牌的潜能。", "parent": "n21"},
+  "n28": {"icon": "party_terminal", "title": "首次结题", "description": "在派对社区终端完成任意 1 项流派或高阶研究并取得许可。", "parent": "n01"},
+  "n29": {"icon": "mystery_flash_advanced", "title": "全部归档", "description": "完成派对社区终端全部 5 项研究（星光、治愈、标记、充能与高阶）。", "parent": "n28", "steps": ["starlight", "healing", "mark", "charge", "advanced"]},
   "h01": {"icon": "attack_card_epic", "title": "这也能算一击？", "description": "在攻击牌加成下，用一次主动骰战让 1 个敌对生物损失至少 25 点生命值。", "parent": "n04", "steps": ["15", "20", "done"]},
   "h02": {"icon": "moses_sign", "title": "你的回合？", "description": "先攒好反击层数或进入反击状态。给敌人施加破绽，等它先近战出手，闪避后当场反击命中它。", "parent": "n25"},
   "h03": {"icon": "luka_sign", "title": "下一趟，现在发车", "description": "一趟骑行中撞中 10 个不同的敌人，靠蓄势待发把下车后的冷却减到 0。", "parent": "n08"},
@@ -104,5 +106,6 @@
   "h68": {"icon": "lulu_sign", "title": "一分为二", "description": "激发史莱姆的潜能，在一次治愈结算中放出 2 只小史莱姆，并在融化前亲自拾取其中 1 只。", "parent": "n21"},
   "h69": {"icon": "lulu_sign", "title": "果冻开席", "description": "让自己放出的小史莱姆同时在场至少 4 只，再让另一名玩家或女仆拾取其中 1 只。", "parent": "h68"},
   "h70": {"icon": "moses_sign", "title": "分毫不差", "description": "让 LV5 或更高的枪匠把精密技巧叠到 5 层，在掉层前靠它把一次低于 6 的攻击骰提高到 6，并击中敌人。", "parent": "h02"},
-  "h71": {"icon": "effect_card_chocolate_cake", "title": "一口吃出三层", "description": "佩戴甜点旗帜和惊涛御守，用肉弹战车吃 1 张巧克力蛋糕，一次获得 3 层反击。", "parent": "h62", "hidden": true}
+  "h71": {"icon": "effect_card_chocolate_cake", "title": "一口吃出三层", "description": "佩戴甜点旗帜和惊涛御守，用肉弹战车吃 1 张巧克力蛋糕，一次获得 3 层反击。", "parent": "h62", "hidden": true},
+  "h72": {"icon": "jasmine_sign", "title": "全功率清扫", "description": "激发扫地机立牌的潜能后，在移动充能达到满层时发动能量过载，并在潜能抗性提升与抗火生效期间，用主动骰战击败 1 名敌对生物。", "parent": "n21"}
 }

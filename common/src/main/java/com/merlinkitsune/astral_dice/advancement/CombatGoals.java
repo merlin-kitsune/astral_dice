@@ -6,6 +6,7 @@ import com.merlinkitsune.astral_dice.damage.DamageRuleRegistry;
 import com.merlinkitsune.astral_dice.item.CounterStateManager;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.chip.BattleChipItem;
+import com.merlinkitsune.astral_dice.item.sign.JasmineSignItem;
 import com.merlinkitsune.astral_dice.item.sign.PandamanSignItem;
 import com.merlinkitsune.astral_dice.item.sign.PandamanSkill;
 import com.merlinkitsune.astral_dice.item.sign.ZhaoSignItem;
@@ -84,6 +85,7 @@ public final class CombatGoals {
                 if (naturalOne && attackRoll == 1 && defenseRoll == 6) Adv.award(p, "h10");
                 if (ModAttachments.getFeatherAttack(p) >= BattleChipItem.FEATHER_CAP
                         && BattleChipItem.equipped(p, ModItems.ELEGANT_FEATHER_CHIP)) Adv.award(p, "h58");
+                if (JasmineSignItem.isPotentialFullStackActive(p)) Adv.award(p, "h72");
             }
         }
         if (forced && bypass) Adv.award(p, "h36");
