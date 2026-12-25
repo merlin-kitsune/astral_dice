@@ -917,7 +917,7 @@
   "terminal.astral_dice.charge.task.1.more": "First equip grants 2 cards. Barricades also convert to Reinforced Repulsion. Gain 1 Charge per new mob, up to 5 per field.",
   "terminal.astral_dice.charge.task.1.name": "Interceptor",
   "terminal.astral_dice.charge.task.1.reply": "A living magnet to generate electricity? I finally get that paper I read ages ago.",
-  "terminal.astral_dice.charge.task.2.brief": "During one Energy Surge (2:00), initiate dice combat to kill 4 enemies held by Reinforced Repulsion. Have 8 Charge at each kill.",
+  "terminal.astral_dice.charge.task.2.brief": "During one Energy Surge (2:00), kill 4 enemies held by Reinforced Repulsion. Any kill method and any Charge level count.",
   "terminal.astral_dice.charge.task.2.kind": "Active",
   "terminal.astral_dice.charge.task.2.more": "Gain 1 Reinforced Repulsion on activation. Each 2 Charge gives +1 ATK and +1%% speed. Dice combat against trapped targets deals 5 more damage.",
   "terminal.astral_dice.charge.task.2.name": "Energy Surge",

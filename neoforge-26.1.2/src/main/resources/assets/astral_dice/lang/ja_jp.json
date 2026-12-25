@@ -912,7 +912,7 @@
   "terminal.astral_dice.charge.task.1.more": "初回装備時に 2 枚入手。バリケードも強化拒止に変化。新しい敵 1 体ごとにチャージ +1。1 基につき最大 5。",
   "terminal.astral_dice.charge.task.1.name": "迎撃者",
   "terminal.astral_dice.charge.task.1.reply": "生き物を磁石にして発電するのか。昔読んだ論文がやっとわかった！",
-  "terminal.astral_dice.charge.task.2.brief": "1 回のエネルギー突撃 (2:00) 中に強化拒止で引き寄せた敵 4 体を自分からのダイス戦で撃破。撃破時に毎回チャージ 8 以上。",
+  "terminal.astral_dice.charge.task.2.brief": "1 回のエネルギー突撃 (2:00) 中に強化拒止で引き寄せた敵を 4 体撃破する。撃破手段とチャージ層数は不問。",
   "terminal.astral_dice.charge.task.2.kind": "アクティブ",
   "terminal.astral_dice.charge.task.2.more": "発動時に強化拒止を 1 枚入手。チャージ 2 ごとに攻撃力 +1、移動速度 +1%%。引き寄せ中の敵へのダイス戦ダメージ +5。",
   "terminal.astral_dice.charge.task.2.name": "突撃訓練",

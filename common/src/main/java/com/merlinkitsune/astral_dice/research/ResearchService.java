@@ -71,7 +71,7 @@ public final class ResearchService implements ResearchAccess {
                     : Map.of("dimensionElites", ResearchChallenges.PURSUIT_DIM_ELITES,
                             "minDimensions", ResearchChallenges.PURSUIT_MIN_DIMS,
                             "totalElites", ResearchChallenges.PURSUIT_TOTAL_ELITES);
-            case CHARGE -> index == 1 ? Map.of() : Map.of("surge", 1, "charges", 8);
+            case CHARGE -> index == 1 ? Map.of() : Map.of("surge", 1);
             case ADVANCED -> switch (index) {
                 case 2 -> Map.of("actions", ResearchChallenges.SIGN | ResearchChallenges.CARD | ResearchChallenges.KILL,
                         "schools", 2);

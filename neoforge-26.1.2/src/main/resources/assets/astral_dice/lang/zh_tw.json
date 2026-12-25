@@ -912,7 +912,7 @@
   "terminal.astral_dice.charge.task.1.more": "首次裝備送 2 張牌，路障也會變為強化拒止。每吸附 1 個新目標，獲得 1 層充能。每座最多提供 5 層。",
   "terminal.astral_dice.charge.task.1.name": "攔截者",
   "terminal.astral_dice.charge.task.1.reply": "生物磁鐵然後藉此發電嗎，終於能看懂以前一篇論文了。",
-  "terminal.astral_dice.charge.task.2.brief": "同一次能量突擊 (2:00)期間，用主動骰戰擊敗4 只被強化拒止吸附的敵怪。每次擊敗時，充能須達到 8 層。",
+  "terminal.astral_dice.charge.task.2.brief": "同一次能量突擊 (2:00) 期間，擊敗 4 隻被強化拒止吸附的敵怪。不限擊殺方式與充能層數。",
   "terminal.astral_dice.charge.task.2.kind": "主動實操",
   "terminal.astral_dice.charge.task.2.more": "發動送 1 張強化拒止。每 2 層充能提供攻擊力 +1、移速 +1%%。骰戰攻擊被吸附的目標，傷害額外 +5。",
   "terminal.astral_dice.charge.task.2.name": "能量突擊",

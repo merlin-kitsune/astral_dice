@@ -26,6 +26,7 @@ import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.NeutralMob;
 import net.minecraft.world.entity.TamableAnimal;
@@ -543,36 +544,29 @@ public class RepulsionEntity extends LivingEntity {
     // ── 每秒：扫描 + 施加 缓慢 / 虚弱 ──────────────────────────────────────────
 
     /**
-     * 吸附资格（2026-10-18 用户追加规则；口径与缘由见类 javadoc〈吸附资格〉）。
+     * 吸附资格：
      *
      * <ol>
      *   <li>已驯服的玩家宠物一律跳过（{@code TamableAnimal#isTame()} ⇒ 狼 / 猫 / 鹦鹉）；</li>
-     *   <li>候选类型 = 敌对生物（{@code Enemy}）**或** 中立生物（{@code NeutralMob}），其余一律跳过
-     *       （两者可同时实现：末影人 / 僵尸猪灵 / 猪灵 等）；</li>
-     *   <li>必须处于仇恨 / 激怒状态：{@code mob.getTarget() != null}，或中立生物 {@code NeutralMob#isAngry()}。</li>
+     *   <li>敌对目标（{@code Enemy} 或 {@code MobCategory.MONSTER}，含末影人 / 僵尸猪灵等）：
+     *       无仇恨也吸附；</li>
+     *   <li>纯中立生物（铁傀儡 / 蜜蜂 / 野生狼等）：仅在有仇恨目标或被激怒时吸附。</li>
      * </ol>
-     *
-     * <p>⚠️ 本判据**有意**比模组统一入口 {@code HostileTargets} 更窄（用户原话「排除没有仇恨目标的敌对
-     * （如末影人）」）：统一入口对中立生物一律放行、且不看 anger，本牌则要求「有仇恨目标 / 被激怒」。
-     * 先例 = {@code combat/ShootingStarManager#isStarTarget}（飞星同样只认已激怒的中立生物）。
-     * 勿以「敌对判定必须走统一入口」为由改回宽口径。
      */
     private static boolean isAttachable(Mob mob) {
         // ① 玩家宠物除外（狼 / 猫 / 鹦鹉）：避免把玩家自己的宠物拉走
         if (mob instanceof TamableAnimal tameable && tameable.isTame()) {
             return false;
         }
-        // ② 候选类型：敌对生物 或 中立生物（Enemy 与 NeutralMob 可同时实现，如末影人 / 僵尸猪灵）
-        boolean enemy = mob instanceof Enemy;
-        boolean neutral = mob instanceof NeutralMob;
-        if (!enemy && !neutral) {
-            return false;
-        }
-        // ③ 必须有仇恨 / 激怒状态：无仇恨目标的敌对生物（未激怒的末影人、无目标游荡的僵尸）不吸附
-        if (mob.getTarget() != null) {
+        // ② 敌对目标（Enemy 或 MONSTER 分类，含末影人 / 僵尸猪灵等）：移除仇恨限制，无仇恨也吸附
+        if (mob instanceof Enemy || mob.getType().getCategory() == MobCategory.MONSTER) {
             return true;
         }
-        return mob instanceof NeutralMob neutralMob && neutralMob.isAngry();
+        // ③ 纯中立生物（铁傀儡 / 蜜蜂 / 野生狼等）：仅在有仇恨目标或被激怒时吸附
+        if (mob instanceof NeutralMob neutralMob) {
+            return mob.getTarget() != null || neutralMob.isAngry();
+        }
+        return false;
     }
 
     /**

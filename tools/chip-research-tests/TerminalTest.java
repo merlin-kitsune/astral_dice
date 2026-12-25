@@ -283,17 +283,18 @@ public final class TerminalTest {
         }
         check(!charge.done(1), "duplicate repulsion");
         ResearchChallenges.absorbed(charge, "last");
-        ResearchChallenges.surgeKill(charge, 8, true);
+        ResearchChallenges.surgeKill(charge, true);
         check(charge.done(1) && charge.progress(2) == 0, "no active");
         ResearchChallenges.surge(charge, true);
-        ResearchChallenges.surgeKill(charge, 8, true);
+        ResearchChallenges.surgeKill(charge, true);
         ResearchChallenges.surge(charge, false);
+        check(charge.progress(2) == 0, "surge reset");
         ResearchChallenges.surge(charge, true);
-        ResearchChallenges.surgeKill(charge, 7, true);
-        ResearchChallenges.surgeKill(charge, 12, false);
-        for (int i = 0; i < 3; i++) ResearchChallenges.surgeKill(charge, 8, true);
-        check(charge.progress(2) == 3, "surge interrupted");
-        ResearchChallenges.surgeKill(charge, 9, true);
+        ResearchChallenges.surgeKill(charge, false);
+        check(charge.progress(2) == 0, "untracked kill ignored");
+        for (int i = 0; i < 3; i++) ResearchChallenges.surgeKill(charge, true);
+        check(charge.progress(2) == 3 && !charge.done(2), "three tracked kills");
+        ResearchChallenges.surgeKill(charge, true);
         ResearchChallenges.surge(charge, false);
         check(charge.done(2), "kept valid surge");
     }
@@ -433,6 +434,8 @@ public final class TerminalTest {
                     check(task.goal() == 3 && task.requirements().equals(Map.of("births", 1)), "healing breeding");
                 if (topic == MARK && index == 2)
                     check(task.requirements().equals(Map.of("dimensionElites", 2, "minDimensions", 2, "totalElites", 8)), "pursuit");
+                if (topic == CHARGE && index == 2)
+                    check(task.goal() == 4 && task.requirements().equals(Map.of("surge", 1)), "charge surge");
                 if (topic == ADVANCED && index == 2)
                     check(task.goal() == 1 && task.requirements().equals(Map.of("actions", 7, "schools", 2)), "dual drills");
                 if (topic == ADVANCED && index == 3)

@@ -907,7 +907,7 @@
   "terminal.astral_dice.charge.task.1.more": "首次装备送 2 张牌，路障也会变为强化拒止。每吸附 1 个新目标，获得 1 层充能。每座最多提供 5 层。",
   "terminal.astral_dice.charge.task.1.name": "拦截者",
   "terminal.astral_dice.charge.task.1.reply": "生物磁铁然后借此发电吗，终于能看懂以前一篇论文了。",
-  "terminal.astral_dice.charge.task.2.brief": "同一次能量突击 (2:00)期间，用主动骰战击败4 只被强化拒止吸附的敌怪。每次击败时，充能须达到 8 层。",
+  "terminal.astral_dice.charge.task.2.brief": "同一次能量突击 (2:00) 期间，击败 4 只被强化拒止吸附的敌怪。不限击杀方式与充能层数。",
   "terminal.astral_dice.charge.task.2.kind": "主动实操",
   "terminal.astral_dice.charge.task.2.more": "发动送 1 张强化拒止。每 2 层充能提供攻击力 +1、移速 +1%%。骰战攻击被吸附的目标，伤害额外 +5。",
   "terminal.astral_dice.charge.task.2.name": "能量突击",

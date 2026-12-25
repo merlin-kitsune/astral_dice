@@ -4,7 +4,6 @@ import com.merlinkitsune.astral_dice.combat.DeathTriggerGuard;
 import com.merlinkitsune.astral_dice.damage.DamageRuleRegistry;
 import com.merlinkitsune.astral_dice.damage.ModDamageTypes;
 import com.merlinkitsune.astral_dice.event.DiceKillLootHandler;
-import com.merlinkitsune.astral_dice.item.ChargeManager;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.sign.LinglingSignManager;
@@ -170,9 +169,9 @@ public final class ResearchCombat {
                         ResearchChallenges.pursuitQualifiedDimensions(mark));
             }
         }
-        if (dice && charge != null && !charge.done(2) && charge.value("surge") != 0
+        if (charge != null && !charge.done(2) && charge.value("surge") != 0
                 && ResearchPlatform.surge(player) != null && LinglingSignManager.isEquipped(player)) {
-            if (ResearchChallenges.surgeKill(charge, ChargeManager.getStacks(player), LinglingSignManager.isTrackedByAny(target))
+            if (ResearchChallenges.surgeKill(charge, LinglingSignManager.isTrackedByAny(target))
                     && !charge.done(2)) {
                 ActionBars.notice(player, "terminal.astral_dice.kill_surge", charge.progress(2));
             }

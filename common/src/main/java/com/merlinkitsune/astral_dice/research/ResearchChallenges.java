@@ -149,8 +149,8 @@ final class ResearchChallenges {
         if (count == 10) p.finish(1);
     }
 
-    static boolean surgeKill(Project p, int charges, boolean tracked) {
-        if (p.done(2) || p.value("surge") != 1 || charges < 8 || !tracked) return false;
+    static boolean surgeKill(Project p, boolean tracked) {
+        if (p.done(2) || p.value("surge") != 1 || !tracked) return false;
         int before = p.progress(2);
         p.increment(2);
         return p.progress(2) != before || p.done(2);
