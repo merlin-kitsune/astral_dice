@@ -10,8 +10,8 @@ import net.minecraft.world.entity.player.Player;
 /**
  * 目标选择器距离规则（R1）：
  * <ul>
- *   <li>友方目标（及双向选择器中的友方目标）统一使用<b>目视可见距离</b>（上限 {@value #ALLY_VISUAL_RANGE} 格 + 视线可达 {@code hasLineOfSight}）。</li>
- *   <li>敌对 / 中立非友方目标保留动作原有距离上限与射程加成。</li>
+ *   <li>纯友方目标（{@code PLAYER} / {@code PLAYER_OR_REGISTERED} / {@code NON_HOSTILE}）统一使用<b>目视可见距离</b>（上限 {@value #ALLY_VISUAL_RANGE} 格 + 视线可达 {@code hasLineOfSight}）。</li>
+ *   <li>混合目标（{@code LIVING}，如小克立牌）与敌对 / 中立非友方目标统一使用单一距离上限（{@code baseRadius}，与怪物/敌对目标距离一致）。</li>
  * </ul>
  */
 public final class TargetRangeRules {
@@ -24,8 +24,7 @@ public final class TargetRangeRules {
     public static boolean supportsAllyVisualRange(TargetType type) {
         return type == TargetType.PLAYER
                 || type == TargetType.PLAYER_OR_REGISTERED
-                || type == TargetType.NON_HOSTILE
-                || type == TargetType.LIVING;
+                || type == TargetType.NON_HOSTILE;
     }
 
     /** 判定目标是否为选择者的友方（自身 / 同队 / 自己驯服 / 非敌对玩家）。 */
@@ -42,15 +41,9 @@ public final class TargetRangeRules {
 
     /** 判定该次会话中的特定目标是否适用「友方目视可见距离」。 */
     public static boolean usesVisualRangeFor(TargetType type, Player selector, LivingEntity target) {
-        if (type == TargetType.PLAYER
+        return type == TargetType.PLAYER
                 || type == TargetType.PLAYER_OR_REGISTERED
-                || type == TargetType.NON_HOSTILE) {
-            return true;
-        }
-        if (type == TargetType.LIVING) {
-            return isAllyEntity(selector, target);
-        }
-        return false;
+                || type == TargetType.NON_HOSTILE;
     }
 
     /** 校验目标是否在本次会话允许的距离内（友方：≤128 格且视线可达；敌方：≤baseRadius 格）。 */

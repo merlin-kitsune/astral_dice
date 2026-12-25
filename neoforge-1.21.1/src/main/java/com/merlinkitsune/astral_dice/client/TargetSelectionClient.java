@@ -182,7 +182,8 @@ public final class TargetSelectionClient {
                 double distSq = player.distanceToSqr(groundMarkerPos.x, pos.getY() + 0.5D, groundMarkerPos.z);
                 groundValid = replaceable && sturdy && distSq <= pickRange * pickRange;
             } else {
-                groundValid = replaceable;
+                double distSq = player.distanceToSqr(groundMarkerPos.x, pos.getY() + 0.5D, groundMarkerPos.z);
+                groundValid = replaceable && distSq <= pickRange * pickRange + 1.0D;
             }
         } else {
             groundMarkerPos = player.getEyePosition(1.0F).add(player.getViewVector(1.0F).scale(Math.min(pickRange, 6.0D)));
@@ -354,6 +355,9 @@ public final class TargetSelectionClient {
         mc.options.keyAttack.setDown(false);
         LOGGER.debug("[Astral Dice][TargetSelectionClient] start token={} type={} radius={} expire={} action={} allowSelf={} hold={}",
                 token, targetType, radius, expireTick, actionId, allowSelf, holdToSelect);
+        if (groundAiming) {
+            updateGroundAim(mc.player);
+        }
         refreshActionBarPrompt(mc);
     }
 
@@ -416,7 +420,8 @@ public final class TargetSelectionClient {
         if (groundAiming) {
             if (!groundValid || groundMarkerPos == null || groundBlockPos == null) {
                 logPrompt("left", "invalid_ground");
-                showPrompt(Component.translatable("msg.astral_dice.target_select.ground.invalid").withStyle(ChatFormatting.RED));
+                showPrompt(Component.translatable("msg.astral_dice.target_select.ground.invalid",
+                        KeyBindingSetup.TARGET_SELECT_CANCEL_KEY.getTranslatedKeyMessage()).withStyle(ChatFormatting.RED));
                 return;
             }
             logPrompt("left", "confirm_ground");
@@ -898,10 +903,11 @@ public final class TargetSelectionClient {
             }
             return;
         }
+        boolean swallow = shouldSwallowMouse(input);
         if (event.getAction() == GLFW.GLFW_PRESS) {
             dispatchAction(resolveAction(input));
         }
-        if (shouldSwallowMouse(input)) {
+        if (swallow) {
             event.setCanceled(true);
         }
     }
