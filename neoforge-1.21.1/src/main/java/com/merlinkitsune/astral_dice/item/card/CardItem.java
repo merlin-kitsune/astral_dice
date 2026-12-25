@@ -28,7 +28,6 @@ public class CardItem extends Item {
 
     @Override
     public boolean isBarVisible(ItemStack stack) {
-        if (CardRegistry.DODGE_COUNTER_TYPE.equals(cardType)) return false;
         int max = maxUses();
         int uses = DiceLoadoutAccess.cardUses(stack, max);
         return uses > 0 && uses < max;

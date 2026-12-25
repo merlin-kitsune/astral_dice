@@ -756,8 +756,7 @@ public class DiceCombatEvents {
                 if (ctx.defenseCardSum > 0 && target instanceof Player wearer) {
                     Adv.award(wearer, "n05");
                     for (AppliedStone stone : defenderEnhancement.appliedStones()) {
-                        if (stone.temporary() && !stone.deferred() && CardRegistry.isDefense(stone.type())
-                                && !CardRegistry.DODGE_COUNTER_TYPE.equals(stone.type())) CombatGoals.temporary(wearer, false);
+                        if (stone.temporary() && !stone.deferred() && CardRegistry.isDefense(stone.type())) CombatGoals.temporary(wearer, false);
                     }
                 }
                 if (ctx.attacker instanceof Player) {

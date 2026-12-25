@@ -13,7 +13,7 @@ import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 
-/** 普通受击消耗常规防御牌的耐久。闪避只兑换一张闪避反击。 */
+/** 常规受击时消耗所有已装防御牌（含闪避反击）的耐久。闪避成功只发放 1 层反击，不额外消耗闪避反击耐久。 */
 final class DefenseCards {
     private DefenseCards() {}
 
@@ -25,8 +25,7 @@ final class DefenseCards {
         var cards = loadout.appliedStones();
         for (int i = cards.size() - 1; i >= 0; i--) {
             var card = cards.get(i);
-            if (!CardRegistry.isDefense(card.type()) || card.uses() <= 0
-                    || CardRegistry.DODGE_COUNTER_TYPE.equals(card.type())) continue;
+            if (!CardRegistry.isDefense(card.type()) || card.uses() <= 0) continue;
             if (remaining == null) remaining = new ArrayList<>(cards);
             if (card.uses() == 1) {
                 remaining.remove(i);
@@ -43,19 +42,8 @@ final class DefenseCards {
                 || !(defender instanceof Player) && !DiceCombatParticipants.isParticipant(defender)
                 || CounterStateManager.charges(defender) == Integer.MAX_VALUE) return;
         var loadout = DiceLoadoutAccess.enhancement(die);
-        var cards = loadout.appliedStones();
-        for (int i = 0; i < cards.size(); i++) {
-            var card = cards.get(i);
+        for (var card : loadout.appliedStones()) {
             if (!CardRegistry.DODGE_COUNTER_TYPE.equals(card.type()) || card.uses() <= 0) continue;
-            var remaining = new ArrayList<>(cards);
-            int freed = 0;
-            if (card.uses() <= 1) {
-                remaining.remove(i);
-                freed = MisakiSignItem.effectiveCost(defender, card.type());
-            } else {
-                remaining.set(i, card.withUses(card.uses() - 1));
-            }
-            update(die, loadout, remaining, freed);
             CounterStateManager.grantEntity(defender, 1);
             if (defender instanceof Player player) Adv.award(player, "n26");
             return;
