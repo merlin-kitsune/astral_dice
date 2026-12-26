@@ -94,8 +94,10 @@ public final class Permissions {
         targets.add(anchor);
         targets.addAll(RadiusTargets.find(p.level(), LivingEntity.class, anchor.position(),
                 maxRadius, e -> e.isAlive() && !e.isSpectator()));
+        // 远处施放也给自己同一份许可。净化仍只影响范围内的友方，不重复授予或结算。
+        if (!targets.contains(p)) get(p).permits.grant(p, cast);
         for (LivingEntity target : targets) {
-            if ((target instanceof ServerPlayer || PlayerLikeTargets.isPlayerLike(target)) && together(p, target)) {
+            if (target == p || ((target instanceof ServerPlayer || PlayerLikeTargets.isPlayerLike(target)) && together(p, target))) {
                 if (AiEffect.cleanse(target)) cast.reward();
                 get(p).permits.grant(target, cast);
                 if (AiEffect.PERMIT.has(target)) {

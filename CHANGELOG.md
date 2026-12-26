@@ -6,6 +6,10 @@
 
 ## 2.0.0-pre.8
 
+### Changes
+
+- Claude’s Access Control now always grants you Special Permit (0:30), even outside the target area. Cleansing still requires being in range.
+
 ### Bug Fixes
 
 #### Signs & Skills
