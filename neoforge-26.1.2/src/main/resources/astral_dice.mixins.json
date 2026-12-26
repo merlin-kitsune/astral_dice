@@ -65,6 +65,7 @@
     "client.YsmMotorcycleMeshMixin",
     "client.LockedChipCreativeMixin",
     "client.LockedChipTooltipMixin",
+    "client.EffectCardCooldownMixin",
     "client.AstralUseItemGuardMixin",
     "client.LocalPlayerDropGuardMixin",
     "client.EffectsInInventoryMixin",

@@ -288,6 +288,13 @@ public class ModAttachments {
                     .sync(ByteBufCodecs.VAR_LONG)
                     .build());
 
+    // 记录本次实际时长，仅供冷却遮罩使用。途中增减充能不改变本轮进度比例。
+    private static final DeferredHolder<AttachmentType<?>, AttachmentType<Long>> EFFECT_CARD_COOLDOWN_DURATION =
+            ATTACHMENTS.register("effect_card_cooldown_duration", () -> AttachmentType.builder(() -> 0L)
+                    .serialize(Codec.LONG)
+                    .sync(ByteBufCodecs.VAR_LONG)
+                    .build());
+
     // 史莱姆立牌:上次受击触发被动的游戏刻，-1 表示从未触发。
     public static final DeferredHolder<AttachmentType<?>, AttachmentType<Long>> LULU_LAST_HURT_TICK =
             ATTACHMENTS.register("lulu_last_hurt_tick", () -> AttachmentType.builder(() -> -1L)
@@ -1251,7 +1258,16 @@ public class ModAttachments {
         setEffectCardCooldownEnd((net.minecraft.world.entity.LivingEntity) player, value);
     }
 
+    public static long getEffectCardCooldownDuration(net.minecraft.world.entity.player.Player player) {
+        return player.hasData(EFFECT_CARD_COOLDOWN_DURATION.get())
+                ? player.getData(EFFECT_CARD_COOLDOWN_DURATION.get()) : 0L;
+    }
+
     public static void setEffectCardCooldownEnd(net.minecraft.world.entity.LivingEntity player, long value) {
+        if (player instanceof net.minecraft.server.level.ServerPlayer) {
+            long duration = value > 0 ? Math.max(0L, value - player.level().getGameTime()) : 0L;
+            player.setData(EFFECT_CARD_COOLDOWN_DURATION.get(), duration);
+        }
         player.setData(EFFECT_CARD_COOLDOWN_END.get(), value);
     }
 

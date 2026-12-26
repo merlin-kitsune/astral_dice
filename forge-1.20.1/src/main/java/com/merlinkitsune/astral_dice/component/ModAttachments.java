@@ -148,6 +148,10 @@ public class ModAttachments {
     public static final AttachedDataKey<Long> EFFECT_CARD_COOLDOWN_END =
             register(AttachedDataKey.builder("effect_card_cooldown_end", Codec.LONG, () -> 0L).sync().build());
 
+    // 记录本次实际时长，仅供冷却遮罩使用。途中增减充能不改变本轮进度比例。
+    private static final AttachedDataKey<Long> EFFECT_CARD_COOLDOWN_DURATION =
+            register(AttachedDataKey.builder("effect_card_cooldown_duration", Codec.LONG, () -> 0L).sync().build());
+
     // 史莱姆立牌:上次受击触发被动的游戏刻，-1 表示从未触发。
     public static final AttachedDataKey<Long> LULU_LAST_HURT_TICK =
             register(AttachedDataKey.builder("lulu_last_hurt_tick", Codec.LONG, () -> -1L).build());
@@ -1009,7 +1013,15 @@ public class ModAttachments {
         setEffectCardCooldownEnd((net.minecraft.world.entity.LivingEntity) player, value);
     }
 
+    public static long getEffectCardCooldownDuration(net.minecraft.world.entity.player.Player player) {
+        return EFFECT_CARD_COOLDOWN_DURATION.get(player);
+    }
+
     public static void setEffectCardCooldownEnd(net.minecraft.world.entity.LivingEntity player, long value) {
+        if (player instanceof net.minecraft.server.level.ServerPlayer) {
+            long duration = value > 0 ? Math.max(0L, value - player.level().getGameTime()) : 0L;
+            EFFECT_CARD_COOLDOWN_DURATION.set(player, duration);
+        }
         EFFECT_CARD_COOLDOWN_END.set(player, value);
     }
 
@@ -1929,8 +1941,10 @@ public class ModAttachments {
             SYNCED_KEYS.add(EFFECT_CARD_BONUS_PLAYS);
             SYNCED_KEYS.add(LIVING_PAGE_CYCLE_BONUS);
             SYNCED_KEYS.add(FU_CARD_CYCLE_BONUS);
+            SYNCED_KEYS.add(REPULSION_CYCLE_BONUS);
             SYNCED_KEYS.add(EMA_CYCLE_BONUS);
             SYNCED_KEYS.add(EFFECT_CARD_COOLDOWN_END);
+            SYNCED_KEYS.add(EFFECT_CARD_COOLDOWN_DURATION);
             SYNCED_KEYS.add(HEALING_POINTS);
             SYNCED_KEYS.add(KOMACHI_DAMAGE_BONUS);
             SYNCED_KEYS.add(KOMACHI_USE_COUNT);
