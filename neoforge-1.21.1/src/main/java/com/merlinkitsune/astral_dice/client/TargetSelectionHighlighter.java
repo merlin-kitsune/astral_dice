@@ -78,7 +78,18 @@ public final class TargetSelectionHighlighter {
                     .setOverlayState(RenderStateShard.OVERLAY)
                     .createCompositeState(false));
 
+    // Match the 26.1.2 range material without changing the marker or frame pass.
+    private static final RenderType RANGE_GLOW = RenderType.entityTranslucentEmissive(BLANK_TEXTURE, false);
+
     private TargetSelectionHighlighter() {
+    }
+
+    static boolean interiorFocus(Minecraft mc, LivingEntity target, boolean locked, DeltaTracker deltaTracker) {
+        if (!mc.options.getCameraType().isFirstPerson() || (mc.options.hideGui && mc.screen == null) || !isPresent(mc, target)) return false;
+        float width = locked ? WIDTH_HIT : WIDTH_HIT_REJECTED;
+        Vec3 eye = mc.gameRenderer.getMainCamera().getPosition();
+        TargetSelectionGeometry.Frame frame = frameFor(target, width, deltaTracker);
+        return TargetBoxGeometry.needsFocus(eye, frame.box(), frame.frameToWorld());
     }
 
     private static void collectRanges(TargetVisuals visuals, Minecraft mc, LivingEntity target) {
@@ -163,10 +174,12 @@ public final class TargetSelectionHighlighter {
         Vec3 point = TargetSelectionClient.isGroundAiming() ? TargetSelectionClient.groundMarkerPos() : null;
         TargetVisuals visuals = new TargetVisuals(cam, event.getCamera().rotation(), point,
                 point == null ? null : TargetSelectionClient.groundMarkerTone());
-        if (target != null && isPresent(mc, target)) {
+        visuals.boxes.fitView(event.getProjectionMatrix());
+        if (target != null && isPresent(mc, target) && !interiorFocus(mc, target, true, deltaTracker)) {
             addFrame(visuals, deltaTracker, target, WIDTH_HIT, true);
         }
-        if (rejected != null && rejected != target && isPresent(mc, rejected)) {
+        if (rejected != null && rejected != target && isPresent(mc, rejected)
+                && (target != null || !interiorFocus(mc, rejected, false, deltaTracker))) {
             addFrame(visuals, deltaTracker, rejected, WIDTH_HIT_REJECTED, false);
         }
         for (LivingEntity other : nearby) {
@@ -180,8 +193,12 @@ public final class TargetSelectionHighlighter {
             visuals.solid(vertices(buffers.getBuffer(PRISM), poseStack.last()));
             buffers.endBatch(PRISM);
         }
-        visuals.accents(vertices(buffers.getBuffer(TRANSLUCENT_FX), poseStack.last()));
+        visuals.details(vertices(buffers.getBuffer(TRANSLUCENT_FX), poseStack.last()));
         buffers.endBatch(TRANSLUCENT_FX);
+        if (visuals.hasRanges()) {
+            visuals.ranges(vertices(buffers.getBuffer(RANGE_GLOW), poseStack.last()));
+            buffers.endBatch(RANGE_GLOW);
+        }
     }
 
     private static void addFrame(TargetVisuals visuals, DeltaTracker deltaTracker,

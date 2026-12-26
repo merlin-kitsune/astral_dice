@@ -69,6 +69,7 @@
     "client.LocalPlayerDropGuardMixin",
     "client.EffectsInInventoryMixin",
     "client.GuiMixin",
+    "client.TargetProjectionMixin",
     "client.LivingEntityOutlineCaptureMixin",
     "client.LivingEntityRenderStateMixin",
     "client.SignTranslucencyMixin",

@@ -46,6 +46,45 @@ final class TargetVisuals {
         }
     }
 
+    @FunctionalInterface
+    interface Fill {
+        void rect(int left, int top, int right, int bottom, int argb);
+    }
+
+    // When a model encloses the camera there is no visible exterior face.
+    // Keep a focus cue in GUI coordinates, independent of view bob and FOV.
+    static void interiorFocus(Fill out, int width, int height, int rgb, boolean locked) {
+        Tint tint = Tint.of(rgb);
+        int unit = Math.max(1, Math.round(Math.min(height, width) / 270F));
+        int halfWidth = Math.min(width / 4, height / 2);
+        int halfHeight = Math.min(height / 4, width / 5);
+        int arm = Math.min(halfWidth, halfHeight) / (locked ? 3 : 4);
+        for (int i = 0; i < 4; i++) {
+            int sx = (i & 1) == 0 ? 1 : -1;
+            int sy = (i & 2) == 0 ? 1 : -1;
+            int x = width / 2 - sx * halfWidth;
+            int y = height / 2 - sy * halfHeight;
+            for (int j = 0; j < 3; j++) {
+                int start = j * arm / 3;
+                int end = (j + 1) * arm / 3;
+                int a = j == 0 ? unit : j == 1 ? (unit + 1) / 2 : 0;
+                if (!locked) a /= 2;
+                int color = j == 0 ? 0xFF000000 | tint.highlight : j == 1 ? 0xFF000000 | tint.base : 0xC0000000 | tint.base;
+                // fill excludes the high endpoint. Mirror around the center pixel.
+                int left = x + (sx > 0 ? start : 1 - end);
+                int top = y + (sy > 0 ? start : 1 - end);
+                out.rect(left, y - a, left + end - start, y + a + 1, color);
+                out.rect(x - a, top, x + a + 1, top + end - start, color);
+            }
+            if (!locked) continue;
+            for (int dy = -2 * unit; dy <= 2 * unit; dy++) {
+                int dx = 2 * unit - Math.abs(dy);
+                out.rect(x - dx, y + dy, x + dx + 1, y + dy + 1, 0xFF000000 | GOLD);
+            }
+            out.rect(x - unit, y - unit, x + unit + 1, y + unit + 1, 0xFF000000 | LIGHT);
+        }
+    }
+
     final TargetBoxGeometry boxes;
     private final TargetMarkerGeometry marker;
     private record Ring(double x, double y, double z, double radius, int rgb) {}
@@ -75,11 +114,24 @@ final class TargetVisuals {
         if (marker != null) marker.crystal(out, seconds);
     }
 
+    // 26.1.2 submits both through a single deferred emissive buffer.
     void accents(Vertex out) {
+        details(out);
+        ranges(out);
+    }
+
+    void details(Vertex out) {
         boxes.draw(out, seconds, true);
+        if (marker != null) marker.footprint(out);
+    }
+
+    boolean hasRanges() {
+        return !rings.isEmpty();
+    }
+
+    void ranges(Vertex out) {
         for (Ring ring : rings) {
             TargetRangeFieldGeometry.boundary(out.offset(ring.x, ring.y, ring.z), ring.radius, ring.rgb, seconds);
         }
-        if (marker != null) marker.footprint(out);
     }
 }

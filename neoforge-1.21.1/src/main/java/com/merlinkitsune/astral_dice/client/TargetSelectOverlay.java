@@ -12,8 +12,8 @@ import org.slf4j.LoggerFactory;
 /**
  * 目标选择模式常驻 HUD 层（注册于 {@code VanillaGuiLayers.CROSSHAIR} 之上）。
  *
- * <p>**只有一行**（2026-09-17 用户裁决，2026-09-18 追加类型标签）：当前准星目标的
- * 「目标名 + 距离 + 类型标签」，按敌我着色；无有效目标时**不画任何东西**（状态行与操作提示行
+ * <p>文字只有一行，视点紧贴指向目标的外框时另绘四角提示，拒绝态不画锁定菱点（2026-09-17 用户裁决，2026-09-18 追加类型标签）：当前准星目标的
+ * 「目标名 + 距离 + 类型标签」，按敌我着色；无有效目标时**不画文字**（状态行与操作提示行
  * 已全部移到 actionbar，见 {@link TargetSelectionClient} 的每 tick 提示刷新）——
  * 中央 HUD 不再与 actionbar 争夺同一片视线区域。仅在选择激活时渲染；状态切换记录调试日志
  * （禁止每帧日志）。
@@ -52,6 +52,12 @@ public final class TargetSelectOverlay implements LayeredDraw.Layer {
         if (!active || mc.player == null) return;
 
         LivingEntity target = TargetSelectionClient.currentTarget();
+        LivingEntity focus = target != null ? target : TargetSelectionClient.rejectedTarget();
+        if (focus == null) return;
+        if (TargetSelectionHighlighter.interiorFocus(mc, focus, target != null, deltaTracker)) {
+            TargetVisuals.interiorFocus(guiGraphics::fill, guiGraphics.guiWidth(), guiGraphics.guiHeight(),
+                    TargetSelectionClient.highlightColor(focus), target != null);
+        }
         if (target == null) return;
 
         int centerX = guiGraphics.guiWidth() / 2;

@@ -18,6 +18,8 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.SubmitCustomGeometryEvent;
 
+import org.joml.Matrix4fc;
+
 import java.util.List;
 
 /** 将既有选取外框、选点与范围交给三线共享的几何层。只绘制，不改变命中盒。 */
@@ -38,7 +40,22 @@ public final class TargetSelectionHighlighter {
      */
     private static final double BOTTOM_LIFT = 0.02D;
 
+    // The public camera state precedes the bob/hurt transforms in 26.1.2.
+    // Keep the render-thread matrix only until this world's geometry submission.
+    private static Matrix4fc worldProjection;
+
+    public static void captureWorldProjection(Matrix4fc matrix) {
+        worldProjection = matrix;
+    }
+
     private TargetSelectionHighlighter() {
+    }
+
+    static boolean interiorFocus(Minecraft mc, LivingEntity target, boolean locked) {
+        if (!mc.options.getCameraType().isFirstPerson() || (mc.options.hideGui && mc.screen == null) || !isPresent(mc, target)) return false;
+        float width = locked ? WIDTH_HIT : WIDTH_HIT_REJECTED;
+        Vec3 eye = mc.gameRenderer.getMainCamera().position();
+        return TargetBoxGeometry.needsFocus(eye, borderBox(target, width), null);
     }
 
     private static void collectRanges(TargetVisuals visuals, Minecraft mc, LivingEntity target) {
@@ -102,6 +119,8 @@ public final class TargetSelectionHighlighter {
 
     @SubscribeEvent
     public static void onSubmitCustomGeometry(SubmitCustomGeometryEvent event) {
+        Matrix4fc projection = worldProjection;
+        worldProjection = null;
         if (!TargetSelectionClient.isActive()) {
             TargetOutlineCapture.clearIfIdle();
             return;
@@ -125,10 +144,13 @@ public final class TargetSelectionHighlighter {
         Vec3 point = TargetSelectionClient.isGroundAiming() ? TargetSelectionClient.groundMarkerPos() : null;
         TargetVisuals visuals = new TargetVisuals(cam, camera.orientation, point,
                 point == null ? null : TargetSelectionClient.groundMarkerTone());
-        if (target != null && isPresent(mc, target)) {
+        visuals.boxes.fitView(projection != null ? projection : camera.projectionMatrix);
+        LivingEntity focus = target != null ? target : rejected;
+        boolean inHud = TargetSelectOverlay.INSTANCE.consumeFocus(focus);
+        if (target != null && isPresent(mc, target) && !inHud) {
             addFrame(visuals, target, WIDTH_HIT, true);
         }
-        if (rejected != null && rejected != target && isPresent(mc, rejected)) {
+        if (rejected != null && rejected != target && isPresent(mc, rejected) && !(inHud && focus == rejected)) {
             addFrame(visuals, rejected, WIDTH_HIT_REJECTED, false);
         }
         for (LivingEntity other : nearby) {

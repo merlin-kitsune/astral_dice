@@ -77,7 +77,17 @@ public final class TargetSelectionHighlighter {
                     .setOverlayState(States.OVERLAY_ON)
                     .createCompositeState(false));
 
+    // Match the 26.1.2 range material without changing the marker or frame pass.
+    private static final RenderType RANGE_GLOW = RenderType.entityTranslucentEmissive(BLANK_TEXTURE, false);
+
     private TargetSelectionHighlighter() {
+    }
+
+    static boolean interiorFocus(Minecraft mc, LivingEntity target, boolean locked) {
+        if (!mc.options.getCameraType().isFirstPerson() || (mc.options.hideGui && mc.screen == null) || !isPresent(mc, target)) return false;
+        float width = locked ? WIDTH_HIT : WIDTH_HIT_REJECTED;
+        Vec3 eye = mc.gameRenderer.getMainCamera().getPosition();
+        return TargetBoxGeometry.needsFocus(eye, borderBox(target, width), null);
     }
 
     private static void collectRanges(TargetVisuals visuals, Minecraft mc, LivingEntity target) {
@@ -195,10 +205,12 @@ public final class TargetSelectionHighlighter {
         TargetVisuals visuals = new TargetVisuals(cam, TargetBoxGeometry.forgeView(
                 event.getCamera().getYRot(), event.getCamera().getXRot()), point,
                 point == null ? null : TargetSelectionClient.groundMarkerTone());
-        if (target != null && isPresent(mc, target)) {
+        visuals.boxes.fitView(event.getProjectionMatrix());
+        if (target != null && isPresent(mc, target) && !interiorFocus(mc, target, true)) {
             addFrame(visuals, target, WIDTH_HIT, true);
         }
-        if (rejected != null && rejected != target && isPresent(mc, rejected)) {
+        if (rejected != null && rejected != target && isPresent(mc, rejected)
+                && (target != null || !interiorFocus(mc, rejected, false))) {
             addFrame(visuals, rejected, WIDTH_HIT_REJECTED, false);
         }
         for (LivingEntity other : nearby) {
@@ -212,8 +224,12 @@ public final class TargetSelectionHighlighter {
             visuals.solid(vertices(buffers.getBuffer(PRISM), poseStack.last()));
             buffers.endBatch(PRISM);
         }
-        visuals.accents(vertices(buffers.getBuffer(TRANSLUCENT_FX), poseStack.last()));
+        visuals.details(vertices(buffers.getBuffer(TRANSLUCENT_FX), poseStack.last()));
         buffers.endBatch(TRANSLUCENT_FX);
+        if (visuals.hasRanges()) {
+            visuals.ranges(vertices(buffers.getBuffer(RANGE_GLOW), poseStack.last()));
+            buffers.endBatch(RANGE_GLOW);
+        }
     }
 
     private static void addFrame(TargetVisuals visuals, LivingEntity entity, float width, boolean locked) {
