@@ -133,7 +133,7 @@
         {
           "section": "FAQ",
           "title": "Counter FAQ",
-          "l": "\"Mimi, my Dodge Counter has infinite durability—why am I down 1 card?\"\nCheck your Counterattack stacks first! When that card helps you dodge, it turns into 1 stack of Counterattack. It won't strike back until the next enemy melee hit.",
+          "l": "“Mimi, why didn’t Dodge Counter hit back?”\nThat dodge saved a stack for the next enemy melee hit. The card stays in your dice and wears down on normal hits.",
           "r": "\"Can't find any Healing chips to buy—am I just unlucky?\"\nFirst check at the terminal whether Lulu's commission is completed. If you already received the Permit, count how many schools you have equipped. Swap one out to make room for Healing.",
           "ref": "Permit",
           "kw": "",
@@ -873,8 +873,8 @@
         {
           "section": "Basics",
           "title": "Where to Start with Signs",
-          "l": "Equip a Dice and a Sign first, then press the current keybind for \"Activate Sign Skill.\" Some skills require selecting a target, position, or card before confirming the cast. Passive skills trigger on their own conditions.",
-          "r": "The left page lists base skills; the right page lists upgrade bonuses and Crafting Table recipes. Signs with unlocked Potential include additional notes.\n\nIn your inventory, hover over a Sign and hold Shift to view its current level and bonuses for each level.",
+          "l": "Equip a Dice and a Sign first, then press the current keybind for \"Activate Sign Skill.\" Some skills require selecting a target, position, or card before confirming the cast. Passive skills trigger on their own conditions.\nAim and left-click to confirm. Ctrl+left-click picks you when allowed. Right-click cancels. You can rebind all three in Controls. Follow the on-screen hints. Pausing also cancels targeting.",
+          "r": "The left page lists base skills; the right page lists upgrade bonuses and Crafting Table recipes. Signs with unlocked Potential include additional notes.\n\nIn your inventory, hover over a Sign and hold Shift to view its current level and bonuses for each level.\nIn a player list, search or scroll to check names and health. Select and confirm, or double-click a name. Teammates appear in gold. If you can pick yourself, your name is first in pink.",
           "ref": "Sign Leveling",
           "kw": "",
           "gate": "",
@@ -1889,8 +1889,8 @@
         {
           "section": "Standard",
           "title": "Zhao Sign",
-          "l": "Legendary  Base Cooldown 3:00  Re-equip Cooldown\n\nActive  Baize's Blessing\nGrant Baize's Blessing (2:00) to yourself or 1 player or registered mob (such as a maid) within 16 blocks. Overhealing converts equally into ATK. Its timer starts when the recipient lands their first valid hit on a target that can trigger Dice God's Blessing (such as hostile mobs or non-party players). Gain 1 Talisman Card - Fortune, and convert each Talisman Card - Misfortune you hold into a Talisman Card - Fortune.\n\nPassive  Fortune and Misfortune Intertwined\nWhen your roll result is 1, gain 1 Talisman Card - Misfortune. When it is 6, gain 1 Talisman Card - Fortune.",
-          "r": "LV1  DEF +2\nLV2  Max Health +2\nLV3  ATK +1, DEF +2, Max Health +2\nLV4  DEF +4, Looting II, Star Coin Drop Rate +5%\nLV5  Active targeting range increases to 24 blocks. Gain 2 Talisman Card - Fortunes when casting the active skill\nLV6  Chip Shop refreshes +2 on level up.\n      While equipped, gain +1 more whenever a die stars up or tiers up.",
+          "l": "Legendary  Base Cooldown 3:00  Re-equip Cooldown\n\nActive  Baize's Blessing\nGrant Baize's Blessing (2:00) to yourself or 1 player or registered mob (such as a maid) in sight. Overhealing converts equally into ATK. Its timer starts when the recipient lands their first valid hit on a target that can trigger Dice God's Blessing (such as hostile mobs or non-party players). Gain 1 Talisman Card - Fortune, and convert each Talisman Card - Misfortune you hold into a Talisman Card - Fortune.\n\nPassive  Fortune and Misfortune Intertwined\nWhen your roll result is 1, gain 1 Talisman Card - Misfortune. When it is 6, gain 1 Talisman Card - Fortune.",
+          "r": "LV1  DEF +2\nLV2  Max Health +2\nLV3  ATK +1, DEF +2, Max Health +2\nLV4  DEF +4, Looting II, Star Coin Drop Rate +5%\nLV5  Gain 2 Talisman Card - Fortunes when casting the active skill\nLV6  Chip Shop refreshes +2 on level up.\n      While equipped, gain +1 more whenever a die stars up or tiers up.",
           "ref": "Big Boss & Zhao",
           "kw": "Baize's Blessing, Fortune and Misfortune Intertwined",
           "gate": "",
@@ -1941,7 +1941,7 @@
         {
           "section": "Standard",
           "title": "A.L. Sign",
-          "l": "Epic  Base Cooldown 3:00  Re-equip Cooldown\n\nActive  Mercy of the Strong\nSelect 1 player, then choose 1–3 cards to gift them. Gain 2 Star Coins for each card gifted.\n\nPassive  Win-Win\nWhenever you grant cards to another character, both of you gain 1 stack of Starlight. After gifting cards with your active skill, both players pay 5 fewer Star Coins on their next chip purchase (minimum 5 Star Coins) and each gains 1 refresh. Every 4 stacks of Starlight grants +1 ATK and +1 DEF.",
+          "l": "Epic  Base Cooldown 3:00  Re-equip Cooldown\n\nActive  Mercy of the Strong\nPick another player from the list, then choose 1–3 cards to gift them. Gain 2 Star Coins for each card gifted.\n\nPassive  Win-Win\nWhenever you grant cards to another character, both of you gain 1 stack of Starlight. After gifting cards with your active skill, both players pay 5 fewer Star Coins on their next chip purchase (minimum 5 Star Coins) and each gains 1 refresh. Every 4 stacks of Starlight grants +1 ATK and +1 DEF.",
           "r": "LV1  Refund 10 Star Coins on level up\nLV2  Max Health +2\nLV3  ATK +1, DEF +2, Max Health +2\nLV4  DEF +4, Looting II, Star Coin Drop Rate +5%\nLV5  When granting cards to another character, your Starlight gain increases to 2 stacks\nLV6  Chip Shop refreshes +2 on level up.\n      While equipped, gain +1 more whenever a die stars up or tiers up.",
           "ref": "Chip Shop",
           "kw": "Mercy of the Strong, Win-Win",
@@ -2045,8 +2045,8 @@
         {
           "section": "Standard",
           "title": "Teru Sign",
-          "l": "Epic  Base Cooldown 3:00  Re-equip Cooldown\n\nActive  Divine Descent\nApply Divine Descent (2:00) to 1 other player or registered mob (such as a maid) within 16 blocks, gaining 50% of their ATK and DEF (each rounded up). Its timer starts when the recipient lands their first valid hit on a target that can trigger Dice God's Blessing (such as hostile mobs or non-party players). When the target hits an enemy, trigger a follow-up strike dealing damage equal to your ATK on cast (including the Divine Descent bonus) plus current Fox Light stacks. Consumes 1 stack of Fox Light per new target struck.\n\nPassive  Fox Light\nAfter casting your active skill, immediately gain 3 stacks of Fox Light. When you or your Divine Descent target gains or equips an Attack Card, gain 1 stack of Fox Light.",
-          "r": "LV1  ATK +2\nLV2  Max Health +2\nLV3  ATK +1, DEF +2, Max Health +2\nLV4  DEF +4, Looting II, Star Coin Drop Rate +5%\nLV5  Active targeting range increases to 24 blocks. Gain 4 stacks of Fox Light on cast\nLV6  Chip Shop refreshes +2 on level up.\n      While equipped, gain +1 more whenever a die stars up or tiers up.",
+          "l": "Epic  Base Cooldown 3:00  Re-equip Cooldown\n\nActive  Divine Descent\nApply Divine Descent (2:00) to 1 other player or registered mob (such as a maid) in sight, gaining 50% of their ATK and DEF (each rounded up). Its timer starts when the recipient lands their first valid hit on a target that can trigger Dice God's Blessing (such as hostile mobs or non-party players). When the target hits an enemy, trigger a follow-up strike dealing damage equal to your ATK on cast (including the Divine Descent bonus) plus current Fox Light stacks. Consumes 1 stack of Fox Light per new target struck.\n\nPassive  Fox Light\nAfter casting your active skill, immediately gain 3 stacks of Fox Light. When you or your Divine Descent target gains or equips an Attack Card, gain 1 stack of Fox Light.",
+          "r": "LV1  ATK +2\nLV2  Max Health +2\nLV3  ATK +1, DEF +2, Max Health +2\nLV4  DEF +4, Looting II, Star Coin Drop Rate +5%\nLV5  Gain 4 stacks of Fox Light on cast\nLV6  Chip Shop refreshes +2 on level up.\n      While equipped, gain +1 more whenever a die stars up or tiers up.",
           "ref": "Divine Descent & Fox Light",
           "kw": "Divine Descent, Fox Light",
           "gate": "",
@@ -2357,7 +2357,7 @@
         {
           "section": "Standard",
           "title": "Sykes Sign",
-          "l": "Legendary  Base Cooldown 3:00  Re-equip Cooldown\n\nActive  Abyssal Conversion\nPlace a tentacle where your crosshair points, creating a 2.5-block-radius abyss zone that draws in hostile mobs within 4 blocks. Every 6 seconds, the tentacle attacks enemies inside the zone, dealing 4 base damage and applying Slowness II (0:30).\n\nPassive  Tentacle Abyss\nEnemies gain 1 stack of Abyss Mark when entering the zone and when hit by a tentacle (up to 20 stacks). Each stack increases damage they take from Sykes and tentacles by +1. Marks belong to the first applier until the target dies. Other zones and tentacles can also add stacks.\nEach time you mark a new target, gain +1 ATK for 2:00; marking another new target refreshes the duration.\nWhile equipped, you do not trigger Sculk Sensors or Sculk Shriekers, are immune to Shrieker Darkness, and take 50% less damage from Wardens.",
+          "l": "Legendary  Base Cooldown 3:00  Re-equip Cooldown\n\nActive  Abyssal Conversion\nConfirm a spot on the ground to place a tentacle, creating a 2.5-block-radius abyss zone that draws in hostile mobs within 4 blocks. Every 6 seconds, the tentacle attacks enemies inside the zone, dealing 4 base damage and applying Slowness II (0:30).\n\nPassive  Tentacle Abyss\nEnemies gain 1 stack of Abyss Mark when entering the zone and when hit by a tentacle (up to 20 stacks). Each stack increases damage they take from Sykes and tentacles by +1. Marks belong to the first applier until the target dies. Other zones and tentacles can also add stacks.\nEach time you mark a new target, gain +1 ATK for 2:00; marking another new target refreshes the duration.\nWhile equipped, you do not trigger Sculk Sensors or Sculk Shriekers, are immune to Shrieker Darkness, and take 50% less damage from Wardens.",
           "r": "LV1  DEF +2\nLV2  Max Health +2\nLV3  ATK +1, DEF +2, Max Health +2\nLV4  Ranged Damage +2, Bullet Damage +1, Effect Card Damage +2\nLV5  Abyss tentacles attack every 5 seconds, and aggro range increases to 12 blocks\nLV6  Chip Shop refreshes +2 on level up.\n      While equipped, gain +1 more whenever a die stars up or tiers up.",
           "ref": "Abyss Mark",
           "kw": "Abyssal Conversion, Tentacle Abyss, Abyss Mark",
@@ -2409,7 +2409,7 @@
         {
           "section": "Standard",
           "title": "Amakawa Souri Sign",
-          "l": "Legendary  Base Cooldown 3:00  Re-equip Cooldown\n\nActive  Raise a Toast\nPlace a Gourd Drink at the target location and gain 1 stack of Counterattack. If you have Golden Koi Ascension, place an Immortal Brew instead.\n\nPassive  Never Sober\nWhen entering Counterattack, gain 1 stack of Golden Scale. When any player picks up a Gourd Drink or Immortal Brew you placed, gain 1 stack of Counterattack.",
+          "l": "Legendary  Base Cooldown 3:00  Re-equip Cooldown\n\nActive  Raise a Toast\nConfirm a ground position to place a Gourd Drink and gain 1 stack of Counterattack. If you have Golden Koi Ascension, place an Immortal Brew instead.\n\nPassive  Never Sober\nWhen entering Counterattack, gain 1 stack of Golden Scale. When any player picks up a Gourd Drink or Immortal Brew you placed, gain 1 stack of Counterattack.",
           "r": "LV1  ATK +2\nLV2  Max HP +2\nLV3  ATK +1, DEF +2, Max HP +2\nLV4  ATK +3, DEF +4, Water Breathing II\nLV5  Counterattack DMG +2\nLV6  Chip Shop refreshes +2 on upgrade.\n     While equipped, +1 more each time a die gains a star or tier.",
           "ref": "Flood Dragon & Amakawa Souri",
           "kw": "Raise a Toast, Never Sober, Golden Scale, Golden Koi Ascension",
@@ -2565,7 +2565,7 @@
         {
           "section": "Collab",
           "title": "Jill Sign",
-          "l": "Exotic  Base Cooldown 3:00  Re-equip Cooldown\n\nActive  Mix Life\nSelect yourself or another player, then choose 3 cards from your inventory. Each Effect Card immediately restores 2 HP, each Attack Card grants ATK +2, and each Defense Card grants DEF +2. The ATK/DEF bonuses last until Mix (2:00) ends. The chosen cards are consumed, and you gain 3 random cards.\n\nPassive  Change Life\nIf all 3 mixed cards are the same type, both players gain Speed (1:00). If they are not all the same type, both players gain 3 Star Coins each. If you mix 1 Attack, 1 Defense, and 1 Effect Card, you gain 2 extra Star Coins.",
+          "l": "Exotic  Base Cooldown 3:00  Re-equip Cooldown\n\nActive  Mix Life\nPick yourself or another player from the list, then choose 3 cards from your inventory. Each Effect Card immediately restores 2 HP, each Attack Card grants ATK +2, and each Defense Card grants DEF +2. The ATK/DEF bonuses last until Mix (2:00) ends. The chosen cards are consumed, and you gain 3 random cards.\n\nPassive  Change Life\nIf all 3 mixed cards are the same type, both players gain Speed (1:00). If they are not all the same type, both players gain 3 Star Coins each. If you mix 1 Attack, 1 Defense, and 1 Effect Card, you gain 2 extra Star Coins.",
           "r": "LV1  Refunds 10 Star Coins on upgrade\nLV2  Max HP +2\nLV3  ATK +1, DEF +2, Max HP +2\nLV4  DEF +4, Looting II, Star Coin Drop Rate +5%\nLV5  When mixing 3 cards of the same type, both players gain Speed (1:30)\nLV6  Chip Shop refreshes +2 on upgrade.\n     While equipped, +1 more each time a die gains a star or tier.",
           "ref": "How Three Cards Are Mixed",
           "kw": "Mix Life, Change Life, Jill, Mix",
@@ -2721,7 +2721,7 @@
         {
           "section": "Collab",
           "title": "Sherry Sign",
-          "l": "Exotic  Base Cooldown 2:00  Re-equip Cooldown\n\nActive  Strong-arm Throw\nThrow all hostile targets within 12 blocks to a spot 1–6 blocks in front of you, then deal 2 damage to them and apply 1 stack of Marked. If you have 4+ stacks of Reasoning Time, deal 5 extra damage to thrown targets.\n\nPassive  Detective's Strike\nEach time you attack a new hostile target with at least 20 Max HP, gain 1 stack of Reasoning Time (once per target, max 4). Each stack grants ATK +1 and reduces damage taken by 1. Lose 1 stack every minute.",
+          "l": "Exotic  Base Cooldown 2:00  Re-equip Cooldown\n\nActive  Strong-arm Throw\nConfirm the landing spot. Throw all hostile targets within 12 blocks to a spot 1–6 blocks in front of you, then deal 2 damage to them and apply 1 stack of Marked. If you have 4+ stacks of Reasoning Time, deal 5 extra damage to thrown targets.\n\nPassive  Detective's Strike\nEach time you attack a new hostile target with at least 20 Max HP, gain 1 stack of Reasoning Time (once per target, max 4). Each stack grants ATK +1 and reduces damage taken by 1. Lose 1 stack every minute.",
           "r": "LV1  ATK +2\nLV2  Max HP +2\nLV3  ATK +2, DEF +1, Max HP +2\nLV4  ATK +3, Max HP +4, Fire Protection I\nLV5  Reasoning Time max stacks raised to 5. Base landing damage on thrown targets raised to 4\nLV6  Chip Shop refreshes +2 on upgrade.\n     While equipped, +1 more each time a die gains a star or tier.",
           "ref": "Best Friend's Guard & Blessing",
           "kw": "Strong-arm Throw, Detective's Strike, Sherry Tachibana, Reasoning Time",
@@ -2825,7 +2825,7 @@
         {
           "section": "Collab",
           "title": "Ema Sign",
-          "l": "Exotic  Base Cooldown 3:00  Re-equip Cooldown\n\nActive  Possibility\nChoose an ally and send 1 of 3 candidate cards. Sending a Combat Card grants the target ATK +3 and +1 damage of all types for 2:00. Sending an Effect Card immediately restores 4 HP and grants the target Movement Speed +10% for 2:00.\n\nPassive  Growth\nWhenever you cause another ally to gain a card, receive a copy of the same card. Triggers from your active gift, dealing cards with \"What you have, I have.\", and global events giving cards to allies. Copied cards cannot trigger copying again. When playing an Effect Card while holding more than 5 Effect Cards in your inventory, card plays this round +1.",
+          "l": "Exotic  Base Cooldown 3:00  Re-equip Cooldown\n\nActive  Possibility\nPick another teammate from the list (any other player if ungrouped) and send 1 of 3 candidate cards. Sending a Combat Card grants the target ATK +3 and +1 damage of all types for 2:00. Sending an Effect Card immediately restores 4 HP and grants the target Movement Speed +10% for 2:00.\n\nPassive  Growth\nWhenever you cause another ally to gain a card, receive a copy of the same card. Triggers from your active gift, dealing cards with \"What you have, I have.\", and global events giving cards to allies. Copied cards cannot trigger copying again. When playing an Effect Card while holding more than 5 Effect Cards in your inventory, card plays this round +1.",
           "r": "LV1  Refunds 10 Star Coins on upgrade\nLV2  Max HP +2\nLV3  ATK +1, DEF +2, Max HP +2\nLV4  Ranged DMG +2, Bullet DMG +1, Effect Card DMG +2\nLV5  While holding > 5 Effect Cards in your inventory, Effect Card healing +2 (self and allies)\nLV6  Chip Shop refreshes +2 on upgrade.\n     While equipped, +1 more each time a die gains a star or tier.",
           "ref": "Best Friend's Hope & Trust",
           "kw": "Possibility, Growth, Ema Sakuraba, Battle Gift, Swift Gift",
@@ -2877,7 +2877,7 @@
         {
           "section": "AI Girls",
           "title": "Big Fat Fish Sign",
-          "l": "Exotic  Base Cooldown 3:00  Re-equip Cooldown\n\nActive  Outsourcing\nTarget yourself or 1 allied player within 16 blocks to grant 3 Star Coins and Contract (2:00). Whenever the target plays 1 Effect Card or actively damages enemies 3 times in dice battles, roll a 6-sided die.\nThe target gains Star Coins equal to the roll and restores 7 − roll HP. If the target is not you, you gain 7 − roll Star Coins. After 2 payouts, both you and the target gain Performance Bonus (1:00) for ATK +3 and DEF +3.\n\nPassive  Paid Lunch\nWhen eating to restore hunger or using a Hamburger, Chocolate Cake, Donut, or Luxurious Feast, gain 1 Star Coin. Also grant 3 Star Coins to the player with the fewest Star Coins among yourself, non-hostile players within 32 blocks, and all teammates.",
+          "l": "Exotic  Base Cooldown 3:00  Re-equip Cooldown\n\nActive  Outsourcing\nPick yourself or a teammate from the list (anyone if ungrouped) to grant 3 Star Coins and Contract (2:00). Whenever the target plays 1 Effect Card or actively damages enemies 3 times in dice battles, roll a 6-sided die.\nThe target gains Star Coins equal to the roll and restores 7 − roll HP. If the target is not you, you gain 7 − roll Star Coins. After 2 payouts, both you and the target gain Performance Bonus (1:00) for ATK +3 and DEF +3.\n\nPassive  Paid Lunch\nWhen eating to restore hunger or using a Hamburger, Chocolate Cake, Donut, or Luxurious Feast, gain 1 Star Coin. Also grant 3 Star Coins to the player with the fewest Star Coins among yourself, non-hostile players within 32 blocks, and all teammates.",
           "r": "LV1  DEF +2\nLV2  Max HP +2\nLV3  ATK +1, DEF +2, Max HP +2\nLV4  ATK +3, DEF +4, Water Breathing II\nLV5  Contract advance raised from 3 to 6 Star Coins. Performance Bonus ATK and DEF raised from +3 to +6\nLV6  Chip Shop refreshes +2 on upgrade.\n     While equipped, +1 more each time a die gains a star or tier.",
           "ref": "Big Fat Fish's Contract Ledger",
           "kw": "Outsourcing, Paid Lunch",
@@ -2929,7 +2929,7 @@
         {
           "section": "AI Girls",
           "title": "Miss Claude Sign",
-          "l": "Exotic  Base Cooldown 3:00  Re-equip Cooldown\n\nActive  Access Control\nTarget yourself or an allied or hostile target within 16 blocks. Within 4 blocks of the target (inclusive), normal enemies receive Ban (0:30), while bosses and hostile players receive Restricted (0:30). Allied players gain Special Permit (0:30) and cleanse dispellable negative effects other than Restricted. During Special Permit, ATK +2 and Effect Card healing +2.\n\nPassive  Appeal\nWhen you or a teammate rolls a natural 1 in dice combat, reroll for a result of 4–6. Each player gets up to 1 reroll every 0:30. Does not affect players equipped with Psychedelic Seafood Soup.",
+          "l": "Exotic  Base Cooldown 3:00  Re-equip Cooldown\n\nActive  Access Control\nTarget yourself or an allied or hostile target within 16 blocks. Within 4 blocks of the target (inclusive), normal enemies receive Ban (0:30), while bosses and hostile players receive Restricted (0:30). Allied players within 8 blocks of the target gain Special Permit (0:30) and cleanse dispellable negative effects other than Restricted. During Special Permit, ATK +2 and Effect Card healing +2.\n\nPassive  Appeal\nWhen you or a teammate rolls a natural 1 in dice combat, reroll for a result of 4–6. Each player gets up to 1 reroll every 0:30. Does not affect players equipped with Psychedelic Seafood Soup.",
           "r": "LV1  ATK +2\nLV2  Max HP +2\nLV3  ATK +1, DEF +2, Max HP +2\nLV4  DEF +4, Looting II, Star Coin Drop Rate +5%\nLV5  Ban and Restricted extended to 0:45. During Special Permit, card plays +1. Applies to both active and synergy\nLV6  Chip Shop refreshes +2 on upgrade.\n     While equipped, +1 more each time a die gains a star or tier.",
           "ref": "Miss Claude's Permissions",
           "kw": "Access Control, Appeal",
@@ -3153,7 +3153,7 @@
           "section": "Equipment",
           "title": "Swapping Cards During Blessing",
           "l": "You can equip or remove cards during Dice God's Blessing. Newly equipped Attack Cards wait until the next Blessing—they neither add ATK nor consume durability this time.",
-          "r": "Newly equipped Defense Cards take effect immediately. Ordinary Defense Cards lose durability on hit, while Dodge Counter is only consumed as a whole when converted into Counterattack stacks. Unequipping and re-equipping an Attack Card also waits until the next Blessing.",
+          "r": "Defense Cards work immediately. Dodge Counter wears down on normal hits like other Defense Cards. An Attack Card you remove and put back must wait for the next Blessing.",
           "ref": "Dodge Counter",
           "kw": "",
           "gate": "",
@@ -3167,7 +3167,7 @@
           "section": "Card Play",
           "title": "Card Plays & Cooldown",
           "l": "Effect Cards share a single card-play allowance per cycle. The base allowance is 1 card per cycle, capped at 9. Some gear raises your per-cycle allowance, while some cards only add plays for the current cycle. Extra plays must be used within the current cycle.",
-          "r": "When this cycle's Effect Card cooldown begins, base cooldown is 0:30 if you have Charge, or 0:45 otherwise. Changes to Charge during the timer do not affect the current cycle.",
+          "r": "When this cycle's Effect Card cooldown begins, base cooldown is 0:30 if you have Charge, or 0:45 otherwise. Changes to Charge during the timer do not affect the current cycle.\nFollow the prompts for held cards. Cancel does not apply. Switch away from the card or pause to exit. Ally targeting requires line of sight within 128 blocks. The effect radius is separate.",
           "ref": "Charge",
           "kw": "",
           "gate": "",
@@ -3239,8 +3239,8 @@
         {
           "section": "Attack Cards",
           "title": "Shadow Attack",
-          "l": "Rare — Universal Attack Card\n\nATK +3; inflicts Darkness (0:03) on the target.\n\nBase shop price: 3 Star Coins, draw weight: 6. Equip cost: 2, 10 uses.",
-          "r": "On hit, plunges the target into Darkness for 3 seconds.",
+          "l": "Rare — Universal Attack Card\n\nATK +3. Hitting a hostile mob clears its aggro for 3 seconds, once per target.\n\nBase shop price: 3 Star Coins, draw weight: 6. Equip cost: 2, 10 uses.",
+          "r": "Hitting a player does not trigger their counterattack. You take no counter damage from them on that hit.",
           "ref": "Where Dice Battles Start",
           "kw": "Universal, Attack Card",
           "gate": "",
@@ -3285,7 +3285,7 @@
           "section": "Attack Cards",
           "title": "Full Power Attack",
           "l": "Apex — Special Attack Card\n\nATK +6; final ATK for this attack +50%.\n\nEquip cost: 3, 5 uses.",
-          "r": "This special card is converted from Charge. Adds 6 ATK first, then multiplies by 1.5 after all other bonuses are calculated.",
+          "r": "This special card is converted from Charge. Adds 6 ATK first, then multiplies by 1.5 after all other bonuses are calculated.\nDuring Dice God’s Blessing, the icon appears if this card is active and has uses left. Cards added mid-Blessing wait until the next one.",
           "ref": "Attack & Defense Order",
           "kw": "Special, Attack Card",
           "gate": "",
@@ -3372,8 +3372,8 @@
         {
           "section": "Defense Cards",
           "title": "Dodge Counter",
-          "l": "Epic — Universal Defense Card\n\nDodge rate +20%. On a successful dodge, consumes this card and grants 1 stack of Counterattack.\n\nBase shop price: 3 Star Coins, draw weight: 3. Equip cost: 3, infinite durability.",
-          "r": "Normal hits do not consume this card. On a successful conversion, only 1 card is consumed, freeing 3 equip cost.",
+          "l": "Epic — Universal Defense Card\n\nDodge rate +20%. A successful dodge grants 1 stack of Counterattack.\n\nBase shop price: 3 Star Coins, draw weight: 3. Equip cost: 3, 50 durability.",
+          "r": "Normal hits cost durability. Dodging keeps the card. The new stack can trigger on the next eligible enemy melee hit, never on the hit you just dodged.",
           "ref": "Counterattack",
           "kw": "Universal, Defense Card",
           "gate": "",
@@ -3402,8 +3402,8 @@
         {
           "section": "Effect Cards",
           "title": "Berserk",
-          "l": "Rare — Universal Effect Card\n\nLeft-click a non-hostile mob or right-click yourself to grant Berserk (2:00). Each level grants +3 ATK and +1 damage taken. Cannot be used again at level III.\n\nBase shop price: 3 Star Coins, draw weight: 6.",
-          "r": "Can target a non-hostile mob within 16 blocks or yourself. Each use adds 1 level and refreshes duration. Max level III.",
+          "l": "Rare — Universal Effect Card\n\nBy default, left-click a non-hostile mob or Ctrl+left-click yourself to grant Berserk (2:00). Each level grants +3 ATK and +1 damage taken. Cannot be used again at level III.\n\nBase shop price: 3 Star Coins, draw weight: 6.",
+          "r": "Can target a non-hostile mob in sight or yourself. Each use adds 1 level and refreshes duration. Max level III.",
           "ref": "Attack & Defense Order",
           "kw": "Universal, Effect Card",
           "gate": "",
@@ -3550,7 +3550,7 @@
         {
           "section": "Effect Cards",
           "title": "Donut",
-          "l": "Epic — Universal Effect Card\n\nLeft-click an ally within 16 blocks or right-click yourself to restore 6 HP. Restores 10 HP instead if the target's HP is at or below 50%.\n\nBase shop price: 3 Star Coins, draw weight: 3.",
+          "l": "Epic — Universal Effect Card\n\nBy default, left-click a visible ally or Ctrl+left-click yourself to restore 6 HP. Restores 10 HP instead if the target's HP is at or below 50%.\n\nBase shop price: 3 Star Coins, draw weight: 3.",
           "r": "While wearing Pandaman Sign, successfully using this on yourself or an ally grants 1 stack of Counterattack.",
           "ref": "Pandaman Sign",
           "kw": "Universal, Effect Card",
@@ -3565,8 +3565,8 @@
         {
           "section": "Effect Cards",
           "title": "Luxurious Feast",
-          "l": "Epic — Universal Effect Card\n\nLeft-click a non-hostile mob or right-click yourself. The target and allied players within 6 blocks of it each restore HP equal to 30% of the user's max HP. Undead take damage instead, equal to the healing amount plus the Effect Card damage bonus from the Sign at LV4.\n\nBase shop price: 3 Star Coins, draw weight: 3.",
-          "r": "Target range: 16 blocks. While wearing Pandaman Sign, each successful use grants 1 stack of Counterattack regardless of how many targets benefit.",
+          "l": "Epic — Universal Effect Card\n\nBy default, left-click a non-hostile mob or Ctrl+left-click yourself. The target and allied players within 6 blocks of it each restore HP equal to 30% of the user's max HP. Undead take damage instead, equal to the healing amount plus the Effect Card damage bonus from the Sign at LV4.\n\nBase shop price: 3 Star Coins, draw weight: 3.",
+          "r": "Pick a target in sight. While wearing Pandaman Sign, each successful use grants 1 stack of Counterattack regardless of how many targets benefit.",
           "ref": "Pandaman Sign",
           "kw": "Universal, Effect Card",
           "gate": "",
@@ -3580,8 +3580,8 @@
         {
           "section": "Effect Cards",
           "title": "What you have, I have.",
-          "l": "Rare — Universal Effect Card\n\nLeft-click another player (cannot be used on yourself). Both you and the target each receive 1 random card.\n\nBase shop price: 3 Star Coins, draw weight: 6.",
-          "r": "Requires another player within 16 blocks. Each player's reward is rolled separately.",
+          "l": "Rare — Universal Effect Card\n\nBy default, left-click another player (cannot be used on yourself). Both you and the target each receive 1 random card.\n\nBase shop price: 3 Star Coins, draw weight: 6.",
+          "r": "Pick another player in sight. Rewards are rolled separately.",
           "ref": "Ema Sign",
           "kw": "Universal, Effect Card",
           "gate": "",
@@ -3595,8 +3595,8 @@
         {
           "section": "Effect Cards",
           "title": "Hurry Hurry",
-          "l": "Epic — Universal Effect Card\n\nLeft-click a non-hostile mob or right-click yourself to grant the target Speed II (1:00).\n\nBase shop price: 3 Star Coins, draw weight: 3.",
-          "r": "Targets up to 16 blocks away. No teammate needed when using on yourself.",
+          "l": "Epic — Universal Effect Card\n\nBy default, left-click a non-hostile mob or Ctrl+left-click yourself to grant the target Speed II (1:00).\n\nBase shop price: 3 Star Coins, draw weight: 3.",
+          "r": "Pick a target in sight or select yourself.",
           "ref": "Jasmine Sign",
           "kw": "Universal, Effect Card",
           "gate": "",
@@ -3610,7 +3610,7 @@
         {
           "section": "Effect Cards",
           "title": "Keep it up!",
-          "l": "Rare — Universal Effect Card\n\nLeft-click an ally within 24 blocks or right-click yourself. The target and other allies within 5 blocks gain Rally (2:00), granting +2 ATK.\n\nBase shop price: 3 Star Coins, draw weight: 6.",
+          "l": "Rare — Universal Effect Card\n\nBy default, left-click a visible ally or Ctrl+left-click yourself. The target and other allies within 5 blocks gain Rally (2:00), granting +2 ATK.\n\nBase shop price: 3 Star Coins, draw weight: 6.",
           "r": "The 5-block radius is centered on the supported target (or on yourself when self-cast).",
           "ref": "Range & Distance",
           "kw": "Universal, Effect Card",
@@ -3625,7 +3625,7 @@
         {
           "section": "Effect Cards",
           "title": "Assault Challenge",
-          "l": "Epic — Universal Effect Card\n\nLeft-click a neutral or hostile target within 16 blocks to instantly teleport to a safe spot beside it.\n\nBase shop price: 3 Star Coins, draw weight: 3.",
+          "l": "Epic — Universal Effect Card\n\nBy default, left-click a neutral or hostile target within 16 blocks to instantly teleport to a safe spot beside it.\n\nBase shop price: 3 Star Coins, draw weight: 3.",
           "r": "A successful teleport can trigger Warp Engine without putting Warp Engine's teleport on cooldown.",
           "ref": "Warp Engine",
           "kw": "Universal, Effect Card",
@@ -3670,7 +3670,7 @@
         {
           "section": "Effect Cards",
           "title": "Fight Fire with Fire",
-          "l": "Rare — Universal Effect Card\n\nInflicts Poison (0:08) on yourself, then removes up to 3 vanilla negative effects and grants Regeneration II (0:30).\n\nBase shop price: 3 Star Coins, draw weight: 6.",
+          "l": "Rare — Universal Effect Card\n\nInflicts Poison (0:08) on yourself, then removes up to 3 vanilla negative effects and grants Regeneration (0:30).\n\nBase shop price: 3 Star Coins, draw weight: 6.",
           "r": "Only removes vanilla negative effects. Special debuffs applied by mods still follow their own removal conditions.",
           "ref": "Card Plays & Cooldown",
           "kw": "Universal, Effect Card",
@@ -3685,8 +3685,8 @@
         {
           "section": "Effect Cards",
           "title": "Talisman Card - Fortune",
-          "l": "Exotic — Exclusive Effect Card\n\nUse on any player (regardless of team) or yourself to restore 2 HP. Grants +1 card play on use.",
-          "r": "Zhao exclusive. Target range: 16 blocks. Can be used on yourself or another player; grants +1 card play this cycle on success.\nGain 1 when rolling a 6 on an attack roll. Casting your active skill also grants 1 (raised to 2 at Sign LV5).",
+          "l": "Exotic — Exclusive Effect Card\n\nUse on any player (regardless of team) or yourself to restore 2 HP. Grants +1 card play on use.\nCtrl+left-click targets yourself by default.",
+          "r": "Zhao exclusive. Pick a target in sight. Can be used on yourself or another player; grants +1 card play this cycle on success.\nGain 1 when rolling a 6 on an attack roll. Casting your active skill also grants 1 (raised to 2 at Sign LV5).",
           "ref": "Zhao Sign",
           "kw": "Exclusive, Effect Card",
           "gate": "",
@@ -4397,7 +4397,7 @@
         {
           "section": "Healing",
           "title": "Utility Knife - Basic",
-          "l": "Epic · Healing School\n\nWhen at 60% HP or higher, ATK +2, and attacks deal extra damage equal to your current Healing stacks.",
+          "l": "Epic · Healing School\n\nWhen at 60% HP or higher, ATK +2, and attacks deal extra damage equal to your current Healing stacks.\nBoth Utility Knives share one icon. Its level shows how many are active.",
           "r": "Complete Lulu's \"Mystery Flash Drive - Bouncy\" commission first, then buy it at the Chip Shop.\n\nWith 20 max HP, having 12 HP left still meets the threshold. If you have 6 stacks of Healing then, the bonus damage is +6.",
           "ref": "Healing",
           "kw": "Healing School, Epic",
@@ -4457,7 +4457,7 @@
         {
           "section": "Healing",
           "title": "Utility Knife - Sharp",
-          "l": "Legendary · Healing School\n\nWhen at 60% HP or higher, ATK +4, and attacks deal extra damage equal to your current Healing stacks.",
+          "l": "Legendary · Healing School\n\nWhen at 60% HP or higher, ATK +4, and attacks deal extra damage equal to your current Healing stacks.\nBoth Utility Knives share one icon. Its level shows how many are active.",
           "r": "Complete Lulu's \"Mystery Flash Drive - Bouncy\" commission first, then buy it at the Chip Shop.\n\nBeing at exactly 60% max HP still qualifies. Check current HP first, then your Healing stacks.",
           "ref": "Utility Knife - Basic",
           "kw": "Healing School, Legendary",
@@ -5766,8 +5766,8 @@
         {
           "section": "Shared",
           "title": "Problem Delivery",
-          "l": "Negative Event  0:15\nAll Players\n\nDeals 2 event damage at 0s, 5s, and 10s. Grants Hunger (0:15) and blocks healing for the full duration.",
-          "r": "The final hit lands at 10 seconds, while the healing block stays for 5 more seconds before ending.",
+          "l": "Negative Event  0:15\nAll Players\n\nTake 2 event damage immediately and every 3 seconds thereafter, up to 5 hits total. Hunger and healing prevention last 15 seconds.",
+          "r": "Normally the hits land at 0, 3, 6, 9 and 12 seconds. Healing remains blocked until the 15-second effect ends.",
           "ref": "Fight Fire with Fire",
           "kw": "All Players",
           "gate": "",
@@ -8154,7 +8154,7 @@
         {
           "section": "Basics",
           "title": "Nice Dodge",
-          "l": "Tree: Basics\n\nSlot Dodge Counter into a dice. Successfully dodge an attack to consume the card and gain 1 stack of Counterattack.",
+          "l": "Tree: Basics\n\nEquip Dodge Counter and dodge an attack to gain 1 stack of Counterattack.",
           "r": "Requires: Give and Take\nUnlocks: Not a Leaf Touches",
           "ref": "Dodge Counter",
           "kw": "advancement, Basics, Dodge Counter",
@@ -9272,7 +9272,7 @@
           "section": "Keybinds",
           "title": "When Active Skills Cool Down",
           "l": "Press your current \"Activate Sign Skill\" key. Target-selector and card-pick skills count as cast only after confirmation; cancelling or timing out skips cooldown.\nMost skills start base cooldown immediately, while some duration-based ones wait until the effect ends.",
-          "r": "Hacker waits on Full Invisibility; Zhao and Cult Leader track the recipient's effect (ending early also starts cooldown); Bartender starts cooldown immediately if Mix was not applied.\nUnequipping and re-equipping follows separate cooldown rules.",
+          "r": "Hacker waits on Full Invisibility; Zhao and Cult Leader track the recipient's effect (ending early also starts cooldown); Bartender starts cooldown immediately if Mix was not applied.\nUnequipping and re-equipping follows separate cooldown rules.\nFor Sherry, Sykes and Amakawa Souri, press the skill key, aim the marker at valid ground, then press Select Target. Use Cancel or pause to exit.",
           "ref": "After Unequipping a Sign",
           "kw": "active skill, passive skill, cooldown, re-equip cooldown, duration",
           "gate": "",
@@ -9842,6 +9842,15 @@
       "group": "Card Guide"
     },
     {
+      "label": "Full Power Attack",
+      "ref": "Full Power Attack",
+      "ico": "attack_card_full_power",
+      "summary": "Active with uses left during a Blessing",
+      "condition": "Standard",
+      "go": 151,
+      "group": "Card Guide"
+    },
+    {
       "label": "Railgun",
       "ref": "Railgun",
       "ico": "mob_effect/orbital_strike",
@@ -9890,7 +9899,7 @@
       "label": "Fight Fire with Fire",
       "ref": "Fight Fire with Fire",
       "ico": "poison_status",
-      "summary": "Applies Poison, then clears up to 3 vanilla negative effects",
+      "summary": "Poison, then cleanse and Regeneration",
       "condition": "Standard",
       "go": 203,
       "group": "Card Guide"
@@ -9959,19 +9968,10 @@
       "group": "Chip Guide"
     },
     {
-      "label": "Utility Knife - Basic",
-      "ref": "Utility Knife - Basic",
-      "ico": "mob_effect/cutter_ready",
-      "summary": "Active while health is at or above 60%",
-      "condition": "Healing Permit",
-      "go": 299,
-      "group": "Chip Guide"
-    },
-    {
-      "label": "Utility Knife - Sharp",
+      "label": "Utility Knife",
       "ref": "Utility Knife - Sharp",
       "ico": "mob_effect/cutter_blade_ready",
-      "summary": "Active while health is at or above 60%",
+      "summary": "Level counts active knives",
       "condition": "Healing Permit",
       "go": 307,
       "group": "Chip Guide"
@@ -10142,7 +10142,7 @@
       "label": "Problem Delivery",
       "ref": "Problem Delivery",
       "ico": "mob_effect/problem_delivery",
-      "summary": "Deals damage in ticks and briefly blocks healing",
+      "summary": "Up to 5 hits, 3s apart. No healing.",
       "condition": "Standard",
       "go": 479,
       "group": "Global Events"

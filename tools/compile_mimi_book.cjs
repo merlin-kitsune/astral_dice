@@ -1,4 +1,4 @@
-// Import the approved offline reader. The book is laid out live, never exported as 458 full textures.
+// Import the approved offline reader. The book is laid out live, never exported as individual page textures.
 const { chromium } = require('playwright')
 const fs = require('node:fs')
 const assert = require('node:assert/strict')
@@ -63,7 +63,7 @@ async function compile() {
       return { manuscript:{chapters,status,sprites}, sheet:cropped.toDataURL(), paper:base.toDataURL() }
     })
     const rows = manuscript.chapters.flatMap(h=>h.rows)
-    assert.equal(rows.length,450)
+    assert.equal(rows.length,454)
     assert.equal(manuscript.status.length,94)
     assert.equal(rows.filter(r=>r.grid).length,66)
     rows.forEach((r,i)=>assert.equal(r.page,i*2+1))

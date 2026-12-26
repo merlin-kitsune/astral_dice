@@ -134,6 +134,16 @@ public final class MimiBookTest {
         MimiBook.Source files = name -> Files.newInputStream(name.equals("unifont.zip") ? Path.of(args[0]) : assets.resolve(name));
         for (String locale : List.of("zh_cn", "zh_tw", "en_us", "ja_jp")) {
             MimiBook localized = new MimiBook(files, locale);
+            for (var icon : List.of("mob_effect/cutter_blade_ready", "attack_card_full_power")) {
+                var matches = localized.statuses.stream().filter(s -> s.icon().equals(icon)).toList();
+                check(matches.size() == 1 && localized.sprites.has(icon), locale + " indicator " + icon);
+                var status = matches.get(0);
+                String item = icon.equals("attack_card_full_power") ? icon : "cutter_blade_chip";
+                check(status.target() == localized.items.get(item), locale + " source " + item);
+                check(status.ref().equals(localized.articles.get(status.target()).title()), locale + " reference " + item);
+            }
+            check(localized.statuses.stream().noneMatch(s -> s.icon().equals("mob_effect/cutter_ready")),
+                    locale + " duplicate utility knife");
             int soup = localized.items.get("psychedelic_seafood_soup_chip");
             String title = localized.articles.get(soup).title();
             var search = localized.search(title);
