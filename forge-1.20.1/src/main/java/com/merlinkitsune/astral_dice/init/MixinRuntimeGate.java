@@ -120,8 +120,12 @@ public final class MixinRuntimeGate {
         try {
             final Class<?> env = Class.forName("org.spongepowered.asm.mixin.MixinEnvironment");
             final Object current = env.getMethod("getCurrentEnvironment").invoke(null);
-            final Object version = env.getMethod("getVersion").invoke(null);
-            LOGGER.info("[星之骰戏] Mixin 子系统就绪：environment={} version={}", current != null, version);
+            if (current == null) {
+                LOGGER.warn("[星之骰戏] Mixin 自检时未取得当前运行环境");
+                return;
+            }
+            final Object version = env.getMethod("getVersion").invoke(current);
+            LOGGER.info("[星之骰戏] Mixin 子系统就绪：environment=true version={}", version);
         } catch (Throwable t) {
             LOGGER.warn("[星之骰戏] Mixin 子系统自检未完成（不影响加载，仅记录）：{}: {}",
                     t.getClass().getSimpleName(), t.getMessage());

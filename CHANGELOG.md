@@ -23,6 +23,11 @@
 - Fixed a server crash that could occur when reloading data removed occupied accessory slots.
 - Fixed a delay in updating accessory slots on NeoForge 1.21.1 after `/reload`. Newly added slots can be used immediately.
 
+#### Compatibility & Loading
+
+- Curios now skips maid slot assignments when Touhou Little Maid is absent on Forge 1.20.1 and NeoForge 1.21.1.
+- Fixed the Mixin version check reporting a false warning on Forge 1.20.1.
+
 #### Text & Handbook
 
 - Fixed the target selector showing “any target” when a skill or card only accepts specific types of targets.
