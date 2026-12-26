@@ -39,7 +39,7 @@ public final class SignAttributeUtil {
         apply(player, attribute, key, amount, operation, true);
     }
 
-    private static void apply(LivingEntity player, Holder<Attribute> attribute, String key,
+    static void apply(LivingEntity player, Holder<Attribute> attribute, String key,
                               double amount, AttributeModifier.Operation operation, boolean persistent) {
         if (player == null || player.level().isClientSide()) return;
         AttributeInstance instance = player.getAttribute(attribute);

@@ -6,27 +6,26 @@ import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.item.sign.BaseSignItem;
 import com.merlinkitsune.astral_dice.network.ActionBars;
 import com.merlinkitsune.astral_dice.network.ModNetwork;
-import com.merlinkitsune.starengine.combat.PartyRelations;
 import com.merlinkitsune.starengine.target.SignSelectionGate;
 import com.merlinkitsune.starengine.target.TargetSelectionAction;
 import com.merlinkitsune.starengine.target.TargetSelectionRegistry;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -43,6 +42,7 @@ public final class ListTargetSelectionManager {
     private static final class Session {
         final int token;
         final ListTargetRequest request;
+        final ListTargetRoster roster = new ListTargetRoster();
 
         Session(int token, ListTargetRequest request) {
             this.token = token;
@@ -53,6 +53,12 @@ public final class ListTargetSelectionManager {
     private static final Map<UUID, Session> SESSIONS = new ConcurrentHashMap<>();
 
     private ListTargetSelectionManager() {
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onJoin(EntityJoinLevelEvent event) {
+        if (event.getLevel() instanceof ServerLevel level && event.getEntity() instanceof LivingEntity entity)
+            ListTargetRoster.joined(level, entity);
     }
 
     public static boolean isSelecting(Player player) {
@@ -109,7 +115,7 @@ public final class ListTargetSelectionManager {
         int token = ThreadLocalRandom.current().nextInt(1, Integer.MAX_VALUE);
         Session session = new Session(token, request);
         SESSIONS.put(selector.getUUID(), session);
-        List<ListTargetEntry> entries = collectCandidates(selector, request);
+        List<ListTargetEntry> entries = session.roster.collect(selector, request);
         ModNetwork.sendToPlayer(selector, new ModNetwork.ListTargetOpenMessage(
                 token, request.actionId(), request.scope() == ListTargetScope.TEAMMATES_ONLY, false, entries));
         LOGGER.debug("[Astral Dice][ListTargetSelection] open player={} action={} scope={} token={} candidates={}",
@@ -125,7 +131,12 @@ public final class ListTargetSelectionManager {
         if (session == null || session.token != token) {
             return;
         }
-        List<ListTargetEntry> entries = collectCandidates(selector, session.request);
+        session.roster.queueRefresh();
+    }
+
+    private static void resend(ServerPlayer selector, Session session) {
+        int token = session.token;
+        List<ListTargetEntry> entries = session.roster.collect(selector, session.request);
         ModNetwork.sendToPlayer(selector, new ModNetwork.ListTargetOpenMessage(
                 token, session.request.actionId(),
                 session.request.scope() == ListTargetScope.TEAMMATES_ONLY, true, entries));
@@ -147,18 +158,17 @@ public final class ListTargetSelectionManager {
             forceClose(selector, "no_dice");
             return;
         }
-        MinecraftServer server = selector.getServer();
-        ServerPlayer target = server == null ? null : server.getPlayerList().getPlayer(targetId);
-        if (!isEligible(selector, target, session.request)) {
+        LivingEntity target = session.roster.resolve(selector, targetId, session.request);
+        if (target == null) {
             ActionBars.deny(selector, "msg.astral_dice.list_target.target_lost");
-            refresh(selector, token);
+            session.roster.queueRefresh();
             return;
         }
         SESSIONS.remove(selector.getUUID(), session);
         ModNetwork.sendToPlayer(selector, new ModNetwork.ListTargetCloseMessage(token));
         LOGGER.debug("[Astral Dice][ListTargetSelection] confirm player={} action={} token={} target={}",
                 selector.getName().getString(), session.request.actionId(), token, target.getName().getString());
-        session.request.onConfirm().accept(selector, target);
+        session.request.confirm(selector, target);
     }
 
     public static void cancel(ServerPlayer selector, int token) {
@@ -199,43 +209,6 @@ public final class ListTargetSelectionManager {
                 selector.getName().getString(), session.request.actionId(), session.token, reason);
     }
 
-    private static List<ListTargetEntry> collectCandidates(ServerPlayer selector, ListTargetRequest request) {
-        MinecraftServer server = selector.getServer();
-        if (server == null) {
-            return List.of();
-        }
-        List<ListTargetEntry> entries = new ArrayList<>();
-        for (ServerPlayer candidate : server.getPlayerList().getPlayers()) {
-            if (!isEligible(selector, candidate, request)) {
-                continue;
-            }
-            boolean teammate = PartyRelations.isSameTeam(selector, candidate);
-            entries.add(ListTargetEntry.of(candidate, teammate));
-        }
-        UUID selfId = selector.getUUID();
-        entries.sort(Comparator
-                .comparing((ListTargetEntry e) -> e.id().equals(selfId)).reversed()
-                .thenComparing(Comparator.comparing(ListTargetEntry::teammate).reversed())
-                .thenComparing(e -> e.name().toLowerCase(Locale.ROOT)));
-        return List.copyOf(entries);
-    }
-
-    private static boolean isEligible(ServerPlayer selector, ServerPlayer target, ListTargetRequest request) {
-        if (target == null || !target.isAlive() || target.isSpectator()) {
-            return false;
-        }
-        if (!request.includeSelf() && target.getUUID().equals(selector.getUUID())) {
-            return false;
-        }
-        if (request.scope() == ListTargetScope.TEAMMATES_ONLY && !PartyRelations.isSameTeam(selector, target)) {
-            return false;
-        }
-        if (request.extraFilter() != null && !request.extraFilter().test(selector, target)) {
-            return false;
-        }
-        return true;
-    }
-
     @SubscribeEvent
     public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) {
@@ -253,6 +226,8 @@ public final class ListTargetSelectionManager {
             forceClose(serverPlayer, "invalid_state");
         } else if (session.request.requiresDice() && !CurioSlotUtil.hasDiceEquipped(serverPlayer)) {
             forceClose(serverPlayer, "no_dice");
+        } else if (session.roster.refreshDue(serverPlayer)) {
+            resend(serverPlayer, session);
         }
     }
 

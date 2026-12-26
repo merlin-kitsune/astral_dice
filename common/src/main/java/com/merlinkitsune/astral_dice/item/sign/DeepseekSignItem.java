@@ -28,15 +28,15 @@ public final class DeepseekSignItem extends AiTargetSignItem {
         com.merlinkitsune.astral_dice.target.ListTargetScope scope = hasTeam
                 ? com.merlinkitsune.astral_dice.target.ListTargetScope.TEAMMATES_ONLY
                 : com.merlinkitsune.astral_dice.target.ListTargetScope.ALL_PLAYERS;
-        return com.merlinkitsune.astral_dice.target.ListTargetRequest.builder(ACTION_ID, scope, this::applyListOrder)
+        return com.merlinkitsune.astral_dice.target.ListTargetRequest.playersAndMaids(ACTION_ID, scope, this::applyListOrder)
                 .includeSelf(true)
                 .requiresDice(true)
                 .gateActiveSkill(true)
-                .filter((sel, target) -> !Outsourcing.busy(target))
+                .filterEntities((sel, target) -> !Outsourcing.busy(target))
                 .build();
     }
 
-    private void applyListOrder(ServerPlayer player, ServerPlayer target) {
+    private void applyListOrder(ServerPlayer player, LivingEntity target) {
         var pending = com.merlinkitsune.starengine.target.SignSelectionGate.take(player, ACTION_ID);
         if (pending == null || !player.isAlive() || player.isSpectator() || isSignActiveLocked(player)
                 || com.merlinkitsune.astral_dice.component.ModAttachments.getSignActiveCooldownEnd(player) > player.level().getGameTime()

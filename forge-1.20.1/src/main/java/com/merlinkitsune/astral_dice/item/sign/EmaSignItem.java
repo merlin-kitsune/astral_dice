@@ -69,7 +69,7 @@ public final class EmaSignItem extends BaseSignItem {
         com.merlinkitsune.astral_dice.target.ListTargetScope scope = hasTeam
                 ? com.merlinkitsune.astral_dice.target.ListTargetScope.TEAMMATES_ONLY
                 : com.merlinkitsune.astral_dice.target.ListTargetScope.ALL_PLAYERS;
-        return com.merlinkitsune.astral_dice.target.ListTargetRequest.builder(
+        return com.merlinkitsune.astral_dice.target.ListTargetRequest.playersAndMaids(
                         ACTION_ID, scope, EmaSignItem::applyListGift)
                 .includeSelf(false)
                 .requiresDice(true)
@@ -77,13 +77,15 @@ public final class EmaSignItem extends BaseSignItem {
                 .build();
     }
 
-    private static void applyListGift(ServerPlayer player, ServerPlayer target) {
+    private static void applyListGift(ServerPlayer player, LivingEntity target) {
         var pending = SignSelectionGate.take(player, ACTION_ID);
         if (pending == null) return;
         ItemStack equipped = SignEquipCheck.findActiveSign(player, ModItems.EMA_SIGN.get());
         if (equipped.isEmpty() || !isActiveSkillSource(player, equipped) || !canListTarget(player, target)) return;
+        var validTarget = com.merlinkitsune.astral_dice.target.ListTargetRequest.retain(target);
         boolean opened = ShopCardChoiceMenu.open(player,
-                () -> isEquipped(player) && isActiveSkillSource(player, equipped) && canListTarget(player, target),
+                () -> validTarget.getAsBoolean() && isEquipped(player) && isActiveSkillSource(player, equipped)
+                        && canListTarget(player, target),
                 card -> {
                     giveGift(player, target, card);
                     completeTargetedSkill(player, pending.stack());
@@ -91,7 +93,7 @@ public final class EmaSignItem extends BaseSignItem {
         if (!opened) sendSignActionBarColored(player, ChatFormatting.RED, "msg.astral_dice.ema_no_choice");
     }
 
-    private static boolean canListTarget(ServerPlayer actor, ServerPlayer target) {
+    private static boolean canListTarget(ServerPlayer actor, LivingEntity target) {
         if (actor == null || target == null || target == actor || !target.isAlive() || target.isSpectator()) {
             return false;
         }

@@ -53,6 +53,7 @@ public final class Outsourcing {
         final long deadline;
         final int bonus;
         final boolean teamScoped;
+        final UUID recipientOwner;
         final Progress progress = new Progress();
         boolean paidByCard;
         int hitsAfterCard;
@@ -66,6 +67,7 @@ public final class Outsourcing {
             this.recipient = recipient;
             this.bonus = bonus;
             this.teamScoped = PartyRelations.hasTeam(issuer);
+            this.recipientOwner = PartyRelations.companionOwner(recipient);
             deadline = TokenWallet.now(issuer) + DURATION;
             if (recipient instanceof ServerPlayer sp) {
                 lastWalk = walked(sp);
@@ -74,10 +76,16 @@ public final class Outsourcing {
                 lastDim = recipient.level().dimension();
             }
         }
+        private boolean walletAvailable() {
+            if (recipientOwner == null) return true;
+            var owner = com.merlinkitsune.astral_dice.apiimpl.ActorAuthority.owner(recipient);
+            return owner != null && recipientOwner.equals(owner.getUUID());
+        }
+
         boolean valid() {
             return TokenWallet.now(issuer) < deadline && live(issuer)
                     && (issuer != recipient || active(issuer, ModItems.DEEPSEEK_SIGN.get()))
-                    && live(recipient) && (!teamScoped || together(issuer, recipient)) && AiEffect.ORDER.has(recipient);
+                    && live(recipient) && walletAvailable() && (!teamScoped || together(issuer, recipient)) && AiEffect.ORDER.has(recipient);
         }
     }
 
@@ -181,12 +189,17 @@ public final class Outsourcing {
             if (existing.valid()) return false;
             s.finish(existing);
         }
+        var owner = com.merlinkitsune.astral_dice.apiimpl.ActorAuthority.owner(recipient);
+        if (PartyRelations.companionOwner(recipient) != null && owner == null) return false;
         if (!live(recipient) || busy(recipient) || !AiEffect.ORDER.grant(recipient, DURATION, 1, issuer)) return false;
         Order order = new Order(issuer, recipient, bonus(stack));
         s.issued.put(issuer.getUUID(), order);
         s.accepted.put(recipient.getUUID(), order);
         int advanceCoins = advance(stack);
-        giftCoinsActor(issuer, recipient, advanceCoins);
+        // The maid receives the order. The advance goes to its real wallet holder,
+        // using the same transfer hooks (including the self-wallet exclusion) as a player.
+        if (issuer instanceof ServerPlayer sender && owner != null) giftCoins(sender, owner, advanceCoins);
+        else giftCoinsActor(issuer, recipient, advanceCoins);
         ChatNotices.sendToOther(issuer, recipient, "msg.astral_dice.deepseek_order_received",
                 issuer.getDisplayName(), advanceCoins);
         if (TokenWallet.payActor(issuer, true, 0)) {

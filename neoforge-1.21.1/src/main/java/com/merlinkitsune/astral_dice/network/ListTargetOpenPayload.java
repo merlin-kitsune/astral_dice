@@ -20,7 +20,7 @@ import java.util.List;
 public record ListTargetOpenPayload(int token, String actionId, boolean teammatesOnly, boolean refresh,
                                     List<ListTargetEntry> entries) implements CustomPacketPayload {
 
-    private static final int MAX_ENTRIES = 1024;
+    private static final int MAX_ENTRIES = ListTargetEntry.LIMIT;
 
     public static final CustomPacketPayload.Type<ListTargetOpenPayload> TYPE =
             new CustomPacketPayload.Type<>(
@@ -35,7 +35,7 @@ public record ListTargetOpenPayload(int token, String actionId, boolean teammate
                 buf.writeVarInt(value.entries().size());
                 for (ListTargetEntry entry : value.entries()) {
                     buf.writeUUID(entry.id());
-                    buf.writeUtf(entry.name());
+                    buf.writeUtf(entry.wireName());
                     buf.writeVarInt(entry.health());
                     buf.writeVarInt(entry.maxHealth());
                     buf.writeBoolean(entry.teammate());
@@ -51,7 +51,7 @@ public record ListTargetOpenPayload(int token, String actionId, boolean teammate
                 }
                 List<ListTargetEntry> entries = new ArrayList<>(count);
                 for (int i = 0; i < count; i++) {
-                    entries.add(new ListTargetEntry(buf.readUUID(), buf.readUtf(),
+                    entries.add(ListTargetEntry.decode(buf.readUUID(), buf.readUtf(),
                             buf.readVarInt(), buf.readVarInt(), buf.readBoolean()));
                 }
                 return new ListTargetOpenPayload(token, actionId, teammatesOnly, refresh, List.copyOf(entries));

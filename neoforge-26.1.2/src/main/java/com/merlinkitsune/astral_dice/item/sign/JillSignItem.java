@@ -100,13 +100,12 @@ public class JillSignItem extends BaseSignItem {
     @Override
     protected com.merlinkitsune.astral_dice.target.ListTargetRequest createListTargetRequest(
             ServerPlayer player, ItemStack stack) {
-        return com.merlinkitsune.astral_dice.target.ListTargetRequest.builder(
+        return com.merlinkitsune.astral_dice.target.ListTargetRequest.playersAndMaids(
                         ACTION_ID, com.merlinkitsune.astral_dice.target.ListTargetScope.ALL_PLAYERS,
                         (sel, target) -> {
                             var action = TargetSelectionRegistry.get(ACTION_ID);
                             if (action != null) {
                                 action.apply(sel, target);
-                                resumeGatedActiveSkill(sel, ACTION_ID);
                             }
                         })
                 .includeSelf(true)
@@ -147,14 +146,17 @@ public class JillSignItem extends BaseSignItem {
 
         @Override
         public void apply(ServerPlayer player, LivingEntity target) {
-            if (!(target instanceof Player other)) return;
+            // The follow-up menu owns this activation. Cancelling it must not fire fan rewards.
+            var pending = com.merlinkitsune.starengine.target.SignSelectionGate.take(player, ACTION_ID);
+            if (!com.merlinkitsune.astral_dice.target.PlayerLikeTargets.isPlayerLike(target)) return;
             if (countCards(player) < 3) {
                 sendSignActionBarColored(player, ChatFormatting.RED, "msg.astral_dice.jill_not_enough_cards");
                 return;
             }
-            ModAttachments.setJillPendingTarget(player, other.getUUID().toString());
+            ModAttachments.setJillPendingTarget(player, target.getUUID().toString());
             boolean opened = CardChoiceManager.startSign(player, CardChoiceManager.SLOTS_TRIPLE, 3,
-                    CardChoiceType.ANY, ModItems.JILL_SIGN.get(), chosen -> resolve(player, chosen)) > 0;
+                    CardChoiceType.ANY, ModItems.JILL_SIGN.get(),
+                    com.merlinkitsune.astral_dice.target.ListTargetRequest.retain(target), chosen -> resolve(player, chosen, pending)) > 0;
             if (!opened) {
                 ModAttachments.setJillPendingTarget(player, "");
                 sendSignActionBarColored(player, ChatFormatting.RED, "msg.astral_dice.jill_not_enough_cards");
@@ -163,11 +165,12 @@ public class JillSignItem extends BaseSignItem {
     }
 
     /** 选卡确认后的结算（服务端）。chosen 少于 3 ⇒ 视为取消：不结算、不进冷却。 */
-    private static void resolve(ServerPlayer caster, List<ItemStack> chosen) {
+    private static void resolve(ServerPlayer caster, List<ItemStack> chosen,
+                                com.merlinkitsune.starengine.target.SignSelectionGate.Pending pending) {
         String uuid = ModAttachments.getJillPendingTarget(caster);
         ModAttachments.setJillPendingTarget(caster, "");
         if (chosen == null || chosen.size() < 3 || uuid.isEmpty()) return;
-        Player target = resolveTarget(caster, uuid);
+        LivingEntity target = resolveLivingTarget(caster, uuid);
         if (target == null) return;
 
         int attack = 0, defense = 0, effect = 0;
@@ -192,15 +195,16 @@ public class JillSignItem extends BaseSignItem {
                 new MobEffectInstance(ModEffects.JILL_MIXED, DURATION_TICKS, 0, false, true, true));
         if (mixed) {
             clearMixedModifiers(target);
+            // A maid can unload while the saved Mix effect and caster lock are running.
+            boolean persist = com.merlinkitsune.astral_dice.item.MaidHealing.isMaid(target);
             if (attack > 0) {
                 SignAttributeUtil.apply(target, Attributes.ATTACK_DAMAGE, TARGET_ATTACK_KEY, attack * 2.0D,
-                        net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE);
+                        net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE, persist);
             }
             if (defense > 0) {
-                // 每张防御牌 = 防御力 +2 ⇒ 护甲按玩家系数倒数折算(2026-10-25 口径修正)
                 SignAttributeUtil.apply(target, Attributes.ARMOR, TARGET_ARMOR_KEY,
-                        defense * 2 * com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.PLAYER_ARMOR_PER_DEFENSE,
-                        net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE);
+                        DiceCombatModifiers.armorValueForDefensePoints(defense * 2, target),
+                        net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE, persist);
             }
             ModAttachments.setJillBuffTarget(caster, target.getUUID().toString());
             ModAttachments.setJillBuffEnd(caster, target.level().getGameTime() + DURATION_TICKS);
@@ -234,7 +238,7 @@ public class JillSignItem extends BaseSignItem {
                 Adv.step(caster, "h25", "mixed");
             if (allDifferent && mixed && Adv.teammates(caster, target))
                 Attempt.begin(target, "mixed").forTicks(DURATION_TICKS).target = caster.getUUID();
-            StarEngineEconomy.deposit(target, COIN_PER_PROC);
+            depositCoinsForActor(target, COIN_PER_PROC);
             ChatNotices.sendToOther(caster, target, "msg.astral_dice.jill_received_coins", caster.getDisplayName(), COIN_PER_PROC);
         }
 
@@ -242,6 +246,7 @@ public class JillSignItem extends BaseSignItem {
 
         startTargetActiveCooldown(caster, target, SignActiveTargetLocks.JILL, mixed);
         CurrentCoreChipItem.onActiveSkillUsed(caster);
+        if (pending != null) completeTargetedSkill(caster, pending.stack());
         if (!mixed) WeirdDiceHandler.onSignActiveEnded(caster);
         sendSignActionBar(caster, "msg.astral_dice.jill_done");
         LOGGER.info("AP_JILL: player={}:target={}:atk={}:def={}:eff={}:same={}:allEffect={}", caster.getName().getString(),
@@ -323,15 +328,6 @@ public class JillSignItem extends BaseSignItem {
         if (target == null) return;
         SignAttributeUtil.remove(target, Attributes.ATTACK_DAMAGE, TARGET_ATTACK_KEY);
         SignAttributeUtil.remove(target, Attributes.ARMOR, TARGET_ARMOR_KEY);
-    }
-
-    private static Player resolveTarget(Player caster, String uuid) {
-        try {
-            UUID id = UUID.fromString(uuid);
-            return caster.level().getServer() == null ? null : caster.level().getServer().getPlayerList().getPlayer(id);
-        } catch (IllegalArgumentException ignored) {
-            return null;
-        }
     }
 
     private static LivingEntity resolveLivingTarget(LivingEntity caster, String uuid) {

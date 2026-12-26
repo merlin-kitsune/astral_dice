@@ -99,13 +99,12 @@ public class AlSignItem extends BaseSignItem {
     @Override
     protected com.merlinkitsune.astral_dice.target.ListTargetRequest createListTargetRequest(
             ServerPlayer player, ItemStack stack) {
-        return com.merlinkitsune.astral_dice.target.ListTargetRequest.builder(
+        return com.merlinkitsune.astral_dice.target.ListTargetRequest.playersAndMaids(
                         ACTION_ID, com.merlinkitsune.astral_dice.target.ListTargetScope.ALL_PLAYERS,
                         (sel, target) -> {
                             var action = TargetSelectionRegistry.get(ACTION_ID);
                             if (action != null) {
                                 action.apply(sel, target);
-                                resumeGatedActiveSkill(sel, ACTION_ID);
                             }
                         })
                 .includeSelf(false)
@@ -147,6 +146,8 @@ public class AlSignItem extends BaseSignItem {
 
         @Override
         public void apply(ServerPlayer player, LivingEntity target) {
+            // The follow-up menu owns this activation. Cancelling it must not fire fan rewards.
+            var pending = com.merlinkitsune.starengine.target.SignSelectionGate.take(player, ACTION_ID);
             // 选择器已按 TargetType.PLAYER + PlayerLikeTargets 过滤，这里再兜一层（防止别的入口直接调用）
             if (target == null || target == player || !PlayerLikeTargets.isPlayerLike(target)) return;
             if (countCards(player) < 1) {
@@ -155,7 +156,8 @@ public class AlSignItem extends BaseSignItem {
             }
             ModAttachments.setAlPendingTarget(player, target.getUUID().toString());
             boolean opened = CardChoiceManager.startSign(player, CardChoiceManager.SLOTS_TRIPLE, 1,
-                    CardChoiceType.ANY, ModItems.AL_SIGN.get(), chosen -> resolve(player, chosen)) > 0;
+                    CardChoiceType.ANY, ModItems.AL_SIGN.get(),
+                    com.merlinkitsune.astral_dice.target.ListTargetRequest.retain(target), chosen -> resolve(player, chosen, pending)) > 0;
             if (!opened) {
                 ModAttachments.setAlPendingTarget(player, "");
                 sendSignActionBarColored(player, ChatFormatting.RED, "msg.astral_dice.al_no_cards");
@@ -164,7 +166,8 @@ public class AlSignItem extends BaseSignItem {
     }
 
     /** 选卡确认后的结算（服务端）。chosen 为空 ⇒ 视为取消：不结算、不进冷却。 */
-    private static void resolve(ServerPlayer caster, List<ItemStack> chosen) {
+    private static void resolve(ServerPlayer caster, List<ItemStack> chosen,
+                                com.merlinkitsune.starengine.target.SignSelectionGate.Pending pending) {
         String uuid = ModAttachments.getAlPendingTarget(caster);
         ModAttachments.setAlPendingTarget(caster, "");
         if (chosen == null || chosen.isEmpty() || uuid.isEmpty()) return;
@@ -202,6 +205,7 @@ public class AlSignItem extends BaseSignItem {
 
         recordActiveCooldown(caster, "astral_dice:al_sign");
         CurrentCoreChipItem.onActiveSkillUsed(caster);
+        if (pending != null) completeTargetedSkill(caster, pending.stack());
         ChatNotices.send(caster, "msg.astral_dice.al_done", given, coins);
         ChatNotices.sendToOther(caster, target, "msg.astral_dice.al_received", caster.getDisplayName(), given);
         LOGGER.info("AP_AL_GIFT: player={}:target={}:given={}:coins={}", caster.getName().getString(),

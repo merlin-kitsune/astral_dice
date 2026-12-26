@@ -322,7 +322,9 @@ public final class SignActiveTargetLocks {
                 TeruSignItem.trackEntityDescent(target);
             }
         }
-        if (target.hasEffect(ModEffects.JILL_MIXED) && !hasActiveCast(target, JILL)) {
+        if (com.merlinkitsune.astral_dice.item.MaidHealing.isMaid(target) && !target.hasEffect(ModEffects.JILL_MIXED)) {
+            JillSignItem.clearMixedModifiers(target);
+        } else if (target.hasEffect(ModEffects.JILL_MIXED) && !hasActiveCast(target, JILL)) {
             PlayerEffectProtection.removeNow(target, ModEffects.JILL_MIXED);
             JillSignItem.clearMixedModifiers(target);
         }

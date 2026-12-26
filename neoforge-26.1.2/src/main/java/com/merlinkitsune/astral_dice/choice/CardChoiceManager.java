@@ -26,6 +26,7 @@ import java.util.OptionalInt;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /**
@@ -78,17 +79,19 @@ public final class CardChoiceManager {
         final int minSlots;
         final CardChoiceType type;
         final Item requiredSign;
+        final BooleanSupplier validTarget;
         Consumer<List<ItemStack>> handler;
         /** 已确认/已作废：此后不再接受确认与重复回调。 */
         boolean resolved;
 
         Session(int token, int slotCount, int minSlots, CardChoiceType type, Item requiredSign,
-                Consumer<List<ItemStack>> handler) {
+                BooleanSupplier validTarget, Consumer<List<ItemStack>> handler) {
             this.token = token;
             this.slotCount = slotCount;
             this.minSlots = minSlots;
             this.type = type;
             this.requiredSign = requiredSign;
+            this.validTarget = validTarget;
             this.handler = handler;
         }
     }
@@ -132,19 +135,24 @@ public final class CardChoiceManager {
      */
     public static boolean start(ServerPlayer player, int slotCount, int minSlots, CardChoiceType type, int token,
                                 Consumer<List<ItemStack>> handler) {
-        return open(player, slotCount, minSlots, type, token, null, handler);
+        return open(player, slotCount, minSlots, type, token, null, () -> true, handler);
     }
 
     /** Open a stand's selection. Recheck the stand and die before taking any cards. */
     public static int startSign(ServerPlayer player, int slotCount, int minSlots, CardChoiceType type, Item sign,
                                 Consumer<List<ItemStack>> handler) {
+        return startSign(player, slotCount, minSlots, type, sign, () -> true, handler);
+    }
+
+    public static int startSign(ServerPlayer player, int slotCount, int minSlots, CardChoiceType type, Item sign,
+                                BooleanSupplier validTarget, Consumer<List<ItemStack>> handler) {
         if (sign == null || !SignEquipCheck.isEquipped(player, sign)) return -1;
         int token = ThreadLocalRandom.current().nextInt(1, Integer.MAX_VALUE);
-        return open(player, slotCount, minSlots, type, token, sign, handler) ? token : -1;
+        return open(player, slotCount, minSlots, type, token, sign, validTarget, handler) ? token : -1;
     }
 
     private static boolean open(ServerPlayer player, int slotCount, int minSlots, CardChoiceType type, int token,
-                                Item requiredSign, Consumer<List<ItemStack>> handler) {
+                                Item requiredSign, BooleanSupplier validTarget, Consumer<List<ItemStack>> handler) {
         if (player == null || type == null || handler == null || token <= 0) {
             return false;
         }
@@ -160,7 +168,7 @@ public final class CardChoiceManager {
                     player.getGameProfile().name(), existing.token);
             return false;
         }
-        Session session = new Session(token, slotCount, effectiveMinSlots, type, requiredSign, handler);
+        Session session = new Session(token, slotCount, effectiveMinSlots, type, requiredSign, validTarget, handler);
         SESSIONS.put(player.getUUID(), session);
 
         OptionalInt opened;
@@ -231,7 +239,8 @@ public final class CardChoiceManager {
                     player.getGameProfile().name(), token);
             return;
         }
-        if (session.requiredSign != null && !SignEquipCheck.isEquipped(player, session.requiredSign)) {
+        if ((session.requiredSign != null && !SignEquipCheck.isEquipped(player, session.requiredSign))
+                || !session.validTarget.getAsBoolean()) {
             abandon(player, token);
             player.closeContainer();
             return;

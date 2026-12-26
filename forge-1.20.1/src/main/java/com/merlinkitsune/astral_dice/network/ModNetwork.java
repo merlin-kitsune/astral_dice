@@ -912,7 +912,7 @@ public final class ModNetwork {
     // === 列表目标选择器（S→C 打开/刷新 / S→C 关闭 / C→S 确认 / C→S 刷新或取消） ===
 
     public static class ListTargetOpenMessage {
-        private static final int MAX_ENTRIES = 1024;
+        private static final int MAX_ENTRIES = com.merlinkitsune.astral_dice.target.ListTargetEntry.LIMIT;
         private final int token;
         private final String actionId;
         private final boolean teammatesOnly;
@@ -936,7 +936,7 @@ public final class ModNetwork {
             buf.writeVarInt(msg.entries.size());
             for (var entry : msg.entries) {
                 buf.writeUUID(entry.id());
-                buf.writeUtf(entry.name());
+                buf.writeUtf(entry.wireName());
                 buf.writeVarInt(entry.health());
                 buf.writeVarInt(entry.maxHealth());
                 buf.writeBoolean(entry.teammate());
@@ -954,7 +954,7 @@ public final class ModNetwork {
             }
             List<com.merlinkitsune.astral_dice.target.ListTargetEntry> entries = new java.util.ArrayList<>(count);
             for (int i = 0; i < count; i++) {
-                entries.add(new com.merlinkitsune.astral_dice.target.ListTargetEntry(
+                entries.add(com.merlinkitsune.astral_dice.target.ListTargetEntry.decode(
                         buf.readUUID(), buf.readUtf(), buf.readVarInt(), buf.readVarInt(), buf.readBoolean()));
             }
             return new ListTargetOpenMessage(token, actionId, teammatesOnly, refresh, entries);

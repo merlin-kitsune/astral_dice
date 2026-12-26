@@ -6,6 +6,7 @@
 
 ## 2.0.0-pre.7
 
+- Redesigned the skill target list with an integrated search bar, refresh and confirmation buttons, and a draggable scrollbar. With TLMDice installed, Al, Jill, Ema and DeepSeek can select maids listed under their owners.
 - Replaced target cages with open corner brackets and marked area boundaries with fine rings and gold ticks. Smaller red and green ground crystals turn and bob slowly, scaling up at a distance to stay visible.
 - Updated Ren's Rulebook in all four languages with player selection instructions for Signs and the new Donut targeting controls.
 - Updated Mimi's Design Notes in all four languages to cover targeting controls, card durability, status icons and Problem Delivery. The offline edition now matches all 454 in-game entries and preserves existing bookmarks and reading positions.
