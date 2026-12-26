@@ -144,6 +144,24 @@ public final class TargetVisualsTest {
         frame.draw(mesh, 0, false);
         check(!mesh.isEmpty(), "lost entire frame");
         frame.draw(mesh, 0, true);
+        boolean inside = eye.x >= box.minX && eye.x <= box.maxX && eye.y >= box.minY
+                && eye.y <= box.maxY && eye.z >= box.minZ && eye.z <= box.maxZ;
+        for (int i = 0; i < mesh.size() && !inside; i += 4) {
+            // All four vertices must lie on one face that is visible from the eye.
+            boolean left = eye.x < box.minX, right = eye.x > box.maxX;
+            boolean below = eye.y < box.minY, above = eye.y > box.maxY;
+            boolean back = eye.z < box.minZ, front = eye.z > box.maxZ;
+            for (int j = i; j < i + 4; j++) {
+                V v = mesh.get(j);
+                left &= Math.abs(v.x + eye.x - box.minX) < 1e-5;
+                right &= Math.abs(v.x + eye.x - box.maxX) < 1e-5;
+                below &= Math.abs(v.y + eye.y - box.minY) < 1e-5;
+                above &= Math.abs(v.y + eye.y - box.maxY) < 1e-5;
+                back &= Math.abs(v.z + eye.z - box.minZ) < 1e-5;
+                front &= Math.abs(v.z + eye.z - box.maxZ) < 1e-5;
+            }
+            check(left || right || below || above || front || back, "hidden bracket at " + eye);
+        }
         for (V v : mesh) {
             double x = v.x + eye.x, y = v.y + eye.y, z = v.z + eye.z;
             check(x >= box.minX - 1e-5 && x <= box.maxX + 1e-5
@@ -189,6 +207,9 @@ public final class TargetVisualsTest {
         frame(new Vec3(0, 4, 0), new Quaternionf().rotationYXZ(0.7854F, -1.5708F, 0), box, 1 / 16F);
         checkProjection(eye, new AABB(-0.35, 0.051, -1.15, 0.35, 2.95, -0.45), -22.5, 2);
         checkProjection(new Vec3(0, 2.12, 16), box, 4, 4);
+        frame(new Vec3(2.588, 1.62, 9.659), new Quaternionf().rotationY(0.2618F), box, 1 / 16F);
+        checkProjection(new Vec3(0, 2.62, 16), box, 6, 4);
+        checkProjection(new Vec3(0, 1.62, 12), new AABB(-0.35, 0.051, -0.35, 0.35, 0.8, 0.35), 6, 4);
         for (int distance : new int[]{3, 16, 24, 128}) {
             float previous = 0;
             for (float width : new float[]{1 / 128F, 1 / 24F, 1 / 16F}) {
@@ -238,6 +259,6 @@ public final class TargetVisualsTest {
         cameras();
         visibility();
         fields();
-        System.out.println("OK: 3615 crystal samples, 56 camera pairs, 12 frame pairs, 18 visibility cases, 12 ring pairs");
+        System.out.println("OK: 3615 crystal samples, 56 camera pairs, 12 frame pairs, 21 visibility cases, 12 ring pairs");
     }
 }

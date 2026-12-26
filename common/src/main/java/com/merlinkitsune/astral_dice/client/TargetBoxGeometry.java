@@ -15,7 +15,27 @@ import java.util.List;
 
 /** Open corners on the actual selection box. Projection chooses the edges, never the hit test. */
 final class TargetBoxGeometry {
-    private record Point(float x, float y, float z, float u, float v, float depth) {}
+    private record Point(float x, float y, float z, float u, float v, float depth) {
+        // Signed distance from the camera to this face. The opposite point is
+        // along the inward normal, also for a translated or rotated Sable box.
+        float facing(Point opposite) {
+            float dx = opposite.x - x, dy = opposite.y - y, dz = opposite.z - z;
+            float length = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+            return length > 0 ? (x * dx + y * dy + z * dz) / length : 0;
+        }
+
+        // Slide a very close corner along the actual upright edge to keep it
+        // in view. Clip only an edge spanning the view, never an offscreen mob.
+        Point trim(Point other) {
+            float side = Math.signum(v);
+            float excess = side * v - 0.55F * depth;
+            float reach = -side * other.v + 0.55F * other.depth;
+            if (excess <= 0 || reach <= 0 || side * other.v >= 0) return this;
+            float t = excess / (excess + reach);
+            return new Point(x + t * (other.x - x), y + t * (other.y - y), z + t * (other.z - z),
+                    u + t * (other.u - u), v + t * (other.v - v), depth + t * (other.depth - depth));
+        }
+    }
 
     /** A real edge, with its direction in the image plane at the origin of the bracket. */
     private record Edge(float x, float y, float z, float u, float v, float length) {
@@ -32,6 +52,10 @@ final class TargetBoxGeometry {
 
         float cross(Edge other) {
             return u * other.v - v * other.u;
+        }
+
+        float dot(Edge other) {
+            return u * other.u + v * other.v;
         }
 
         float extent(Edge other) {
@@ -120,37 +144,64 @@ final class TargetBoxGeometry {
                     x * up.x + y * up.y + z * up.z, depth);
         }
 
+        // A face can support a bracket only on the camera side of the box.
+        // Ignore nearly edge-on faces. Their short projected edges would
+        // collapse the entire bracket, even for a distant full-size target.
+        float[] facing = new float[6];
+        float largest = 0;
+        for (int axis = 0; axis < 3; axis++) {
+            Point low = points[0], high = points[1 << axis];
+            facing[2 * axis] = low.facing(high);
+            facing[2 * axis + 1] = high.facing(low);
+            largest = Math.max(largest, Math.max(facing[2 * axis], facing[2 * axis + 1]));
+        }
+        float threshold = largest * 0.2F;
+        int faces = 0;
+        for (float d : facing) if (d > threshold) faces++;
+        if (crossing && facing[2] <= 0 && facing[3] <= 0) {
+            for (int i = 0; i < 8; i++) {
+                if ((i & 2) != 0) continue;
+                Point low = points[i], high = points[i | 2];
+                points[i] = low.trim(high);
+                points[i | 2] = high.trim(low);
+            }
+        }
+
         int first = corners.size();
         for (int i = 0; i < 8; i++) {
             Point origin = points[i];
             if (origin.depth <= 0.05F) continue;
+            boolean side = facing[i & 1] > threshold;
+            boolean end = facing[2 + ((i >> 1) & 1)] > threshold;
+            boolean front = facing[4 + (i >> 2)] > threshold;
+            int count = (side ? 1 : 0) + (end ? 1 : 0) + (front ? 1 : 0);
+            // Use the outer outline of the exposed faces, omitting shared seams.
+            // Inside the box (no exposed face), retain the faces ahead of the eye.
+            if (faces > 0 && (count == 0 || count == faces && faces > 1)) continue;
+
             Edge x = Edge.from(origin, points[i ^ 1]);
             Edge y = Edge.from(origin, points[i ^ 2]);
             Edge z = Edge.from(origin, points[i ^ 4]);
-            // Two rays at a silhouette corner enclose the third. At the near
-            // plane there may be no silhouette, so rank visible points by
-            // proximity to the view axis instead of dropping the whole box.
+            float xy = front || faces == 0 ? x.extent(y) : 0;
+            float yz = side || faces == 0 ? y.extent(z) : 0;
+            float zx = end || faces == 0 ? z.extent(x) : 0;
+            float best = Math.max(xy, Math.max(yz, zx));
+            if (best < 1e-6F) continue;
+            // Break symmetric ties consistently across camera implementations.
             Edge a = x, b = y;
-            if (!encloses(x, y, z)) {
-                if (encloses(y, z, x)) {
+            if (xy < best * 0.9999F) {
+                if (yz >= best * 0.9999F) {
                     a = y;
                     b = z;
-                } else if (encloses(z, x, y)) {
+                } else {
                     a = z;
                     b = x;
-                } else if (!crossing) continue;
+                }
             }
-            float score = crossing ? -(origin.u * origin.u + origin.v * origin.v) / (origin.depth * origin.depth)
-                    : a.u * b.u + a.v * b.v;
-
-            // An edge pointing almost at the eye can project to a fraction of a
-            // pixel. Keep the same anchor but use its better exposed face.
-            float xy = x.extent(y), yz = y.extent(z), zx = z.extent(x);
-            float best = Math.max(xy, Math.max(yz, zx));
-            if (crossing || a.extent(b) < best * 0.5F) {
-                a = best == xy ? x : best == yz ? y : z;
-                b = best == xy ? y : best == yz ? z : x;
-            }
+            // For a six-corner silhouette rank by its turn, but draw both
+            // strokes on a single exposed face. The rear face is never eligible.
+            float score = faces == 3 ? Math.min(x.dot(y), Math.min(y.dot(z), z.dot(x)))
+                    : -(origin.u * origin.u + origin.v * origin.v) / (origin.depth * origin.depth);
             if (Math.abs(a.cross(b)) < 0.01F) continue;
             if (a.cross(b) < 0) {
                 Edge swap = a;
@@ -166,15 +217,10 @@ final class TargetBoxGeometry {
             float arm = Math.min(span * 0.34F, Math.max(stroke * 4, span * (locked ? 0.27F : 0.18F)));
             Corner c = new Corner(origin, a, b, score, stroke, arm, Tint.of(rgb), locked);
             int at = corners.size();
-            while (at > first && corners.get(at - 1).score < score) at--;
+            while (at > first && corners.get(at - 1).score < score - 1e-5F) at--;
             corners.add(at, c);
             if (corners.size() > first + 4) corners.remove(first + 4);
         }
-    }
-
-    private static boolean encloses(Edge a, Edge b, Edge c) {
-        float turn = a.cross(b);
-        return Math.abs(turn) > 0.01F && a.cross(c) * turn >= 0 && c.cross(b) * turn >= 0;
     }
 
     void draw(Vertex out, float seconds, boolean glow) {
