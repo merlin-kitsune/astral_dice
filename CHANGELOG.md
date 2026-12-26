@@ -8,6 +8,10 @@
 
 ### Bug Fixes
 
+#### Signs & Skills
+
+- Fixed DeepSeek orders paying the wrong player when a maid changed owners. The order now ends if either maid changes owners or their owner goes offline. Rewards already paid are kept.
+
 #### Items, Chips & Trading
 
 - Fixed a server crash that could occur when reloading data removed occupied accessory slots.

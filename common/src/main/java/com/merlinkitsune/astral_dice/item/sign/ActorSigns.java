@@ -522,8 +522,9 @@ public final class ActorSigns {
         if (sign instanceof ClaudeSignItem && !ClaudeSignItem.eligible(actor, other))
             return result(Reason.INVALID_TARGET);
         if (sign instanceof DeepseekSignItem) {
-            if (Outsourcing.issued(actor)) return result(Reason.REJECTED);
-            if (!DeepseekSignItem.eligible(actor, other)) return result(Reason.INVALID_TARGET);
+            if (Outsourcing.issued(actor) || !Outsourcing.canUseOrderWallet(actor)) return result(Reason.REJECTED);
+            if (!DeepseekSignItem.eligible(actor, other) || !Outsourcing.canUseOrderWallet(other))
+                return result(Reason.INVALID_TARGET);
         }
         if (sign instanceof ZhaoSignItem && SignActiveTargetLocks.hasOtherActiveCast(actor, ZhaoSignItem.SIGN_ID))
             return result(Reason.REJECTED);

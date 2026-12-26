@@ -1019,6 +1019,16 @@ public final class ActorLockTest {
             throw new AssertionError("Outsourcing.sameWalletIds logic broken");
         }
 
+        // A teammate taking ownership still changes the destination of coins and Tokens.
+        var order = new Outsourcing.OrderOwners(ownerA, ownerB);
+        if (!order.matches(ownerA, ownerB) || order.matches(ownerB, ownerB)
+                || order.matches(ownerA, ownerA) || order.matches(null, ownerB)
+                || order.matches(ownerA, null) || order.matches(ownerB, ownerA)
+                || !new Outsourcing.OrderOwners(ownerA, ownerA).matches(ownerA, ownerA)
+                || !new Outsourcing.OrderOwners(null, null).matches(null, null)
+                || new Outsourcing.OrderOwners(null, ownerB).matches(ownerA, ownerB))
+            throw new AssertionError("Outsourcing must retain both original companion owners");
+
         // 2. Non-player walking distance: normal step, fractional carry, teleport cap (>2.5b), passenger, dim change.
         double[] carry = {0.0};
         if (Outsourcing.walkStepCm(0.3, 0.4, false, true, carry) != 50) {

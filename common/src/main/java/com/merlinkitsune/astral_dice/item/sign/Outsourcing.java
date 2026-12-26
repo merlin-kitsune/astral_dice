@@ -1,10 +1,11 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
 import com.merlinkitsune.astral_dice.advancement.Adv;
-
+import com.merlinkitsune.astral_dice.apiimpl.ActorAuthority;
 import com.merlinkitsune.astral_dice.combat.DiceCombatModifiers;
 import com.merlinkitsune.astral_dice.effect.AiEffect;
 import com.merlinkitsune.astral_dice.item.FriendlyHealing;
+import com.merlinkitsune.astral_dice.item.MaidHealing;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.chip.TransferRewards;
 import com.merlinkitsune.astral_dice.network.ChatNotices;
@@ -48,12 +49,30 @@ public final class Outsourcing {
         }
     }
 
+    // A party can stay the same while a companion's wallet changes hands.
+    record OrderOwners(UUID issuer, UUID recipient) {
+        boolean matches(UUID currentIssuer, UUID currentRecipient) {
+            return Objects.equals(issuer, currentIssuer) && Objects.equals(recipient, currentRecipient);
+        }
+
+        static boolean available(LivingEntity actor, UUID expected) {
+            if (actor instanceof ServerPlayer) return true;
+            if (expected == null) return !MaidHealing.isMaid(actor);
+            var owner = ActorAuthority.owner(actor);
+            return owner != null && expected.equals(owner.getUUID());
+        }
+    }
+
+    static boolean canUseOrderWallet(LivingEntity actor) {
+        return OrderOwners.available(actor, PartyRelations.companionOwner(actor));
+    }
+
     private static final class Order {
         final LivingEntity issuer, recipient;
         final long deadline;
         final int bonus;
         final boolean teamScoped;
-        final UUID recipientOwner;
+        final OrderOwners owners;
         final Progress progress = new Progress();
         boolean paidByCard;
         int hitsAfterCard;
@@ -67,7 +86,7 @@ public final class Outsourcing {
             this.recipient = recipient;
             this.bonus = bonus;
             this.teamScoped = PartyRelations.hasTeam(issuer);
-            this.recipientOwner = PartyRelations.companionOwner(recipient);
+            this.owners = new OrderOwners(PartyRelations.companionOwner(issuer), PartyRelations.companionOwner(recipient));
             deadline = TokenWallet.now(issuer) + DURATION;
             if (recipient instanceof ServerPlayer sp) {
                 lastWalk = walked(sp);
@@ -77,9 +96,9 @@ public final class Outsourcing {
             }
         }
         private boolean walletAvailable() {
-            if (recipientOwner == null) return true;
-            var owner = com.merlinkitsune.astral_dice.apiimpl.ActorAuthority.owner(recipient);
-            return owner != null && recipientOwner.equals(owner.getUUID());
+            return owners.matches(PartyRelations.companionOwner(issuer), PartyRelations.companionOwner(recipient))
+                    && OrderOwners.available(issuer, owners.issuer())
+                    && OrderOwners.available(recipient, owners.recipient());
         }
 
         boolean valid() {
@@ -189,10 +208,15 @@ public final class Outsourcing {
             if (existing.valid()) return false;
             s.finish(existing);
         }
-        var owner = com.merlinkitsune.astral_dice.apiimpl.ActorAuthority.owner(recipient);
-        if (PartyRelations.companionOwner(recipient) != null && owner == null) return false;
-        if (!live(recipient) || busy(recipient) || !AiEffect.ORDER.grant(recipient, DURATION, 1, issuer)) return false;
+        if (!live(issuer) || !live(recipient) || busy(recipient)) return false;
+        // Snapshot before granting the effect: effect listeners may transfer a companion.
         Order order = new Order(issuer, recipient, bonus(stack));
+        if (!order.walletAvailable() || !AiEffect.ORDER.grant(recipient, DURATION, 1, issuer)) return false;
+        if (!order.walletAvailable()) {
+            AiEffect.ORDER.clear(recipient);
+            return false;
+        }
+        var owner = ActorAuthority.owner(recipient);
         s.issued.put(issuer.getUUID(), order);
         s.accepted.put(recipient.getUUID(), order);
         int advanceCoins = advance(stack);
@@ -202,6 +226,10 @@ public final class Outsourcing {
         else giftCoinsActor(issuer, recipient, advanceCoins);
         ChatNotices.sendToOther(issuer, recipient, "msg.astral_dice.deepseek_order_received",
                 issuer.getDisplayName(), advanceCoins);
+        if (!order.walletAvailable()) {
+            s.finish(order);
+            return true; // The advance was already paid.
+        }
         if (TokenWallet.payActor(issuer, true, 0)) {
             s.giveBonus(issuer, EARLY_BONUS);
             if (issuer != recipient) s.giveBonus(recipient, EARLY_BONUS);
@@ -255,7 +283,10 @@ public final class Outsourcing {
         FriendlyHealing.healWithoutBadge(o.issuer, o.recipient, complement);
         ChatNotices.sendToOther(o.issuer, o.recipient, "msg.astral_dice.deepseek_order_settled",
                 o.issuer.getDisplayName(), roll);
+        // Payment and healing callbacks may have changed ownership since valid().
+        if (!o.walletAvailable()) { finish(o); return; }
         if (o.issuer != o.recipient && !sameWallet(o.issuer, o.recipient)) coins(o.issuer, complement);
+        if (!o.walletAvailable()) { finish(o); return; }
         if (o.issuer instanceof ServerPlayer sp) TokenWallet.credit(sp, complete ? FINAL_REWARD : FIRST_REWARD);
         else TokenWallet.creditCompanion(o.issuer, complete ? FINAL_REWARD : FIRST_REWARD);
         GeminiSkill.relay(o.recipient);
@@ -384,7 +415,7 @@ public final class Outsourcing {
             giftCoinsActor(actor, recipient, MEAL_GIFT);
             ChatNotices.sendToOther(actor, recipient, "msg.astral_dice.deepseek_meal_received",
                     actor.getDisplayName(), MEAL_GIFT);
-            ServerPlayer owner = com.merlinkitsune.astral_dice.apiimpl.ActorAuthority.owner(actor);
+            ServerPlayer owner = ActorAuthority.owner(actor);
             if (together(actor, recipient) && owner != null
                     && canRecordCompanionOffer(TokenWallet.companionBudget(owner))) {
                 long gen = TokenWallet.generation(actor);
