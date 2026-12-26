@@ -4,6 +4,8 @@
 > The two files correspond one-to-one by version number: each version appears once in both files, and every change must update both together — never only one side.
 > Convention: later edits to an entry already recorded for this version are merged into that entry — only the final version is kept, no “updated again” follow-ups.
 
+## 2.0.0-pre.7
+
 ## 2.0.0-pre.6
 
 - Reworked Shadow Strike: removed Darkness; hitting a hostile mob now clears its aggro for 3 seconds (once per mob), while hitting a player prevents triggering their counterattack and taking their counterattack damage.
