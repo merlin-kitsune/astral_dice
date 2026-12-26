@@ -24,13 +24,18 @@ final class TargetBoxGeometry {
             return length > 0 ? (x * dx + y * dy + z * dz) / length : 0;
         }
 
-        // Slide a very close corner along the actual upright edge to keep it
-        // in view. Clip only an edge spanning the view, never an offscreen mob.
+        // A very close face can fill the view without crossing the near plane.
+        // Slide the corner along its edge into a central framing area, only
+        // when that edge actually spans the view axis. No screen-space overlay.
         Point trim(Point other) {
-            float side = Math.signum(v);
-            float excess = side * v - 0.55F * depth;
-            float reach = -side * other.v + 0.55F * other.depth;
-            if (excess <= 0 || reach <= 0 || side * other.v >= 0) return this;
+            boolean horizontal = Math.abs(u * other.depth - other.u * depth)
+                    > Math.abs(v * other.depth - other.v * depth);
+            float limit = horizontal ? 0.85F : 0.55F;
+            float start = horizontal ? u : v, end = horizontal ? other.u : other.v;
+            if (start * end >= 0) return this;
+            float excess = Math.abs(start) - limit * depth;
+            float reach = Math.abs(end) + limit * other.depth;
+            if (excess <= 0 || reach <= 0) return this;
             float t = excess / (excess + reach);
             return new Point(x + t * (other.x - x), y + t * (other.y - y), z + t * (other.z - z),
                     u + t * (other.u - u), v + t * (other.v - v), depth + t * (other.depth - depth));
@@ -132,14 +137,12 @@ final class TargetBoxGeometry {
     void add(AABB box, Matrix4d frameToWorld, float width, int rgb, boolean locked) {
         Point[] points = new Point[8];
         Vector3d p = new Vector3d();
-        boolean crossing = false;
         for (int i = 0; i < 8; i++) {
             p.set((i & 1) == 0 ? box.minX : box.maxX, (i & 2) == 0 ? box.minY : box.maxY,
                     (i & 4) == 0 ? box.minZ : box.maxZ);
             if (frameToWorld != null) frameToWorld.transformPosition(p);
             float x = (float) (p.x - eye.x), y = (float) (p.y - eye.y), z = (float) (p.z - eye.z);
             float depth = -(x * back.x + y * back.y + z * back.z);
-            if (depth <= 0.05F) crossing = true;
             points[i] = new Point(x, y, z, x * right.x + y * right.y + z * right.z,
                     x * up.x + y * up.y + z * up.z, depth);
         }
@@ -158,14 +161,11 @@ final class TargetBoxGeometry {
         float threshold = largest * 0.2F;
         int faces = 0;
         for (float d : facing) if (d > threshold) faces++;
-        if (crossing && facing[2] <= 0 && facing[3] <= 0) {
-            for (int i = 0; i < 8; i++) {
-                if ((i & 2) != 0) continue;
-                Point low = points[i], high = points[i | 2];
-                points[i] = low.trim(high);
-                points[i | 2] = high.trim(low);
-            }
-        }
+        // Trimming along an axis must never move a corner away from an
+        // exposed face. Work on the vertical span first, then the width.
+        trimEdges(points, facing, 1);
+        trimEdges(points, facing, 0);
+        trimEdges(points, facing, 2);
 
         int first = corners.size();
         for (int i = 0; i < 8; i++) {
@@ -220,6 +220,17 @@ final class TargetBoxGeometry {
             while (at > first && corners.get(at - 1).score < score - 1e-5F) at--;
             corners.add(at, c);
             if (corners.size() > first + 4) corners.remove(first + 4);
+        }
+    }
+
+    private static void trimEdges(Point[] points, float[] facing, int axis) {
+        if (facing[2 * axis] > 0 || facing[2 * axis + 1] > 0) return;
+        int bit = 1 << axis;
+        for (int i = 0; i < 8; i++) {
+            if ((i & bit) != 0) continue;
+            Point low = points[i], high = points[i | bit];
+            points[i] = low.trim(high);
+            points[i | bit] = high.trim(low);
         }
     }
 

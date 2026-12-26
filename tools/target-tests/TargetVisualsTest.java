@@ -206,6 +206,11 @@ public final class TargetVisualsTest {
         frame(eye, new Quaternionf(), box, 1 / 16F);
         frame(new Vec3(0, 4, 0), new Quaternionf().rotationYXZ(0.7854F, -1.5708F, 0), box, 1 / 16F);
         checkProjection(eye, new AABB(-0.35, 0.051, -1.15, 0.35, 2.95, -0.45), -22.5, 2);
+        // Wide targets can fill both axes, even at level pitch without near-plane clipping.
+        var wide = new AABB(-0.45, 0.051, -1.08, 0.45, 2.95, -0.18);
+        checkProjection(eye, wide, -22.5, 4);
+        checkProjection(eye, wide, 0, 4);
+        checkProjection(eye, wide, 22.5, 4);
         checkProjection(new Vec3(0, 2.12, 16), box, 4, 4);
         frame(new Vec3(2.588, 1.62, 9.659), new Quaternionf().rotationY(0.2618F), box, 1 / 16F);
         checkProjection(new Vec3(0, 2.62, 16), box, 6, 4);
@@ -259,6 +264,6 @@ public final class TargetVisualsTest {
         cameras();
         visibility();
         fields();
-        System.out.println("OK: 3615 crystal samples, 56 camera pairs, 12 frame pairs, 21 visibility cases, 12 ring pairs");
+        System.out.println("OK: 3615 crystal samples, 56 camera pairs, 12 frame pairs, 24 visibility cases, 12 ring pairs");
     }
 }
