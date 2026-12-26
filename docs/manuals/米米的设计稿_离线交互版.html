@@ -509,19 +509,40 @@ function render(v,print=false){
 
 const leaves=Array.from(root.querySelectorAll('.leaf'))
 let rendered
+const articleIndex=new Map(R.map((r,i)=>[r.stable,i]))
+// The 450-entry reader stored zero-based spreads. The four additions precede
+// old entries 64, 369 (two additions) and 440. Status spreads follow the text.
+function legacyIndex(i){
+ if(!is(i,0,450))return -1
+ return i+(i>=64?1:0)+(i>=369?2:0)+(i>=440?1:0)
+}
 function state(){
- return {modelContent:{book:data.title,entry:pos.kind==='read'?(pos.i>=N?'状态速查':locked(R[pos.i])?'未解锁':R[pos.i].title):pos.kind,page:pos.kind==='read'&&pos.i<N?pos.i*2+pos.side+1:null},privateContent:{pos,stars:[...stars],shut:[...shut]}}
+ const entry=pos.kind==='read'?R[pos.i]:null
+ const saved={...pos}
+ if(entry)saved.article=entry.stable
+ else if(pos.kind==='read')saved.status=pos.i-N
+ return {modelContent:{book:data.title,entry:pos.kind==='read'?(entry?(locked(entry)?'未解锁':entry.title):'状态速查'):pos.kind,page:entry?pos.i*2+pos.side+1:null},
+  privateContent:{version:2,pos:saved,stars:[...stars].map(i=>R[i].stable),shut:[...shut]}}
 }
 function storeState(){
  const x=state()
- if(local){try{localStorage.setItem('mi-reader-v1',JSON.stringify(x))}catch{}}
+ if(local){try{localStorage.setItem('mi-reader-v2',JSON.stringify(x))}catch{}}
  else window.openai?.setWidgetState?.(x)?.catch(()=>{})
 }
 function restore(s){
  const d=s?.privateContent,p=d?.pos
- if(s?.modelContent?.book!==data.title||!p||!['read','marks','group','search'].includes(p.kind)||!is(p.i,0,N+A)||!is(p.side,0,2)||p.kind==='group'&&!is(p.ch,0,H.length)||p.kind==='search'&&typeof p.text!=='string')return
- stars=new Set(Array.isArray(d.stars)?d.stars.filter(n=>is(n)):[]);shut=new Set(Array.isArray(d.shut)?d.shut.filter(n=>listGates.includes(n)):[])
- pos=flt({kind:p.kind,i:p.i,side:p.side,ch:p.ch,section:typeof p.section==='string'?p.section:'',text:typeof p.text==='string'?p.text.slice(0,100):''})
+ if(s?.modelContent?.book!==data.title||!p||!['read','marks','group','search'].includes(p.kind)||!is(p.side,0,2)||p.kind==='group'&&!is(p.ch,0,H.length)||p.kind==='search'&&typeof p.text!=='string')return
+ if(d.version!=null&&d.version!==2)return
+ const current=d.version===2
+ const resolve=key=>current?articleIndex.get(key):legacyIndex(key)
+ let i=p.i
+ if(p.kind==='read'){
+  if(current)i=is(p.status,0,A)?N+p.status:resolve(p.article)
+  else i=is(i,450,450+A)?N+i-450:legacyIndex(i)
+ }
+ stars=new Set(Array.isArray(d.stars)?d.stars.map(resolve).filter(n=>is(n)):[])
+ shut=new Set(Array.isArray(d.shut)?d.shut.filter(n=>listGates.includes(n)):[])
+ pos=flt({kind:p.kind,i:is(i,0,N+A)?i:0,side:p.side,ch:p.ch,section:typeof p.section==='string'?p.section:'',text:typeof p.text==='string'?p.text.slice(0,100):''})
 }
 function pageMax(){return pos.kind==='read'?(pos.i>=N?N+A-1:N-1):Math.max(0,Math.ceil(filtered(pos).length/16)-1)}
 const form=q('.searchbox'),holder=q('nav'),selectGroup=ui('sections')
@@ -613,7 +634,7 @@ root.addEventListener('keydown',e=>{if(['INPUT','SELECT'].includes(e.target.tagN
  if(e.key==='Escape')ui('back').click()
 })
 new ResizeObserver(()=>{if(small!==(root.clientWidth<710))draw()}).observe(root)
-if(local){try{restore(JSON.parse(localStorage.getItem('mi-reader-v1')))}catch{}}
+if(local){try{restore(JSON.parse(localStorage.getItem('mi-reader-v2')??localStorage.getItem('mi-reader-v1')))}catch{}}
 else{restore(window.openai?.widgetState);window.addEventListener('openai:set_globals',e=>{if(e.detail?.globals?.widgetState){restore(e.detail.globals.widgetState);draw()}})}
 draw();tell('');root.removeAttribute('data-visualize-await-ready')
 const dataName=data.title,enc=new TextEncoder(),by=ui('save')
