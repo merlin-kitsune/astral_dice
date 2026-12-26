@@ -15,6 +15,7 @@
 #### Items, Chips & Trading
 
 - Fixed a server crash that could occur when reloading data removed occupied accessory slots.
+- Fixed a delay in updating accessory slots on NeoForge 1.21.1 after `/reload`. Newly added slots can be used immediately.
 
 #### Text & Handbook
 

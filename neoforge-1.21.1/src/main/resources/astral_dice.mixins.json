@@ -16,6 +16,7 @@
     "HiroBrainTargetMixin",
     "HiroRespawnMixin",
     "SignEnchantmentLevelMixin",
+    "bridge.CuriosDatapackSyncMixin",
     "bridge.DamageContainerHitMixin",
     "bridge.LivingDamageHitMixin",
     "bridge.PlayerHealthDamageMixin",
