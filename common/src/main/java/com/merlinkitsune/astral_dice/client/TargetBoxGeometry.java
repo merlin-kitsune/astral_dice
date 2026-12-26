@@ -24,21 +24,37 @@ final class TargetBoxGeometry {
             return length > 0 ? (x * dx + y * dy + z * dz) / length : 0;
         }
 
-        // A very close face can fill the view without crossing the near plane.
-        // Slide the corner along its edge into a central framing area, only
-        // when that edge actually spans the view axis. No screen-space overlay.
+        // Conservative guard around the normal 70-degree view, only used at the near plane.
+        boolean inView() {
+            return depth > 0.05F && Math.abs(u) < 1.25F * depth && Math.abs(v) < 0.75F * depth;
+        }
+
+        // Crop a face filling the view along its real edges, in camera-relative space.
         Point trim(Point other) {
-            boolean horizontal = Math.abs(u * other.depth - other.u * depth)
-                    > Math.abs(v * other.depth - other.v * depth);
+            // Only a span straddling the axis can be clipped about it.
+            // Perspective may give a vertical edge a large apparent width.
+            boolean across = u * other.u < 0, upright = v * other.v < 0;
+            if (!across && !upright) return this;
+            boolean horizontal = across && (!upright || Math.abs(u - other.u) > Math.abs(v - other.v));
             float limit = horizontal ? 0.85F : 0.55F;
             float start = horizontal ? u : v, end = horizontal ? other.u : other.v;
-            if (start * end >= 0) return this;
             float excess = Math.abs(start) - limit * depth;
             float reach = Math.abs(end) + limit * other.depth;
             if (excess <= 0 || reach <= 0) return this;
             float t = excess / (excess + reach);
+            float clippedDepth = depth + t * (other.depth - depth);
+            if (clippedDepth <= 0.05F) {
+                // A cut near the eye cannot use perspective. If the span is
+                // already in view, keep it. Otherwise contract to a positive
+                // width for the second axis to clip, never reverse its ends.
+                if (inView() || other.inView()) return this;
+                float half = limit * 0.05F;
+                if (Math.abs(start) <= half) return this;
+                t = (Math.abs(start) - half) / (Math.abs(start) + Math.abs(end));
+                clippedDepth = depth + t * (other.depth - depth);
+            }
             return new Point(x + t * (other.x - x), y + t * (other.y - y), z + t * (other.z - z),
-                    u + t * (other.u - u), v + t * (other.v - v), depth + t * (other.depth - depth));
+                    u + t * (other.u - u), v + t * (other.v - v), clippedDepth);
         }
     }
 
@@ -166,6 +182,8 @@ final class TargetBoxGeometry {
         trimEdges(points, facing, 1);
         trimEdges(points, facing, 0);
         trimEdges(points, facing, 2);
+        // A width crop can bring a previously hidden upright edge into view.
+        trimEdges(points, facing, 1);
 
         int first = corners.size();
         for (int i = 0; i < 8; i++) {
