@@ -20,3 +20,7 @@ python -B scripts/test/mt_gen_case.py --version 1.21.1 --new lingling_sign --dry
 ## 实机
 
 需用户授权并取得工作树锁。参见 [Windows](win/README.md) 或 [Linux](linux/README.md)。首选单版本、单用例，`--phase cases` 需要已有本轮就绪的世界。测试会改动角色或世界，只在隔离副本中执行。新增用例须核对当前注册表和调用点，禁止依赖已停用的探针指令。
+
+## 附录 A：工具链与发布工程变更记录（自 CHANGELOG 移出）
+
+- `2.0.0-pre.6` 的立牌、卡牌、筹码和全体事件设计表已与该版机制同步。`3fb93ac1f` 补齐了 `card_skills.xlsx`、`chip_skills.xlsx` 和 `global_events.xlsx`。
