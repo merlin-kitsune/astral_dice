@@ -330,13 +330,13 @@
         "Mimi's Restock fires the moment you press J.",
         "Swap to my Ren Sign, though, and you'll have to pick",
         "who Mouse should protect first!",
-        "Aim at a target and left-click to confirm. Want yourself?",
-        "Right-click if the skill allows self-targeting.",
-        "Changed your mind mid-cast? Sneak + right-click to cancel."
+        "By default, left-click to pick, right-click to cancel.",
+        "Ctrl+left-click picks you if the skill allows it.",
+        "Changed your keys? Follow the on-screen prompt."
       ],
       "caption": [
-        "With A.L. Sign, choose 1 player first,",
-        "then pick 1–3 cards from your inventory to send.",
+        "With A.L., double-click another player in the list.",
+        "Then pick 1–3 cards from your inventory to send.",
         "Some skills only start cooling down after their effect ends.",
         "Check the Sign's tooltip to see when it's ready again."
       ]
@@ -374,9 +374,9 @@
         "After playing, check how many plays remain and the next cooldown."
       ],
       "caption": [
-        "Donut: right-click when injured to heal yourself,",
-        "or left-click an ally within 16 blocks.",
-        "Watch whose health jumps up!",
+        "By default, left-click a visible ally with a Donut",
+        "or Ctrl+left-click to heal yourself.",
+        "Switch away from the card to stop targeting.",
         "New Attack Cards added during Dice God's Blessing",
         "wait until the next Blessing. Defense Cards apply right away."
       ]

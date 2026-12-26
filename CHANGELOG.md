@@ -6,16 +6,18 @@
 
 ## 2.0.0-pre.7
 
+- Updated Ren's Rulebook in all four languages with player selection instructions for Signs and the new Donut targeting controls.
+
 ## 2.0.0-pre.6
 
 - Reworked Shadow Strike: removed Darkness; hitting a hostile mob now clears its aggro for 3 seconds (once per mob), while hitting a player prevents triggering their counterattack and taking their counterattack damage.
 - Reworked Dodge Counter: changed durability to 50 and removed full-card consumption; it now wears down on normal hits like other defense cards, and dodging grants 1 Counter charge (triggers on the next incoming attack, never immediately on the same hit), with matching advancement description update.
 - Merged Utility Knife (Basic) and Utility Knife (Sharp) status indicators into a single Utility Knife icon (reusing the Sharp texture, with amplifier showing active count); added a Full Power Attack status indicator (reusing the Full Power Attack icon) shown while equipped during Dice God's Blessing.
 - Changed Fight Poison With Poison's delayed effect to Regeneration (duration stays 30 s); changed Problem Delivery damage interval to every 3 seconds, up to 5 hits.
-- The List Target Selector now shows “Select a target player for the skill” above the list and keeps the title clear of the top edge. Search or scroll to find a player, then confirm or double-click their name. Each row shows current and maximum health, with your name pinned first in pink and teammates in gold. A.L. and Jill can target any player. Ema and Big Fat Fish use the party list, or all players if you have no party. Only Jill and Big Fat Fish can target themselves.
+- Added a List Target Selector and server session API for A.L., Jill, Ema and Big Fat Fish. The centered title “Select a target player for the skill” stays clear of the top edge. Search or scroll, check current and maximum health, then confirm or double-click a name. Teammates appear in gold. When available, your name appears first in pink. With A.L. or Jill, you can pick any other player. With Ema or Big Fat Fish, you can pick teammates, or any other player if ungrouped. Only Jill and Big Fat Fish let you pick yourself.
 - Added 3 rebindable Target Selector keybindings (`Select Target` default LMB, `Select Self` default Ctrl+LMB, `Cancel` default RMB); opening the pause menu now force-cancels any active selection including held effect cards, the cancel binding is ignored for held effect cards, and ActionBar prompts dynamically show the bound key names; ground-target signs (Sherry, Sykes, Souri) follow the same two-step confirm/cancel/pause-cancel flow (fixing missing invalid-ground prompt arg, frame-0 aim initialization, Souri client range parity, and pre-dispatch mouse swallow); Claude Sign now uses a single 16-block target selection distance rule (matching enemy range while keeping enemy 4 / ally 8 AoE rings).
 - Updated sign descriptions, effect card key hints and targeting prompts in all four languages across all three loaders. Updated the sign, card, chip and global event design sheets to `2.0.0-pre.6`.
-- Removed conflicting redirects for container clicks, quick moves and merchant trades, resolving the duplicate quick-move redirect with CuisineJournal 1.0.1 (#1).
+- Removed redirects on container clicks, quick moves and merchant trades to avoid intercepting the same quick-move call as CuisineJournal 1.0.1 (#1).
 - Removed redundant name tags above the Abyss Tentacles summoned by Sykes.
 
 ## 2.0.0-pre.5
