@@ -262,7 +262,7 @@ public final class TargetSelectionHighlighter {
                     .uv(0.0F, 0.0F)
                     .overlayCoords(OverlayTexture.NO_OVERLAY)
                     .uv2(LightTexture.FULL_BRIGHT)
-                    .normal(0.0F, 1.0F, 0.0F)
+                    .normal(pose.normal(), 0.0F, 1.0F, 0.0F)
                     .endVertex();
         };
     }

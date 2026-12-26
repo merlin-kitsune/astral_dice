@@ -91,7 +91,7 @@ public final class TargetVisualsTest {
                         1 / 16F, color, true);
                 Mesh other = new Mesh();
                 rotated.draw(other, 0, false);
-                check(mesh.equals(other), "frame transform or float precision");
+                sameVertices(mesh, other);
             }
         }
     }
@@ -114,12 +114,58 @@ public final class TargetVisualsTest {
                 b.add(box, null, 1 / 16F, 0xFFFF5555, true);
                 a.draw(first, 0, false);
                 b.draw(second, 0, false);
-                check(!first.isEmpty() && first.size() == second.size(), "camera mismatch");
-                for (int i = 0; i < first.size(); i++) {
-                    close(first.get(i).x, second.get(i).x);
-                    close(first.get(i).y, second.get(i).y);
-                    close(first.get(i).z, second.get(i).z);
-                }
+                sameVertices(first, second);
+            }
+        }
+    }
+
+    private static void sameVertices(Mesh a, Mesh b) {
+        // Equivalent orientations may order equal-angle corners differently.
+        check(!a.isEmpty() && a.size() == b.size(), "different frame sizes");
+        Mesh rest = new Mesh();
+        rest.addAll(b);
+        for (V v : a) {
+            V match = rest.stream().filter(w -> Math.abs(v.x - w.x) < 0.00002
+                    && Math.abs(v.y - w.y) < 0.00002 && Math.abs(v.z - w.z) < 0.00002
+                    && v.rgb == w.rgb && v.a == w.a).findFirst().orElseThrow(
+                    () -> new AssertionError("different frames at " + v));
+            rest.remove(match);
+        }
+    }
+
+    private static Mesh frame(Vec3 eye, Quaternionf view, AABB box, float width) {
+        var frame = new TargetBoxGeometry(eye, view);
+        frame.add(box, null, width, 0xFF5555, width == 1 / 16F);
+        Mesh mesh = new Mesh();
+        frame.draw(mesh, 0, false);
+        check(!mesh.isEmpty(), "lost entire frame");
+        frame.draw(mesh, 0, true);
+        for (V v : mesh) {
+            double x = v.x + eye.x, y = v.y + eye.y, z = v.z + eye.z;
+            check(x >= box.minX - 1e-5 && x <= box.maxX + 1e-5
+                    && y >= box.minY - 1e-5 && y <= box.maxY + 1e-5
+                    && z >= box.minZ - 1e-5 && z <= box.maxZ + 1e-5, "outside frame " + v);
+        }
+        return mesh;
+    }
+
+    private static void visibility() {
+        var eye = new Vec3(0, 1.62, 0);
+        var down = new Quaternionf().rotationX(-(float) Math.PI / 4);
+        // Obstacle in front at z=-5, top of a tall near target behind the eye, camera inside.
+        frame(eye, down, new AABB(-0.35, 0.051, -5.8, 0.35, 2, -5.1), 1 / 16F);
+        frame(eye, down, new AABB(-0.35, 0.051, -1.35, 0.35, 2.95, -0.65), 1 / 16F);
+        var box = new AABB(-0.35, 0.051, -0.35, 0.35, 2, 0.35);
+        frame(eye, new Quaternionf(), box, 1 / 16F);
+        frame(new Vec3(0, 4, 0), new Quaternionf().rotationYXZ(0.7854F, -1.5708F, 0), box, 1 / 16F);
+        for (int distance : new int[]{3, 16, 24, 128}) {
+            float previous = 0;
+            for (float width : new float[]{1 / 128F, 1 / 24F, 1 / 16F}) {
+                Mesh mesh = frame(new Vec3(0, 1.62, distance), new Quaternionf(), box, width);
+                V b = mesh.get(1), c = mesh.get(2);
+                float tip = Math.abs(c.x - b.x) + Math.abs(c.y - b.y);
+                check(tip > previous, "indistinguishable stroke widths");
+                previous = tip;
             }
         }
     }
@@ -153,7 +199,8 @@ public final class TargetVisualsTest {
         markers();
         frames();
         cameras();
+        visibility();
         fields();
-        System.out.println("OK: 3615 crystal samples, 56 camera pairs, 12 frame pairs, 8 ring pairs");
+        System.out.println("OK: 3615 crystal samples, 56 camera pairs, 12 frame pairs, 16 visibility cases, 8 ring pairs");
     }
 }

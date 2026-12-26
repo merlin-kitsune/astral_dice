@@ -118,7 +118,8 @@ public final class TargetSelectionHighlighter {
         SubmitNodeCollector collector = event.getSubmitNodeCollector();
         if (collector == null) return;
         RenderType prism = RenderTypes.entitySolid(BLANK_TEXTURE);
-        RenderType fxType = RenderTypes.entityTranslucent(BLANK_TEXTURE, false);
+        // 双面，保留地形深度测试，透明光晕只写颜色，避免遮断后续粒子。
+        RenderType fxType = RenderTypes.entityTranslucentEmissive(BLANK_TEXTURE, false);
         var camera = event.getLevelRenderState().cameraRenderState;
         Vec3 cam = camera.pos;
         Vec3 point = TargetSelectionClient.isGroundAiming() ? TargetSelectionClient.groundMarkerPos() : null;

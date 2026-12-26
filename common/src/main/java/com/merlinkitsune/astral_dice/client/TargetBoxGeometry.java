@@ -13,12 +13,74 @@ import org.joml.Vector3f;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Project the existing selection frame, without feeding display padding back into picking. */
+/** Open corners on the actual selection box. Projection chooses the edges, never the hit test. */
 final class TargetBoxGeometry {
-    private record Frame(float left, float right, float bottom, float top, float depth,
-                         float stroke, float arm, Tint tint, boolean locked) {}
+    private record Point(float x, float y, float z, float u, float v, float depth) {}
 
-    private final List<Frame> frames = new ArrayList<>();
+    /** A real edge, with its direction in the image plane at the origin of the bracket. */
+    private record Edge(float x, float y, float z, float u, float v, float length) {
+        static Edge from(Point p, Point q) {
+            // Perspective derivative: only divide by the visible endpoint's depth.
+            // The other end can be behind the camera at melee distance.
+            float u = q.u - p.u * (q.depth / p.depth);
+            float v = q.v - p.v * (q.depth / p.depth);
+            float len = (float) Math.sqrt(u * u + v * v);
+            float inv = len > 1e-6F ? 1 / len : 0;
+            return new Edge((q.x - p.x) * inv, (q.y - p.y) * inv, (q.z - p.z) * inv,
+                    u * inv, v * inv, len);
+        }
+
+        float cross(Edge other) {
+            return u * other.v - v * other.u;
+        }
+    }
+
+    private record Corner(Point p, Edge a, Edge b, float score, float stroke, float arm,
+                          Tint tint, boolean locked) {
+        void vertex(Vertex out, float s, float t, int color, float alpha) {
+            out.put(p.x + a.x * s + b.x * t, p.y + a.y * s + b.y * t,
+                    p.z + a.z * s + b.z * t, color, alpha);
+        }
+
+        void draw(Vertex out, boolean glow, float pulse) {
+            float w = stroke;
+            float m = locked ? w * 1.55F : w;
+            if (glow) {
+                // Only the inside fringe is translucent. Its edge meets the solid
+                // stroke without drawing translucent quads on top of the gem.
+                vertex(out, 2 * m, m, tint.base, pulse);
+                vertex(out, arm, w * 0.55F, tint.base, pulse);
+                vertex(out, arm, w * 2, tint.base, 0);
+                vertex(out, 2 * m, 2 * m, tint.base, 0);
+                vertex(out, m, 2 * m, tint.base, pulse);
+                vertex(out, 2 * m, 2 * m, tint.base, 0);
+                vertex(out, w * 2, arm, tint.base, 0);
+                vertex(out, w * 0.55F, arm, tint.base, pulse);
+                return;
+            }
+
+            int core = locked ? tint.highlight : tint.base;
+            // Both tapered strokes meet the diamond exactly. Avoid coplanar overlapping quads.
+            float start = locked ? m : 0;
+            float inner = locked ? 2 * m : w;
+            vertex(out, start, 0, core, 1);
+            vertex(out, arm, 0, tint.base, 1);
+            vertex(out, arm, w * 0.55F, tint.base, 1);
+            vertex(out, inner, m, core, 1);
+            vertex(out, 0, start, core, 1);
+            vertex(out, m, inner, core, 1);
+            vertex(out, w * 0.55F, arm, tint.base, 1);
+            vertex(out, 0, arm, tint.base, 1);
+            if (locked) {
+                vertex(out, 0, m, TargetVisuals.GOLD, 1);
+                vertex(out, m, 0, tint.base, 1);
+                vertex(out, m * 2, m, TargetVisuals.LIGHT, 1);
+                vertex(out, m, m * 2, TargetVisuals.GOLD, 1);
+            }
+        }
+    }
+
+    private final List<Corner> corners = new ArrayList<>();
     private final Vec3 eye;
     private final Vector3f right, up, back;
 
@@ -36,89 +98,78 @@ final class TargetBoxGeometry {
     }
 
     boolean isEmpty() {
-        return frames.isEmpty();
+        return corners.isEmpty();
     }
 
     void add(AABB box, Matrix4d frameToWorld, float width, int rgb, boolean locked) {
-        // Enclose all eight projected corners, including pitched views and rotated Sable frames.
-        // Work in slopes (screen coordinates before FOV scaling); rebase before casting to float.
-        double left = Double.POSITIVE_INFINITY, bottom = left, near = left;
-        double rightmost = -left, top = -left;
+        Point[] points = new Point[8];
         Vector3d p = new Vector3d();
+        boolean crossing = false;
         for (int i = 0; i < 8; i++) {
             p.set((i & 1) == 0 ? box.minX : box.maxX, (i & 2) == 0 ? box.minY : box.maxY,
                     (i & 4) == 0 ? box.minZ : box.maxZ);
             if (frameToWorld != null) frameToWorld.transformPosition(p);
-            double x = p.x - eye.x, y = p.y - eye.y, z = p.z - eye.z;
-            double depth = -(x * back.x + y * back.y + z * back.z);
-            // A frame straddling the eye has no finite enclosing projection.
-            if (depth <= 0.05) return;
-            double u = (x * right.x + y * right.y + z * right.z) / depth;
-            double v = (x * up.x + y * up.y + z * up.z) / depth;
-            left = Math.min(left, u);
-            rightmost = Math.max(rightmost, u);
-            bottom = Math.min(bottom, v);
-            top = Math.max(top, v);
-            near = Math.min(near, depth);
+            float x = (float) (p.x - eye.x), y = (float) (p.y - eye.y), z = (float) (p.z - eye.z);
+            float depth = -(x * back.x + y * back.y + z * back.z);
+            if (depth <= 0.05F) crossing = true;
+            points[i] = new Point(x, y, z, x * right.x + y * right.y + z * right.z,
+                    x * up.x + y * up.y + z * up.z, depth);
         }
 
-        float span = (float) (Math.min(rightmost - left, top - bottom) * near);
-        if (!(span > 0)) return;
-        float depth = (float) near;
-        float stroke = Math.max(Math.min(width * 0.38F, span * 0.04F), depth * (locked ? 0.0027F : 0.001F));
-        float pad = stroke * (locked ? 1.6F : 0.75F);
-        float arm = Math.min((span + 2 * pad) * 0.32F, Math.max(stroke * 3, span * (locked ? 0.25F : 0.16F)));
-        frames.add(new Frame((float) (left * near) - pad, (float) (rightmost * near) + pad,
-                (float) (bottom * near) - pad, (float) (top * near) + pad,
-                depth, stroke, arm, Tint.of(rgb), locked));
+        int first = corners.size();
+        for (int i = 0; i < 8; i++) {
+            Point origin = points[i];
+            if (origin.depth <= 0.05F) continue;
+            Edge x = Edge.from(origin, points[i ^ 1]);
+            Edge y = Edge.from(origin, points[i ^ 2]);
+            Edge z = Edge.from(origin, points[i ^ 4]);
+            // A silhouette vertex has two rays enclosing the third. At the eye plane
+            // there may be no silhouette at all. Keep visible, front-facing corners then.
+            Edge a = x, b = y;
+            boolean outline = true;
+            if (encloses(x, y, z)) {
+                a = x; b = y;
+            } else if (encloses(y, z, x)) {
+                a = y; b = z;
+            } else if (encloses(z, x, y)) {
+                a = z; b = x;
+            } else if (crossing) {
+                outline = false;
+                if (Math.abs(y.cross(z)) > Math.abs(a.cross(b))) { a = y; b = z; }
+                if (Math.abs(z.cross(x)) > Math.abs(a.cross(b))) { a = z; b = x; }
+            } else continue;
+            if (Math.abs(a.cross(b)) < 0.01F) continue;
+            if (a.cross(b) < 0) {
+                Edge swap = a;
+                a = b;
+                b = swap;
+            }
+            // Prefer the four strongest turns, not the corners of an unrelated screen rectangle.
+            float score = outline ? a.u * b.u + a.v * b.v : -2;
+            float span = Math.min(a.length, b.length);
+            // Also keep the three widths distinct when the angular minimum or size cap kicks in.
+            boolean rejected = width >= 1 / 24F;
+            float minimum = locked ? 0.0032F : rejected ? 0.0021F : 0.0011F;
+            float cap = locked ? 0.078F : rejected ? 0.064F : 0.044F;
+            float stroke = Math.min(span * cap, Math.max(width * 0.46F, origin.depth * minimum));
+            float arm = Math.min(span * 0.34F, Math.max(stroke * 4, span * (locked ? 0.27F : 0.18F)));
+            Corner c = new Corner(origin, a, b, score, stroke, arm, Tint.of(rgb), locked);
+            int at = corners.size();
+            while (at > first && corners.get(at - 1).score < score) at--;
+            corners.add(at, c);
+            if (corners.size() > first + 4) corners.remove(first + 4);
+        }
+    }
+
+    private static boolean encloses(Edge a, Edge b, Edge c) {
+        float turn = a.cross(b);
+        return Math.abs(turn) > 0.01F && a.cross(c) * turn >= 0 && c.cross(b) * turn >= 0;
     }
 
     void draw(Vertex out, float seconds, boolean glow) {
         float pulse = 0.23F + 0.05F * (float) Math.sin(seconds * Math.PI);
-        for (Frame f : frames) {
-            if (glow && !f.locked) continue;
-            // The front plane shares the frame's perspective and uses normal world depth testing.
-            Vertex plane = (x, y, z, color, alpha) -> out.put(
-                    x * right.x + y * up.x - f.depth * back.x,
-                    x * right.y + y * up.y - f.depth * back.y,
-                    x * right.z + y * up.z - f.depth * back.z, color, alpha);
-            for (int corner = 0; corner < 4; corner++) {
-                float x = corner < 2 ? f.left : f.right;
-                float y = (corner & 1) == 0 ? f.bottom : f.top;
-                float sx = corner < 2 ? 1 : -1;
-                float sy = (corner & 1) == 0 ? 1 : -1;
-                float w = f.stroke * (glow ? 1.7F : 0.5F);
-                float alpha = glow ? pulse : 1;
-                int core = !glow && f.locked ? f.tint.highlight : f.tint.base;
-                bar(plane, x, y, sx * f.arm, 0, w, core, f.tint.base, alpha);
-                bar(plane, x, y, 0, sy * f.arm, w, core, f.tint.base, alpha);
-                if (!f.locked) continue;
-                float radius = Math.min(f.stroke * 2.25F, f.arm * 0.42F);
-                float cx = x + sx * radius * 0.48F, cy = y + sy * radius * 0.48F;
-                if (glow) {
-                    gem(plane, cx, cy, radius * 1.55F, f.tint.base, pulse);
-                } else {
-                    gem(plane, cx, cy, radius, f.tint.base, 1);
-                    gem(plane, cx, cy, radius * 0.72F, TargetVisuals.GOLD, 1);
-                    gem(plane, cx, cy, radius * 0.36F, TargetVisuals.LIGHT, 1);
-                }
-            }
+        for (Corner c : corners) {
+            if (!glow || c.locked) c.draw(out, glow, pulse);
         }
-    }
-
-    private static void bar(Vertex out, float x, float y, float dx, float dy, float w,
-                            int inner, int tip, float alpha) {
-        float u = Math.signum(-dy) * w, v = Math.signum(dx) * w;
-        out.put(x - u, y - v, 0, inner, alpha);
-        out.put(x + dx - u * 0.48F, y + dy - v * 0.48F, 0, tip, alpha);
-        out.put(x + dx + u * 0.48F, y + dy + v * 0.48F, 0, tip, alpha);
-        out.put(x + u, y + v, 0, inner, alpha);
-    }
-
-    private static void gem(Vertex out, float x, float y, float r, int rgb, float alpha) {
-        out.put(x - r, y, 0, rgb, alpha);
-        out.put(x, y - r, 0, rgb, alpha);
-        out.put(x + r, y, 0, rgb, alpha);
-        out.put(x, y + r, 0, rgb, alpha);
     }
 }
