@@ -225,6 +225,8 @@ public final class TargetVisualsTest {
         // Looking up past an overhang must not slide a visible top corner behind the eye.
         checkProjection(eye, new AABB(-0.35, 0.051, 0.05, 0.35, 2.95, 0.75), -58.2, 2);
         checkProjection(eye, new AABB(-0.35, 0.051, -0.705, 0.35, 2.95, -0.005), -55, 2);
+        checkProjection(eye, new AABB(-1.5, 0.051, 0.05, 1.5, 2.95, 0.75), -58.2, 2);
+        checkProjection(eye, new AABB(-1.5, 0.051, -0.705, 1.5, 2.95, -0.005), -55, 2);
         checkProjection(eye, new AABB(-0.61, 0.051, -0.902, 0.29, 2.95, -0.002), 53, -73, 2);
         checkProjection(new Vec3(0, 2.12, 16), box, 4, 4);
         frame(new Vec3(2.588, 1.62, 9.659), new Quaternionf().rotationY(0.2618F), box, 1 / 16F);
@@ -279,6 +281,6 @@ public final class TargetVisualsTest {
         cameras();
         visibility();
         fields();
-        System.out.println("OK: 3615 crystal samples, 56 camera pairs, 12 frame pairs, 178 visibility cases, 12 ring pairs");
+        System.out.println("OK: 3615 crystal samples, 56 camera pairs, 12 frame pairs, 180 visibility cases, 12 ring pairs");
     }
 }

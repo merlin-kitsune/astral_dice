@@ -24,11 +24,6 @@ final class TargetBoxGeometry {
             return length > 0 ? (x * dx + y * dy + z * dz) / length : 0;
         }
 
-        // Conservative guard around the normal 70-degree view, only used at the near plane.
-        boolean inView() {
-            return depth > 0.05F && Math.abs(u) < 1.25F * depth && Math.abs(v) < 0.75F * depth;
-        }
-
         // Crop a face filling the view along its real edges, in camera-relative space.
         Point trim(Point other) {
             // Only a span straddling the axis can be clipped about it.
@@ -44,10 +39,12 @@ final class TargetBoxGeometry {
             float t = excess / (excess + reach);
             float clippedDepth = depth + t * (other.depth - depth);
             if (clippedDepth <= 0.05F) {
-                // A cut near the eye cannot use perspective. If the span is
-                // already in view, keep it. Otherwise contract to a positive
-                // width for the second axis to clip, never reverse its ends.
-                if (inView() || other.inView()) return this;
+                // Protect this axis independently: an edge outside the other
+                // axis can still become visible after the perpendicular crop.
+                float guard = horizontal ? 1.25F : 0.75F;
+                if (Math.abs(start) <= guard * depth || Math.abs(end) <= guard * other.depth) return this;
+                // A cut near the eye cannot use perspective. Contract to a
+                // positive width for the next axis without reversing the ends.
                 float half = limit * 0.05F;
                 if (Math.abs(start) <= half) return this;
                 t = (Math.abs(start) - half) / (Math.abs(start) + Math.abs(end));
