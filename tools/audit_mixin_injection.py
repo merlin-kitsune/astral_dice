@@ -23,6 +23,21 @@ class Unknown(Exception):
     """不能依据现有证据给出通过结论。"""
 
 
+class MethodCode(list):
+    """记录可计数的调用，同时保留判断单一路径转调所需的指令。"""
+
+    def __init__(self):
+        super().__init__()
+        self.opcodes = []
+
+    def forwards_to(self, member):
+        return (len(self.opcodes) >= 2
+                and all(re.fullmatch(r"[ailfd]load(?:_[0-3])?|aconst_null", op) for op in self.opcodes[:-2])
+                and self.opcodes[-2] == "invokestatic"
+                and re.fullmatch(r"[ailfd]?return", self.opcodes[-1])
+                and [target for _, target in self if target != "HEAD"] == [member])
+
+
 def artifact(base):
     config = (base / "gradle.properties").read_text("utf-8-sig")
     props = dict(re.findall(r"^(\w+)\s*=\s*(\S+)", config, re.M))
@@ -55,10 +70,13 @@ def bytecode(jar, owner):
             method = None
         elif name and line.strip().startswith("descriptor:"):
             method = name + line.split()[-1]
-            methods[method] = []
+            methods[method] = MethodCode()
         elif method:
             if line.strip() == "Code:":
                 methods[method].append((0, "HEAD"))
+            opcode = re.match(r"^\s*\d+:\s+(\w+)", line)
+            if opcode:
+                methods[method].opcodes.append(opcode[1])
             m = re.search(r"^\s*(\d+):\s+invoke\w+\s+#\d+.*// (?:Interface)?Method (\S+):(\S+)", line)
             if m:
                 cls, _, member = m[2].rpartition(".")
@@ -158,9 +176,11 @@ def validate(jar, classes, selectors, points, minimum, maximum, expected, rule=N
     if not selectors:
         raise Unknown("无法解析 method")
     seen = set()
+    forwarded = set()
     totals = []
     for cls in classes:
-        sites, coverage = matches(bytecode(jar, cls), selectors, points)
+        methods = bytecode(jar, cls)
+        sites, coverage = matches(methods, selectors, points)
         # Mixin 对每个目标类分别计数。同一个类的各 method、@At 汇总，不能跨类拼凑。
         count = len(sites)
         if count < minimum or (maximum >= 0 and count > max(1, minimum, maximum)):
@@ -171,10 +191,19 @@ def validate(jar, classes, selectors, points, minimum, maximum, expected, rule=N
             print(f"WARN {cls} 命中 {count}，调试模式 expect={expected}")
         totals.append(f"{cls.split('/')[-1]}={count}")
         seen.update(coverage)
+        # 一个注入器只允许命中一次时，旧签名可能只负责转调实际命中的同名重载。
+        # 转调不计入注入次数，也不能替代另一个独立方法或 @At 的命中。
+        if (len(classes) == 1 and minimum == maximum == 1
+                and len(selectors) == 2 and all("(" in s for s in selectors)):
+            for source, dest in (selectors, selectors[::-1]):
+                if source.partition("(")[0] != dest.partition("(")[0] or source == dest:
+                    continue
+                if any(s == dest for s, _, _ in coverage) and methods[source].forwards_to(f"L{cls};{dest}"):
+                    forwarded.add(source)
     # 多类桥允许不同 owner 的备选调用，整体仍须覆盖每个必需分支。
     if minimum:
         for selector in selectors:
-            if not any(s == selector for s, _, _ in seen):
+            if selector not in forwarded and not any(s == selector for s, _, _ in seen):
                 raise ValueError(f"未覆盖方法 {selector}")
         for point in points:
             if not any((target, ordinal) == point for _, target, ordinal in seen):

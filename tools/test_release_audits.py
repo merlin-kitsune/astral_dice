@@ -124,6 +124,30 @@ class MixinTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.check({"a()V": [(1, "read"), (2, "read")], "b()V": []}, ["a", "b"], [("read", -1)])
 
+    def test_exclusive_overloads_may_forward_to_the_injected_overload(self):
+        short, full = "drop(F)F", "drop(FLSlot;)F"
+        calls = [(29, "visit"), (67, "visit")]
+        def wrapper(member, *extra):
+            code = mixin.MethodCode()
+            code.extend([(0, "HEAD"), (5, member)])
+            code.opcodes = ["fload_0", *extra, "aconst_null", "invokestatic", "freturn"]
+            return code
+
+        methods = {short: wrapper("LTest;" + full), full: calls}
+        for pair in ([short, full], [full, short]):
+            self.assertEqual("Test=1", self.check(methods, pair, [("visit", 1)], 1, 1))
+        for body in (mixin.MethodCode(), wrapper("LOther;" + full), wrapper("LTest;" + full, "ifeq"),
+                     wrapper("LTest;" + full, "invokestatic"), calls):
+            with self.subTest(body=body), self.assertRaises(ValueError):
+                self.check({short: body, full: calls}, [short, full], [("visit", 1)], 1, 1)
+        with self.assertRaises(ValueError):
+            self.check({short: methods[short], full: calls[:1]}, [short, full], [("visit", 1)], 1, 1)
+        with self.assertRaises(ValueError):
+            self.check({"other(F)F": methods[short], full: calls}, ["other(F)F", full], [("visit", 1)], 1, 1)
+        with patch.object(mixin, "bytecode", side_effect=[methods, {short: [], full: calls}]):
+            with self.assertRaisesRegex(ValueError, "未覆盖方法"):
+                mixin.validate(None, ["Test", "Other"], [short, full], [("visit", 1)], 1, 1, -1)
+
     def test_distinct_sites_and_required_branches(self):
         methods = {"hurt()V": [(7, "die"), (11, "post")]}
         self.check(methods, ["hurt"], [("die", -1), ("post", -1)])
