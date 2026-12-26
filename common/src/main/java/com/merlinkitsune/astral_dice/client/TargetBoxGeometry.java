@@ -33,6 +33,10 @@ final class TargetBoxGeometry {
         float cross(Edge other) {
             return u * other.v - v * other.u;
         }
+
+        float extent(Edge other) {
+            return Math.min(length, other.length) * Math.abs(cross(other));
+        }
     }
 
     private record Corner(Point p, Edge a, Edge b, float score, float stroke, float arm,
@@ -123,29 +127,36 @@ final class TargetBoxGeometry {
             Edge x = Edge.from(origin, points[i ^ 1]);
             Edge y = Edge.from(origin, points[i ^ 2]);
             Edge z = Edge.from(origin, points[i ^ 4]);
-            // A silhouette vertex has two rays enclosing the third. At the eye plane
-            // there may be no silhouette at all. Keep visible, front-facing corners then.
+            // Two rays at a silhouette corner enclose the third. At the near
+            // plane there may be no silhouette, so rank visible points by
+            // proximity to the view axis instead of dropping the whole box.
             Edge a = x, b = y;
-            boolean outline = true;
-            if (encloses(x, y, z)) {
-                a = x; b = y;
-            } else if (encloses(y, z, x)) {
-                a = y; b = z;
-            } else if (encloses(z, x, y)) {
-                a = z; b = x;
-            } else if (crossing) {
-                outline = false;
-                if (Math.abs(y.cross(z)) > Math.abs(a.cross(b))) { a = y; b = z; }
-                if (Math.abs(z.cross(x)) > Math.abs(a.cross(b))) { a = z; b = x; }
-            } else continue;
+            if (!encloses(x, y, z)) {
+                if (encloses(y, z, x)) {
+                    a = y;
+                    b = z;
+                } else if (encloses(z, x, y)) {
+                    a = z;
+                    b = x;
+                } else if (!crossing) continue;
+            }
+            float score = crossing ? -(origin.u * origin.u + origin.v * origin.v) / (origin.depth * origin.depth)
+                    : a.u * b.u + a.v * b.v;
+
+            // An edge pointing almost at the eye can project to a fraction of a
+            // pixel. Keep the same anchor but use its better exposed face.
+            float xy = x.extent(y), yz = y.extent(z), zx = z.extent(x);
+            float best = Math.max(xy, Math.max(yz, zx));
+            if (crossing || a.extent(b) < best * 0.5F) {
+                a = best == xy ? x : best == yz ? y : z;
+                b = best == xy ? y : best == yz ? z : x;
+            }
             if (Math.abs(a.cross(b)) < 0.01F) continue;
             if (a.cross(b) < 0) {
                 Edge swap = a;
                 a = b;
                 b = swap;
             }
-            // Prefer the four strongest turns, not the corners of an unrelated screen rectangle.
-            float score = outline ? a.u * b.u + a.v * b.v : -2;
             float span = Math.min(a.length, b.length);
             // Also keep the three widths distinct when the angular minimum or size cap kicks in.
             boolean rejected = width >= 1 / 24F;

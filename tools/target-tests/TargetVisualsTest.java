@@ -153,6 +153,31 @@ public final class TargetVisualsTest {
         return mesh;
     }
 
+    private static void checkProjection(Vec3 eye, AABB box, double pitch, int minVisible) {
+        double angle = Math.toRadians(pitch);
+        Mesh frame = frame(eye, new Quaternionf().rotationX((float) -angle), box, 1 / 16F);
+        // Solid corners have twelve vertices. Project to 1920x1080 with a 70 degree vertical FOV.
+        double focal = 540 / Math.tan(Math.toRadians(35));
+        int visible = 0;
+        for (int i = 0; i + 11 < frame.size() && frame.get(i).a == 1; i += 12) {
+            double left = 960, right = -960, bottom = 540, top = -540;
+            for (int j = i; j < i + 12; j++) {
+                V v = frame.get(j);
+                double depth = -v.z * Math.cos(angle) - v.y * Math.sin(angle);
+                if (depth < 0.05) continue;
+                double x = v.x * focal / depth;
+                double y = (v.y * Math.cos(angle) - v.z * Math.sin(angle)) * focal / depth;
+                left = Math.min(left, x);
+                right = Math.max(right, x);
+                bottom = Math.min(bottom, y);
+                top = Math.max(top, y);
+            }
+            if (Math.min(960, right) - Math.max(-960, left) > 3
+                    && Math.min(540, top) - Math.max(-540, bottom) > 3) visible++;
+        }
+        check(visible >= minVisible, "only " + visible + " visible at " + pitch);
+    }
+
     private static void visibility() {
         var eye = new Vec3(0, 1.62, 0);
         var down = new Quaternionf().rotationX(-(float) Math.PI / 4);
@@ -162,6 +187,8 @@ public final class TargetVisualsTest {
         var box = new AABB(-0.35, 0.051, -0.35, 0.35, 2, 0.35);
         frame(eye, new Quaternionf(), box, 1 / 16F);
         frame(new Vec3(0, 4, 0), new Quaternionf().rotationYXZ(0.7854F, -1.5708F, 0), box, 1 / 16F);
+        checkProjection(eye, new AABB(-0.35, 0.051, -1.15, 0.35, 2.95, -0.45), -22.5, 2);
+        checkProjection(new Vec3(0, 2.12, 16), box, 4, 4);
         for (int distance : new int[]{3, 16, 24, 128}) {
             float previous = 0;
             for (float width : new float[]{1 / 128F, 1 / 24F, 1 / 16F}) {
@@ -211,6 +238,6 @@ public final class TargetVisualsTest {
         cameras();
         visibility();
         fields();
-        System.out.println("OK: 3615 crystal samples, 56 camera pairs, 12 frame pairs, 16 visibility cases, 12 ring pairs");
+        System.out.println("OK: 3615 crystal samples, 56 camera pairs, 12 frame pairs, 18 visibility cases, 12 ring pairs");
     }
 }
