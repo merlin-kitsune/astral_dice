@@ -172,8 +172,14 @@ public final class TargetVisualsTest {
     }
 
     private static void checkProjection(Vec3 eye, AABB box, double pitch, int minVisible) {
+        checkProjection(eye, box, 0, pitch, minVisible);
+    }
+
+    private static void checkProjection(Vec3 eye, AABB box, double yaw, double pitch, int minVisible) {
         double angle = Math.toRadians(pitch);
-        Mesh frame = frame(eye, new Quaternionf().rotationX((float) -angle), box, 1 / 16F);
+        double turn = Math.toRadians(yaw);
+        var view = new Quaternionf().rotationYXZ((float) turn, (float) -angle, 0);
+        Mesh frame = frame(eye, view, box, 1 / 16F);
         // Solid corners have twelve vertices. Project to 1920x1080 with a 70 degree vertical FOV.
         double focal = 540 / Math.tan(Math.toRadians(35));
         int visible = 0;
@@ -181,10 +187,12 @@ public final class TargetVisualsTest {
             double left = 960, right = -960, bottom = 540, top = -540;
             for (int j = i; j < i + 12; j++) {
                 V v = frame.get(j);
-                double depth = -v.z * Math.cos(angle) - v.y * Math.sin(angle);
+                double sideways = v.x * Math.cos(turn) - v.z * Math.sin(turn);
+                double forward = -v.x * Math.sin(turn) - v.z * Math.cos(turn);
+                double depth = forward * Math.cos(angle) - v.y * Math.sin(angle);
                 if (depth < 0.05) continue;
-                double x = v.x * focal / depth;
-                double y = (v.y * Math.cos(angle) - v.z * Math.sin(angle)) * focal / depth;
+                double x = sideways * focal / depth;
+                double y = (v.y * Math.cos(angle) + forward * Math.sin(angle)) * focal / depth;
                 left = Math.min(left, x);
                 right = Math.max(right, x);
                 bottom = Math.min(bottom, y);
@@ -217,6 +225,7 @@ public final class TargetVisualsTest {
         // Looking up past an overhang must not slide a visible top corner behind the eye.
         checkProjection(eye, new AABB(-0.35, 0.051, 0.05, 0.35, 2.95, 0.75), -58.2, 2);
         checkProjection(eye, new AABB(-0.35, 0.051, -0.705, 0.35, 2.95, -0.005), -55, 2);
+        checkProjection(eye, new AABB(-0.61, 0.051, -0.902, 0.29, 2.95, -0.002), 53, -73, 2);
         checkProjection(new Vec3(0, 2.12, 16), box, 4, 4);
         frame(new Vec3(2.588, 1.62, 9.659), new Quaternionf().rotationY(0.2618F), box, 1 / 16F);
         checkProjection(new Vec3(0, 2.62, 16), box, 6, 4);
@@ -270,6 +279,6 @@ public final class TargetVisualsTest {
         cameras();
         visibility();
         fields();
-        System.out.println("OK: 3615 crystal samples, 56 camera pairs, 12 frame pairs, 177 visibility cases, 12 ring pairs");
+        System.out.println("OK: 3615 crystal samples, 56 camera pairs, 12 frame pairs, 178 visibility cases, 12 ring pairs");
     }
 }

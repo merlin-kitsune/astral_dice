@@ -204,6 +204,8 @@ final class TargetBoxGeometry {
             float yz = side || faces == 0 ? y.extent(z) : 0;
             float zx = end || faces == 0 ? z.extent(x) : 0;
             float best = Math.max(xy, Math.max(yz, zx));
+            // Reject degenerate projected faces by extent. A shallow angle
+            // alone can still cover many pixels when the camera is close.
             if (best < 1e-6F) continue;
             // Break symmetric ties consistently across camera implementations.
             Edge a = x, b = y;
@@ -220,7 +222,6 @@ final class TargetBoxGeometry {
             // strokes on a single exposed face. The rear face is never eligible.
             float score = faces == 3 ? Math.min(x.dot(y), Math.min(y.dot(z), z.dot(x)))
                     : -(origin.u * origin.u + origin.v * origin.v) / (origin.depth * origin.depth);
-            if (Math.abs(a.cross(b)) < 0.01F) continue;
             if (a.cross(b) < 0) {
                 Edge swap = a;
                 a = b;
