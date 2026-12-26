@@ -3285,7 +3285,7 @@
           "section": "Attack Cards",
           "title": "Full Power Attack",
           "l": "Apex — Special Attack Card\n\nATK +6; final ATK for this attack +50%.\n\nEquip cost: 3, 5 uses.",
-          "r": "This special card is converted from Charge. Adds 6 ATK first, then multiplies by 1.5 after all other bonuses are calculated.\nDuring Dice God’s Blessing, the icon appears if this card is active and has uses left. Cards added mid-Blessing wait until the next one.",
+          "r": "Charge grants this special card. Add 6 ATK first, then multiply the total by 1.5 after all other bonuses.\nDuring Dice God’s Blessing, the icon appears if this card is active and has uses left. Cards added mid-Blessing wait until the next one.",
           "ref": "Attack & Defense Order",
           "kw": "Special, Attack Card",
           "gate": "",
