@@ -39,6 +39,10 @@ public final class TargetVisualsTest {
                     close(v.y, 0.035);
                     check(Math.abs(v.x) < 0.5 && Math.abs(v.z + distance) < 0.5, "changed block");
                 }
+                for (int j = 0; j < feet.size(); j += tone == MarkerTone.INVALID ? 12 : 8) {
+                    check(feet.get(j).equals(feet.get(j + 7)) && feet.get(j + 3).equals(feet.get(j + 4)),
+                            "disconnected block corner");
+                }
                 float scale = distance == 1 ? 0.6F : Math.max(1, distance / 8F);
                 for (int i = 0; i <= 240; i++) {
                     float t = i / 10F;
@@ -171,7 +175,7 @@ public final class TargetVisualsTest {
     }
 
     private static void fields() {
-        for (double radius : List.of(2.5, 4.0, 8.0, 12.0)) {
+        for (double radius : List.of(2.5, 4.0, 6.0, 8.0, 12.0, 16.0)) {
             for (int color : new int[]{0x55FF55, 0xFF5555}) {
                 Mesh ring = new Mesh();
                 TargetRangeFieldGeometry.boundary(ring, radius, color, 0);
@@ -179,7 +183,8 @@ public final class TargetVisualsTest {
                 Mesh pulse = new Mesh();
                 TargetRangeFieldGeometry.boundary(pulse, radius, color | 0xFF000000, 0.5F);
                 check(ring.size() == pulse.size(), "unstable boundary");
-                int rim = 0;
+                int rim = 0, diamonds = 0;
+                double width = Math.max(0.035, Math.min(0.075, radius * 0.011));
                 for (int i = 0; i < ring.size(); i++) {
                     V a = ring.get(i), b = pulse.get(i);
                     close(a.x, b.x);
@@ -188,8 +193,13 @@ public final class TargetVisualsTest {
                     check(a.rgb == b.rgb, "ARGB/RGB mismatch");
                     double r = Math.hypot(a.x, a.z);
                     check(r > radius * 0.8, "extra wave inside field");
+                    if (a.rgb == TargetVisuals.LIGHT) diamonds++;
+                    if (Math.abs(r - radius) < 0.00002 && Math.abs(a.y - 0.036F) > 1e-5) {
+                        check(Math.min(Math.abs(a.x), Math.abs(a.z)) >= width * 1.59, "ring crosses gem");
+                    }
                     if (Math.abs(r - radius) < 0.00002 && a.a == 1) rim++;
                 }
+                check(diamonds == (color == 0x55FF55 ? 8 : 4) * 4, "compass diamonds");
                 check(rim > 200, "radius changed");
             }
         }
@@ -201,6 +211,6 @@ public final class TargetVisualsTest {
         cameras();
         visibility();
         fields();
-        System.out.println("OK: 3615 crystal samples, 56 camera pairs, 12 frame pairs, 16 visibility cases, 8 ring pairs");
+        System.out.println("OK: 3615 crystal samples, 56 camera pairs, 12 frame pairs, 16 visibility cases, 12 ring pairs");
     }
 }

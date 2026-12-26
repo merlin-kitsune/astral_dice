@@ -64,20 +64,22 @@ final class TargetMarkerGeometry {
             float dz = i == 1 ? 1 : i == 3 ? -1 : 0;
             float cx = (dx - dz) * 0.39F;
             float cz = (dx + dz) * 0.39F;
-            strip(out, cx, cz, -dx, -dz, 0.21F, tint.highlight);
-            strip(out, cx, cz, dz, -dx, 0.21F, tint.highlight);
+            strip(out, cx, cz, -dx, -dz, 0.21F, -1);
+            strip(out, cx, cz, dz, -dx, 0.21F, 1);
             if (tint == Tint.INVALID) {
-                strip(out, 0, 0, (dx - dz) * 0.7071F, (dx + dz) * 0.7071F, 0.29F, tint.highlight);
+                strip(out, 0, 0, (dx - dz) * 0.7071F, (dx + dz) * 0.7071F, 0.29F, 0);
             }
         }
     }
 
-    private void strip(Vertex out, float x, float z, float dx, float dz, float length, int color) {
+    private void strip(Vertex out, float x, float z, float dx, float dz, float length, int miter) {
         float u = -dz * 0.019F, v = dx * 0.019F;
         float ex = x + dx * length, ez = z + dz * length;
-        out.put(x + u, 0, z + v, color, 1);
+        // Opposite mitres share a diagonal at the elbow. The invalid cross starts at its centre.
+        float sx = u - miter * dx * 0.019F, sz = v - miter * dz * 0.019F;
+        out.put(x + sx, 0, z + sz, tint.highlight, 1);
         out.put(ex + u, 0, ez + v, tint.base, 0.9F);
         out.put(ex - u, 0, ez - v, tint.base, 0.9F);
-        out.put(x - u, 0, z - v, color, 1);
+        out.put(x - sx, 0, z - sz, tint.highlight, 1);
     }
 }
