@@ -4,6 +4,14 @@
 > The two files correspond one-to-one by version number: each version appears once in both files, and every change must update both together — never only one side.
 > Convention: later edits to an entry already recorded for this version are merged into that entry — only the final version is kept, no “updated again” follow-ups.
 
+## 2.0.0-pre.8
+
+### Bug Fixes
+
+#### Items, Chips & Trading
+
+- Fixed a server crash that could occur when reloading data removed occupied accessory slots.
+
 ## 2.0.0-pre.7
 
 - Redesigned the skill target list with an integrated search bar, refresh and confirmation buttons, and a draggable scrollbar. With TLMDice installed, Al, Jill, Ema and DeepSeek can select maids listed under their owners.

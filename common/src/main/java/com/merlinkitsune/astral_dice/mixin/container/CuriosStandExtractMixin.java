@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.mixin.container;
 
+import com.merlinkitsune.astral_dice.item.sign.BaseSignItem;
 import com.merlinkitsune.astral_dice.item.sign.SignCounterTransfer;
 import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
@@ -22,8 +23,8 @@ public abstract class CuriosStandExtractMixin {
                                                CallbackInfoReturnable<ItemStack> cir) {
         if (simulate) return;
         ItemStack removed = cir.getReturnValue();
-        if (removed == null || removed.isEmpty()) return;
-        SlotContext ctx = ctxBuilder == null ? null : ctxBuilder.apply(slot);
+        if (removed == null || removed.isEmpty() || !(removed.getItem() instanceof BaseSignItem)) return;
+        SlotContext ctx = SignCounterTransfer.standContext(ctxBuilder, slot);
         SignCounterTransfer.onCuriosSlotRemoved(ctx, removed);
     }
 }

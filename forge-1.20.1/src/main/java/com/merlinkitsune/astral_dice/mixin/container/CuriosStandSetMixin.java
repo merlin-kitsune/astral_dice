@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.mixin.container;
 
+import com.merlinkitsune.astral_dice.item.sign.BaseSignItem;
 import com.merlinkitsune.astral_dice.item.sign.SignCounterTransfer;
 import net.minecraft.core.NonNullList;
 import net.minecraft.world.item.ItemStack;
@@ -22,9 +23,8 @@ public abstract class CuriosStandSetMixin {
         if (!((Object) this instanceof DynamicStackHandlerAccessor accessor)) return;
         if (slot < 0 || slot >= this.stacks.size()) return;
         ItemStack previous = this.stacks.get(slot);
-        if (previous == null || previous.isEmpty() || previous == stack) return;
-        var builder = accessor.astralDice$ctxBuilder();
-        SlotContext ctx = builder == null ? null : builder.apply(slot);
+        if (previous == null || previous.isEmpty() || previous == stack || !(previous.getItem() instanceof BaseSignItem)) return;
+        SlotContext ctx = SignCounterTransfer.standContext(accessor.astralDice$ctxBuilder(), slot);
         SignCounterTransfer.onCuriosSlotRemoved(ctx, previous);
     }
 
@@ -33,9 +33,8 @@ public abstract class CuriosStandSetMixin {
         if (!((Object) this instanceof DynamicStackHandlerAccessor accessor)) return;
         if (slot < 0 || slot >= this.stacks.size()) return;
         ItemStack current = this.stacks.get(slot);
-        if (current == null || current.isEmpty()) return;
-        var builder = accessor.astralDice$ctxBuilder();
-        SlotContext ctx = builder == null ? null : builder.apply(slot);
+        if (current == null || current.isEmpty() || !(current.getItem() instanceof BaseSignItem)) return;
+        SlotContext ctx = SignCounterTransfer.standContext(accessor.astralDice$ctxBuilder(), slot);
         SignCounterTransfer.onCuriosSlotInserted(ctx, current);
     }
 
@@ -46,9 +45,8 @@ public abstract class CuriosStandSetMixin {
         if (slot < 0 || slot >= this.stacks.size() || stack == null || stack.isEmpty()) return;
         if (cir.getReturnValue() == stack) return;
         ItemStack current = this.stacks.get(slot);
-        if (current == null || current.isEmpty()) return;
-        var builder = accessor.astralDice$ctxBuilder();
-        SlotContext ctx = builder == null ? null : builder.apply(slot);
+        if (current == null || current.isEmpty() || !(current.getItem() instanceof BaseSignItem)) return;
+        SlotContext ctx = SignCounterTransfer.standContext(accessor.astralDice$ctxBuilder(), slot);
         SignCounterTransfer.onCuriosSlotInserted(ctx, current);
     }
 }

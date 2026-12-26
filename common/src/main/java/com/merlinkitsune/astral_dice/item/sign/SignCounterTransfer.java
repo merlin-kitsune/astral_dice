@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 public final class SignCounterTransfer {
@@ -213,6 +214,20 @@ public final class SignCounterTransfer {
             SignReequipCooldown.removed(player, sign);
         }
         clearSignDataOnly(wearer, sign, stack);
+    }
+
+    /**
+     * During resize Curios can still write an old stack index after its render entry
+     * is gone. The builder reads that separate list. Skip only our extra hook for
+     * this missing context; loseStacks supplies its own context to onUnequip.
+     */
+    public static SlotContext standContext(Function<Integer, SlotContext> builder, int slot) {
+        if (builder == null || slot < 0) return null;
+        try {
+            return builder.apply(slot);
+        } catch (IndexOutOfBoundsException removedSlot) {
+            return null;
+        }
     }
 
     /**

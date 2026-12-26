@@ -1,5 +1,7 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
+import top.theillusivec4.curios.api.SlotContext;
+
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.UUID;
@@ -1500,6 +1502,23 @@ public final class ActorLockTest {
         if (!withCooldown.isEmpty() || !dataOnly.isEmpty()) {
             throw new AssertionError("External no-split quick-move re-ran fallback after directRemoved");
         }
+        // Curios loses old stack slots 4 and 5 while only four render entries remain.
+        boolean[] renders = {true, false, true, false};
+        java.util.function.Function<Integer, SlotContext> context =
+                slot -> new SlotContext("stand", null, slot, false, renders[slot]);
+        if (SignCounterTransfer.standContext(context, 5) != null
+                || SignCounterTransfer.standContext(context, 4) != null
+                || SignCounterTransfer.standContext(context, -1) != null
+                || SignCounterTransfer.standContext(null, 0) != null
+                || SignCounterTransfer.standContext(context, 3).index() != 3)
+            throw new AssertionError("Curios shrink must not remap or lose surviving slots");
+        try {
+            SignCounterTransfer.standContext(slot -> { throw new IllegalStateException(); }, 0);
+            throw new AssertionError("Unexpected builder failure was swallowed");
+        } catch (IllegalStateException expected) {
+            // Only a missing slot index is tolerated.
+        }
+
         // Null-safe direct invocation check for onCuriosSlotInserted / onCuriosSlotRemoved.
         SignCounterTransfer.onCuriosSlotInserted(null, null);
         SignCounterTransfer.onCuriosSlotRemoved(null, null);
