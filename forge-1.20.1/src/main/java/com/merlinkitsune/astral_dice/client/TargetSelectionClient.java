@@ -7,6 +7,7 @@ import com.merlinkitsune.astral_dice.network.ModNetwork;
 import com.merlinkitsune.starengine.target.SelectorTargets;
 import com.merlinkitsune.astral_dice.network.ActionBars;
 import com.merlinkitsune.starengine.client.ActionBarManager;
+import com.merlinkitsune.astral_dice.target.TargetPromptCategories;
 import com.merlinkitsune.starengine.api.target.TargetType;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.ChatFormatting;
@@ -556,6 +557,21 @@ public final class TargetSelectionClient {
         ModClientEvents.showActionBar(prompt, ACTIONBAR_TICKS);
     }
 
+    // Keep the actual binding and platform-specific modifier (including macOS).
+    // Abbreviate only mouse buttons, so the allowed targets still fit the action bar.
+    private static Component promptKey(KeyMapping mapping) {
+        var key = mapping.getKey();
+        if (key.equals(InputConstants.Type.MOUSE.getOrCreate(GLFW.GLFW_MOUSE_BUTTON_LEFT))) {
+            return mapping.getKeyModifier().getCombinedName(key,
+                    () -> Component.translatable("msg.astral_dice.target_select.key.left"));
+        }
+        if (key.equals(InputConstants.Type.MOUSE.getOrCreate(GLFW.GLFW_MOUSE_BUTTON_RIGHT))) {
+            return mapping.getKeyModifier().getCombinedName(key,
+                    () -> Component.translatable("msg.astral_dice.target_select.key.right"));
+        }
+        return mapping.getTranslatedKeyMessage();
+    }
+
     /**
      * 稳态提示（2026-09-18 四态口径 + 2026-09-25「手持即选择」两套文案，与 1.21.1 逐条对等）：
      * 主文案随「准星目标 / 准星命中但不可选 / 未命中（分是否允许自身）」四态着色。
@@ -572,13 +588,13 @@ public final class TargetSelectionClient {
      * <p>四态优先级：① 有有效目标 → 绿 {@code .valid}；② 否则准星命中但不可选 →
      * 红 {@code .rejected}（参数 = 本次会话 {@link TargetType} 对应的有效目标名）；
      * ③ 否则 → 白 {@code .no_target_self}（{@link #allowSelf()} 为真）或
-     * {@code .no_target}（为假），参数 = 本次会话的目标类别（敌对 / 友方 / 中立 / 任意 / 玩家 / 女仆）。
+     * {@code .no_target}（为假），参数 = 本次会话的目标类别。
      */
     private static Component steadyPrompt() {
         String base = holdToSelect ? "msg.astral_dice.target_select.prompt.hold" : "msg.astral_dice.target_select.prompt";
-        Component confirmKey = KeyBindingSetup.TARGET_SELECT_CONFIRM_KEY.getTranslatedKeyMessage();
-        Component selfKey = KeyBindingSetup.TARGET_SELECT_SELF_KEY.getTranslatedKeyMessage();
-        Component cancelKey = KeyBindingSetup.TARGET_SELECT_CANCEL_KEY.getTranslatedKeyMessage();
+        Component confirmKey = promptKey(KeyBindingSetup.TARGET_SELECT_CONFIRM_KEY);
+        Component selfKey = promptKey(KeyBindingSetup.TARGET_SELECT_SELF_KEY);
+        Component cancelKey = promptKey(KeyBindingSetup.TARGET_SELECT_CANCEL_KEY);
         Component main;
         if (groundAiming) {
             main = (groundValid
@@ -590,13 +606,13 @@ public final class TargetSelectionClient {
                 main = Component.translatable(base + ".valid", confirmKey)
                         .withStyle(ChatFormatting.GREEN);
             } else if (rejectedTarget != null) {
-                main = Component.translatable(base + ".rejected", categoryName())
+                main = TargetPromptCategories.rejected(actionId, targetType, null)
                         .withStyle(ChatFormatting.RED);
             } else if (allowSelf()) {
-                main = Component.translatable(base + ".no_target_self", categoryName(), selfKey)
+                main = Component.translatable(base + ".no_target_self", TargetPromptCategories.name(actionId, targetType), selfKey)
                         .withStyle(ChatFormatting.WHITE);
             } else {
-                main = Component.translatable(base + ".no_target", categoryName())
+                main = Component.translatable(base + ".no_target", TargetPromptCategories.name(actionId, targetType))
                         .withStyle(ChatFormatting.WHITE);
             }
         } else {
@@ -604,13 +620,13 @@ public final class TargetSelectionClient {
                 main = Component.translatable(base + ".valid", confirmKey, cancelKey)
                         .withStyle(ChatFormatting.GREEN);
             } else if (rejectedTarget != null) {
-                main = Component.translatable(base + ".rejected", categoryName(), cancelKey)
+                main = TargetPromptCategories.rejected(actionId, targetType, cancelKey)
                         .withStyle(ChatFormatting.RED);
             } else if (allowSelf()) {
-                main = Component.translatable(base + ".no_target_self", categoryName(), selfKey, cancelKey)
+                main = Component.translatable(base + ".no_target_self", TargetPromptCategories.name(actionId, targetType), selfKey, cancelKey)
                         .withStyle(ChatFormatting.WHITE);
             } else {
-                main = Component.translatable(base + ".no_target", categoryName(), cancelKey)
+                main = Component.translatable(base + ".no_target", TargetPromptCategories.name(actionId, targetType), cancelKey)
                         .withStyle(ChatFormatting.WHITE);
             }
         }
@@ -621,18 +637,6 @@ public final class TargetSelectionClient {
         Component time = Component.translatable("msg.astral_dice.target_select.time", remainingSeconds())
                 .withStyle(ChatFormatting.YELLOW);
         return Component.empty().append(main).append(time);
-    }
-
-    /**
-     * 本次会话的提示类别（2026-11-14 用户裁决：ActionBar 只显示「选择的目标准类」，
-     * 不再拼接技能 / 效果牌名字）。
-     *
-     * <p>类别来自 {@link com.merlinkitsune.astral_dice.target.TargetPromptCategories}：
-     * 附属模组可按 actionId 覆写（例：TLMDice 注册「女仆」），否则按会话 TargetType 推导。
-     */
-    private static Component categoryName() {
-        return Component.translatable("msg.astral_dice.target_select.category."
-                + com.merlinkitsune.astral_dice.target.TargetPromptCategories.categoryFor(actionId, targetType));
     }
 
     /**

@@ -1,6 +1,9 @@
 package com.merlinkitsune.astral_dice.target;
 
+import com.merlinkitsune.astral_dice.item.sign.ClaudeSignItem;
 import com.merlinkitsune.starengine.api.target.TargetType;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -12,11 +15,11 @@ import java.util.concurrent.ConcurrentHashMap;
  * 目标选择器 ActionBar 的「目标类别」词表。
  *
  * <p>选择中的提示只显示「选择的目标准类」，**不再拼接技能 / 效果牌名字**。
- * 允许的词只有六种：{@link #HOSTILE}（敌对）、{@link #FRIENDLY}（友方）、
+ * 附属可注册的单一类别有六种：{@link #HOSTILE}（敌对）、{@link #FRIENDLY}（友方）、
  * {@link #NEUTRAL}（中立）、{@link #ANY}（任意）、{@link #PLAYER}（玩家）、
  * {@link #MAID}（女仆）。
  *
- * <p>默认类别按会话 {@link TargetType} 推导（见 {@link #DEFAULT_BY_TYPE}）；
+ * <p>默认类别按会话 {@link TargetType} 推导，复合目标使用对应的本地化短语。
  * 附属模组可对**自己的动作 id** 覆写类别 —— 例：TLMDice 的女仆选择动作注册
  * {@link #MAID}。覆写只影响文案，不改变过滤语义。
  */
@@ -31,29 +34,12 @@ public final class TargetPromptCategories {
     public static final String PLAYER = "player";
     public static final String MAID = "maid";
 
-    /** 词表闭集：只有这六个值能进 lang 键。 */
+    /** 为附属保留原有六种可注册的类别。 */
     private static final Set<String> ALLOWED =
             Set.of(HOSTILE, FRIENDLY, NEUTRAL, ANY, PLAYER, MAID);
 
     /** actionId → 类别（附属模组覆写；同一 id 后注册者覆盖先注册者）。 */
     private static final Map<String, String> BY_ACTION = new ConcurrentHashMap<>();
-
-    /**
-     * TargetType → 默认类别。
-     *
-     * <p>口径：ENEMY / ENEMY_OR_RIVAL → 敌对；CREATURE / CREATURE_OR_RIVAL → 中立；
-     * NON_HOSTILE → 友方；LIVING → 任意；PLAYER → 玩家。CREATURE 实际含敌对生物，词表里没有更贴近的
-     * 单词，暂按「中立」显示；语义仍以 {@link TargetType} 过滤为准。
-     */
-    private static final Map<TargetType, String> DEFAULT_BY_TYPE = Map.of(
-            TargetType.PLAYER, PLAYER,
-            TargetType.ENEMY, HOSTILE,
-            TargetType.ENEMY_OR_RIVAL, HOSTILE,
-            TargetType.LIVING, ANY,
-            TargetType.CREATURE, NEUTRAL,
-            TargetType.CREATURE_OR_RIVAL, NEUTRAL,
-            TargetType.NON_HOSTILE, FRIENDLY
-    );
 
     private TargetPromptCategories() {
     }
@@ -79,6 +65,36 @@ public final class TargetPromptCategories {
         if (override != null) {
             return override;
         }
-        return DEFAULT_BY_TYPE.getOrDefault(type, ANY);
+        // Claude accepts allies or enemies through a narrower action filter on LIVING.
+        if (ClaudeSignItem.ACTION_ID.equals(actionId)) return "ally_or_enemy";
+        if (type == null) return ANY;
+        return switch (type) {
+            case PLAYER -> PLAYER;
+            case PLAYER_OR_REGISTERED -> "player_or_registered";
+            case ENEMY -> "hostile_or_neutral";
+            case ENEMY_OR_RIVAL -> "enemy_or_rival";
+            case CREATURE -> "creature";
+            case CREATURE_OR_RIVAL -> "creature_or_rival";
+            case NON_HOSTILE -> FRIENDLY;
+            case LIVING -> ANY;
+        };
+    }
+
+    public static Component name(String actionId, TargetType type) {
+        return Component.translatable("msg.astral_dice.target_select.category." + categoryFor(actionId, type));
+    }
+
+    /** A null cancel key denotes a held card. A custom LIVING filter may still reject a target. */
+    public static MutableComponent rejected(String actionId, TargetType type, Component cancelKey) {
+        String category = categoryFor(actionId, type);
+        if (ANY.equals(category)) {
+            return cancelKey == null
+                    ? Component.translatable("msg.astral_dice.target_select.prompt.hold.invalid")
+                    : Component.translatable("msg.astral_dice.target_select.prompt.invalid", cancelKey);
+        }
+        Component label = Component.translatable("msg.astral_dice.target_select.category." + category);
+        return cancelKey == null
+                ? Component.translatable("msg.astral_dice.target_select.prompt.hold.rejected", label)
+                : Component.translatable("msg.astral_dice.target_select.prompt.rejected", label, cancelKey);
     }
 }

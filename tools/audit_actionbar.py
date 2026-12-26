@@ -112,7 +112,9 @@ def scan(line, sources):
                 keys.add(key)
         if '"msg.astral_dice.target_select.category."' in text:
             keys.update("msg.astral_dice.target_select.category." + suffix for suffix in
-                        ("hostile", "friendly", "neutral", "any", "player", "maid"))
+                        ("hostile", "friendly", "neutral", "any", "player", "maid",
+                         "ally_or_enemy", "player_or_registered", "enemy_or_rival",
+                         "hostile_or_neutral", "creature", "creature_or_rival"))
         if not CALL.search(text):
             continue
         for m, raw, end in calls(text, CALL):

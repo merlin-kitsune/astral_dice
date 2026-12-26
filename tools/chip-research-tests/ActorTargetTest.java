@@ -1,8 +1,13 @@
 package com.merlinkitsune.astral_dice.apiimpl;
 
+import com.merlinkitsune.astral_dice.item.sign.ClaudeSignItem;
+import com.merlinkitsune.astral_dice.target.TargetPromptCategories;
 import com.merlinkitsune.starengine.api.astral.EntityActions.Target;
+import com.merlinkitsune.starengine.api.target.TargetType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 
 public final class ActorTargetTest {
     private static void testLegacyPlacement() {
@@ -29,7 +34,40 @@ public final class ActorTargetTest {
             throw new AssertionError("missing hit or duplicate floor");
     }
 
+    private static void testPromptCategories() {
+        if (!"ally_or_enemy".equals(TargetPromptCategories.categoryFor(ClaudeSignItem.ACTION_ID, TargetType.LIVING))
+                || !"player_or_registered".equals(TargetPromptCategories.categoryFor(null, TargetType.PLAYER_OR_REGISTERED))
+                || !"enemy_or_rival".equals(TargetPromptCategories.categoryFor(null, TargetType.ENEMY_OR_RIVAL))
+                || !"creature".equals(TargetPromptCategories.categoryFor(null, TargetType.CREATURE))
+                || !"hostile_or_neutral".equals(TargetPromptCategories.categoryFor(null, TargetType.ENEMY))
+                || !"creature_or_rival".equals(TargetPromptCategories.categoryFor(null, TargetType.CREATURE_OR_RIVAL)))
+            throw new AssertionError("Compound target prompts lost an allowed group");
+        for (TargetType type : TargetType.values()) {
+            if (TargetPromptCategories.ANY.equals(TargetPromptCategories.categoryFor(null, type))
+                    != (type == TargetType.LIVING)) throw new AssertionError(type);
+        }
+        for (boolean held : new boolean[]{true, false}) {
+            Component cancel = held ? null : Component.literal("cancel");
+            String prefix = "msg.astral_dice.target_select.prompt." + (held ? "hold." : "");
+            var generic = TargetPromptCategories.rejected("test:custom", TargetType.LIVING, cancel);
+            var mixed = TargetPromptCategories.rejected(ClaudeSignItem.ACTION_ID, TargetType.LIVING, cancel);
+            if (!(generic.getContents() instanceof TranslatableContents invalid)
+                    || !invalid.getKey().equals(prefix + "invalid") || invalid.getArgs().length != (held ? 0 : 1)
+                    || !(mixed.getContents() instanceof TranslatableContents rejection)
+                    || !rejection.getKey().equals(prefix + "rejected") || rejection.getArgs().length != (held ? 1 : 2)
+                    || !(rejection.getArgs()[0] instanceof Component label)
+                    || !(label.getContents() instanceof TranslatableContents category)
+                    || !category.getKey().equals("msg.astral_dice.target_select.category.ally_or_enemy"))
+                throw new AssertionError("Wrong rejected target prompt");
+        }
+        String action = "test:maid_target";
+        TargetPromptCategories.registerActionCategory(action, TargetPromptCategories.MAID);
+        if (!TargetPromptCategories.MAID.equals(TargetPromptCategories.categoryFor(action, TargetType.PLAYER_OR_REGISTERED)))
+            throw new AssertionError("Explicit addon category ignored");
+    }
+
     public static void run() {
+        testPromptCategories();
         testLegacyPlacement();
         int checks = 0;
         for (int edge = 0; edge < 16; edge++) {

@@ -16,6 +16,10 @@
 
 - Fixed a server crash that could occur when reloading data removed occupied accessory slots.
 
+#### Text & Handbook
+
+- Fixed the target selector showing “any target” when a skill or card only accepts specific types of targets.
+
 ## 2.0.0-pre.7
 
 - Redesigned the skill target list with an integrated search bar, refresh and confirmation buttons, and a draggable scrollbar. With TLMDice installed, Al, Jill, Ema and DeepSeek can select maids listed under their owners.
