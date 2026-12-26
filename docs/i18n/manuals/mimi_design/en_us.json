@@ -3167,7 +3167,7 @@
           "section": "Card Play",
           "title": "Card Plays & Cooldown",
           "l": "Effect Cards share a single card-play allowance per cycle. The base allowance is 1 card per cycle, capped at 9. Some gear raises your per-cycle allowance, while some cards only add plays for the current cycle. Extra plays must be used within the current cycle.",
-          "r": "When this cycle's Effect Card cooldown begins, base cooldown is 0:30 if you have Charge, or 0:45 otherwise. Changes to Charge during the timer do not affect the current cycle.\nFollow the prompts for held cards. Cancel does not apply. Switch away from the card or pause to exit. Ally targeting requires line of sight within 128 blocks. The effect radius is separate.",
+          "r": "When this cycle's Effect Card cooldown begins, base cooldown is 0:30 if you have Charge, or 0:45 otherwise. Changes to Charge during the timer do not affect the current cycle.\nFollow the prompts for held cards. Cancel does not apply. Switch away from the card or pause to exit. When aiming at a player or non-hostile mob, you need a clear line of sight within 128 blocks. The effect radius is separate.",
           "ref": "Charge",
           "kw": "",
           "gate": "",
