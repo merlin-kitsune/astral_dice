@@ -1331,7 +1331,7 @@
   "tooltip.astral_dice.sign.bonnie_passive": "攻擊帶§9標記§7的目標時造成的傷害 §a+%s§7。\n擊殺帶§9標記§7且最大生命值至少 §e20§7 點的敵對生物後獲得 §e1§7 張隨機戰鬥牌。\n任意玩家或其女僕擊殺帶§9調查目標§7的敵人後，觸發§9隱匿調查§7並推進施加者階段。\n隱匿期間不會被敵對生物索敵；攻擊任意其他目標後恢復索敵，增益保留至到期。",
   "tooltip.astral_dice.sign.claude.active": "權限管理",
   "tooltip.astral_dice.sign.claude.passive": "申請複議",
-  "tooltip.astral_dice.sign.claude_active": "選擇自己或 §e%1$s§7 格內的 §e1§7 個友方或敵方目標。\n對目標周圍 §e%2$s§7 格內的敵人、周圍 §e%4$s§7 格內的友方分別施加效果。\n普通敵人獲得 §9封禁 (%3$s)§7。\nBoss 和敵對玩家獲得 §9受限 (%3$s)§7。\n自己始終獲得 §9特別許可 (0:30)§7。\n範圍內的友方玩家和註冊生物也獲得許可，\n並清除受限以外可驅散的負面狀態。",
+  "tooltip.astral_dice.sign.claude_active": "選擇自己或 §e%1$s§7 格內的 §e1§7 個友方或敵方目標。\n對目標周圍 §e%2$s§7 格內的敵人、周圍 §e%4$s§7 格內的友方分別施加效果。\n普通敵人獲得 §9封禁 (%3$s)§7。\nBoss 和敵對玩家獲得 §9受限 (%3$s)§7。\n自己始終獲得 §9特別許可 (0:30)§7 並淨化自身。\n範圍內的友方玩家和註冊生物獲得相同效果。\n淨化會清除可驅散的負面狀態，受限除外。",
   "tooltip.astral_dice.sign.claude_passive": "自己或隊友在骰戰中自然擲出 §e1§7 點時，\n重新擲骰，獲得 §e4～6§7 點。\n每人每 §90:30§7 最多觸發 §e1§7 次。\n對裝備%s的玩家無效。",
   "tooltip.astral_dice.sign.claude_permit": "特別許可期間，攻擊力 §a+2§7，效果牌治療 §a+2§7。",
   "tooltip.astral_dice.sign.claude_permit_lv5": "特別許可期間，攻擊力 §a+2§7，效果牌治療 §a+2§7，出牌數 §a+1§7。",
