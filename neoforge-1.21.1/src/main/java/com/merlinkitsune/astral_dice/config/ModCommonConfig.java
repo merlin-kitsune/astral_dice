@@ -8,7 +8,7 @@ import net.neoforged.neoforge.common.ModConfigSpec;
  * 修改配置文件结构时递增 {@link #CONFIG_VERSION}，以便迁移前备份。
  */
 public final class ModCommonConfig {
-    public static final int CONFIG_VERSION = 12;
+    public static final int CONFIG_VERSION = 13;
 
     public static final ModConfigSpec SPEC;
 
@@ -17,8 +17,6 @@ public final class ModCommonConfig {
     public static final ModConfigSpec.DoubleValue MYSTERY_FLASH_CHEST_CHANCE;
     public static final ModConfigSpec.DoubleValue MYSTERY_FLASH_RARE_CHANCE;
     public static final ModConfigSpec.ConfigValue<String> MYSTERY_FLASH_RARE_TABLES;
-    /** 客户端边框兼容。系统属性 {@code -Dastral_dice.modernUITooltipCompat=false} 优先。 */
-    public static final ModConfigSpec.BooleanValue MODERNUI_TOOLTIP_FRAME_COMPAT;
 
     public static final ModConfigSpec.BooleanValue PARTY_ALLOW_FTB_INVITES;
     public static final ModConfigSpec.BooleanValue PARTY_ALLOW_OPAC_INVITES;
@@ -30,12 +28,6 @@ public final class ModCommonConfig {
     public static final int ACTIONBAR_FADE_TICKS = 10;
     public static final ModConfigSpec.BooleanValue ENABLE_STAR_COIN_WALLET;
     public static final ModConfigSpec.BooleanValue DEPOSIT_STAR_COIN_ON_OBTAIN;
-    public static final ModConfigSpec.IntValue STAR_COIN_WALLET_OFFSET_X;
-    public static final ModConfigSpec.IntValue STAR_COIN_WALLET_OFFSET_Y;
-    public static final ModConfigSpec.IntValue STAR_COIN_CONVERT_OFFSET_X;
-    public static final ModConfigSpec.IntValue STAR_COIN_CONVERT_OFFSET_Y;
-    public static final ModConfigSpec.IntValue STAR_COIN_BAG_CONVERT_OFFSET_X;
-    public static final ModConfigSpec.IntValue STAR_COIN_BAG_CONVERT_OFFSET_Y;
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
@@ -54,15 +46,6 @@ public final class ModCommonConfig {
         MYSTERY_FLASH_RARE_TABLES = builder.comment("额外稀有箱战利品表，使用半角逗号分隔完整 ID。如 example:chests/treasure")
                 .define("mystery_flash_extra_rare_tables", "");
 
-        // Modern UI 提示框边框兼容(仅客户端渲染,实现见 client/ModernUITooltipCompat)。
-        // 背景:Modern UI 开启『现代提示框』后由它自己绘制整个提示框并在 RenderTooltipEvent.Pre 里取消原版渲染,
-        // 本模组写进 RenderTooltipEvent.Color 的边框色永不生效 ⇒ 由兼容层按稀有度档位改写它的描边色。
-        MODERNUI_TOOLTIP_FRAME_COMPAT = builder.comment("是否启用 Modern UI 提示框边框兼容(默认：true; 仅客户端渲染)",
-                        "true = 悬停本模组物品时按稀有度档位写入边框描边色(临时借用 Modern UI 的描边配置,该次渲染结束立即还原);",
-                        "false = 不介入,本模组物品在 Modern UI 下沿用其自身的边框配色;",
-                        "多个第三方提示框模组同时存在时,本项只对 Modern UI 生效")
-                .define("modernui_tooltip_frame_compat", true);
-
         builder.push("party").comment("=== 星之骰戏队伍 ===");
         PARTY_ALLOW_FTB_INVITES = builder.comment("允许队长批量邀请自己在 FTB Teams 的正式队员")
                 .define("allow_ftb_invites", true);
@@ -71,7 +54,6 @@ public final class ModCommonConfig {
         PARTY_ALLOW_VANILLA_INVITES = builder.comment("允许队长批量邀请自己所在的原版计分板队伍中的在线玩家")
                 .define("allow_vanilla_invites", true);
         builder.pop();
-
 
         // === 星币钱包 ===
         // 面额口径固定为「1 星币 = 1、1 星币袋 = 9」(常量在 item/StarCoinCurrency,不开放配置)。
@@ -87,18 +69,6 @@ public final class ModCommonConfig {
                         "true = 新获得的星币/星币袋(发放、拾取)直接折算入钱包,不进物品栏;",
                         "false = 新获得的星币/星币袋照常进物品栏")
                 .define("deposit_star_coin_on_obtain", true);
-        STAR_COIN_WALLET_OFFSET_X = builder.comment("星币钱包按钮位置偏移 X(像素,默认：0; 基座坐标由客户端按生存/创造分别取,见 StarCoinWalletButtons)")
-                .defineInRange("star_coin_wallet_offset_x", 0, -2000, 2000);
-        STAR_COIN_WALLET_OFFSET_Y = builder.comment("星币钱包按钮位置偏移 Y(像素,默认：0)")
-                .defineInRange("star_coin_wallet_offset_y", 0, -2000, 2000);
-        STAR_COIN_CONVERT_OFFSET_X = builder.comment("星币兑换(取出)按钮位置偏移 X(像素,默认：0)")
-                .defineInRange("star_coin_convert_offset_x", 0, -2000, 2000);
-        STAR_COIN_CONVERT_OFFSET_Y = builder.comment("星币兑换(取出)按钮位置偏移 Y(像素,默认：0)")
-                .defineInRange("star_coin_convert_offset_y", 0, -2000, 2000);
-        STAR_COIN_BAG_CONVERT_OFFSET_X = builder.comment("星币袋兑换(取出)按钮位置偏移 X(像素,默认：0)")
-                .defineInRange("star_coin_bag_convert_offset_x", 0, -2000, 2000);
-        STAR_COIN_BAG_CONVERT_OFFSET_Y = builder.comment("星币袋兑换(取出)按钮位置偏移 Y(像素,默认：0)")
-                .defineInRange("star_coin_bag_convert_offset_y", 0, -2000, 2000);
         builder.pop();
 
         SPEC = builder.build();

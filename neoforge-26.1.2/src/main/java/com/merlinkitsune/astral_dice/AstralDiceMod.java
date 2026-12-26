@@ -8,6 +8,8 @@ import com.merlinkitsune.astral_dice.entity.ModEntityTypes;
 import com.merlinkitsune.astral_dice.component.SignTimerSourceAdapter;
 import com.merlinkitsune.starengine.event.EffectTimerGuard;
 import com.merlinkitsune.starengine.component.GameplayConstants;
+import com.merlinkitsune.astral_dice.config.ConfigMigration;
+import com.merlinkitsune.astral_dice.config.ModClientConfig;
 import com.merlinkitsune.astral_dice.config.ModCommonConfig;
 import com.merlinkitsune.astral_dice.combat.ApothicAttributesCompat;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
@@ -18,12 +20,16 @@ import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.recipe.ModRecipeSerializers;
 import com.merlinkitsune.astral_dice.screen.ModMenuTypes;
 import net.minecraft.world.inventory.MenuType;
+import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+import net.neoforged.fml.loading.FMLConfig;
+import net.neoforged.fml.loading.FMLEnvironment;
+import net.neoforged.fml.loading.FMLPaths;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import top.theillusivec4.curios.api.CuriosApi;
@@ -96,9 +102,13 @@ public class AstralDiceMod {
         // 自有实体（2026-10-17「路障」）：实体类型由 ModEntityTypes 注册，属性由 event/ModEntityEvents
         // 在 EntityAttributeCreationEvent 里补（唯一入口，漏注册会在实体创建时直接抛异常）
         ModEntityTypes.ENTITY_TYPES.register(modEventBus);
-        // 配置版本检查:旧版本配置文件先备份,再由 NeoForge 继承旧值写入新配置(仅公共配置;client 配置已移除)
-        backupOldConfigIfNeeded("astral_dice-common.toml", ModCommonConfig.CONFIG_VERSION);
-        modContainer.registerConfig(ModConfig.Type.COMMON, ModCommonConfig.SPEC);
+        boolean physicalClient = FMLEnvironment.getDist() == Dist.CLIENT;
+        ConfigMigration.prepare(FMLPaths.CONFIGDIR.get(),
+                FMLPaths.GAMEDIR.get().resolve(FMLConfig.defaultConfigPath()), physicalClient);
+        modContainer.registerConfig(ModConfig.Type.COMMON, ModCommonConfig.SPEC, ConfigMigration.COMMON);
+        if (physicalClient) {
+            modContainer.registerConfig(ModConfig.Type.CLIENT, ModClientConfig.SPEC, ConfigMigration.CLIENT);
+        }
         modEventBus.register(this);
         // 内容注册表在服务器启动后冻结(KubeJS 服务器脚本此时已加载完成)
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(AstralDiceMod::onServerStarted);
@@ -114,55 +124,6 @@ public class AstralDiceMod {
         // 故注册点必须整体搬到**永不加载于服务端**的类:
         // 见 client/ModClientEvents#registerScreens(@EventBusSubscriber(Dist.CLIENT, bus = MOD))。
         // (forge-1.20.1 侧从一开始就是这个写法,此处为对齐修正)
-    }
-
-    // 若配置文件版本号低于当前版本(新增了配置项):备份旧文件,由 NeoForge 加载时继承旧值并补齐新项
-    private static void backupOldConfigIfNeeded(String fileName, int currentVersion) {
-        try {
-            java.nio.file.Path configPath = net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get().resolve(fileName);
-            if (!java.nio.file.Files.exists(configPath))
-                return;
-            int fileVersion = readConfigVersion(configPath);
-            if (fileVersion >= currentVersion)
-                return;
-            java.nio.file.Path backup = configPath.resolveSibling(fileName + ".bak");
-            java.nio.file.Files.copy(configPath, backup, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            rewriteConfigVersion(configPath, currentVersion);
-            LOGGER.info("[Astral Dice] 配置 {} 版本过旧(v{} < v{}),已备份至 {}", fileName, fileVersion, currentVersion, backup);
-        } catch (Exception e) {
-            LOGGER.warn("[Astral Dice] 备份旧配置 {} 失败: {}", fileName, e.toString());
-        }
-    }
-
-    private static int readConfigVersion(java.nio.file.Path configPath) {
-        try {
-            String content = java.nio.file.Files.readString(configPath, java.nio.charset.StandardCharsets.UTF_8);
-            java.util.regex.Matcher m = java.util.regex.Pattern
-                    .compile("config_version\\s*=\\s*(\\d+)").matcher(content);
-            return m.find() ? Integer.parseInt(m.group(1)) : 0;
-        } catch (Exception e) {
-            return 0;
-        }
-    }
-
-    /** 框架保留校验通过的旧值。备份后只写回版本号，避免下次启动重复备份。 */
-    private static void rewriteConfigVersion(java.nio.file.Path configPath, int version) {
-        try {
-            String content = java.nio.file.Files.readString(configPath, java.nio.charset.StandardCharsets.UTF_8);
-            java.util.regex.Matcher m = java.util.regex.Pattern
-                    .compile("config_version\\s*=\\s*\\d+").matcher(content);
-            if (!m.find()) {
-                LOGGER.warn("[Astral Dice] 配置 {} 中未找到 config_version 键,跳过版本号写回", configPath.getFileName());
-                return;
-            }
-            String updated = m.replaceFirst("config_version = " + version);
-            if (!updated.equals(content)) {
-                java.nio.file.Files.writeString(configPath, updated, java.nio.charset.StandardCharsets.UTF_8);
-                LOGGER.info("[Astral Dice] 配置 {} 版本号已更新为 v{}", configPath.getFileName(), version);
-            }
-        } catch (Exception e) {
-            LOGGER.warn("[Astral Dice] 写回配置版本号失败: {}", e.toString());
-        }
     }
 
     @SubscribeEvent

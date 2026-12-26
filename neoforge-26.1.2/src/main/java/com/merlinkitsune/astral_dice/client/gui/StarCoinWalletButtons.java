@@ -1,7 +1,7 @@
 package com.merlinkitsune.astral_dice.client.gui;
 
 import com.merlinkitsune.astral_dice.AstralDiceMod;
-import com.merlinkitsune.astral_dice.config.ModCommonConfig;
+import com.merlinkitsune.astral_dice.config.ModClientConfig;
 import com.merlinkitsune.astral_dice.economy.StarCoinCurrency;
 import com.merlinkitsune.astral_dice.economy.StarCoinWalletActions;
 import com.merlinkitsune.astral_dice.network.StarCoinWalletPayload;
@@ -293,7 +293,7 @@ public final class StarCoinWalletButtons {
 
     public static int walletOffsetX() {
         try {
-            return ModCommonConfig.STAR_COIN_WALLET_OFFSET_X.get();
+            return ModClientConfig.STAR_COIN_WALLET_OFFSET_X.get();
         } catch (Throwable ignored) {
             return 0;
         }
@@ -301,7 +301,7 @@ public final class StarCoinWalletButtons {
 
     public static int walletOffsetY() {
         try {
-            return ModCommonConfig.STAR_COIN_WALLET_OFFSET_Y.get();
+            return ModClientConfig.STAR_COIN_WALLET_OFFSET_Y.get();
         } catch (Throwable ignored) {
             return 0;
         }
@@ -309,7 +309,7 @@ public final class StarCoinWalletButtons {
 
     private static int convertOffsetX() {
         try {
-            return ModCommonConfig.STAR_COIN_CONVERT_OFFSET_X.get();
+            return ModClientConfig.STAR_COIN_CONVERT_OFFSET_X.get();
         } catch (Throwable ignored) {
             return 0;
         }
@@ -317,7 +317,7 @@ public final class StarCoinWalletButtons {
 
     private static int convertOffsetY() {
         try {
-            return ModCommonConfig.STAR_COIN_CONVERT_OFFSET_Y.get();
+            return ModClientConfig.STAR_COIN_CONVERT_OFFSET_Y.get();
         } catch (Throwable ignored) {
             return 0;
         }
@@ -325,7 +325,7 @@ public final class StarCoinWalletButtons {
 
     private static int bagOffsetY() {
         try {
-            return ModCommonConfig.STAR_COIN_BAG_CONVERT_OFFSET_Y.get();
+            return ModClientConfig.STAR_COIN_BAG_CONVERT_OFFSET_Y.get();
         } catch (Throwable ignored) {
             return 0;
         }

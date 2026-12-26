@@ -8,6 +8,7 @@
 
 ### Changes
 
+- Moved Modern UI tooltip border compatibility and wallet button offsets to `astral_dice-client.toml`. Upgrading backs up the old configuration and migrates these options, keeping any existing client values. Gameplay settings remain in `astral_dice-common.toml`.
 - Claude’s Access Control now always grants you Special Permit (0:30) and clears your dispellable debuffs except Restricted, even outside the target area.
 - Once you run out of plays, all Effect Cards show the shared cooldown in your inventory and hotbar. Forge 1.20.1 now also restores bonus plays from Enhanced Barricade in the client display after reconnecting.
 - Chip tooltips show the Curios slot again. Extra attribute lines such as armor and max health stay hidden.

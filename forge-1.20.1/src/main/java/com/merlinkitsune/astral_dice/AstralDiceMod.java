@@ -1,6 +1,8 @@
 package com.merlinkitsune.astral_dice;
 
 import com.merlinkitsune.astral_dice.loot.StarCoinDropCondition;
+import com.merlinkitsune.astral_dice.config.ConfigMigration;
+import com.merlinkitsune.astral_dice.config.ModClientConfig;
 import com.merlinkitsune.astral_dice.config.ModCommonConfig;
 import com.merlinkitsune.astral_dice.component.SignTimerSourceAdapter;
 import com.merlinkitsune.starengine.component.GameplayConstants;
@@ -18,14 +20,19 @@ import com.merlinkitsune.astral_dice.network.ModNetwork;
 import com.merlinkitsune.astral_dice.network.VersionGate;
 import com.merlinkitsune.astral_dice.recipe.ModRecipeSerializers;
 import com.merlinkitsune.astral_dice.screen.ModMenuTypes;
+import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.InterModComms;
 import net.minecraftforge.fml.ModLoadingContext;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.config.ModConfig;
 import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
+import net.minecraftforge.fml.loading.FMLConfig;
+import net.minecraftforge.fml.loading.FMLEnvironment;
+import net.minecraftforge.fml.loading.FMLPaths;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import top.theillusivec4.curios.api.CuriosApi;
@@ -107,17 +114,21 @@ public class AstralDiceMod {
         modEventBus.register(this);
         // 内容注册表在服务器启动后冻结(KubeJS 服务器脚本此时已加载完成)
         MinecraftForge.EVENT_BUS.addListener(AstralDiceMod::onServerStarted);
-        // 配置:配置项定义、TOML 读写与配置 GUI 全部留在本模组(见 config/ModCommonConfig)。
-        // 旧版本配置文件先备份,再由 Forge 继承旧值写入新配置(仅公共配置;client 配置已移除)。
-        backupOldConfigIfNeeded("astral_dice-common.toml", ModCommonConfig.CONFIG_VERSION);
-        net.minecraftforge.fml.ModLoadingContext.get().registerConfig(net.minecraftforge.fml.config.ModConfig.Type.COMMON, ModCommonConfig.SPEC);
+        // 在加载器按新配置规格校正文件之前迁移旧值。
+        boolean physicalClient = FMLEnvironment.dist == Dist.CLIENT;
+        ConfigMigration.prepare(FMLPaths.CONFIGDIR.get(),
+                FMLPaths.GAMEDIR.get().resolve(FMLConfig.defaultConfigPath()), physicalClient);
+        ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, ModCommonConfig.SPEC, ConfigMigration.COMMON);
+        if (physicalClient) {
+            ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, ModClientConfig.SPEC, ConfigMigration.CLIENT);
+        }
         // 版本互通门槛(见 AGENTS.md):多人生服列表的「兼容」标记按 mod_version 的 major.minor 判定,
         // 与 SimpleChannel 的握手门槛同一判据。Forge 默认的 MATCH_VERSION 要求完整版本号完全相同,
         // 会把 1.2.0 ↔ 1.2.1 这类同二号位组合误标为不兼容,故显式注册本判据。
         // ⚠️ 47.1.x 没有 registerDisplayTest(...) 便捷方法(它是 47.3.x 才加的),
         //    必须走 IExtensionPoint.DisplayTest 扩展点原语:
         //    形参 = 本地声明的版本号 Supplier<String> + (远端版本号, 是否来自服务端) 谓词。
-        net.minecraftforge.fml.ModLoadingContext.get().registerExtensionPoint(
+        ModLoadingContext.get().registerExtensionPoint(
                 net.minecraftforge.fml.IExtensionPoint.DisplayTest.class,
                 () -> new net.minecraftforge.fml.IExtensionPoint.DisplayTest(
                         VersionGate::interopVersion,
@@ -128,55 +139,6 @@ public class AstralDiceMod {
         }
         // Waystones 传送联动:仅在模组加载时反射注册事件,未安装时静默跳过
         com.merlinkitsune.astral_dice.event.WaystoneWarpCompat.init();
-    }
-
-    // 若配置文件版本号低于当前版本(新增了配置项):备份旧文件,由 Forge 加载时继承旧值并补齐新项
-    private static void backupOldConfigIfNeeded(String fileName, int currentVersion) {
-        try {
-            java.nio.file.Path configPath = net.minecraftforge.fml.loading.FMLPaths.CONFIGDIR.get().resolve(fileName);
-            if (!java.nio.file.Files.exists(configPath))
-                return;
-            int fileVersion = readConfigVersion(configPath);
-            if (fileVersion >= currentVersion)
-                return;
-            java.nio.file.Path backup = configPath.resolveSibling(fileName + ".bak");
-            java.nio.file.Files.copy(configPath, backup, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            rewriteConfigVersion(configPath, currentVersion);
-            LOGGER.info("[Astral Dice] 配置 {} 版本过旧(v{} < v{}),已备份至 {}", fileName, fileVersion, currentVersion, backup);
-        } catch (Exception e) {
-            LOGGER.warn("[Astral Dice] 备份旧配置 {} 失败: {}", fileName, e.toString());
-        }
-    }
-
-    private static int readConfigVersion(java.nio.file.Path configPath) {
-        try {
-            String content = java.nio.file.Files.readString(configPath, java.nio.charset.StandardCharsets.UTF_8);
-            java.util.regex.Matcher m = java.util.regex.Pattern
-                    .compile("config_version\\s*=\\s*(\\d+)").matcher(content);
-            return m.find() ? Integer.parseInt(m.group(1)) : 0;
-        } catch (Exception e) {
-            return 0;
-        }
-    }
-
-    /** 框架保留校验通过的旧值。备份后只写回版本号，避免下次启动重复备份。 */
-    private static void rewriteConfigVersion(java.nio.file.Path configPath, int version) {
-        try {
-            String content = java.nio.file.Files.readString(configPath, java.nio.charset.StandardCharsets.UTF_8);
-            java.util.regex.Matcher m = java.util.regex.Pattern
-                    .compile("config_version\\s*=\\s*\\d+").matcher(content);
-            if (!m.find()) {
-                LOGGER.warn("[Astral Dice] 配置 {} 中未找到 config_version 键,跳过版本号写回", configPath.getFileName());
-                return;
-            }
-            String updated = m.replaceFirst("config_version = " + version);
-            if (!updated.equals(content)) {
-                java.nio.file.Files.writeString(configPath, updated, java.nio.charset.StandardCharsets.UTF_8);
-                LOGGER.info("[Astral Dice] 配置 {} 版本号已更新为 v{}", configPath.getFileName(), version);
-            }
-        } catch (Exception e) {
-            LOGGER.warn("[Astral Dice] 写回配置版本号失败: {}", e.toString());
-        }
     }
 
     @SubscribeEvent

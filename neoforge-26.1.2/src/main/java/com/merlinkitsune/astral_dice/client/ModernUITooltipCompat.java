@@ -5,7 +5,7 @@ import java.lang.reflect.Array;
 import java.lang.reflect.Field;
 
 import com.merlinkitsune.astral_dice.AstralDiceMod;
-import com.merlinkitsune.astral_dice.config.ModCommonConfig;
+import com.merlinkitsune.astral_dice.config.ModClientConfig;
 import com.merlinkitsune.astral_dice.item.AstralRarities;
 import com.merlinkitsune.astral_dice.item.Rarity;
 
@@ -279,7 +279,7 @@ public final class ModernUITooltipCompat {
             return false;
         }
         try {
-            return ModCommonConfig.MODERNUI_TOOLTIP_FRAME_COMPAT.get();
+            return ModClientConfig.MODERNUI_TOOLTIP_FRAME_COMPAT.get();
         } catch (Throwable notLoadedYet) {
             return true;
         }

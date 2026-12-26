@@ -992,7 +992,7 @@ Forge 1.20.1、NeoForge 1.21.1 和 NeoForge 26.1.2 同属开发与交付范围�
           而 `computeWorkingColor` 只在 `drawTooltip` 内同步跑一次)
           ⇒ `sStrokeColor` 只在**一次事件派发**期间是脏的;并按需临时把 `sAdaptiveColors` 置 false、随后写回 true。
           **只碰这三个公开静态成员**,私有字段一概不碰;彩虹档四槽各差 1/4 圈 ⇒ 得整圈流动彩虹。
-        · 开关:配置项 `modernui_tooltip_frame_compat`(默认 true) + 系统属性 `-Dastral_dice.modernUITooltipCompat=false`;
+        · 开关:客户端 `astral_dice-client.toml` 中的 `modernui_tooltip_frame_compat`(默认 true) + 系统属性 `-Dastral_dice.modernUITooltipCompat=false`;
           ⚠️ 与 TO/Iceberg 不同,它**没有任何资源包级扩展点**(`MuiModApi` 里没有 tooltip 相关 API)⇒ 只能走状态注入。
         · ✅ **范围:各线均已落地(2026-10-04 收口)** —— 1.21.1 / 1.20.1 各线**有** `client/RarityTooltipFrame`(原生路径写 `RenderTooltipEvent.Color` 的 borderStart/End);**26.1.2** 的平台只提供 `RenderTooltipEvent.Texture`(贴图 id)、**没有颜色事件**(1.21.1 的 `Color` 已被取代),但 Modern UI 是**自绘**(实测有 26.1.2 构建,`UIManagerForge` 的接管链与 1.21.1 同构)⇒ 该线改走同一个 `client/ModernUITooltipCompat`(对接 Modern UI 自身的 `sStrokeColor`),是**该线唯一的档位边框染色途径**。⚠️ 判据教训:**「平台有无某事件」≠「第三方模组是否影响本模组」** —— 第三方自绘时不经过平台事件,必须看它自己的接管链(下载实物 jar + `javap`)。
   - ⚠️ **附魔不再升档**:原版「附魔升一档」的 switch 只覆盖原版 4 档,自有档走 `default` 原样返回(各线一致,可接受)。
@@ -1035,7 +1035,7 @@ Forge 1.20.1、NeoForge 1.21.1 和 NeoForge 26.1.2 同属开发与交付范围�
 - 卡牌栏槽位**只由骰子星级决定**(与品阶/阶层无关):`DiceCurioItem.CARD_SLOTS_BY_STAR = {4,6,8,12}`(0★4 / 1★6 / 2★8 / 3★12,攻防各半);`DiceTier` **没有** `cardSlots` 字段。详见「物品一览 → 骰子」的「卡牌栏星级规则」。
 - 赐福期间允许装卸卡牌。新装攻击牌在下一次赐福才计伤并消耗耐久，防御牌立即生效并正常消耗耐久。
 - 骰神赐福持续时长现为**固定常量**:秒值 `GameplayConstants.DICE_BLESSING_DURATION_SECONDS = 60`,tick 派生值 `DICE_BLESSING_DURATION_TICKS` 在 `refresh()` 中按 ×20 计算;配置项 `dice_blessing_duration_seconds` **已删除**(历史上曾为配置项),引用一律经该常量,禁止硬编码。
-- **公共配置版本号规则(用户裁决,必须遵守)**:`ModCommonConfig.CONFIG_VERSION` **只在增/删/改配置项时才 +1**;纯常量迁移、文案与文档改动一律不动版本号(2026-09-15「配置项精简」即按此规则保持 2)。版本号唯一用途是「旧配置自动备份」判据(`AstralDiceMod#backupOldConfigIfNeeded`:文件版本 < `CONFIG_VERSION` 时把旧文件复制为 `.bak`),**不**代表模组功能版本(功能版本看 `mod_version`)。代码层已核实:`config_version` 走 generic `define`,加载器 `correct()` 不会把它改写成新值,故文件里的旧版本号会长期保留,不能靠读它判断是否已升级。
+- **公共配置版本号规则（用户裁决）** 仅在增删或修改配置项时将 `ModCommonConfig.CONFIG_VERSION` 加 1。纯常量迁移、文案和文档调整保持原值。此版本只用于配置升级，与 `mod_version` 分开。加载器不会主动升级已有的 `config_version`。注册配置前由 `ConfigMigration.prepare` 备份旧文件并写回版本号。公共配置 v13 起，物理客户端优先保留 `astral_dice-client.toml` 中已有的值，并从旧公共配置补齐缺少的显示选项。专用服务器只处理公共配置。
 - 新增骰子:在 `ModItems` 静态块注册 `DiceTier` 即可(item 参数必须传 `Supplier` 延迟解析,禁止静态初始化调用 `.get()`)。同时需在帕秋莉手册 `entries/dice/` 新增条目(见「帕秋莉手册同步规范」)。
 - 新增筹码需同步注册、模型、创造栏、筹码池、研究标签、图标、公开参数和文案。复核客户端显示与服务端装备限制。
 
@@ -1108,11 +1108,12 @@ Forge 1.20.1、NeoForge 1.21.1 和 NeoForge 26.1.2 同属开发与交付范围�
 - ⚠️ **物品栏消费口径不得改**：星币锤 `StarCoinHammerChipItem`、铁砧升级等只认物品栏/副手的
   **实物**星币与星币袋，钱包余额**不参与**这些消耗（用户裁决）。
 
-### 配置（COMMON，7 项；`CONFIG_VERSION 3 → 4`）
+### 星币钱包配置
 
-`enable_star_coin_wallet`（默认 true）、`deposit_star_coin_on_obtain`（默认 true，**仅在钱包启用时生效**）、
-`star_coin_wallet_offset_x/y`、`star_coin_convert_offset_x/y`、`star_coin_bag_convert_offset_x/y`。
-钱包关闭时**不创建任何按钮**，界面与改动前完全一致。
+两份文件都沿用 `[star_coin_wallet]` 分组。
+
+- `astral_dice-common.toml` 保留 `enable_star_coin_wallet` 和 `deposit_star_coin_on_obtain`，默认均为 true。钱包关闭时不创建按钮，自动入账也不生效。
+- `astral_dice-client.toml` 保存 `star_coin_wallet_offset_x/y`、`star_coin_convert_offset_x/y` 和 `star_coin_bag_convert_offset_x/y`。Modern UI 边框开关在同一文件的顶层。
 
 ### 余额同步（服务端 → 客户端，供余额条显示）
 
