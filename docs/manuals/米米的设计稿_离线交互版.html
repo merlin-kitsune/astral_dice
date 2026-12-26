@@ -534,13 +534,19 @@ function restore(s){
  if(s?.modelContent?.book!==data.title||!p||!['read','marks','group','search'].includes(p.kind)||!is(p.side,0,2)||p.kind==='group'&&!is(p.ch,0,H.length)||p.kind==='search'&&typeof p.text!=='string')return
  if(d.version!=null&&d.version!==2)return
  const current=d.version===2
- const resolve=key=>current?articleIndex.get(key):legacyIndex(key)
+ // An unpublished 454-entry build also saved numeric positions. Prefer the
+ // original 450-entry layout unless the bookmark, title or status proves otherwise.
+ const marks=Array.isArray(d.stars)?d.stars:[]
+ const extended=!current&&(marks.some(n=>is(n,450,454))||p.kind==='read'&&(
+  is(p.i,64,454)&&s.modelContent.entry===R[p.i]?.title||
+  is(p.i,458,462)&&s.modelContent.entry==='状态速查'))
+ const resolve=key=>current?articleIndex.get(key):extended?key:legacyIndex(key)
  let i=p.i
  if(p.kind==='read'){
   if(current)i=is(p.status,0,A)?N+p.status:resolve(p.article)
-  else i=is(i,450,450+A)?N+i-450:legacyIndex(i)
+  else if(!extended)i=is(i,450,450+A)?N+i-450:legacyIndex(i)
  }
- stars=new Set(Array.isArray(d.stars)?d.stars.map(resolve).filter(n=>is(n)):[])
+ stars=new Set(marks.map(resolve).filter(n=>is(n)))
  shut=new Set(Array.isArray(d.shut)?d.shut.filter(n=>listGates.includes(n)):[])
  pos=flt({kind:p.kind,i:is(i,0,N+A)?i:0,side:p.side,ch:p.ch,section:typeof p.section==='string'?p.section:'',text:typeof p.text==='string'?p.text.slice(0,100):''})
 }
