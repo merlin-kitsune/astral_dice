@@ -11,6 +11,7 @@
 - Companion add-ons can provide native equipment alongside Curios. Both inventories share dice, sign, chip, school and research limits. Suspended equipment stays in its original slot. Requires StarEngine 2.0.0-pre.3.
 - Both Utility Knives now require at least 70% health for their attack and Healing bonuses. The status icon follows the same threshold.
 - Eligible main-hand weapons contribute fewer melee points with or without a die. Swords and axes (including paxels) lose 5 points and other weapons lose 3. Vanilla swords, axes and spears below diamond contribute no points. Eligible player melee hits retain at least 1 point before further mitigation.
+- Vanilla monsters gain 1–4 defense per individual, or 4–8 for elites and bosses. Every 10 days of elapsed world ticks (5 for elites and bosses), the bonus grows by 1, up to a total of 8 or 20 respectively.
 
 ## 2.0.0-pre.8
 

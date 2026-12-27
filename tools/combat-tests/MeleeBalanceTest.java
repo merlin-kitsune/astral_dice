@@ -37,6 +37,26 @@ public final class MeleeBalanceTest {
         table.added += 3;
         check(9, LOW_TIER.apply(table.value(1), unarmed));
         check(13, SWORD_OR_AXE.apply(table.value(1), unarmed));
+        for (boolean elite : new boolean[]{false, true}) {
+            long interval = (elite ? 5L : 10L) * 24_000L;
+            int cap = elite ? 20 : 8;
+            int minimum = elite ? 4 : 1;
+            int variants = elite ? 5 : 4;
+            var seen = new java.util.HashSet<Integer>();
+            for (int seed = -64; seed <= 64; seed++) {
+                var id = new java.util.UUID(0L, seed);
+                int first = MeleeCombatRules.monsterDefense(id, elite, 0);
+                if (first < minimum || first >= minimum + variants) throw new AssertionError(first);
+                seen.add(first);
+                check(first, MeleeCombatRules.monsterDefense(id, elite, -1));
+                check(first, MeleeCombatRules.monsterDefense(java.util.UUID.fromString(id.toString()), elite, interval - 1));
+                check(first + 1, MeleeCombatRules.monsterDefense(id, elite, interval));
+                check(cap - 1, MeleeCombatRules.monsterDefense(id, elite, (cap - first) * interval - 1));
+                check(cap, MeleeCombatRules.monsterDefense(id, elite, (cap - first) * interval));
+                check(cap, MeleeCombatRules.monsterDefense(id, elite, Long.MAX_VALUE));
+            }
+            check(variants, seen.size());
+        }
         System.out.println(checks + " melee checks passed");
     }
 }

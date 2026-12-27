@@ -27,6 +27,14 @@ final class MeleeCombatRules {
         }
     }
 
+    /** 用实体 UUID 确定个体初值。读取面板、重载区块或重启不会重掷，睡觉与 /time 不会加速。 */
+    static int monsterDefense(java.util.UUID id, boolean elite, long gameTime) {
+        int initial = elite ? 4 + Math.floorMod(id.hashCode(), 5) : 1 + Math.floorMod(id.hashCode(), 4);
+        long interval = (elite ? 5L : 10L) * 24_000L;
+        long growth = Math.max(0L, gameTime) / interval;
+        return (int) Math.min(elite ? 20L : 8L, initial + growth);
+    }
+
     static boolean dodges(int attackRoll, int defenseRoll, double chance,
                           java.util.function.DoubleSupplier randomPercent) {
         return attackRoll == 0 || (chance > 0.0 && (attackRoll < defenseRoll || defenseRoll == 6)

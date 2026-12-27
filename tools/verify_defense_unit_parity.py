@@ -38,8 +38,9 @@ D4 命中结算使用同一入口，并保留本次是否跳过护甲的参数
 D5 物品/事件侧逐点接线
    D5-a MotoHelmetChipItem.ARMOR_PER_DEFENSE 引用 DiceCombatModifiers.PLAYER_ARMOR_PER_DEFENSE
    D5-b ObsidianDiceItem.ARMOR_BONUS 引用同一常量
-   D5-c DorothySignItem 暖意护甲 / JillSignItem 防御牌护甲引用同一常量
-   D5-d EventEffects 雷暴将至的 event_storm_def 用 MOB_ARMOR_PER_DEFENSE
+   D5-c DorothySignItem 暖意护甲引用玩家系数
+   D5-d JillSignItem 防御牌护甲按目标类型换算
+   D5-e EventEffects 雷暴将至的 event_storm_def 用 MOB_ARMOR_PER_DEFENSE
 D7 Attributes.ARMOR 站点白名单(三线)
    除白名单里**真护甲语义**的站点外，任何写 ARMOR 修饰器的行必须带折算 token
    (armorValueForDefensePoints / PLAYER_ARMOR_PER_DEFENSE / MOB_ARMOR_PER_DEFENSE
@@ -188,8 +189,8 @@ ITEMS = [
      "黑曜石骰折算引用单一真值"),
     ("D5-c", "item/sign/DorothySignItem.java", r"dorothy_warmth_armor[^;]*PLAYER_ARMOR_PER_DEFENSE",
      "多萝西暖意护甲引用单一真值"),
-    ("D5-d", "item/sign/JillSignItem.java", r"TARGET_ARMOR_KEY,\s*defense\s*\*\s*2\s*\*\s*[^;]*PLAYER_ARMOR_PER_DEFENSE",
-     "Jill 防御牌护甲引用单一真值"),
+    ("D5-d", "item/sign/JillSignItem.java", r"TARGET_ARMOR_KEY,\s*DiceCombatModifiers\.armorValueForDefensePoints\(\s*defense\s*\*\s*2\s*,\s*target\s*\)",
+     "Jill 防御牌护甲按目标类型折算"),
     ("D5-e", "event/EventEffects.java", r"event_storm_def\",\s*Attributes\.ARMOR,\s*2\s*\*\s*DiceCombatModifiers\.MOB_ARMOR_PER_DEFENSE",
      "雷暴将至生物护甲按生物系数折算"),
 ]
@@ -198,7 +199,12 @@ def check_d5(verbose: bool) -> None:
     for line, base in P0.items():
         for cid, rel, pat, desc in ITEMS:
             p = find_one(base, f"{PKG}/{rel}")
-            ok = re.search(pat, read_text(p), re.S) is not None
+            text = read_text(p)
+            matches = len(re.findall(pat, text, re.S))
+            ok = matches > 0
+            if cid == "D5-d":
+                # 初次应用和刷新都须按实际受益者进行换算。
+                ok = matches == text.count("TARGET_ARMOR_KEY,") == 2
             record(f"{cid}[{line}]", ok, desc)
 
 

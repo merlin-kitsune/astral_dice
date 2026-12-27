@@ -376,6 +376,7 @@ public final class DiceCombatModifiers {
         if (entity.hasEffect(ModEffects.BLUE_CURSE.get())) astral -= BlueCurseEffect.DEFENSE_PENALTY;
         double armorCoefficient = player ? CombatFormula.PLAYER_ARMOR_COEF : CombatFormula.MOB_ARMOR_COEF;
         double toughnessCoefficient = player ? CombatFormula.PLAYER_TOUGHNESS_COEF : CombatFormula.MOB_TOUGHNESS_COEF;
+        astral += VanillaMonsterDefense.bonus(entity);
         astral += armor.astral() * armorCoefficient + toughness.astral() * toughnessCoefficient;
         if (bypassArmor) return astral;
 
