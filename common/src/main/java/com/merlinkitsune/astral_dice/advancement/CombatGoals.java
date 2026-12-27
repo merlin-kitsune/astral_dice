@@ -21,6 +21,7 @@ import net.minecraft.world.entity.player.Player;
 public final class CombatGoals {
     public boolean naturalOne, soup, floor, forced, guided, bypass, attackCard, meito, temporary;
     public boolean shieldBreak, repulsion;
+    public java.util.UUID investigationOwner;
     private java.util.List<Player> ninthFans;
     private Attempt previousSoup;
     private boolean overflow;
@@ -68,6 +69,8 @@ public final class CombatGoals {
         if (ninthFans != null && attacker instanceof Player ame)
             for (var kangel : ninthFans) SocialGoals.ninth(ame, kangel, target);
         if (!(attacker instanceof ServerPlayer p) || !active || attackRoll <= 0) return;
+        // 接头成功只看这次已确认的标记命中，不依赖是否另有独立追加伤害。
+        if (investigationOwner != null) Adv.pair(p, Adv.online(p, investigationOwner), "n24");
         if (repulsion) Adv.award(p, "h50");
         TrialGoals.attack(p, target);
         boolean enemy = target instanceof Mob && PartyRelations.isHostileTo(p, target);

@@ -246,7 +246,10 @@ public final class DiceCombatModifiers {
         double bonus = com.merlinkitsune.astral_dice.effect.ConcealmentEffect.markedBonusDamage(attacker, target);
         if (bonus > 0.0D && attacker instanceof Player player && !player.level().isClientSide()) {
             var stage = Attempt.find(player, "investigation");
-            if (stage != null && stage.ready) stage.target = target.getUUID();
+            if (stage != null && stage.ready) {
+                var hit = com.merlinkitsune.astral_dice.damage.DamageRuleRegistry.currentHit(source, target);
+                if (hit != null && hit.isDiceBattle()) hit.goals().investigationOwner = stage.source;
+            }
         }
         return bonus;
     }

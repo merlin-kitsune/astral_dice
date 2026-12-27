@@ -1119,10 +1119,7 @@ public class DiceCombatEvents {
                 float beforeExtra = target.getHealth() + target.getAbsorptionAmount();
                 target.hurt(source, amount);
                 if (target.getHealth() + target.getAbsorptionAmount() < beforeExtra) {
-                    if (ctx != null) {
-                        var stage = Attempt.find(attacker, "investigation");
-                        if (stage != null && stage.matches(target)) Adv.pair(attacker, Adv.online(attacker, stage.source), "n24");
-                    } else {
+                    if (ctx == null) {
                         var chase = Attempt.find(attacker, "chaseHits");
                         if (chase != null && chase.matches(target)) {
                             chase.target = null;
