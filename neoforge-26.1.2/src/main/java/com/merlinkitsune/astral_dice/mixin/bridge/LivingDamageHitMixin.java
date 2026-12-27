@@ -88,6 +88,15 @@ public abstract class LivingDamageHitMixin implements DamageRuleRegistry.HitLook
                 ? ((DamageRuleRegistry.HitStorage) hit).astralDice$getDamageHit() : null;
     }
 
+    // An invulnerability check may return before a damage container is opened.
+    @Inject(method = "hurtServer", at = @At("RETURN"))
+    private void astralDice$discardUnusedAttack(ServerLevel server, DamageSource source, float amount,
+                                                 CallbackInfoReturnable<Boolean> callback) {
+        if (source instanceof DamageRuleRegistry.NativeMobSource nativeSource) {
+            nativeSource.astralDice$mobHit((LivingEntity) (Object) this, true);
+        }
+    }
+
     @Redirect(method = "hurtServer", at = @At(value = "INVOKE", remap = false,
             target = "Lnet/neoforged/neoforge/common/CommonHooks;onEntityIncomingDamage(Lnet/minecraft/world/entity/LivingEntity;Lnet/neoforged/neoforge/common/damagesource/DamageContainer;)Z"))
     private boolean astralDice$beginHit(LivingEntity target, DamageContainer container) {

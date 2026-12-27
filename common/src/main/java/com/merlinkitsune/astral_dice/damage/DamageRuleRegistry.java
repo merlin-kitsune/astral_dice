@@ -116,14 +116,14 @@ public final class DamageRuleRegistry {
         private final boolean defenderUsesEquipment;
         private final ItemStack attackerDie;
         private final DiceCombatModifiers.WeaponSnapshot weapon;
-        private boolean nativeAttackApplied;
+        private double nativeFixedAttack = Double.NaN;
 
-        public boolean nativeAttackApplied() {
-            return nativeAttackApplied;
+        public double nativeFixedAttack() {
+            return nativeFixedAttack;
         }
 
-        public void markNativeAttackApplied() {
-            nativeAttackApplied = true;
+        public void recordNativeFixedAttack(double value) {
+            nativeFixedAttack = value;
         }
 
         private float attackCharge = -1;

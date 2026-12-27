@@ -1021,8 +1021,10 @@ public class DiceCombatEvents {
             attackPoints = fixed + attackAttribute.astral()
                     + com.merlinkitsune.starengine.combat.TargetBattleStats.baseAttack(mob) + attackAttribute.base();
             attackBonus = enchantDamageDelta(mob.level(), hit.mobEnchantments(), target, source, attackAttribute.total());
-        } else if (hit.nativeAttackApplied()) {
-            attackPoints += fixed;
+        } else if (Double.isFinite(hit.nativeFixedAttack()) && !attrless) {
+            // 破隐等入站效果可改变本击固定攻击。只补差值，不能再加一次出手时的增益。
+            double current = DiceCombatModifiers.plainAttackAttribute(mob, mobAttackAttr, hit.weapon()).astral();
+            attackPoints += fixed + current - hit.nativeFixedAttack();
         } else if (attrless) {
             attackPoints += fixed + DiceCombatModifiers.statusAttackPower(mob);
         } else {
@@ -1548,13 +1550,14 @@ public class DiceCombatEvents {
         var hit = resolveMeleeHit(source, target);
         if (hit.meleeAttacker() != attacker) return amount;
         nativeSource.astralDice$prepareMobHit(target, hit);
-        if (hit.isDiceBattle() || hit.weapon().penalty() == MeleeCombatRules.WeaponPenalty.NONE) return amount;
+        if (hit.isDiceBattle()) return amount;
         var instance = attacker.getAttribute(Attributes.ATTACK_DAMAGE);
         if (instance == null) return amount;
         // Carry fixed bonuses through vanilla's zero-damage gate without replaying them after armor.
-        double adjusted = DiceCombatModifiers.plainAttackAttribute(attacker, instance, hit.weapon()).total();
-        hit.markNativeAttackApplied();
-        return MeleeCombatRules.mobWeaponDamage(amount, hit.weapon().originalAttack(), adjusted);
+        var adjusted = DiceCombatModifiers.plainAttackAttribute(attacker, instance, hit.weapon());
+        hit.recordNativeFixedAttack(adjusted.astral());
+        double original = hit.weapon().stack().isEmpty() ? instance.getValue() : hit.weapon().originalAttack();
+        return MeleeCombatRules.mobWeaponDamage(amount, original, adjusted.total());
     }
 
     // Real hits only. Read-only category queries must not probe attack speed or consume goals.
