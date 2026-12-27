@@ -1,6 +1,6 @@
 package com.merlinkitsune.astral_dice.combat;
 
-import com.merlinkitsune.astral_dice.event.DiceKillLootHandler;
+import com.merlinkitsune.astral_dice.event.MonsterRank;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MobCategory;
@@ -15,7 +15,7 @@ final class VanillaMonsterDefense {
         if (!(entity instanceof Enemy) && entity.getType().getCategory() != MobCategory.MONSTER) return 0;
         var id = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType());
         if (id == null || !"minecraft".equals(id.getNamespace())) return 0;
-        boolean elite = DiceKillLootHandler.isBoss(entity) || DiceKillLootHandler.isResearchElite(entity);
-        return MeleeCombatRules.monsterDefense(entity.getUUID(), elite, entity.level().getGameTime());
+        boolean eliteDefense = MonsterRank.of(entity) != MonsterRank.NORMAL;
+        return MeleeCombatRules.monsterDefense(entity.getUUID(), eliteDefense, entity.level().getGameTime());
     }
 }

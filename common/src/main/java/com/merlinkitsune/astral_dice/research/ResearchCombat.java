@@ -4,6 +4,7 @@ import com.merlinkitsune.astral_dice.combat.DeathTriggerGuard;
 import com.merlinkitsune.astral_dice.damage.DamageRuleRegistry;
 import com.merlinkitsune.astral_dice.damage.ModDamageTypes;
 import com.merlinkitsune.astral_dice.event.DiceKillLootHandler;
+import com.merlinkitsune.astral_dice.event.MonsterRank;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.sign.LinglingSignManager;
@@ -153,10 +154,10 @@ public final class ResearchCombat {
         boolean dice = directKiller && kind == DamageRuleRegistry.Category.DICE_MELEE && source.getDirectEntity() == player;
         boolean card = directKiller && source.is(ModDamageTypes.CARD_SPELL);
         boolean ranged = directKiller && (kind == DamageRuleRegistry.Category.RANGED || kind == DamageRuleRegistry.Category.GUN);
-        boolean boss = DiceKillLootHandler.isBoss(target);
-        boolean elite = DiceKillLootHandler.isResearchElite(target) || boss;
+        MonsterRank rank = MonsterRank.of(target);
+        boolean elite = rank.isEliteOrBoss();
         ServerLevel level = (ServerLevel) target.level();
-        if (mark != null && (dice || card || ranged)) {
+        if (mark != null && rank != MonsterRank.ENHANCED && (dice || card || ranged)) {
             String type = BuiltInRegistries.ENTITY_TYPE.getKey(target.getType()).toString();
             if ((card || ranged) && ResearchChallenges.clearMob(mark, type, elite) && !mark.done(1)) {
                 ChatNotices.send(player, "terminal.astral_dice.kill_clear",
@@ -177,7 +178,7 @@ public final class ResearchCombat {
             }
         }
         if (advanced == null || ResearchPlatform.blessing(player) == null || player.level() != level) return;
-        if (!advanced.done(2) && boss) {
+        if (!advanced.done(2) && rank == MonsterRank.BOSS) {
             if (ResearchChallenges.action(advanced, pair(player), ResearchChallenges.KILL) && !advanced.done(2)) {
                 int actions = advanced.value("actions");
                 ChatNotices.send(player, "terminal.astral_dice.kill_dual",

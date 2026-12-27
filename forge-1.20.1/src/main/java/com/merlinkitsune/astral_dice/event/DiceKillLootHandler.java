@@ -191,16 +191,19 @@ public final class DiceKillLootHandler {
     public static final float DYNAMIC_ELITE_MIN_MAX_HEALTH = 30.0F;
     public static final int DYNAMIC_ELITE_MIN_DEFENSE = 10;
 
+    /** 正式精英身份供掉落、标记研究和 Jade 共用。 */
     public static boolean isResearchElite(LivingEntity victim) {
+        return canBeElite(victim) && hasEliteTag(victim);
+    }
+
+    static boolean hasEliteTag(LivingEntity victim) {
+        return victim.getType().is(ELITES);
+    }
+
+    static boolean canBeElite(LivingEntity victim) {
         if (victim == null || victim instanceof Player || isPlayerOwned(victim)) return false;
         if (com.merlinkitsune.starengine.combat.PartyRelations.principalId(victim) != null) return false;
-        if (victim instanceof net.minecraft.world.entity.monster.MagmaCube cube) {
-            return cube.getSize() >= 4;
-        }
-        if (victim.getType().is(ELITES)) return true;
-        if (!isHostileMonster(victim) || isBoss(victim)) return false;
-        if (victim.getMaxHealth() >= DYNAMIC_ELITE_MIN_MAX_HEALTH) return true;
-        return com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.defenseForEliteCheck(victim) >= DYNAMIC_ELITE_MIN_DEFENSE;
+        return !(victim instanceof net.minecraft.world.entity.monster.MagmaCube cube) || cube.getSize() >= 4;
     }
 
     public static boolean isBoss(LivingEntity victim) {
@@ -214,7 +217,7 @@ public final class DiceKillLootHandler {
         return victim instanceof OwnableEntity ownable && ownable.getOwnerUUID() != null;
     }
 
-    private static boolean isHostileMonster(LivingEntity victim) {
+    static boolean isHostileMonster(LivingEntity victim) {
         return victim instanceof Enemy || victim.getType().getCategory() == MobCategory.MONSTER;
     }
 

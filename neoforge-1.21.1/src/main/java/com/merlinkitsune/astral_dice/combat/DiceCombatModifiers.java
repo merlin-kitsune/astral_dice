@@ -394,7 +394,7 @@ public final class DiceCombatModifiers {
         return entity instanceof Player ? defense : Math.floor(defense + 1.0E-6D);
     }
 
-    /** 与研究和战利品共用原有判级标准，不能将判级后的成长防御反馈到精英门槛。 */
+    /** 强化怪按成长前的防御判定，避免把追加的防御再次算入门槛。 */
     public static int defenseForEliteCheck(LivingEntity entity) {
         return (int) Math.floor(Math.max(0.0, defensePower(entity, false)) + 1.0E-6D);
     }

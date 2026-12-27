@@ -11,9 +11,9 @@
 - Companion add-ons can provide native equipment alongside Curios. Both inventories share dice, sign, chip, school and research limits. Suspended equipment stays in its original slot. Requires StarEngine 2.0.0-pre.3.
 - Both Utility Knives now require at least 70% health for their attack and Healing bonuses. The status icon follows the same threshold.
 - Eligible main-hand weapons contribute fewer melee points with or without a die. Swords and axes (including paxels) lose 5 points and other weapons lose 3. Vanilla swords, axes and spears below diamond contribute no points. Eligible player melee hits retain at least 1 point before further mitigation.
-- Vanilla monsters gain 1–4 defense per individual, or 4–8 for elites and bosses. Every 10 days of elapsed world ticks (5 for elites and bosses), the bonus grows by 1, up to a total of 8 or 20 respectively.
+- Vanilla monsters gain 1–4 defense per individual, or 4–8 for enhanced mobs, elites and bosses. The bonus grows by 1 every 10 days of elapsed world ticks for regular monsters (up to 8) and every 5 days for the other three groups (up to 20).
 - Melee attacks and the HUD retain the player’s own base attack. Weapon penalties use the equipment combatant’s main hand at the start of each hit. The Healing bonuses from Utility Knives, both Flashlights and the Star Coin Hammer now join the same hit after critical and Full Power multipliers. Defense applies once. Eagle Eye Sight and other independent damage remain separate.
-- Twilight Forest’s Death Tomes and Skeleton Druids are no longer on the default elite list. They still qualify as elites with at least 30 maximum health or 10 defense before the bonus for world age and individual variation.
+- Hostile mobs outside the elite and boss lists become enhanced at 30 maximum health or 10 defense, before the individual and world-age bonus. They keep their usual drops, give no Mark research progress and have no Elite label in Jade. Twilight Forest’s Death Tomes and Skeleton Druids leave the default elite list.
 
 ## 2.0.0-pre.8
 
