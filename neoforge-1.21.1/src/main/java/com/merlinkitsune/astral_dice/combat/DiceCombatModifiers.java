@@ -94,6 +94,8 @@ public final class DiceCombatModifiers {
 
     // 额外加伤修饰器表(与攻击力修饰器**分离**:见 extraDamageOf 的口径说明)
     private static final List<ExtraDamageModifier> EXTRA_DAMAGE_MODIFIERS = new ArrayList<>();
+    // 与独立追加伤害分表，避免影响反击、攻击力快照或再次触发受击事件。
+    private static final List<ExtraDamageModifier> DEFENDED_CHIP_DAMAGE = new ArrayList<>();
 
     private static final List<AttackPowerModifier> BUILTIN_ATTACK_MODIFIERS = new ArrayList<>();
     private static final List<AttackPowerModifier> ATTACK_MODIFIERS = new ArrayList<>();
@@ -133,9 +135,17 @@ public final class DiceCombatModifiers {
      * (加到玩家基础伤害的才叫「攻击力」)。
      */
     public static int extraDamageOf(DiceCombatContext ctx) {
+        return sumDamage(ctx, EXTRA_DAMAGE_MODIFIERS);
+    }
+
+    static int defendedChipDamage(DiceCombatContext ctx) {
+        return sumDamage(ctx, DEFENDED_CHIP_DAMAGE);
+    }
+
+    private static int sumDamage(DiceCombatContext ctx, List<ExtraDamageModifier> modifiers) {
         if (ctx == null) return 0;
         int sum = 0;
-        for (ExtraDamageModifier modifier : EXTRA_DAMAGE_MODIFIERS) {
+        for (ExtraDamageModifier modifier : modifiers) {
             sum += Math.max(0, modifier.extraDamage(ctx));
         }
         return sum;
@@ -628,7 +638,7 @@ public final class DiceCombatModifiers {
         // (+2 和 +4)被错误的划分到了伤害加成。正确情况是**基础值为攻击力加成,治愈点提供伤害加成**」
         // ⇒ 拆成两条链,门槛共用 CutterChipItem.isActive(两条链必须同进同出):
         //   ① 基础值 +2 / +4 → **攻击力修饰器**(进战斗攻击力,也进 HUD 攻击力条);
-        //   ② 当前治愈层数   → **额外加伤修饰器**(独立 astral_dice:extra_damage 结算)。
+        //   ② 当前治愈层数   → 在骰战攻防差之前加入，不计入攻击力快照。
         // ⚠️ 已知并接受的代价:① 进攻击力后,教主立牌「降神」的**狐光攻击基数快照**会随之变化 ——
         //   TeruSignItem:231 用 `DiceCombatModifiers.attackPowerOf(caster)` 取快照,而本修饰器在该
         //   口径内生效。这是 2026-09-25「三项不进攻击力以免污染降神快照」的初衷被本次需求**覆盖**
@@ -641,7 +651,7 @@ public final class DiceCombatModifiers {
             if (hasCurio(ctx.attacker, ModItems.CUTTER_BLADE_CHIP.get())) ap += CutterBladeChipItem.BASE_ATTACK;
             return ap;
         });
-        registerExtraDamageModifier(ctx -> {
+        DEFENDED_CHIP_DAMAGE.add(ctx -> {
             if (ctx.attacker.level().isClientSide()) return 0;
             if (!CutterChipItem.isActive(ctx.attacker)) return 0;
             Player __pl = playerOrNull(ctx);
@@ -681,11 +691,11 @@ public final class DiceCombatModifiers {
 
         // === 额外加伤:鹰眼瞄具(对带标记目标 + 标记层数 ×2 点攻击伤害) ===
         // 原「本次战斗 ap += 标记层数×2」走的是**攻击力**通道(会被暴击 ×1.5
-        // 放大、并参与骰战「攻击点 − 防御点」的差值结算),现改为与手电筒-爆闪同款的**额外加伤**
+        // 放大、并参与骰战「攻击点 − 防御点」的差值结算),现改为**额外加伤**
         // 独立结算(`astral_dice:extra_damage` 单次伤害实例,命中落地后施加)。
         // 数值口径不变:层数取**命中前**的层数(由上方瞄具攻击修饰器在 MarkManager.apply 之前写入 ctx)。
         // ⚠️ 附带结果(如实登记):该加伤自此**不进反击伤害** —— injectCounterDamage 只汇总攻击修饰器,
-        //    不消费额外加伤(与手电筒-爆闪/强光/美工刀等既有额外加伤一致)。
+        //    不消费独立加伤或仅在主动骰战生效的筹码加伤。
         registerExtraDamageModifier(ctx -> {
             if (ctx.attacker.level().isClientSide()) return 0;
             if (ctx.eagleScopeMarkLevel <= 0) return 0;
@@ -703,7 +713,7 @@ public final class DiceCombatModifiers {
         });
 
         // === 额外加伤:手电筒-强光(每 4 层星光 +1 点) ===
-        registerExtraDamageModifier(ctx -> {
+        DEFENDED_CHIP_DAMAGE.add(ctx -> {
             if (!hasCurio(ctx.attacker, ModItems.FLASHLIGHT_CHIP.get())) return 0;
             return StarLightManager.get(ctx.attacker) / 4;
         });
@@ -712,7 +722,7 @@ public final class DiceCombatModifiers {
         // ⚠️ 装备判定走 FlashlightBurstChipItem#isEquipped(含 hasDiceEquipped 总闸门,与同族
         //    FlashlightChipItem 的 isEquipped 同款)。这是本件与上方「手电筒-强光」在本注册表里的
         //    唯一差异 —— 强光先例只判 hasCurio;本件的星光加伤同样要求玩家佩戴骰子。
-        registerExtraDamageModifier(ctx -> {
+        DEFENDED_CHIP_DAMAGE.add(ctx -> {
             if (ctx.attacker.level().isClientSide()) return 0;
             Player __pl = playerOrNull(ctx);
             if (__pl == null) return 0;
@@ -786,8 +796,8 @@ public final class DiceCombatModifiers {
         });
 
         // === 额外加伤:星币锤(进入骰神赐福消耗星币,按持有总数 30% 加伤,赐福结束清除) ===
-        // 由「攻击力修饰器」改为**额外加伤修饰器**(独立伤害类型)。
-        registerExtraDamageModifier(ctx -> {
+        // 在骰战攻防差之前加入，不计入攻击力快照。
+        DEFENDED_CHIP_DAMAGE.add(ctx -> {
             if (!hasCurio(ctx.attacker, ModItems.STAR_COIN_HAMMER.get())) return 0;
             Player __pl3 = playerOrNull(ctx);
             if (__pl3 == null) return 0;
@@ -1146,7 +1156,8 @@ public final class DiceCombatModifiers {
         double astral = statusAttackPower(attacker);
         if (instance == null) return new AttackAttribute(astral, 0.0, 0.0, weapon, 0.0);
         Set<ResourceLocation> effects = separateStatus ? positiveEffectAttackModifiers(attacker, instance) : Set.of();
-        double attributeBase = attacker instanceof Player
+        // 合规主手只削减武器贡献。空手、非合规物品和排除手持物的显示快照保留旧口径。
+        double attributeBase = attacker instanceof Player && weapon == MeleeCombatRules.WeaponPenalty.NONE
                 ? Math.max(0.0, instance.getBaseValue() - 1.0) : instance.getBaseValue();
         var base = new AttributeAdjustment();
         var full = effects.isEmpty() ? base : new AttributeAdjustment();

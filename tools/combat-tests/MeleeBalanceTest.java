@@ -37,6 +37,14 @@ public final class MeleeBalanceTest {
         table.added += 3;
         check(9, LOW_TIER.apply(table.value(1), unarmed));
         check(13, SWORD_OR_AXE.apply(table.value(1), unarmed));
+        // 合并攻防差。低攻高防时，旧的独立加伤会错误地保留下限之外的全部增伤。
+        for (int chipBonus : new int[]{0, 1, 6, 15, 22, 30, 60, 120}) {
+            for (int defense = 0; defense <= 32; defense++) {
+                check(Math.max(1, 8 + chipBonus - defense), MeleeCombatRules.diceBattleDamage(8, defense, chipBonus));
+                check(Math.max(1, 21 + chipBonus - defense), MeleeCombatRules.diceBattleDamage(
+                        MeleeCombatRules.attackWithCards(8, 6, true), defense, chipBonus));
+            }
+        }
         for (boolean elite : new boolean[]{false, true}) {
             long interval = (elite ? 5L : 10L) * 24_000L;
             int cap = elite ? 20 : 8;

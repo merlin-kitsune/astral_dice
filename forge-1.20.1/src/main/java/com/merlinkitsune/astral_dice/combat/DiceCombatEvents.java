@@ -747,7 +747,8 @@ public class DiceCombatEvents {
         hit.commitRollEffects();
         double defensePower = diceDefensePower(ctx, statContext, defenseRoll, defenderDie.copy(),
                 combatEnhancement(defenderDie));
-        double finalDmg = MeleeCombatRules.diceBattleDamage(attackPower, defensePower);
+        double finalDmg = MeleeCombatRules.diceBattleDamage(attackPower, defensePower,
+                DiceCombatModifiers.defendedChipDamage(ctx));
 
         // === 受击方「抗性提升 + 保护附魔」乘算因子 ===
         // 原版这两条通道在 LivingDamageEvent **之前**已算完,而骰战在此处覆盖式写入自算终值 ⇒
@@ -1247,7 +1248,7 @@ public class DiceCombatEvents {
             defense = finishDefenseStat(statContext, defense);
         }
         float finalDmg = (float) (opposed
-                ? MeleeCombatRules.diceBattleDamage(mobAttack, defense)
+                ? MeleeCombatRules.diceBattleDamage(mobAttack, defense, DiceCombatModifiers.defendedChipDamage(attackContext))
                 : MeleeCombatRules.damage(mobAttack, defense));
         finalDmg *= com.merlinkitsune.starengine.combat.VanillaMitigation.magicAbsorbFactor(
                 resistanceAmplifierOf(target), protectionPointsOf(target, source));
@@ -2026,7 +2027,7 @@ public class DiceCombatEvents {
         //   牌惩罚在 PvP 里也会被误算成「被人打了」。
         if (source.is(com.merlinkitsune.astral_dice.damage.ModDamageTypes.UNREDUCIBLE_DAMAGE)
                 || source.is(com.merlinkitsune.astral_dice.damage.ModDamageTypes.CARD_COST)
-                // 额外加伤(星光/星币/治愈点)是**同一次攻击的第二段**伤害
+                // 独立加伤(鹰眼瞄具或外部修饰)是**同一次攻击的第二段**伤害
                 //   (嵌套 hurt,entity=攻击者、directEntity=null)。不排除会让受击被动一次攻击触发两次
                 //   (立牌 onHurt / 缓冲盾牌回血 / 吸血鬼汲血)。
                 || source.is(com.merlinkitsune.astral_dice.damage.ModDamageTypes.EXTRA_DAMAGE)) {

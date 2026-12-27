@@ -61,6 +61,11 @@ final class MeleeCombatRules {
         return fullPower ? Math.ceil(total * 1.5) : total;
     }
 
+    /** 筹码增伤在暴击和全力攻击之后加入，同一次命中只结算一次攻防差。 */
+    static double diceBattleDamage(double attack, double defense, int chipBonus) {
+        return diceBattleDamage(attack + chipBonus, defense);
+    }
+
     /** 骰战与反击的减伤前伤害。 */
     static double diceBattleDamage(double attack, double defense) {
         return Math.max(1.0, attack - defense);

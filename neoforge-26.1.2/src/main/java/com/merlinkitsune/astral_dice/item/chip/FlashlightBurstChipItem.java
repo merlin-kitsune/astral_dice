@@ -19,8 +19,7 @@ import java.util.List;
  *       **玩家级**附件 {@code flashlight_burst_targets}(逗号分隔 UUID 串,写法照同族的
  *       {@code ModAttachments#FLASHLIGHT_GRANTED_TARGETS} / {@code SHERRY_REASONING_TARGETS} 的字符串集口径);</li>
  *   <li><b>被动</b>:每拥有 {@value #STARLIGHT_PER_DAMAGE} 层星光,攻击伤害 +1
- *       (走额外加伤通道 {@code astral_dice:extra_damage},照「手电筒-强光」先例
- *       的 {@code StarLightManager.get(attacker) / 4} 改为 {@code / 2})。</li>
+ *       (骰战结算时与其他点数一起扣除防御，不计入攻击力快照)。</li>
  * </ul>
  *
  * <p>⚠️ 去重键是 (**攻击者, 目标**):同一目标被 A 打过之后,B 再打**照常**获得星光 ——

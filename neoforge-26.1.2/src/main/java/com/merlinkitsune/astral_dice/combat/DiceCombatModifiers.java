@@ -95,6 +95,8 @@ public final class DiceCombatModifiers {
 
     // 额外加伤修饰器表(与攻击力修饰器**分离**:见 extraDamageOf 的口径说明)
     private static final List<ExtraDamageModifier> EXTRA_DAMAGE_MODIFIERS = new ArrayList<>();
+    // 与独立追加伤害分表，避免影响反击、攻击力快照或再次触发受击事件。
+    private static final List<ExtraDamageModifier> DEFENDED_CHIP_DAMAGE = new ArrayList<>();
 
     private static final List<AttackPowerModifier> BUILTIN_ATTACK_MODIFIERS = new ArrayList<>();
     private static final List<AttackPowerModifier> ATTACK_MODIFIERS = new ArrayList<>();
@@ -134,9 +136,17 @@ public final class DiceCombatModifiers {
      * (加到玩家基础伤害的才叫「攻击力」)。
      */
     public static int extraDamageOf(DiceCombatContext ctx) {
+        return sumDamage(ctx, EXTRA_DAMAGE_MODIFIERS);
+    }
+
+    static int defendedChipDamage(DiceCombatContext ctx) {
+        return sumDamage(ctx, DEFENDED_CHIP_DAMAGE);
+    }
+
+    private static int sumDamage(DiceCombatContext ctx, List<ExtraDamageModifier> modifiers) {
         if (ctx == null) return 0;
         int sum = 0;
-        for (ExtraDamageModifier modifier : EXTRA_DAMAGE_MODIFIERS) {
+        for (ExtraDamageModifier modifier : modifiers) {
             sum += Math.max(0, modifier.extraDamage(ctx));
         }
         return sum;
@@ -624,7 +634,7 @@ public final class DiceCombatModifiers {
         // (+2 和 +4)被错误的划分到了伤害加成。正确情况是**基础值为攻击力加成,治愈点提供伤害加成**」
         // ⇒ 拆成两条链,门槛共用 CutterChipItem.isActive(两条链必须同进同出):
         //   ① 基础值 +2 / +4 → **攻击力修饰器**(进战斗攻击力,也进 HUD 攻击力条);
-        //   ② 当前治愈层数   → **额外加伤修饰器**(独立 astral_dice:extra_damage 结算)。
+        //   ② 当前治愈层数   → 在骰战攻防差之前加入，不计入攻击力快照。
         // ⚠️ 已知并接受的代价:① 进攻击力后,教主立牌「降神」的**狐光攻击基数快照**会随之变化 ——
         //   TeruSignItem 施法瞬间快照处(`DiceCombatModifiers.attackPowerOf(caster)`),而本修饰器在该
         //   口径内生效。这是 2026-09-25「三项不进攻击力以免污染降神快照」的初衷被本次需求**覆盖**
@@ -637,7 +647,7 @@ public final class DiceCombatModifiers {
             if (hasCurio(ctx.attacker, ModItems.CUTTER_BLADE_CHIP.get())) ap += CutterBladeChipItem.BASE_ATTACK;
             return ap;
         });
-        registerExtraDamageModifier(ctx -> {
+        DEFENDED_CHIP_DAMAGE.add(ctx -> {
             Player __g6p = playerOrNull(ctx);
             if (ctx.attacker.level().isClientSide()) return 0;
             if (!CutterChipItem.isActive(ctx.attacker)) return 0;
@@ -687,12 +697,12 @@ public final class DiceCombatModifiers {
         });
 
         // === 额外加伤:手电筒-强光(每 4 层星光 +1 点) ===
-        registerExtraDamageModifier(ctx -> {
+        DEFENDED_CHIP_DAMAGE.add(ctx -> {
             if (!hasCurio(ctx.attacker, ModItems.FLASHLIGHT_CHIP.get())) return 0;
             return StarLightManager.get(ctx.attacker) / 4;
         });
 
-        registerExtraDamageModifier(ctx -> {
+        DEFENDED_CHIP_DAMAGE.add(ctx -> {
             if (ctx.attacker.level().isClientSide()) return 0;
             return FlashlightBurstChipItem.extraDamage(ctx.attacker);
         });
@@ -762,8 +772,8 @@ public final class DiceCombatModifiers {
         });
 
         // === 额外加伤:星币锤(进入骰神赐福消耗星币,按持有总数 30% 加伤,赐福结束清除) ===
-        // 由「攻击力修饰器」改为**额外加伤修饰器**(独立伤害类型)。
-        registerExtraDamageModifier(ctx -> {
+        // 在骰战攻防差之前加入，不计入攻击力快照。
+        DEFENDED_CHIP_DAMAGE.add(ctx -> {
             Player __g6p = playerOrNull(ctx);
             if (!hasCurio(ctx.attacker, ModItems.STAR_COIN_HAMMER.get())) return 0;
             return __g6p == null ? 0 : ModAttachments.getStarCoinHammerBonus(__g6p);
@@ -1126,7 +1136,8 @@ public final class DiceCombatModifiers {
         double astral = statusAttackPower(attacker);
         if (instance == null) return new AttackAttribute(astral, 0.0, 0.0, weapon, 0.0);
         Set<Identifier> effects = separateStatus ? positiveEffectAttackModifiers(attacker, instance) : Set.of();
-        double attributeBase = attacker instanceof Player
+        // 合规主手只削减武器贡献。空手、非合规物品和排除手持物的显示快照保留旧口径。
+        double attributeBase = attacker instanceof Player && weapon == MeleeCombatRules.WeaponPenalty.NONE
                 ? Math.max(0.0, instance.getBaseValue() - 1.0) : instance.getBaseValue();
         var base = new AttributeAdjustment();
         var full = effects.isEmpty() ? base : new AttributeAdjustment();

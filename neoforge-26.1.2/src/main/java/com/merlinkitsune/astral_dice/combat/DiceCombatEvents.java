@@ -533,7 +533,8 @@ public class DiceCombatEvents {
         hit.commitRollEffects();
         double defensePower = diceDefensePower(ctx, statContext, defenseRoll, defenderDie.copy(),
                 combatEnhancement(defenderDie));
-        double finalDmg = MeleeCombatRules.diceBattleDamage(attackPower, defensePower);
+        double finalDmg = MeleeCombatRules.diceBattleDamage(attackPower, defensePower,
+                DiceCombatModifiers.defendedChipDamage(ctx));
 
         // === 受击方「抗性提升 + 保护附魔」乘算因子 ===
         // 原版这两条通道在 LivingDamageEvent.Pre **之前**已算完,而骰战在此处覆盖式写入自算终值 ⇒
@@ -1051,7 +1052,7 @@ public class DiceCombatEvents {
             defense = finishDefenseStat(statContext, defense);
         }
         float finalDmg = (float) (opposed
-                ? MeleeCombatRules.diceBattleDamage(mobAttack, defense)
+                ? MeleeCombatRules.diceBattleDamage(mobAttack, defense, DiceCombatModifiers.defendedChipDamage(attackContext))
                 : MeleeCombatRules.damage(mobAttack, defense));
         // preArmorDamage 也供 attrless 代理使用，抗性与保护附魔在这里计入一次。
         finalDmg *= com.merlinkitsune.starengine.combat.VanillaMitigation.magicAbsorbFactor(
