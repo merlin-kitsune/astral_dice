@@ -4301,7 +4301,7 @@
         {
           "section": "Healing",
           "title": "Utility Knife - Basic",
-          "l": "Epic · Healing School\n\nWhen at 60% HP or higher, ATK +2, and attacks deal extra damage equal to your current Healing stacks.\nBoth Utility Knives share one icon. Its level shows how many are active.",
+          "l": "Epic · Healing School\n\nWhen at 70% HP or higher, ATK +2, and attacks deal extra damage equal to your current Healing stacks.\nBoth Utility Knives share one icon. Its level shows how many are active.",
           "r": "Complete Lulu's \"Mystery Flash Drive - Bouncy\" commission first, then buy it at the Chip Shop.\n\nWith 20 max HP, having 12 HP left still meets the threshold. If you have 6 stacks of Healing then, the bonus damage is +6.",
           "ref": "Healing",
           "kw": "Healing School, Epic",
@@ -4361,8 +4361,8 @@
         {
           "section": "Healing",
           "title": "Utility Knife - Sharp",
-          "l": "Legendary · Healing School\n\nWhen at 60% HP or higher, ATK +4, and attacks deal extra damage equal to your current Healing stacks.\nBoth Utility Knives share one icon. Its level shows how many are active.",
-          "r": "Complete Lulu's \"Mystery Flash Drive - Bouncy\" commission first, then buy it at the Chip Shop.\n\nBeing at exactly 60% max HP still qualifies. Check current HP first, then your Healing stacks.",
+          "l": "Legendary · Healing School\n\nWhen at 70% HP or higher, ATK +4, and attacks deal extra damage equal to your current Healing stacks.\nBoth Utility Knives share one icon. Its level shows how many are active.",
+          "r": "Complete Lulu's \"Mystery Flash Drive - Bouncy\" commission first, then buy it at the Chip Shop.\n\nBeing at exactly 70% max HP still qualifies. Check current HP first, then your Healing stacks.",
           "ref": "Utility Knife - Basic",
           "kw": "Healing School, Legendary",
           "gate": "治愈许可",

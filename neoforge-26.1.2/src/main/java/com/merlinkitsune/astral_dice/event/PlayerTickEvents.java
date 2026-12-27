@@ -15,6 +15,7 @@ import com.merlinkitsune.astral_dice.component.ModDataComponents;
 import com.merlinkitsune.astral_dice.component.WeaponEnhancement;
 import com.merlinkitsune.astral_dice.network.DamageNumberPayload;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
+import com.merlinkitsune.astral_dice.item.chip.CutterChipItem;
 import com.merlinkitsune.astral_dice.item.chip.RecurrenceChipItem;
 import com.merlinkitsune.astral_dice.item.ChargeManager;
 import com.merlinkitsune.astral_dice.item.chip.AdrenalineChipItem;
@@ -247,8 +248,8 @@ public class PlayerTickEvents {
 
     }
 
-    // 美工刀-初级/锋利状态效果:佩戴对应筹码且生命值 ≥60% 或处于"汲取"状态时显示效果图标,否则移除
-    // 美工刀-初级/锋利状态效果:佩戴对应筹码且生命值 ≥60%(或处于「汲取」)时**常驻显示**。
+    // 美工刀-初级/锋利状态效果:佩戴对应筹码且生命值 ≥70%时显示效果图标,否则移除
+    // 美工刀-初级/锋利状态效果:佩戴对应筹码且生命值 ≥70%时**常驻显示**。
     // 显示与骰神赐福**完全解绑**、时长改为无限 —— 只要自身触发条件成立就一直显示。
     // (其额外加伤仍只在骰战结算内生效:DiceCombatEvents 的赐福门控决定是否真的加伤。)
     private static void updateCutterEffect(Player player) {
@@ -263,15 +264,15 @@ public class PlayerTickEvents {
             hasCutter = onDice && curios.get().findFirstCurio(s -> s.is(ModItems.CUTTER_CHIP.get())).isPresent();
             hasBlade = onDice && curios.get().findFirstCurio(s -> s.is(ModItems.CUTTER_BLADE_CHIP.get())).isPresent();
         }
-        boolean fullHp = player.getHealth() >= player.getMaxHealth() * 0.6f;
+        boolean cutterActive = CutterChipItem.isActive(player);
         boolean blessed = player.hasEffect(ModEffects.DICE_BLESSING);
         // 效果存在且剩余时长充足时不重复施加,避免每 tick 触发效果更新/同步包
         // 美工刀的**显示**与骰神赐福完全解绑,计时器改为无限 ——
-        // 只要自身触发条件(生命值 ≥60% 或处于「汲取」)成立就常驻显示;
+        // 只要自身触发条件(生命值 ≥70%)成立就常驻显示;
         // 其额外加伤仍只在骰战结算内生效(DiceCombatEvents 的赐福门控内)。
         int knifeCount = (hasCutter ? 1 : 0) + (hasBlade ? 1 : 0);
         refreshIndicatorInfinite(player, ModEffects.CUTTER_READY, false, 0);
-        refreshIndicatorInfinite(player, ModEffects.CUTTER_BLADE_READY, knifeCount > 0 && fullHp, Math.max(0, knifeCount - 1));
+        refreshIndicatorInfinite(player, ModEffects.CUTTER_BLADE_READY, knifeCount > 0 && cutterActive, Math.max(0, knifeCount - 1));
         // 手电筒-强光:佩戴筹码、处于骰神赐福状态且**确有加伤**(星光/4 ≥ 1)时显示效果图标
         // 伤害增加型筹码的「生效中」指示器**一律无限时长**
         // (可生效即常驻显示),手电筒随之从 5 秒倒计时改为无限。

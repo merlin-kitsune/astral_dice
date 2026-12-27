@@ -618,8 +618,8 @@ Forge 1.20.1、NeoForge 1.21.1 和 NeoForge 26.1.2 同属开发与交付范围�
 - 登录时由 `resumeOnLogin` 校准计时器，保留已发放的装备记录。
 
 ### 美工刀筹码
-- **额外加伤**:生命值 ≥60%(或处于「汲取」)时,初级 +治愈点数、锋利 +治愈点数(两枚各计一份),注册在 `DiceCombatModifiers` 的额外加伤表;**仍只在骰战结算内生效**(`DiceCombatEvents` 的赐福门控之内)—— 2026-09-30 用户裁决:加伤不脱离骰战。
-- **图标显示与骰神赐福完全解绑**(2026-09-30 用户裁决):`event/PlayerTickEvents#updateCutterEffect` 只判「佩戴对应筹码 + 生命值 ≥60%(或汲取)」,用 `refreshIndicatorInfinite` 施加**无限时长**效果 ⇒ 只要自身条件成立就常驻显示。
+- **额外加伤**:生命值 ≥70%时,初级 +治愈点数、锋利 +治愈点数(两枚各计一份),注册在 `DiceCombatModifiers` 的额外加伤表;**仍只在骰战结算内生效**(`DiceCombatEvents` 的赐福门控之内)—— 2026-09-30 用户裁决:加伤不脱离骰战。
+- **图标显示与骰神赐福完全解绑**(2026-09-30 用户裁决):`event/PlayerTickEvents#updateCutterEffect` 只判「佩戴对应筹码 + 生命值 ≥70%」,用 `refreshIndicatorInfinite` 施加**无限时长**效果 ⇒ 只要自身条件成立就常驻显示。
   ⚠️ **原版「无限时长」(`INFINITE_DURATION`)在本项目只允许用于「自身条件型」指示器** —— 当前唯一归属就是美工刀这两枚;凡需要绑定倒计时的指示器一律走各自计时器刷新(如治愈),**不得**走 `refreshIndicatorInfinite`。
 
 ### 关键实现
