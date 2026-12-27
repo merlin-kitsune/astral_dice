@@ -39,17 +39,20 @@ STUBS = {
     'item.CurioSlotUtil': '''class CurioSlotUtil {
         public static final java.util.Map<String, CurioSlotUtil> handlers = new java.util.HashMap<>();
         public ItemStack stack = ItemStack.EMPTY;
+        public boolean enabled = true;
         public static java.util.Optional<CurioSlotUtil> equipmentHandler(LivingEntity h, String id){
             return java.util.Optional.ofNullable(handlers.get(id));
         }
         public CurioSlotUtil getStacks(){return this;}
         public int getSlots(){return 1;}
         public ItemStack getStackInSlot(int i){return stack;}
-        static boolean equipmentActive(CurioSlotUtil h,int index){return true;}
+        static boolean equipmentActive(CurioSlotUtil h,int index){return h.enabled;}
     }''',
     'item.chip.BaseChipItem': '''class BaseChipItem extends Item {
         public static int balance, writes;
+        public static final java.util.Set<Item> modifiers = new java.util.HashSet<>();
         public static void setChipAttributes(SlotContext ctx,ItemStack s,boolean on){
+            if (on) modifiers.add(s.item); else modifiers.remove(s.item);
             if(ctx.identifier().contains("/")) {writes++; balance += on?1:-1;}
         }
         public void removedFromSource(LivingEntity h,ItemStack s){}

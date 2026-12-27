@@ -300,6 +300,10 @@ public final class CompanionEquipment implements EquipmentAccess {
         DiceCurioItem.refreshChipSlotCountForEntity(holder);
         for (Entry e : current.entries()) {
             if (e.kind() != Kind.CHIP) continue;
+            // Built-in chips derive modifier IDs from the item. An inactive Curios duplicate
+            // must never clear the same modifier owned by a live stack in a different slot.
+            if (!e.active() && chipsEnabled && current.entries().stream()
+                    .anyMatch(other -> other.active() && other.stack().is(e.stack().getItem()))) continue;
             if (e.slot().external() && (!e.active() || !chipsEnabled || old != null && old.chipsEnabled()
                     && applied(old.live(), e.slot(), e.stack()))) continue;
             BaseChipItem.setChipAttributes(location(holder, e.slot()), e.stack(),

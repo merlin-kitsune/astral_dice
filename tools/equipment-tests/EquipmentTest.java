@@ -113,6 +113,17 @@ public class EquipmentTest {
         assert check(edit(0, new ItemStack(low))) == Reason.CAPACITY; // locked chip, zero slots
         bag[1] = EMPTY;
         assert check(edit(0, new ItemStack(low))) == Reason.OK;
+        bag[0] = die;
+        bag[1] = a;
+        ChipResearch.locked = null;
+        slot.enabled = false;
+        slot.stack = a.copy();
+        api.changed(maid);
+        assert BaseChipItem.modifiers.contains(a.item);
+        bag[2] = b;
+        api.changed(maid);
+        assert BaseChipItem.modifiers.contains(a.item);
+        assert BaseChipItem.modifiers.contains(b.item);
         unregister.run();
         unregister.run();
         assert !api.hasExternalSource(maid);
