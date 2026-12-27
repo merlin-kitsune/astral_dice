@@ -12,7 +12,7 @@
 
 ## 开发环境
 
-2.0.0-pre.2 使用配套的 StarEngine 2.0.0-pre.2。附属开发者可查看[随从与派对社区终端 API](docs/features/companion-and-research-api.md)及可独立编译的 Java 示例。
+2.0.0-pre.9 使用 StarEngine 2.0.0-pre.3，支持附属接入随从原生装备栏。附属开发者可查看[随从与派对社区终端 API](docs/features/companion-and-research-api.md)及可独立编译的 Java 示例。
 
 先构建并核验 StarEngine，再由 Astral Dice 检出固定的库提交，校验三线版本并发布到本机 Maven 后构建主模组。仅正式版主线推送可自动打标签。pre 和 rc 默认仅本地提交，不推送、不投放整合包、不发布 GitHub Release、不上传 CurseForge。得到明确指令后，选取与版本一致的标签手动运行工作流。release_apply 与 cf_apply 分别控制 GitHub Release 与 CurseForge，均默认关闭。cf_only 只选择平台。
 

@@ -1,8 +1,8 @@
 # 随从与派对社区终端 API
 
-适用于 Astral Dice 和 StarEngine 2.0.0-pre.2。Forge 1.20.1、NeoForge 1.21.1 和 NeoForge 26.1.2 使用同一组 Java 接口。TLMDice 只接前两线。
+随从与研究接口自双方 2.0.0-pre.2 起提供。外部装备接口要求 Astral Dice 2.0.0-pre.9 和 StarEngine 2.0.0-pre.3。Forge 1.20.1、NeoForge 1.21.1 和 NeoForge 26.1.2 使用同一组 Java 接口。TLMDice 只接前两线。
 
-附属编译时引用本平台的 StarEngine。运行时两模组都要有。新附属在依赖声明中要求两者至少为 pre.2，在公共初始化中检查 `AstralDiceApi.supportsCompanionsAndResearch()`。旧本体配新库会返回 false。旧库本身没有这个方法。涉及玩家、实体和世界的调用都放在服务端主线程，网络包必须以真实发送者校验操作权限。
+附属编译时引用本平台的 StarEngine。运行时两模组都要有。只使用原有随从与研究接口的附属在依赖声明中要求两者至少为 pre.2，在公共初始化中检查 `AstralDiceApi.supportsCompanionsAndResearch()`。旧本体配新库会返回 false。旧库本身没有这个方法。涉及玩家、实体和世界的调用都放在服务端主线程，网络包必须以真实发送者校验操作权限。
 
 | 需求 | 公开入口 | 示例 |
 | --- | --- | --- |
@@ -13,6 +13,16 @@
 | 新研究、任务、奖励、附属许可 | `registerResearchProject` 和 `research().projects()` | 同上 |
 
 两个示例只用于编译验收，不向实际游戏登记示例内容。`bash gradlew --offline -I tools/chip-research-tests/check.gradle checkChipResearch` 会在三线各自的测试进程里执行 `ResearchFacadeTest`，安装真实服务并验证附属项目注册、拒绝重复与注册冻结。不要在附属里自行安装或冻结宿主。门面在 `com.merlinkitsune.starengine.api.astral`，队伍入口在 `com.merlinkitsune.starengine.api.party`。
+
+## 接入随从的物理装备栏
+
+1. 加载器先声明最低依赖。在公共初始化中确认 `AstralDiceApi.supportsEquipmentSources()`，用 `AstralDiceApi.equipment()` 获取 `EquipmentAccess`。可用 `equipmentItems()` 逐个绑定已注册的装备，不覆盖其他附属的绑定。
+2. 用 `registerSource("modid:inventory", source)` 注册一次，保存返回的注销句柄。`supports` 只做实体类型等直接判断。`size`、`stack`、`enabled` 只读自身物理槽位。避免回调聚合查询或类玩家能力查询。玩家始终走既有逻辑。
+3. `loadout(holder)` 按 Curios、附属 ID、实际槽号合并。`entries()` 包括暂停项和原因。`sign()` 可在未戴骰时显示已佩戴立牌，技能要经 `activeSign()` 和 `entityActions()`。`dice()` 和 `chips()` 返回有效物品。原栈只供当次校验与传参。不要在附属缓存、复制回写或重复驱动物品被动。
+4. 原生容器在服务端写入前调用 `previewChange`。`Edit` 使用真实地址、当前原栈和拟放入物，空位或取出用 `ItemStack.EMPTY`。交换或移动传入全部受影响格。`commitChange` 重新读取并核对物品引用及许可。回调必须同步完成整次写入，自行处理物品守恒、回滚和同步。失败或抛错前须完成回滚。接口不会代改背包，嵌套提交会被拒绝。
+5. 使用容器自带的写入流程时，成功后再调用 `changed(holder)`。`observe` 只读观察合并结果，旧态含清理用的副本，新态借用当前栈。服务端每刻核对撤权、离线和重载。在同一原栈内修改计数或组件不保证独立通知。未戴骰时立牌与筹码保留，暂停效果。受限筹码仍占实物位置，停效期间不占流派名额。
+
+已有装备在超限后留在原位。先取下超额装备，再尝试降阶或更换。只接入物品校验的容器无法从一次单格检查推断整次跨栏交换。集成者应提供原子交换入口或分步取下再放入。离线检查在归集生产包后执行 `python -B tools/verify_equipment.py`，另需实体验证界面同步、物品数量和实际属性。
 
 ## 终端内置研究
 
