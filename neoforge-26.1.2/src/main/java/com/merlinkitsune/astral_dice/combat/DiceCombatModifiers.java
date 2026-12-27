@@ -576,6 +576,8 @@ public final class DiceCombatModifiers {
     }
 
     private static boolean hasCurio(net.minecraft.world.entity.LivingEntity player, net.minecraft.world.item.Item item) {
+        if (item instanceof com.merlinkitsune.astral_dice.item.sign.BaseSignItem && CompanionEquipment.merged(player))
+            return SignEquipCheck.isEquipped(player, item);
         if (CompanionEquipment.merged(player)) return CompanionEquipment.INSTANCE.loadout(player).entries().stream()
                 .anyMatch(e -> e.active() && e.stack().is(item) && CompanionChips.usable(player, e.stack()));
         if (player == null) return false;

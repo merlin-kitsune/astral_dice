@@ -72,12 +72,11 @@ public final class CurioSlotUtil {
      */
     /** 当前装备在**全部饰品槽**里的物品（副本，按槽位顺序；2026-10-21 死亡不掉落用）。 */
     public static java.util.List<ItemStack> allEquipped(LivingEntity entity) {
-        if (CompanionEquipment.merged(entity)) {
-            java.util.List<ItemStack> active = new java.util.ArrayList<>();
-            for (var e : CompanionEquipment.INSTANCE.loadout(entity).entries()) if (e.active()) active.add(e.stack());
-            return active;
-        }
         java.util.List<ItemStack> out = new java.util.ArrayList<>();
+        if (CompanionEquipment.merged(entity)) {
+            for (var e : CompanionEquipment.INSTANCE.loadout(entity).entries())
+                if (e.slot().external()) out.add(e.stack().copy());
+        }
         var curios = CuriosCompat.getCuriosInventory(entity);
         if (curios.isEmpty()) return out;
         var curiosMap = curios.get().getCurios();
@@ -92,7 +91,7 @@ public final class CurioSlotUtil {
     }
 
     public static boolean hasAnyCurioMatching(LivingEntity entity, java.util.function.Predicate<ItemStack> predicate) {
-        if (CompanionEquipment.merged(entity)) return allEquipped(entity).stream().anyMatch(predicate);
+        if (CompanionEquipment.merged(entity)) return CompanionEquipment.activeStacks(entity).stream().anyMatch(predicate);
         var curios = CuriosCompat.getCuriosInventory(entity);
         if (curios.isEmpty()) return false;
         var curiosMap = curios.get().getCurios();
@@ -115,7 +114,7 @@ public final class CurioSlotUtil {
      * 只返回 boolean），同时继续遵守「Curios 入口一律收敛到本类」的纪律。
      */
     public static ItemStack findFirstCurioMatching(LivingEntity entity, java.util.function.Predicate<ItemStack> predicate) {
-        if (CompanionEquipment.merged(entity)) return allEquipped(entity).stream()
+        if (CompanionEquipment.merged(entity)) return CompanionEquipment.activeStacks(entity).stream()
                 .filter(predicate).findFirst().map(ItemStack::copy).orElse(ItemStack.EMPTY);
         var curios = CuriosCompat.getCuriosInventory(entity);
         if (curios.isEmpty()) return ItemStack.EMPTY;
@@ -142,7 +141,7 @@ public final class CurioSlotUtil {
                                                    java.util.function.Predicate<ItemStack> predicate,
                                                    java.util.function.Consumer<ItemStack> mutator) {
         if (CompanionEquipment.merged(entity)) {
-            for (ItemStack live : allEquipped(entity)) {
+            for (ItemStack live : CompanionEquipment.activeStacks(entity)) {
                 if (!predicate.test(live)) continue;
                 mutator.accept(live);
                 return true;

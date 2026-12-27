@@ -68,6 +68,11 @@ public final class CompanionEquipment implements EquipmentAccess {
         return List.copyOf(items);
     }
 
+    /** Live, effective equipment only. Inventory snapshots must use copies instead. */
+    static List<ItemStack> activeStacks(LivingEntity holder) {
+        return INSTANCE.loadout(holder).entries().stream().filter(Entry::active).map(Entry::stack).toList();
+    }
+
     private record Cell(ItemStack stack, boolean enabled) {}
     private Map<Slot, Cell> read(LivingEntity holder, boolean includeEmpty) {
         Map<Slot, Cell> slots = new LinkedHashMap<>();
@@ -257,6 +262,11 @@ public final class CompanionEquipment implements EquipmentAccess {
         }
     }
 
+    private static boolean applied(Loadout view, Slot slot, ItemStack stack) {
+        return view.entries().stream().anyMatch(e -> e.kind() == Kind.CHIP && e.active()
+                && e.slot().equals(slot) && e.stack() == stack);
+    }
+
     private void reconcile(LivingEntity holder, boolean registered) {
         State old = known.get(holder);
         if (!registered && old == null) return;
@@ -271,10 +281,14 @@ public final class CompanionEquipment implements EquipmentAccess {
             Entry e = before.entries().get(i);
             if (!e.slot().external()) continue; // Curios owns its actual removal events.
             ItemStack previous = old.live().entries().get(i).stack();
-            if (e.kind() == Kind.CHIP && e.active() && old.chipsEnabled()) {
+            if (e.kind() == Kind.CHIP) {
                 BaseChipItem chip = (BaseChipItem) e.stack().getItem();
-                BaseChipItem.setChipAttributes(location(holder, e.slot()), e.stack(), false);
-                if (!chipsEnabled || current.chips().stream().noneMatch(s -> s.is(chip)))
+                // An unrelated edit must not briefly remove a health modifier or reset counters.
+                if (e.active() && old.chipsEnabled() && !(chipsEnabled && applied(current, e.slot(), previous))) {
+                    BaseChipItem.setChipAttributes(location(holder, e.slot()), e.stack(), false);
+                    if (chip instanceof AdrenalineChipItem) AdrenalineChipItem.reconcileArmor(holder);
+                }
+                if (current.entries().stream().noneMatch(now -> now.stack().is(chip)))
                     chip.removedFromSource(holder, e.stack());
             } else if (e.kind() == Kind.SIGN && e.stack() == before.sign() && current.sign() != previous) {
                 ((BaseSignItem) e.stack().getItem()).removedFromSource(holder, previous,
@@ -285,7 +299,9 @@ public final class CompanionEquipment implements EquipmentAccess {
             SignDiceState.suspendEntitySkills(holder);
         DiceCurioItem.refreshChipSlotCountForEntity(holder);
         for (Entry e : current.entries()) {
-            if (e.kind() != Kind.CHIP || e.slot().external() && (!e.active() || !chipsEnabled)) continue;
+            if (e.kind() != Kind.CHIP) continue;
+            if (e.slot().external() && (!e.active() || !chipsEnabled || old != null && old.chipsEnabled()
+                    && applied(old.live(), e.slot(), e.stack()))) continue;
             BaseChipItem.setChipAttributes(location(holder, e.slot()), e.stack(),
                     e.active() && chipsEnabled);
         }

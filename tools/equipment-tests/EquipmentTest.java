@@ -74,6 +74,7 @@ public class EquipmentTest {
         var stop = api.observe(changes::add);
         CompanionEquipment.tick(maid);
         assert BaseSignItem.ticks == 1 && BaseChipItem.balance == 2;
+        assert BaseChipItem.writes == 2;
         assert api.commitChange(maid, List.of(edit(10, EMPTY)), () -> false) == Reason.REJECTED;
         assert api.commitChange(maid, List.of(edit(10, EMPTY), edit(20, generic)), () -> {
             bag[10] = EMPTY;
@@ -82,6 +83,7 @@ public class EquipmentTest {
             return true;
         }) == Reason.OK;
         assert changes.size() == 2 && BaseChipItem.balance == 2;
+        assert BaseChipItem.writes == 4; // only the moved chip changed, the other modifier never dropped
         CompanionChips.allowed = false;
         api.changed(maid);
         assert BaseChipItem.balance == 0;

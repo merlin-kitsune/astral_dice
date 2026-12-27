@@ -48,9 +48,9 @@ STUBS = {
         static boolean equipmentActive(CurioSlotUtil h,int index){return true;}
     }''',
     'item.chip.BaseChipItem': '''class BaseChipItem extends Item {
-        public static int balance;
+        public static int balance, writes;
         public static void setChipAttributes(SlotContext ctx,ItemStack s,boolean on){
-            if(ctx.identifier().contains("/")) balance += on?1:-1;
+            if(ctx.identifier().contains("/")) {writes++; balance += on?1:-1;}
         }
         public void removedFromSource(LivingEntity h,ItemStack s){}
     }''',
