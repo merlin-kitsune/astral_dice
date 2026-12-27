@@ -103,6 +103,14 @@ public class EquipmentTest {
         assert BaseSignItem.ticks == 1;
         stop.run();
         assert check(edit(0, die)) == Reason.OK; // offline owner, locked chip remains suspended
+        var low = new DiceCurioItem();
+        low.slots = 0;
+        assert check(edit(0, new ItemStack(low))) == Reason.CAPACITY; // two chips, only Mimi bonus
+        bag[29] = EMPTY;
+        slot.stack = EMPTY;
+        assert check(edit(0, new ItemStack(low))) == Reason.CAPACITY; // locked chip, zero slots
+        bag[1] = EMPTY;
+        assert check(edit(0, new ItemStack(low))) == Reason.OK;
         unregister.run();
         unregister.run();
         assert !api.hasExternalSource(maid);

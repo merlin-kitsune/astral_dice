@@ -63,7 +63,10 @@ STUBS = {
     }''',
     'item.dice.DiceCurioItem': '''class DiceCurioItem extends Item {
         public static boolean isDiceItem(ItemStack s){return s.item instanceof DiceCurioItem;}
-        public static int equipmentCapacity(ItemStack s,boolean bonus){return s.isEmpty()?0:2+(bonus?1:0);}
+        public int slots = 2;
+        public static int equipmentCapacity(ItemStack s,boolean bonus){
+            return s.isEmpty()?0:((DiceCurioItem)s.item).slots+(bonus?1:0);
+        }
         public static void refreshChipSlotCountForEntity(LivingEntity h){}
     }''',
     'item.sign.BaseSignItem': '''class BaseSignItem extends Item {

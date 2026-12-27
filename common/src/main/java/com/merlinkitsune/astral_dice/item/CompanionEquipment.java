@@ -185,10 +185,9 @@ public final class CompanionEquipment implements EquipmentAccess {
         // displace an existing external stack, even when the incoming stack itself would win.
         if (!adding) return Reason.OK;
         Loadout next = resolve(holder, cells);
-        boolean insertingChip = edits.stream().anyMatch(edit -> classify(edit.incoming()) == Kind.CHIP);
-        // A retained locked chip has no effects or school. It still physically occupies a slot:
-        // do not create extra slots by taking the owner offline and inserting more chips.
-        if (insertingChip && next.chipCapacity() > 0 && next.entries().stream()
+        // Retained chips still occupy physical space. Recheck even on a die replacement
+        // or loss of the bonus sign, including zero-capacity dice. Removals stay unrestricted.
+        if (!next.dice().isEmpty() && next.entries().stream()
                 .filter(e -> e.kind() == Kind.CHIP && e.reason() != Reason.INACTIVE).count() > next.chipCapacity())
             return Reason.CAPACITY;
         for (Entry e : next.entries()) {
