@@ -12,7 +12,7 @@ public enum MonsterRank {
         if (!DiceKillLootHandler.canBeElite(target)) return NORMAL;
         if (DiceKillLootHandler.hasEliteTag(target)) return ELITE;
         if (!DiceKillLootHandler.isHostileMonster(target)) return NORMAL;
-        if (target.getMaxHealth() >= DiceKillLootHandler.DYNAMIC_ELITE_MIN_MAX_HEALTH
+        if (DiceCombatModifiers.maxHealthForEliteCheck(target) >= DiceKillLootHandler.DYNAMIC_ELITE_MIN_MAX_HEALTH
                 || DiceCombatModifiers.defenseForEliteCheck(target) >= DiceKillLootHandler.DYNAMIC_ELITE_MIN_DEFENSE) {
             return ENHANCED;
         }

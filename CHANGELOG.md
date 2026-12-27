@@ -14,6 +14,7 @@
 - Vanilla monsters gain 1–4 defense per individual, or 4–8 for enhanced mobs, elites and bosses. The bonus grows by 1 every 10 days of elapsed world ticks for regular monsters (up to 8) and every 5 days for the other three groups (up to 20).
 - Melee attacks and the HUD retain the player’s own base attack. Weapon penalties use the equipment combatant’s main hand at the start of each hit. The Healing bonuses from Utility Knives, both Flashlights and the Star Coin Hammer now join the same hit after critical and Full Power multipliers. Defense applies once. Eagle Eye Sight and other independent damage remain separate.
 - Hostile mobs outside the elite and boss lists become enhanced at 30 maximum health or 10 defense, before the individual and world-age bonus. They keep their usual drops and have no Elite label in Jade. Clean Sweep counts them as regular kills of their original type. They give no elite credit and do not count for Pursuit. Twilight Forest’s Death Tomes and Skeleton Druids leave the default elite list.
+- On NeoForge 1.21.1, vanilla monsters that meet the enhanced threshold only through Configurable Difficulty keep regular defense growth (cap 8). Listed elites, bosses and vanilla monsters that qualify on their own retain the higher cap of 20. Combat still uses the modified attributes.
 
 ## 2.0.0-pre.8
 
