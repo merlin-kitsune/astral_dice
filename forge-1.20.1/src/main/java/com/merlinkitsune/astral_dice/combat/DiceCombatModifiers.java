@@ -1138,7 +1138,14 @@ public final class DiceCombatModifiers {
         if (!eligible) return new WeaponSnapshot(held.copy(), MeleeCombatRules.WeaponPenalty.NONE, Map.of(), 0);
         var instance = attacker.getAttribute(Attributes.ATTACK_DAMAGE);
         var modifiers = new HashMap<UUID, AttributeModifier>();
-        collectAttackModifiers(held, EquipmentSlot.MAINHAND, modifier -> modifiers.put(modifier.getId(), modifier));
+        // Damaged or disabled equipment can still advertise modifiers that were never applied.
+        if (instance != null) {
+            collectAttackModifiers(held, EquipmentSlot.MAINHAND, modifier -> {
+                var id = modifier.getId();
+                var active = instance.getModifier(id);
+                if (active != null) modifiers.put(id, active);
+            });
+        }
         return new WeaponSnapshot(held.copy(), DiceCombatWeapons.penalty(held), Map.copyOf(modifiers),
                 instance == null ? 0.0 : instance.getValue());
     }
@@ -1190,18 +1197,13 @@ public final class DiceCombatModifiers {
             if (full != base) applyAttributeModifier(full, modifier);
         }
         double raw = base.value(attributeBase);
-        double adjusted = weapon.apply(raw, unarmed);
-        // 正向效果用同一档位分别求值，不能借状态增量恢复主手倍率。
-        double status = 0.0;
-        double statusDeducted = 0.0;
-        if (full != base) {
-            double total = full.value(attributeBase);
-            status = weapon.apply(total, unarmedFull) - adjusted;
-            statusDeducted = Math.max(0.0, total - raw) - Math.max(0.0, status);
-        }
         var attribute = instance.getAttribute();
-        double points = attribute.sanitizeValue(adjusted);
-        double deducted = Math.max(0.0, attribute.sanitizeValue(raw) - points + statusDeducted);
+        double points = attribute.sanitizeValue(weapon.apply(raw, unarmed));
+        // 先按属性上下限处理两组数值，避免虚弱造成的负值被力量或重击重复补回。
+        double total = full == base ? raw : full.value(attributeBase);
+        double adjustedTotal = full == base ? points : attribute.sanitizeValue(weapon.apply(total, unarmedFull));
+        double status = adjustedTotal - points;
+        double deducted = Math.max(0.0, attribute.sanitizeValue(total) - adjustedTotal);
         return new AttackAttribute(astral, points, Double.isFinite(status) ? Math.max(0.0, status) : 0.0,
                 weapon, deducted);
     }

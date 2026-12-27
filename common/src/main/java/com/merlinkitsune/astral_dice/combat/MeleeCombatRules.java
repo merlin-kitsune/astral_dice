@@ -47,8 +47,8 @@ final class MeleeCombatRules {
         return weapon == WeaponPenalty.NONE ? damage : Math.max(1.0, damage);
     }
 
-    static boolean includesWeaponAttack(double rawDamage, double attribute) {
-        return attribute > 0.0 && rawDamage + 1.0E-5 >= attribute;
+    static boolean includesWeaponAttack(double rawDamage, double nativeAmount) {
+        return nativeAmount > 0.0 && Math.abs(rawDamage - nativeAmount) < 1.0E-5;
     }
 
     static double damage(double attack, double defense) {

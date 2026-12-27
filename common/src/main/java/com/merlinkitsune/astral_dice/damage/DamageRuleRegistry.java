@@ -92,6 +92,13 @@ public final class DamageRuleRegistry {
         }
     }
 
+    /** One native Mob.doHurtTarget hit, including enchants and weapon-specific damage sources. */
+    public interface MobWeaponSource {
+        void astralDice$markMobWeapon(Entity target, float amount);
+
+        float astralDice$takeMobWeaponAmount(Entity target);
+    }
+
     public interface PlayerCriticalSource {
         boolean astralDice$withPlayerCritical(Entity target, float multiplier, boolean vanillaCritical, BooleanSupplier hurt);
 
@@ -196,8 +203,10 @@ public final class DamageRuleRegistry {
             return meleeAttacker;
         }
 
-        public boolean isMobWeaponDamage() {
-            return "minecraft:mob_attack".equals(sourceId) || "minecraft:mob_attack_no_aggro".equals(sourceId);
+        private float mobWeaponAmount;
+
+        public float mobWeaponAmount() {
+            return mobWeaponAmount;
         }
 
         public boolean isDiceBattle() {
@@ -448,8 +457,12 @@ public final class DamageRuleRegistry {
                 diceBattle = defenderUsesEquipment;
             }
         }
-        return new Hit(rules, id, diceBattle ? Category.DICE_MELEE : Category.MELEE,
+        var hit = new Hit(rules, id, diceBattle ? Category.DICE_MELEE : Category.MELEE,
                 false, attacker, attackerUsesEquipment, defenderUsesEquipment, attackerDie, weapon);
+        if (source instanceof MobWeaponSource nativeHit) {
+            hit.mobWeaponAmount = nativeHit.astralDice$takeMobWeaponAmount(target);
+        }
+        return hit;
     }
 
     private static Category hitCategory(DamageSource source, LivingEntity target, Snapshot rules) {

@@ -1218,11 +1218,11 @@ public class DiceCombatEvents {
             // Keep damage supplied directly by the creature and replace only its native attack contribution.
             attackPoints += fixed;
             // 注册参战者的原生近战允许携带锋利等额外点数，只替换原始属性贡献。
-            // 普通怪物、脚本直伤和已缩放到低于基础属性的伤害不承担整份扣点。
+            // 不用伤害类型或面板大小猜测来源，脚本直伤与入站替换值沿用原值。
             var held = hit.weapon();
-            boolean nativeWeapon = attackerUsesEquipment && hit.isMobWeaponDamage()
+            boolean nativeWeapon = attackerUsesEquipment
                     && held.penalty() != MeleeCombatRules.WeaponPenalty.NONE
-                    && MeleeCombatRules.includesWeaponAttack(attackPoints - fixed, held.originalAttack());
+                    && MeleeCombatRules.includesWeaponAttack(attackPoints - fixed, hit.mobWeaponAmount());
             var attackAttribute = DiceCombatModifiers.plainAttackAttribute(mob, mobAttackAttr,
                     nativeWeapon ? held : DiceCombatModifiers.WeaponSnapshot.EMPTY);
             if (nativeWeapon || attackAttribute.astral() != 0.0) {

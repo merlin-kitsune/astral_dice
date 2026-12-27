@@ -45,11 +45,15 @@ public final class MeleeBalanceTest {
                         MeleeCombatRules.attackWithCards(8, 6, true), defense, chipBonus));
             }
         }
-        if (!MeleeCombatRules.includesWeaponAttack(11, 8)
+        if (!MeleeCombatRules.includesWeaponAttack(11, 11)
+                || MeleeCombatRules.includesWeaponAttack(11, 8)
+                || MeleeCombatRules.includesWeaponAttack(20, 8)
+                || MeleeCombatRules.includesWeaponAttack(20, 0)
+                || MeleeCombatRules.includesWeaponAttack(8, 0)
                 || !MeleeCombatRules.includesWeaponAttack(8, 8)
                 || MeleeCombatRules.includesWeaponAttack(4, 8)
                 || MeleeCombatRules.includesWeaponAttack(4, 0)) throw new AssertionError("native mob damage");
-        checks += 4;
+        checks += 8;
         for (boolean elite : new boolean[]{false, true}) {
             long interval = (elite ? 5L : 10L) * 24_000L;
             int cap = elite ? 20 : 8;

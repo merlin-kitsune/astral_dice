@@ -23,6 +23,7 @@
     "bridge.ApothicCriticalStrikeMixin",
     "bridge.EnigmaticCurseMixin",
     "bridge.ArmorCurseMixin",
+    "bridge.MobWeaponAttackMixin",
     "bridge.PlayerAttackCriticalMixin",
     "bridge.PrecisionStrikeApplicabilityMixin",
     "bridge.DamageSourceRulesMixin",

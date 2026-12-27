@@ -14,7 +14,26 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import java.util.function.BooleanSupplier;
 
 @Mixin(DamageSource.class)
-public abstract class DamageSourceRulesMixin implements DamageRuleRegistry.PlayerCriticalSource {
+public abstract class DamageSourceRulesMixin implements DamageRuleRegistry.PlayerCriticalSource, DamageRuleRegistry.MobWeaponSource {
+    @Unique
+    private int astralDice$mobTargetId;
+    @Unique
+    private float astralDice$mobAmount;
+
+    @Override
+    public void astralDice$markMobWeapon(Entity target, float amount) {
+        astralDice$mobTargetId = target.getId();
+        astralDice$mobAmount = amount;
+    }
+
+    @Override
+    public float astralDice$takeMobWeaponAmount(Entity target) {
+        if (target.getId() != astralDice$mobTargetId) return 0;
+        float amount = astralDice$mobAmount;
+        astralDice$mobAmount = 0;
+        return amount;
+    }
+
     @Unique
     private Entity astralDice$criticalTarget;
     @Unique
