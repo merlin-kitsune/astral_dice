@@ -255,7 +255,8 @@ public final class DiceCombatModifiers {
         double bonus = com.merlinkitsune.astral_dice.effect.ConcealmentEffect.markedBonusDamage(attacker, target);
         if (bonus > 0.0D && attacker instanceof Player player && !player.level().isClientSide()) {
             var stage = Attempt.find(player, "investigation");
-            if (stage != null && stage.ready) {
+            // Forge 的远程标记增伤早于解除隐匿。只检查有效调查和本次增伤，最终由 confirmHit 确认。
+            if (stage != null && stage.source != null) {
                 var hit = com.merlinkitsune.astral_dice.damage.DamageRuleRegistry.currentHit(source, target);
                 if (hit != null) hit.markInvestigationHit(stage.source);
             }

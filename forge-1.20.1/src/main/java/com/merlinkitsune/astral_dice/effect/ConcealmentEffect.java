@@ -1,6 +1,5 @@
 package com.merlinkitsune.astral_dice.effect;
 
-import com.merlinkitsune.astral_dice.advancement.Attempt;
 import com.merlinkitsune.astral_dice.item.MarkManager;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
@@ -80,10 +79,6 @@ public class ConcealmentEffect extends MobEffect {
     public static void breakOnAttack(LivingEntity holder) {
         if (holder == null || holder.level().isClientSide()) return;
         if (!holder.hasEffect(ModEffects.CONCEALMENT.get())) return;
-        if (holder instanceof Player player) {
-            var stage = Attempt.find(player, "investigation");
-            if (stage != null) stage.ready = true;
-        }
         AGGRO_BROKEN.add(holder.getUUID());
     }
 
