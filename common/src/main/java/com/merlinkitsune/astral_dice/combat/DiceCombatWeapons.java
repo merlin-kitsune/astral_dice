@@ -58,6 +58,27 @@ final class DiceCombatWeapons {
         return hasMeleeToolAction.test(stack);
     }
 
+    /** 只对已经通过近战白名单的主手分类。复合斧在三个平台采用同一档。 */
+    static MeleeCombatRules.WeaponPenalty penalty(net.minecraft.world.entity.LivingEntity holder) {
+        if (!DiceCombatEvents.isMeleeWeaponAttack(holder)) return MeleeCombatRules.WeaponPenalty.NONE;
+        ItemStack stack = holder.getMainHandItem();
+        var id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        if ("minecraft".equals(id.getNamespace())) {
+            switch (id.getPath()) {
+                case "wooden_sword", "stone_sword", "copper_sword", "iron_sword", "golden_sword",
+                     "wooden_axe", "stone_axe", "copper_axe", "iron_axe", "golden_axe",
+                     "wooden_spear", "stone_spear", "copper_spear", "iron_spear", "golden_spear":
+                    return MeleeCombatRules.WeaponPenalty.LOW_TIER;
+                case "trident", "mace", "diamond_spear", "netherite_spear":
+                    return MeleeCombatRules.WeaponPenalty.OTHER;
+            }
+        }
+        // 森罗物语会把农夫乐事的刀具也加入 swords。具体武器类型优先于兼容标签。
+        if (stack.is(ModTags.Items.DICE_COMBAT_OTHER_WEAPONS)) return MeleeCombatRules.WeaponPenalty.OTHER;
+        return stack.getItem() instanceof AxeItem || stack.is(ModTags.Items.DICE_COMBAT_SWORDS_AND_AXES)
+                ? MeleeCombatRules.WeaponPenalty.SWORD_OR_AXE : MeleeCombatRules.WeaponPenalty.OTHER;
+    }
+
     static boolean isFirearmItem(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return false;
         var id = BuiltInRegistries.ITEM.getKey(stack.getItem());

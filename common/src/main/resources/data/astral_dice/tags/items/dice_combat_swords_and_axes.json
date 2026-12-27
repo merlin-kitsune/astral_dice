@@ -1,0 +1,16 @@
+{
+  "replace": false,
+  "values": [
+    "#minecraft:swords",
+    "#minecraft:axes",
+    { "id": "#c:tools/sword", "required": false },
+    { "id": "#c:tools/swords", "required": false },
+    { "id": "#c:tools/axe", "required": false },
+    { "id": "#c:tools/axes", "required": false },
+    { "id": "#forge:tools/swords", "required": false },
+    { "id": "#forge:tools/axes", "required": false },
+    { "id": "#c:tools/paxel", "required": false },
+    { "id": "#forge:tools/paxels", "required": false },
+    { "id": "#cucumber:paxels", "required": false }
+  ]
+}

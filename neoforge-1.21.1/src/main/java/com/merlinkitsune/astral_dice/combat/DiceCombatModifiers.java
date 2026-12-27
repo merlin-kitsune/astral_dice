@@ -1112,22 +1112,23 @@ public final class DiceCombatModifiers {
     private static double attackDamageExcludingHeldWeapon(Player player) {
         AttributeInstance instance = player.getAttributes().getInstance(Attributes.ATTACK_DAMAGE);
         if (instance == null) return 0.0;
-        Set<ResourceLocation> held = heldWeaponModifierIds(player);
+        Set<ResourceLocation> held = heldWeaponModifierIds(player, HELD_WEAPON_SLOTS);
         Set<ResourceLocation> lastHeld = LAST_HELD_WEAPON_MODIFIERS.get(player);
         Set<ResourceLocation> excluded = new HashSet<>(held);
         if (lastHeld != null) excluded.addAll(lastHeld);
         if (!held.isEmpty()) LAST_HELD_WEAPON_MODIFIERS.put(player, Set.copyOf(held));
-        return attackAttribute(player, instance, excluded, true).total();
+        return attackAttribute(player, instance, excluded, true, MeleeCombatRules.WeaponPenalty.NONE).total();
     }
 
-    record AttackAttribute(double astral, double base, double statusBonus) {
+    record AttackAttribute(double astral, double base, double statusBonus,
+                           MeleeCombatRules.WeaponPenalty weapon, double deducted) {
         double total() {
             return astral + base;
         }
     }
 
     static AttackAttribute plainAttackAttribute(LivingEntity attacker, AttributeInstance instance) {
-        return attackAttribute(attacker, instance, Set.of(), false);
+        return attackAttribute(attacker, instance, Set.of(), false, DiceCombatWeapons.penalty(attacker));
     }
 
     static double playerBaseAttackDamage(Player player) {
@@ -1135,18 +1136,22 @@ public final class DiceCombatModifiers {
     }
 
     static AttackAttribute diceAttackAttribute(LivingEntity attacker, AttributeInstance instance) {
-        return attackAttribute(attacker, instance, Set.of(), true);
+        return attackAttribute(attacker, instance, Set.of(), true, DiceCombatWeapons.penalty(attacker));
     }
 
     private static AttackAttribute attackAttribute(LivingEntity attacker, AttributeInstance instance,
-                                                   Set<ResourceLocation> excluded, boolean separateStatus) {
+                                                   Set<ResourceLocation> excluded, boolean separateStatus,
+                                                   MeleeCombatRules.WeaponPenalty weapon) {
         double astral = statusAttackPower(attacker);
-        if (instance == null) return new AttackAttribute(astral, 0.0, 0.0);
+        if (instance == null) return new AttackAttribute(astral, 0.0, 0.0, weapon, 0.0);
         Set<ResourceLocation> effects = separateStatus ? positiveEffectAttackModifiers(attacker, instance) : Set.of();
         double attributeBase = attacker instanceof Player
                 ? Math.max(0.0, instance.getBaseValue() - 1.0) : instance.getBaseValue();
         var base = new AttributeAdjustment();
         var full = effects.isEmpty() ? base : new AttributeAdjustment();
+        Set<ResourceLocation> mainHand = weapon == MeleeCombatRules.WeaponPenalty.NONE
+                ? Set.of() : heldWeaponModifierIds(attacker, EquipmentSlot.MAINHAND);
+        var unarmed = mainHand.isEmpty() ? base : new AttributeAdjustment();
         for (AttributeModifier modifier : instance.getModifiers()) {
             if (excluded.contains(modifier.id())) continue;
             if (isAstralFlatModifier(modifier)) {
@@ -1154,12 +1159,15 @@ public final class DiceCombatModifiers {
                 continue;
             }
             if (full != base) applyAttributeModifier(full, modifier);
-            if (!effects.contains(modifier.id())) applyAttributeModifier(base, modifier);
+            if (effects.contains(modifier.id())) continue;
+            applyAttributeModifier(base, modifier);
+            if (unarmed != base && !mainHand.contains(modifier.id())) applyAttributeModifier(unarmed, modifier);
         }
         double baseValue = base.value(attributeBase);
         double status = full.value(attributeBase) - baseValue;
-        return new AttackAttribute(astral, instance.getAttribute().value().sanitizeValue(baseValue),
-                Double.isFinite(status) ? Math.max(0.0, status) : 0.0);
+        double adjusted = unarmed == base ? baseValue : weapon.apply(baseValue, unarmed.value(attributeBase));
+        return new AttackAttribute(astral, instance.getAttribute().value().sanitizeValue(adjusted),
+                Double.isFinite(status) ? Math.max(0.0, status) : 0.0, weapon, baseValue - adjusted);
     }
 
     private static Set<ResourceLocation> positiveEffectAttackModifiers(LivingEntity attacker, AttributeInstance instance) {
@@ -1195,9 +1203,9 @@ public final class DiceCombatModifiers {
     }
 
     /** 主手 / 副手物品提供的 {@code ATTACK_DAMAGE} 修饰器 id（与原版 collectEquipmentChanges 同源的枚举方式）。 */
-    private static Set<ResourceLocation> heldWeaponModifierIds(Player player) {
+    private static Set<ResourceLocation> heldWeaponModifierIds(LivingEntity player, EquipmentSlot... slots) {
         Set<ResourceLocation> ids = new HashSet<>();
-        for (EquipmentSlot slot : HELD_WEAPON_SLOTS) {
+        for (EquipmentSlot slot : slots) {
             ItemStack stack = player.getItemBySlot(slot);
             if (stack.isEmpty()) continue;
             stack.forEachModifier(slot, (attribute, modifier) -> {

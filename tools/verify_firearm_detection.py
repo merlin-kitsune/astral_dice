@@ -152,6 +152,11 @@ def check_melee(ev, errors):
             "minecraft:mace", "#minecraft:spears", "#c:tools/melee_weapon", "#c:tools/axe",
             "#forge:tools/axes", "#c:tools/axes",
         },
+        "dice_combat_swords_and_axes": {"#minecraft:swords", "#minecraft:axes",
+                                         "#forge:tools/paxels", "#c:tools/paxel", "#cucumber:paxels"},
+        "dice_combat_other_weapons": {"#farmersdelight:tools/knives", "#kaleidoscope_cookery:kitchen_knife",
+                                       "tconstruct:javelin", "tconstruct:sledge_hammer",
+                                       "mekanism:meka_tool", "mekanism:atomic_disassembler"},
         "dice_combat_extra_weapons": {"tconstruct:" + tool for tool in TINKER_WEAPONS} | {
             "enigmaticlegacy:eldritch_pan", "enigmaticdelicacy:voracious_pan",
             "mace_port:mace", "mace_backport:mace", "mekanism:meka_tool", "mekanism:atomic_disassembler",
@@ -230,12 +235,14 @@ def check_line(line, ev, errors):
     digger = "false" if line == "neoforge-26.1.2" else "held != null && held.getItem() instanceof DiggerItem"
     calls = (
         "return DiceCombatWeapons.isFirearmItem(stack);",
-        "return isMeleeWeapon(player.getMainHandItem());",
+        "return isMeleeWeaponAttack((LivingEntity) player);",
+        "return holder != null && isMeleeWeapon(holder.getMainHandItem());",
         "return DiceCombatWeapons.isMeleeWeapon(held, " + digger + ", stack ->",
         "attacker -> isMeleeWeapon(attacker.getMainHandItem()), DiceCombatEvents::findEquippedDie",
     )
     item_tags = source(combat.parent / "item/ModTags.java")
-    for tag in ("dice_combat_weapons", "dice_combat_extra_weapons", "dice_combat_tools"):
+    for tag in ("dice_combat_weapons", "dice_combat_extra_weapons", "dice_combat_tools",
+                "dice_combat_swords_and_axes", "dice_combat_other_weapons"):
         if tag.upper() not in item_tags or '"' + tag + '"' not in item_tags:
             errors.append(line + " 未绑定武器判定标签 " + tag)
     # 手持活体书页挥击应走普通近战，正常出牌仍由书页飞行命中结算。
@@ -252,9 +259,12 @@ def check_line(line, ev, errors):
     if "doubleattack=attackPower(player,ctx,stats);" not in compact(shared):
         errors.append(line + " 反击未调用攻击力计算")
     counter = method(shared, r"static\s+double\s+attackPower\([^)]*\)")
-    if ("DiceCombatModifiers.playerBaseAttackDamage(player)" not in counter
+    base = method(dice, r"static\s+double\s+counterBase\(LivingEntity actor\)")
+    if ("DiceCombatEvents.counterBase(player)" not in counter
+            or "DiceCombatModifiers.playerBaseAttackDamage(player)" not in base
+            or "DiceCombatModifiers.diceAttackAttribute(actor," not in base
             or compact("return DiceCombatEvents.finishDiceAttack(ctx, stats, attack, multiplier);") not in counter
-            or "highestHeldMeleeBaseDamage(" in counter):
+            or "highestHeldMeleeBaseDamage(" in counter + base):
         errors.append(line + " 反击应使用当前攻击属性与共享牌点结算")
 
 

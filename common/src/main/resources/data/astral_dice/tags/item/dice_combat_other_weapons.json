@@ -1,0 +1,21 @@
+{
+  "replace": false,
+  "values": [
+    { "id": "#minecraft:spears", "required": false },
+    { "id": "#minecraft:maces", "required": false },
+    { "id": "#forge:tools/spears", "required": false },
+    { "id": "#forge:tools/tridents", "required": false },
+    { "id": "#forge:tools/maces", "required": false },
+    { "id": "#c:tools/spear", "required": false },
+    { "id": "#c:tools/mace", "required": false },
+    { "id": "#c:tools/trident", "required": false },
+    { "id": "#farmersdelight:tools/knives", "required": false },
+    { "id": "#kaleidoscope_cookery:kitchen_knife", "required": false },
+    { "id": "mace_backport:mace", "required": false },
+    { "id": "mace_port:mace", "required": false },
+    { "id": "mekanism:meka_tool", "required": false },
+    { "id": "mekanism:atomic_disassembler", "required": false },
+    { "id": "tconstruct:javelin", "required": false },
+    { "id": "tconstruct:sledge_hammer", "required": false }
+  ]
+}

@@ -993,7 +993,7 @@ public class DiceCombatEvents {
         double defense = CombatStatHooks.apply(statContext, CombatStat.DEFENSE, CombatStatStage.BASE,
                 baseMeleeDefense(source, target, 0));
         defense = finishDefenseStat(statContext, defense);
-        double damage = MeleeCombatRules.damage(attack, defense);
+        double damage = MeleeCombatRules.playerMeleeDamage(attack, defense, attackAttribute.weapon());
         damage *= com.merlinkitsune.starengine.combat.VanillaMitigation.magicAbsorbFactor(
                 resistanceAmplifierOf(target), protectionPointsOf(target, source));
         if (damage > 0) {
@@ -1220,7 +1220,7 @@ public class DiceCombatEvents {
             // Keep damage supplied directly by the creature and replace only its native attack contribution.
             attackPoints += fixed;
             var attackAttribute = DiceCombatModifiers.plainAttackAttribute(mob, mobAttackAttr);
-            if (attackAttribute.astral() != 0.0) {
+            if (attackAttribute.astral() != 0.0 || attackAttribute.deducted() > 0.0) {
                 attackPoints += attackAttribute.total() - mobAttackAttr.getValue();
             }
         }

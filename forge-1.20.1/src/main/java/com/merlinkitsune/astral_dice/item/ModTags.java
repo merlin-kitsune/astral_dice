@@ -26,6 +26,10 @@ public final class ModTags {
                 ItemTags.create(new ResourceLocation(AstralDiceMod.MODID, "dice_combat_tools"));
         public static final TagKey<Item> DICE_COMBAT_WEAPONS =
                 ItemTags.create(new ResourceLocation(AstralDiceMod.MODID, "dice_combat_weapons"));
+        public static final TagKey<Item> DICE_COMBAT_OTHER_WEAPONS =
+                ItemTags.create(new ResourceLocation(AstralDiceMod.MODID, "dice_combat_other_weapons"));
+        public static final TagKey<Item> DICE_COMBAT_SWORDS_AND_AXES =
+                ItemTags.create(new ResourceLocation(AstralDiceMod.MODID, "dice_combat_swords_and_axes"));
         public static final TagKey<Item> DICE_COMBAT_EXTRA_WEAPONS =
                 ItemTags.create(new ResourceLocation(AstralDiceMod.MODID, "dice_combat_extra_weapons"));
 

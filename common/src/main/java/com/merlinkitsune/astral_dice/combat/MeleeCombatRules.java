@@ -6,10 +6,37 @@ final class MeleeCombatRules {
     private MeleeCombatRules() {
     }
 
+    enum WeaponPenalty {
+        NONE(0), SWORD_OR_AXE(5), OTHER(3), LOW_TIER(Double.POSITIVE_INFINITY);
+
+        private final double points;
+
+        WeaponPenalty(double points) {
+            this.points = points;
+        }
+
+        // 只扣主手实际增加的点数。零加成、负加成和其他来源的属性不承担差额。
+        double apply(double current, double withoutMainHand) {
+            double contribution = Math.max(0.0, current - withoutMainHand);
+            return current - Math.min(points, contribution);
+        }
+
+        // NeoForge 的物品命中增量与主手属性共用一次扣点额度。
+        double remainingBonus(double bonus, double deducted) {
+            return bonus - Math.min(Math.max(0.0, points - deducted), Math.max(0.0, bonus));
+        }
+    }
+
     static boolean dodges(int attackRoll, int defenseRoll, double chance,
                           java.util.function.DoubleSupplier randomPercent) {
         return attackRoll == 0 || (chance > 0.0 && (attackRoll < defenseRoll || defenseRoll == 6)
                 && (chance >= 100.0 || randomPercent.getAsDouble() < chance));
+    }
+
+    /** 低阶武器清零后仍能进行普通近战。保底早于抗性、保护、吸收和免疫。 */
+    static double playerMeleeDamage(double attack, double defense, WeaponPenalty weapon) {
+        double damage = damage(attack, defense);
+        return weapon == WeaponPenalty.NONE ? damage : Math.max(1.0, damage);
     }
 
     static double damage(double attack, double defense) {
