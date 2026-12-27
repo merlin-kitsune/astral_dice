@@ -1016,6 +1016,8 @@ public class DiceCombatEvents {
             attackPoints = fixed + attackAttribute.astral()
                     + com.merlinkitsune.starengine.combat.TargetBattleStats.baseAttack(mob) + attackAttribute.base();
             attackBonus = enchantDamageDelta(mob.level(), hit.mobEnchantments(), target, source, attackAttribute.total());
+        } else if (hit.nativeAttackApplied()) {
+            attackPoints += fixed;
         } else if (attrless) {
             attackPoints += fixed + DiceCombatModifiers.statusAttackPower(mob);
         } else {
@@ -1493,19 +1495,25 @@ public class DiceCombatEvents {
 
     /** Called only from the native Mob melee invocation, before vanilla cooldown and incoming events. */
     public static float plainMobWeaponDamage(LivingEntity attacker, LivingEntity target, DamageSource source, float amount) {
-        if (amount <= 0 || attacker.getMainHandItem().isEmpty() || !isEquipmentCombatant(attacker)) return amount;
-        var hit = classifyHit(source, target);
-        if (hit.meleeAttacker() != attacker || hit.isDiceBattle()
-                || hit.weapon().penalty() == MeleeCombatRules.WeaponPenalty.NONE) return amount;
+        if (amount < 0 || !isEquipmentCombatant(attacker)
+                || !(source instanceof DamageRuleRegistry.NativeMobSource nativeSource)) return amount;
+        var hit = resolveMeleeHit(source, target);
+        if (hit.meleeAttacker() != attacker) return amount;
+        nativeSource.astralDice$prepareMobHit(target, hit);
+        if (hit.isDiceBattle() || hit.weapon().penalty() == MeleeCombatRules.WeaponPenalty.NONE) return amount;
         var instance = attacker.getAttribute(Attributes.ATTACK_DAMAGE);
         if (instance == null) return amount;
-        double adjusted = DiceCombatModifiers.nativeAttackAttribute(attacker, instance, hit.weapon());
+        // Carry fixed bonuses through vanilla's zero-damage gate without replaying them after armor.
+        double adjusted = DiceCombatModifiers.plainAttackAttribute(attacker, instance, hit.weapon()).total();
+        hit.markNativeAttackApplied();
         return MeleeCombatRules.mobWeaponDamage(amount, hit.weapon().originalAttack(), adjusted);
     }
 
     // Real hits only. Read-only category queries must not probe attack speed or consume goals.
     public static DamageRuleRegistry.Hit beginHit(DamageSource source, LivingEntity target) {
-        var hit = classifyHit(source, target);
+        var hit = source instanceof DamageRuleRegistry.NativeMobSource nativeSource
+                ? nativeSource.astralDice$mobHit(target, true) : null;
+        if (hit == null) hit = resolveMeleeHit(source, target);
         if (hit.meleeAttacker() instanceof Player player) {
             hit.recordCharge(diceBattleAttackStrengthScale(player));
         } else if (hit.isDiceBattle() && !hit.attackerUsesEquipment()) {
@@ -1515,6 +1523,12 @@ public class DiceCombatEvents {
     }
 
     public static DamageRuleRegistry.Hit classifyHit(DamageSource source, LivingEntity target) {
+        var hit = source instanceof DamageRuleRegistry.NativeMobSource nativeSource
+                ? nativeSource.astralDice$mobHit(target, false) : null;
+        return hit != null ? hit : resolveMeleeHit(source, target);
+    }
+
+    private static DamageRuleRegistry.Hit resolveMeleeHit(DamageSource source, LivingEntity target) {
         return DamageRuleRegistry.resolveHit(source, target, DiceCombatEvents::isEquipmentCombatant,
                 attacker -> isMeleeWeapon(attacker.getMainHandItem()), DiceCombatEvents::findEquippedDie);
     }

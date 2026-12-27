@@ -54,7 +54,10 @@ public final class MeleeBalanceTest {
         check(5, MeleeCombatRules.mobWeaponDamage(8, 8, 5));
         check(1, MeleeCombatRules.mobWeaponDamage(7, 7, 1));
         check(0, MeleeCombatRules.mobWeaponDamage(2, 8, 3));
-        check(4, MeleeCombatRules.mobWeaponDamage(4, 4, 7));
+        check(7, MeleeCombatRules.mobWeaponDamage(4, 4, 7));
+        check(3, MeleeCombatRules.mobWeaponDamage(4, 4, 3)); // Weakness + Berserk
+        check(2, MeleeCombatRules.mobWeaponDamage(6, 6, 2)); // Weakness + Rally
+        check(5, MeleeCombatRules.mobWeaponDamage(9, 6, 2)); // plus Sharpness
         for (boolean elite : new boolean[]{false, true}) {
             long interval = (elite ? 5L : 10L) * 24_000L;
             int cap = elite ? 20 : 8;

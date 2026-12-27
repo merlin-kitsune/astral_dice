@@ -49,7 +49,7 @@ final class MeleeCombatRules {
 
     /** Replace the attribute part before hurt, so cooldown, difficulty and callbacks see one adjusted hit. */
     static float mobWeaponDamage(float raw, double original, double adjusted) {
-        return (float) Math.max(0.0, raw - Math.max(0.0, original - adjusted));
+        return (float) Math.max(0.0, raw - original + adjusted);
     }
 
     static double damage(double attack, double defense) {

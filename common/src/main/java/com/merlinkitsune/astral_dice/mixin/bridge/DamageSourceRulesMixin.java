@@ -5,6 +5,7 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -14,7 +15,29 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import java.util.function.BooleanSupplier;
 
 @Mixin(DamageSource.class)
-public abstract class DamageSourceRulesMixin implements DamageRuleRegistry.PlayerCriticalSource {
+public abstract class DamageSourceRulesMixin implements DamageRuleRegistry.PlayerCriticalSource, DamageRuleRegistry.NativeMobSource {
+    @Unique
+    private DamageRuleRegistry.Hit astralDice$preparedMobHit;
+    @Unique
+    private int astralDice$mobTarget;
+    @Unique
+    private long astralDice$mobTick;
+
+    @Override
+    public void astralDice$prepareMobHit(LivingEntity target, DamageRuleRegistry.Hit hit) {
+        astralDice$mobTarget = target.getId();
+        astralDice$mobTick = target.level().getGameTime();
+        astralDice$preparedMobHit = hit;
+    }
+
+    @Override
+    public DamageRuleRegistry.Hit astralDice$mobHit(LivingEntity target, boolean consume) {
+        var hit = astralDice$preparedMobHit;
+        if (hit == null || target == null || target.getId() != astralDice$mobTarget) return null;
+        if (consume) astralDice$preparedMobHit = null;
+        return target.level().getGameTime() == astralDice$mobTick ? hit : null;
+    }
+
     @Unique
     private Entity astralDice$criticalTarget;
     @Unique

@@ -1169,21 +1169,11 @@ public final class DiceCombatModifiers {
         return attackAttribute(attacker, instance, Set.of(), true, held);
     }
 
-    static double nativeAttackAttribute(LivingEntity attacker, AttributeInstance instance, WeaponSnapshot held) {
-        return attackAttribute(attacker, instance, Set.of(), false, held, true).base();
-    }
-
     private static AttackAttribute attackAttribute(LivingEntity attacker, AttributeInstance instance,
                                                    Set<Identifier> excluded, boolean separateStatus,
                                                    WeaponSnapshot held) {
-        return attackAttribute(attacker, instance, excluded, separateStatus, held, false);
-    }
-
-    private static AttackAttribute attackAttribute(LivingEntity attacker, AttributeInstance instance,
-                                                   Set<Identifier> excluded, boolean separateStatus,
-                                                   WeaponSnapshot held, boolean nativeOnly) {
         var weapon = held.penalty();
-        double astral = nativeOnly ? 0 : statusAttackPower(attacker);
+        double astral = statusAttackPower(attacker);
         if (instance == null) return new AttackAttribute(astral, 0.0, 0.0, weapon, 0.0);
         Set<Identifier> effects = separateStatus ? positiveEffectAttackModifiers(attacker, instance) : Set.of();
         double attributeBase = instance.getBaseValue();
@@ -1195,7 +1185,7 @@ public final class DiceCombatModifiers {
         for (AttributeModifier modifier : instance.getModifiers()) {
             var id = modifier.id();
             if (excluded.contains(id) || held.modifiers().containsKey(id) || live.contains(id)) continue;
-            if (!nativeOnly && isAstralFlatModifier(modifier)) {
+            if (isAstralFlatModifier(modifier)) {
                 astral += modifier.amount();
                 continue;
             }
@@ -1205,7 +1195,7 @@ public final class DiceCombatModifiers {
         double unarmed = base.value(attributeBase);
         double unarmedFull = full.value(attributeBase);
         for (AttributeModifier modifier : held.modifiers().values()) {
-            if (!nativeOnly && weapon == MeleeCombatRules.WeaponPenalty.NONE && isAstralFlatModifier(modifier)) {
+            if (weapon == MeleeCombatRules.WeaponPenalty.NONE && isAstralFlatModifier(modifier)) {
                 astral += modifier.amount();
                 continue;
             }

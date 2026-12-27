@@ -92,6 +92,13 @@ public final class DamageRuleRegistry {
         }
     }
 
+    /** A Mob creates one source for its native attack. Only entry into the real hit consumes it. */
+    public interface NativeMobSource {
+        void astralDice$prepareMobHit(LivingEntity target, Hit hit);
+
+        Hit astralDice$mobHit(LivingEntity target, boolean consume);
+    }
+
     public interface PlayerCriticalSource {
         boolean astralDice$withPlayerCritical(Entity target, float multiplier, boolean vanillaCritical, BooleanSupplier hurt);
 
@@ -109,6 +116,16 @@ public final class DamageRuleRegistry {
         private final boolean defenderUsesEquipment;
         private final ItemStack attackerDie;
         private final DiceCombatModifiers.WeaponSnapshot weapon;
+        private boolean nativeAttackApplied;
+
+        public boolean nativeAttackApplied() {
+            return nativeAttackApplied;
+        }
+
+        public void markNativeAttackApplied() {
+            nativeAttackApplied = true;
+        }
+
         private float attackCharge = -1;
         private ItemStack mobEnchantments;
 

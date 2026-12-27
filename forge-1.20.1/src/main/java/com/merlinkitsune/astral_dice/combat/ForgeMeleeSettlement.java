@@ -122,7 +122,10 @@ public final class ForgeMeleeSettlement {
         float shield = RenShieldManager.remainingShieldAbsorption(target);
         // Use the amount returned by ForgeHooks.onLivingHurt for ordinary registered mob attacks.
         if (hit.damage.attackerUsesEquipment() && !hit.damage.isDiceBattle()
-                && !(hit.damage.meleeAttacker() instanceof Player)) hit.rawDamage = amount;
+                && !(hit.damage.meleeAttacker() instanceof Player)) {
+            // The first curse is applied again after defense, just as on NeoForge.
+            hit.rawDamage = amount / hit.damage.firstCurseMultiplier();
+        }
         hit.snapshot = new Snapshot(target.getAbsorptionAmount(), shield, hit.rawDamage);
     }
 
