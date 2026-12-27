@@ -58,7 +58,8 @@ STUBS = {
         public static void reconcileArmor(LivingEntity h){}
     }''',
     'item.chip.CompanionChips': '''class CompanionChips {
-        public static boolean usable(LivingEntity h,ItemStack s){return true;}
+        public static boolean allowed = true;
+        public static boolean enabled(LivingEntity h){return allowed;}
     }''',
     'item.dice.DiceCurioItem': '''class DiceCurioItem extends Item {
         public static boolean isDiceItem(ItemStack s){return s.item instanceof DiceCurioItem;}

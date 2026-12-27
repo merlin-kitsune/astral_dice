@@ -219,9 +219,13 @@ public class SykesSignItem extends BaseSignItem {
             if (player.tickCount % 20 == 0) {
                 AbyssMarkManager.refreshAttackBonus(player);
             }
-            return;
         }
-        if (wearsSign(holder) && holder.tickCount % 20 == 0) {
+    }
+
+    @Override
+    protected void onCurioTick(SlotContext slotContext, ItemStack stack) {
+        LivingEntity holder = slotContext.entity();
+        if (!(holder instanceof Player) && wearsSign(holder) && holder.tickCount % 20 == 0) {
             AbyssMarkManager.refreshAttackBonus(holder);
         }
     }

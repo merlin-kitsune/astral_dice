@@ -1,6 +1,7 @@
 import com.merlinkitsune.astral_dice.item.CompanionEquipment;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.item.chip.BaseChipItem;
+import com.merlinkitsune.astral_dice.item.chip.CompanionChips;
 import com.merlinkitsune.astral_dice.item.dice.DiceCurioItem;
 import com.merlinkitsune.astral_dice.item.sign.*;
 import com.merlinkitsune.astral_dice.shop.ChipResearch;
@@ -81,18 +82,27 @@ public class EquipmentTest {
             return true;
         }) == Reason.OK;
         assert changes.size() == 2 && BaseChipItem.balance == 2;
+        CompanionChips.allowed = false;
+        api.changed(maid);
+        assert BaseChipItem.balance == 0;
+        CompanionChips.allowed = true;
+        api.changed(maid);
+        assert BaseChipItem.balance == 2;
         ChipResearch.locked = a.item;
         api.changed(maid);
         assert !api.loadout(maid).active(a) && bag[1] == a && BaseChipItem.balance == 1;
         assert check(edit(1, a.copy())) == Reason.LOCKED;
+        assert check(edit(11, c)) == Reason.CAPACITY; // retained stacks still take physical space
+        assert check(edit(20, c)) == Reason.OK; // but a locked school does not occupy a school quota
         generic.item = null;
         api.changed(maid);
-        assert BaseChipItem.balance == 0 && changes.get(3).before().chips().size() == 2;
+        assert BaseChipItem.balance == 0 && changes.get(5).before().chips().size() == 2;
         bag[0] = EMPTY;
         CompanionEquipment.tick(maid);
         assert api.loadout(maid).activeSign().isEmpty() && api.loadout(maid).sign() == sign;
         assert BaseSignItem.ticks == 1;
         stop.run();
+        assert check(edit(0, die)) == Reason.OK; // offline owner, locked chip remains suspended
         unregister.run();
         unregister.run();
         assert !api.hasExternalSource(maid);

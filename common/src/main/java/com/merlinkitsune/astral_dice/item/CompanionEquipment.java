@@ -135,12 +135,16 @@ public final class CompanionEquipment implements EquipmentAccess {
             Reason reason = Reason.OK;
             if (dice.isEmpty()) reason = Reason.NO_DICE;
             else if (e.kind() == Kind.CHIP) {
-                if (!chips.add(e.stack().getItem())) reason = Reason.DUPLICATE;
-                else if (++occupied > capacity) reason = Reason.CAPACITY;
+                if (!holder.level().isClientSide() && ChipResearch.locked(holder, e.stack()))
+                    reason = Reason.LOCKED;
+                else if (chips.contains(e.stack().getItem())) reason = Reason.DUPLICATE;
+                else if (occupied >= capacity) reason = Reason.CAPACITY;
                 else if (!ChipSchoolRules.tryInclude(schools, ChipSchoolRules.schoolOf(e.stack())))
                     reason = Reason.SCHOOL_LIMIT;
-                else if (!holder.level().isClientSide() && ChipResearch.locked(holder, e.stack()))
-                    reason = Reason.LOCKED;
+                else {
+                    chips.add(e.stack().getItem());
+                    occupied++;
+                }
             }
             if (reason != Reason.OK) entries.set(i, new Entry(e.slot(), e.kind(), e.stack(), reason));
         }
@@ -180,9 +184,18 @@ public final class CompanionEquipment implements EquipmentAccess {
         // Never trap retained equipment. A new higher-priority Curios slot must not silently
         // displace an existing external stack, even when the incoming stack itself would win.
         if (!adding) return Reason.OK;
-        for (Entry e : resolve(holder, cells).entries()) {
+        Loadout next = resolve(holder, cells);
+        boolean insertingChip = edits.stream().anyMatch(edit -> classify(edit.incoming()) == Kind.CHIP);
+        // A retained locked chip has no effects or school. It still physically occupies a slot:
+        // do not create extra slots by taking the owner offline and inserting more chips.
+        if (insertingChip && next.chipCapacity() > 0 && next.entries().stream()
+                .filter(e -> e.kind() == Kind.CHIP && e.reason() != Reason.INACTIVE).count() > next.chipCapacity())
+            return Reason.CAPACITY;
+        for (Entry e : next.entries()) {
             if (e.active() || e.kind() == Kind.SIGN && e.reason() == Reason.NO_DICE) continue;
             if (destinations.contains(e.slot())) return e.reason();
+            // Re-equipping a die while the owner is offline must not require removing retained chips.
+            if (e.reason() == Reason.LOCKED) continue;
             boolean unchanged = before.entries().stream().anyMatch(old -> old.slot().equals(e.slot())
                     && old.reason() == e.reason());
             if (!unchanged) return e.reason();
@@ -210,12 +223,12 @@ public final class CompanionEquipment implements EquipmentAccess {
         return () -> listeners.remove(registered);
     }
 
-    private record State(Loadout live, Loadout saved) {
-        static State capture(Loadout current) {
+    private record State(Loadout live, Loadout saved, boolean chipsEnabled) {
+        static State capture(Loadout current, boolean chipsEnabled) {
             // Native inventories can shrink the removed stack to zero before notifying us.
             var saved = current.entries().stream()
                     .map(e -> new Entry(e.slot(), e.kind(), e.stack().copy(), e.reason())).toList();
-            return new State(current, new Loadout(saved, current.chipCapacity()));
+            return new State(current, new Loadout(saved, current.chipCapacity()), chipsEnabled);
         }
         boolean same(Loadout next) {
             if (!live.equals(next)) return false;
@@ -249,18 +262,20 @@ public final class CompanionEquipment implements EquipmentAccess {
         State old = known.get(holder);
         if (!registered && old == null) return;
         Loadout current = loadout(holder);
-        if (registered && old != null && old.same(current)) return;
+        // Capabilities are independent of the research mask. Query outside resolve(): a handler
+        // can legitimately consult the current die to decide whether its chips are enabled.
+        boolean chipsEnabled = current.entries().stream().anyMatch(e -> e.kind() == Kind.CHIP && e.active())
+                && CompanionChips.enabled(holder);
+        if (registered && old != null && old.chipsEnabled() == chipsEnabled && old.same(current)) return;
         Loadout before = old == null ? new Loadout(List.of(), 0) : old.saved();
-        if (registered) known.put(holder, State.capture(current));
-        else known.remove(holder);
         for (int i = 0; i < before.entries().size(); i++) {
             Entry e = before.entries().get(i);
             if (!e.slot().external()) continue; // Curios owns its actual removal events.
             ItemStack previous = old.live().entries().get(i).stack();
-            if (e.kind() == Kind.CHIP && e.active()) {
+            if (e.kind() == Kind.CHIP && e.active() && old.chipsEnabled()) {
                 BaseChipItem chip = (BaseChipItem) e.stack().getItem();
                 BaseChipItem.setChipAttributes(location(holder, e.slot()), e.stack(), false);
-                if (current.chips().stream().noneMatch(s -> s.is(chip)))
+                if (!chipsEnabled || current.chips().stream().noneMatch(s -> s.is(chip)))
                     chip.removedFromSource(holder, e.stack());
             } else if (e.kind() == Kind.SIGN && e.stack() == before.sign() && current.sign() != previous) {
                 ((BaseSignItem) e.stack().getItem()).removedFromSource(holder, previous,
@@ -271,10 +286,12 @@ public final class CompanionEquipment implements EquipmentAccess {
             SignDiceState.suspendEntitySkills(holder);
         DiceCurioItem.refreshChipSlotCountForEntity(holder);
         for (Entry e : current.entries()) {
-            if (e.kind() != Kind.CHIP || e.slot().external() && !e.active()) continue;
+            if (e.kind() != Kind.CHIP || e.slot().external() && (!e.active() || !chipsEnabled)) continue;
             BaseChipItem.setChipAttributes(location(holder, e.slot()), e.stack(),
-                    e.active() && CompanionChips.usable(holder, e.stack()));
+                    e.active() && chipsEnabled);
         }
+        if (registered) known.put(holder, State.capture(current, chipsEnabled));
+        else known.remove(holder);
         if (!before.entries().isEmpty() || !current.entries().isEmpty()) {
             Change change = new Change(holder, before, current);
             for (Consumer<Change> listener : listeners) listener.accept(change);
@@ -288,11 +305,13 @@ public final class CompanionEquipment implements EquipmentAccess {
         INSTANCE.changed(holder);
         State state = INSTANCE.known.get(holder);
         if (state == null) return;
+        boolean adrenaline = false;
         for (Entry e : state.live().entries()) {
             if (!e.slot().external() || !e.active()) continue;
             if (e.stack().getItem() instanceof BaseSignItem sign)
                 sign.tickEquipped(location(holder, e.slot()), e.stack());
-            if (e.stack().getItem() instanceof AdrenalineChipItem) AdrenalineChipItem.reconcileArmor(holder);
+            if (e.stack().getItem() instanceof AdrenalineChipItem) adrenaline = true;
         }
+        if (adrenaline && state.chipsEnabled()) AdrenalineChipItem.reconcileArmor(holder);
     }
 }

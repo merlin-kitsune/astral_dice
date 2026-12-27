@@ -154,7 +154,7 @@ public class SouriSignItem extends BaseSignItem {
     @Override
     protected void onCurioTick(top.theillusivec4.curios.api.SlotContext slotContext, ItemStack stack) {
         var actor = slotContext.entity();
-        if ("stand".equals(slotContext.identifier()) && !slotContext.cosmetic() && actor.tickCount % 20 == 0)
+        if (actor.tickCount % 20 == 0)
             SouriSignManager.resync(actor);
     }
 

@@ -62,7 +62,7 @@ public final class CompanionChips {
         return slots != null && slots.same(index, stack);
     }
 
-    private static boolean enabled(LivingEntity holder) {
+    public static boolean enabled(LivingEntity holder) {
         return PlayerLikeTargets.supports(holder, PlayerLikeTargets.Capability.CHIPS);
     }
 
