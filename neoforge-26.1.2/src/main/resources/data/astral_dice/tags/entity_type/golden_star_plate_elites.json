@@ -198,19 +198,11 @@
       "required": false
     },
     {
-      "id": "twilightforest:death_tome",
-      "required": false
-    },
-    {
       "id": "twilightforest:upper_goblin_knight",
       "required": false
     },
     {
       "id": "twilightforest:blockchain_goblin",
-      "required": false
-    },
-    {
-      "id": "twilightforest:skeleton_druid",
       "required": false
     },
     {

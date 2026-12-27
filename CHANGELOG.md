@@ -13,6 +13,7 @@
 - Eligible main-hand weapons contribute fewer melee points with or without a die. Swords and axes (including paxels) lose 5 points and other weapons lose 3. Vanilla swords, axes and spears below diamond contribute no points. Eligible player melee hits retain at least 1 point before further mitigation.
 - Vanilla monsters gain 1–4 defense per individual, or 4–8 for elites and bosses. Every 10 days of elapsed world ticks (5 for elites and bosses), the bonus grows by 1, up to a total of 8 or 20 respectively.
 - Melee attacks and the HUD retain the player’s own base attack. Weapon penalties use the equipment combatant’s main hand at the start of each hit. The Healing bonuses from Utility Knives, both Flashlights and the Star Coin Hammer now join the same hit after critical and Full Power multipliers. Defense applies once. Eagle Eye Sight and other independent damage remain separate.
+- Twilight Forest’s Death Tomes and Skeleton Druids are no longer on the default elite list. They still qualify as elites with at least 30 maximum health or 10 defense before the bonus for world age and individual variation.
 
 ## 2.0.0-pre.8
 
