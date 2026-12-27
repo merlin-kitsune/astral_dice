@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.damage;
 
+import com.merlinkitsune.astral_dice.advancement.Adv;
 import com.merlinkitsune.astral_dice.advancement.SocialGoals;
 
 import com.merlinkitsune.astral_dice.advancement.WitherChallenge;
@@ -121,6 +122,11 @@ public final class DamageRuleRegistry {
         }
         private int attackOrigin = -1;
         private Runnable pairHit;
+        private java.util.UUID investigationOwner;
+
+        public void markInvestigationHit(java.util.UUID owner) {
+            investigationOwner = owner;
+        }
 
         /** Force = 0, purchased six = 4, otherwise use the actual modified face. */
         public void markAttackOrigin(int value) { attackOrigin = value; }
@@ -131,6 +137,12 @@ public final class DamageRuleRegistry {
         /** Called once after actual health loss or absorption. The order may grant a relay for the NEXT hit. */
         public void confirmHit(LivingEntity target, DamageSource source) {
             if (fullyBlockedByShield) return;
+            // 接头成功只依赖本次实际生效的隐匿标记追加伤害，不要求骰战、掷骰或二次命中。
+            if (investigationOwner != null && source.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) {
+                var owner = investigationOwner;
+                investigationOwner = null;
+                Adv.pair(player, Adv.online(player, owner), "n24");
+            }
             SocialGoals.hit(source.getEntity(), target);
             WitherChallenge.hurt(target, source.getEntity(), actualHealthDamage);
             if (goals != null) goals.settle(target, meleeAttacker, isDiceBattle() && attackerUsesEquipment && !counter,

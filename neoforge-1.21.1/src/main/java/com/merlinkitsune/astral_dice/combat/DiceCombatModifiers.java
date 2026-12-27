@@ -257,7 +257,7 @@ public final class DiceCombatModifiers {
             var stage = Attempt.find(player, "investigation");
             if (stage != null && stage.ready) {
                 var hit = com.merlinkitsune.astral_dice.damage.DamageRuleRegistry.currentHit(source, target);
-                if (hit != null && hit.isDiceBattle()) hit.goals().investigationOwner = stage.source;
+                if (hit != null) hit.markInvestigationHit(stage.source);
             }
         }
         return bonus;
