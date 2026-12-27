@@ -45,6 +45,11 @@ public final class MeleeBalanceTest {
                         MeleeCombatRules.attackWithCards(8, 6, true), defense, chipBonus));
             }
         }
+        if (!MeleeCombatRules.includesWeaponAttack(11, 8)
+                || !MeleeCombatRules.includesWeaponAttack(8, 8)
+                || MeleeCombatRules.includesWeaponAttack(4, 8)
+                || MeleeCombatRules.includesWeaponAttack(4, 0)) throw new AssertionError("native mob damage");
+        checks += 4;
         for (boolean elite : new boolean[]{false, true}) {
             long interval = (elite ? 5L : 10L) * 24_000L;
             int cap = elite ? 20 : 8;
@@ -52,7 +57,8 @@ public final class MeleeBalanceTest {
             int variants = elite ? 5 : 4;
             var seen = new java.util.HashSet<Integer>();
             for (int seed = -64; seed <= 64; seed++) {
-                var id = new java.util.UUID(0L, seed);
+                // 保留低 32 位，不能将负数符号扩展到高 32 位并在 UUID 散列时抵消。
+                var id = new java.util.UUID(0L, Integer.toUnsignedLong(seed));
                 int first = MeleeCombatRules.monsterDefense(id, elite, 0);
                 if (first < minimum || first >= minimum + variants) throw new AssertionError(first);
                 seen.add(first);
@@ -64,6 +70,9 @@ public final class MeleeBalanceTest {
                 check(cap, MeleeCombatRules.monsterDefense(id, elite, Long.MAX_VALUE));
             }
             check(variants, seen.size());
+            var extreme = new java.util.UUID(0L, 0x80000000L);
+            check(Integer.MIN_VALUE, extreme.hashCode());
+            check(elite ? 6 : 1, MeleeCombatRules.monsterDefense(extreme, elite, 0));
         }
         System.out.println(checks + " melee checks passed");
     }

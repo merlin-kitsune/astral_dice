@@ -1125,16 +1125,20 @@ public final class DiceCombatModifiers {
         }
     }
 
-    public record WeaponSnapshot(ItemStack stack, MeleeCombatRules.WeaponPenalty penalty, Set<Identifier> modifierIds) {
-        public static final WeaponSnapshot EMPTY = new WeaponSnapshot(ItemStack.EMPTY, MeleeCombatRules.WeaponPenalty.NONE, Set.of());
+    public record WeaponSnapshot(ItemStack stack, MeleeCombatRules.WeaponPenalty penalty,
+                                 Map<Identifier, AttributeModifier> modifiers, double originalAttack) {
+        public static final WeaponSnapshot EMPTY = new WeaponSnapshot(ItemStack.EMPTY, MeleeCombatRules.WeaponPenalty.NONE, Map.of(), 0);
     }
 
     public static WeaponSnapshot captureWeapon(LivingEntity attacker, boolean eligible) {
         ItemStack held = attacker.getMainHandItem();
         if (held.isEmpty()) return WeaponSnapshot.EMPTY;
-        if (!eligible) return new WeaponSnapshot(held.copy(), MeleeCombatRules.WeaponPenalty.NONE, Set.of());
-        return new WeaponSnapshot(held.copy(), DiceCombatWeapons.penalty(held),
-                Set.copyOf(heldWeaponModifierIds(attacker, EquipmentSlot.MAINHAND)));
+        if (!eligible) return new WeaponSnapshot(held.copy(), MeleeCombatRules.WeaponPenalty.NONE, Map.of(), 0);
+        var instance = attacker.getAttribute(Attributes.ATTACK_DAMAGE);
+        var modifiers = new HashMap<Identifier, AttributeModifier>();
+        collectAttackModifiers(held, EquipmentSlot.MAINHAND, modifier -> modifiers.put(modifier.id(), modifier));
+        return new WeaponSnapshot(held.copy(), DiceCombatWeapons.penalty(held), Map.copyOf(modifiers),
+                instance == null ? 0.0 : instance.getValue());
     }
 
     static AttackAttribute plainAttackAttribute(LivingEntity attacker, AttributeInstance instance, WeaponSnapshot held) {
@@ -1164,32 +1168,38 @@ public final class DiceCombatModifiers {
         double attributeBase = instance.getBaseValue();
         var base = new AttributeAdjustment();
         var full = effects.isEmpty() ? base : new AttributeAdjustment();
-        var unarmed = held.modifierIds().isEmpty() ? base : new AttributeAdjustment();
-        var unarmedFull = unarmed == base || effects.isEmpty() ? unarmed : new AttributeAdjustment();
+        // 入站回调可能替换物品并刷新属性。排除新旧主手，随后只放回出手时记录的修饰器。
+        Set<Identifier> live = weapon == MeleeCombatRules.WeaponPenalty.NONE
+                ? Set.of() : heldWeaponModifierIds(attacker, EquipmentSlot.MAINHAND);
         for (AttributeModifier modifier : instance.getModifiers()) {
-            if (excluded.contains(modifier.id())) continue;
+            var id = modifier.id();
+            if (excluded.contains(id) || held.modifiers().containsKey(id) || live.contains(id)) continue;
             if (isAstralFlatModifier(modifier)) {
                 astral += modifier.amount();
                 continue;
             }
-            boolean unarmedModifier = unarmed != base && !held.modifierIds().contains(modifier.id());
             if (full != base) applyAttributeModifier(full, modifier);
-            if (unarmedModifier && unarmedFull != unarmed) applyAttributeModifier(unarmedFull, modifier);
-            if (effects.contains(modifier.id())) continue;
+            if (!effects.contains(id)) applyAttributeModifier(base, modifier);
+        }
+        double unarmed = base.value(attributeBase);
+        double unarmedFull = full.value(attributeBase);
+        for (AttributeModifier modifier : held.modifiers().values()) {
             applyAttributeModifier(base, modifier);
-            if (unarmedModifier) applyAttributeModifier(unarmed, modifier);
+            if (full != base) applyAttributeModifier(full, modifier);
         }
         double raw = base.value(attributeBase);
-        double adjusted = unarmed == base ? raw : weapon.apply(raw, unarmed.value(attributeBase));
+        double adjusted = weapon.apply(raw, unarmed);
         // 正向效果用同一档位分别求值，不能借状态增量恢复主手倍率。
         double status = 0.0;
+        double statusDeducted = 0.0;
         if (full != base) {
             double total = full.value(attributeBase);
-            status = (unarmed == base ? total : weapon.apply(total, unarmedFull.value(attributeBase))) - adjusted;
+            status = weapon.apply(total, unarmedFull) - adjusted;
+            statusDeducted = Math.max(0.0, total - raw) - Math.max(0.0, status);
         }
         var attribute = instance.getAttribute().value();
         double points = attribute.sanitizeValue(adjusted);
-        double deducted = Math.max(0.0, attribute.sanitizeValue(raw) - points);
+        double deducted = Math.max(0.0, attribute.sanitizeValue(raw) - points + statusDeducted);
         return new AttackAttribute(astral, points, Double.isFinite(status) ? Math.max(0.0, status) : 0.0,
                 weapon, deducted);
     }
@@ -1230,13 +1240,17 @@ public final class DiceCombatModifiers {
     private static Set<Identifier> heldWeaponModifierIds(LivingEntity player, EquipmentSlot... slots) {
         Set<Identifier> ids = new HashSet<>();
         for (EquipmentSlot slot : slots) {
-            ItemStack stack = player.getItemBySlot(slot);
-            if (stack.isEmpty()) continue;
-            stack.forEachModifier(slot, (attribute, modifier) -> {
-                if (attribute.value() == Attributes.ATTACK_DAMAGE.value()) ids.add(modifier.id());
-            });
+            collectAttackModifiers(player.getItemBySlot(slot), slot, modifier -> ids.add(modifier.id()));
         }
         return ids;
+    }
+
+    private static void collectAttackModifiers(ItemStack stack, EquipmentSlot slot,
+                                               java.util.function.Consumer<AttributeModifier> consumer) {
+        if (stack.isEmpty()) return;
+        stack.forEachModifier(slot, (attribute, modifier) -> {
+            if (attribute.value() == Attributes.ATTACK_DAMAGE.value()) consumer.accept(modifier);
+        });
     }
 
     /** 显示和技能快照使用掷骰前的防御点数。 */

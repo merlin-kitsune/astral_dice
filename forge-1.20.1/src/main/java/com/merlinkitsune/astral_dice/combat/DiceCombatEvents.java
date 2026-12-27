@@ -1217,12 +1217,16 @@ public class DiceCombatEvents {
         } else {
             // Keep damage supplied directly by the creature and replace only its native attack contribution.
             attackPoints += fixed;
-            // 不从生物脚本直伤或已按难度缩放的金额中扣除整份武器点数。
-            var held = attackerUsesEquipment && Math.abs(attackPoints - fixed - mobAttackAttr.getValue()) < 1.0E-5
-                    ? hit.weapon() : DiceCombatModifiers.WeaponSnapshot.EMPTY;
-            var attackAttribute = DiceCombatModifiers.plainAttackAttribute(mob, mobAttackAttr, held);
-            if (attackAttribute.astral() != 0.0 || attackAttribute.deducted() > 0.0) {
-                attackPoints += attackAttribute.total() - mobAttackAttr.getValue();
+            // 注册参战者的原生近战允许携带锋利等额外点数，只替换原始属性贡献。
+            // 普通怪物、脚本直伤和已缩放到低于基础属性的伤害不承担整份扣点。
+            var held = hit.weapon();
+            boolean nativeWeapon = attackerUsesEquipment && hit.isMobWeaponDamage()
+                    && held.penalty() != MeleeCombatRules.WeaponPenalty.NONE
+                    && MeleeCombatRules.includesWeaponAttack(attackPoints - fixed, held.originalAttack());
+            var attackAttribute = DiceCombatModifiers.plainAttackAttribute(mob, mobAttackAttr,
+                    nativeWeapon ? held : DiceCombatModifiers.WeaponSnapshot.EMPTY);
+            if (nativeWeapon || attackAttribute.astral() != 0.0) {
+                attackPoints += attackAttribute.total() - (nativeWeapon ? held.originalAttack() : mobAttackAttr.getValue());
             }
         }
         CombatStatContext statContext = new CombatStatContext(mob, target, source, false);

@@ -196,6 +196,10 @@ public final class DamageRuleRegistry {
             return meleeAttacker;
         }
 
+        public boolean isMobWeaponDamage() {
+            return "minecraft:mob_attack".equals(sourceId) || "minecraft:mob_attack_no_aggro".equals(sourceId);
+        }
+
         public boolean isDiceBattle() {
             return meleeAttacker != null && category == Category.DICE_MELEE;
         }
