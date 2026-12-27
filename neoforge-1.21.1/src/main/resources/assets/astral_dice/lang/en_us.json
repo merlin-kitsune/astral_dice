@@ -1040,7 +1040,7 @@
   "terminal.astral_dice.mark.task.0.reply": "Just making things glow would be dull. This paint can do so much more.",
   "terminal.astral_dice.mark.task.1.brief": "Kill 24 foes with\nranged, gun, or card:\n• At least 3 types\n• Incl. 3 elite/boss",
   "terminal.astral_dice.mark.task.1.kind": "Hunting",
-  "terminal.astral_dice.mark.task.1.more": "• Bow/crossbow/trident\n• Mix at any range\n• AoE counts per kill\n• Direct kills only\n• No enhanced mobs",
+  "terminal.astral_dice.mark.task.1.more": "• Bow/crossbow/trident\n• Mix at any range\n• AoE counts per kill\n• Direct kills only\n• Enhanced = regular",
   "terminal.astral_dice.mark.task.1.name": "Clean Sweep",
   "terminal.astral_dice.mark.task.1.reply": "Tired of those unpredictable rolls yet?",
   "terminal.astral_dice.mark.task.2.brief": "Kill 8 distinct\nelite/boss via dice:\n• At least 2 dims\n• 2+ types per dim",

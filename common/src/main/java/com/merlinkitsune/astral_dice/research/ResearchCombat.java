@@ -155,15 +155,16 @@ public final class ResearchCombat {
         boolean card = directKiller && source.is(ModDamageTypes.CARD_SPELL);
         boolean ranged = directKiller && (kind == DamageRuleRegistry.Category.RANGED || kind == DamageRuleRegistry.Category.GUN);
         MonsterRank rank = MonsterRank.of(target);
-        boolean elite = rank.isEliteOrBoss();
         ServerLevel level = (ServerLevel) target.level();
-        if (mark != null && rank != MonsterRank.ENHANCED && (dice || card || ranged)) {
+        if (mark != null && (dice || card || ranged)) {
             String type = BuiltInRegistries.ENTITY_TYPE.getKey(target.getType()).toString();
-            if ((card || ranged) && ResearchChallenges.clearMob(mark, type, elite) && !mark.done(1)) {
+            var progress = ResearchChallenges.markKill(mark, rank, type, ResearchPlatform.dimension(level),
+                    card || ranged, dice);
+            if (progress.clearChanged() && !mark.done(1)) {
                 ChatNotices.send(player, "terminal.astral_dice.kill_clear",
                         mark.progress(1), mark.value("types"), mark.value("elites"));
             }
-            if (dice && elite && ResearchChallenges.pursue(mark, ResearchPlatform.dimension(level), type, true) && !mark.done(2)) {
+            if (progress.pursuitChanged() && !mark.done(2)) {
                 ChatNotices.send(player, "terminal.astral_dice.kill_pursuit",
                         target.getType().getDescription(),
                         ResearchChallenges.pursuitTotalElites(mark),
@@ -187,7 +188,7 @@ public final class ResearchCombat {
         }
         if (!advanced.done(3) && advanced.value("siegeSpent") == 0) {
             List<String> sites = structureSites(level, target.blockPosition(), player.blockPosition());
-            if (!sites.isEmpty() && ResearchChallenges.battle(advanced, sites, elite) && !advanced.done(3)) {
+            if (!sites.isEmpty() && ResearchChallenges.battle(advanced, sites, rank.isEliteOrBoss()) && !advanced.done(3)) {
                 ChatNotices.send(player, "terminal.astral_dice.kill_siege",
                         advanced.value("total"), advanced.value("elite"), advanced.progress(3));
             }

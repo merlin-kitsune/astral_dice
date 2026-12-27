@@ -1,6 +1,7 @@
 package com.merlinkitsune.astral_dice.research;
 
 import com.merlinkitsune.astral_dice.compat.LootrCompat;
+import com.merlinkitsune.astral_dice.event.MonsterRank;
 import com.merlinkitsune.astral_dice.research.ResearchJournal.Project;
 import com.merlinkitsune.astral_dice.screen.TerminalLayout;
 import com.merlinkitsune.starengine.api.astral.PackAccess.Mode;
@@ -231,6 +232,25 @@ public final class TerminalTest {
     }
 
     private static void markAndCharge() {
+        Project mixed = start(MARK);
+        ResearchChallenges.markKill(mixed, MonsterRank.NORMAL, "minecraft:zombie", "d", true, false);
+        var enhanced = ResearchChallenges.markKill(mixed, MonsterRank.ENHANCED, "minecraft:zombie", "d", true, false);
+        ResearchChallenges.markKill(mixed, MonsterRank.ENHANCED, "minecraft:skeleton", "d", true, false);
+        check(enhanced.clearChanged() && !enhanced.pursuitChanged() && mixed.progress(1) == 3
+                        && mixed.value("types") == 2 && mixed.value("elites") == 0,
+                "enhanced kills count under their original type without elite credit");
+        var ignored = ResearchChallenges.markKill(mixed, MonsterRank.ENHANCED, "minecraft:zombie", "n", false, true);
+        check(!ignored.clearChanged() && !ignored.pursuitChanged() && mixed.progress(1) == 3
+                        && mixed.progress(2) == 0 && ResearchChallenges.pursuitTotalElites(mixed) == 0,
+                "enhanced dice kills do not count for either task");
+        ResearchChallenges.markKill(mixed, MonsterRank.ELITE, "minecraft:witch", "d", true, false);
+        check(mixed.progress(1) == 4 && mixed.value("types") == 3 && mixed.value("elites") == 1,
+                "listed elite still counts for clear");
+        ResearchChallenges.markKill(mixed, MonsterRank.ELITE, "minecraft:witch", "d", false, true);
+        ResearchChallenges.markKill(mixed, MonsterRank.BOSS, "minecraft:wither", "d", false, true);
+        check(mixed.progress(1) == 4 && mixed.progress(2) == 2 && ResearchChallenges.pursuitQualifiedDimensions(mixed) == 1,
+                "elite and boss dice kills count for pursuit only");
+
         Project mark = start(MARK);
         for (int i = 0; i < 24; i++) ResearchChallenges.clearMob(mark, "a", false);
         check(!mark.done(1), "missing elites and types");

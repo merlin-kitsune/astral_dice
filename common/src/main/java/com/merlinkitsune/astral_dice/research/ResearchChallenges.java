@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.research;
 
+import com.merlinkitsune.astral_dice.event.MonsterRank;
 import com.merlinkitsune.astral_dice.research.ResearchJournal.Project;
 import net.minecraft.nbt.CompoundTag;
 
@@ -22,6 +23,17 @@ final class ResearchChallenges {
     private static final int MAX_DETAIL_ENTRIES = 32;
 
     private ResearchChallenges() {}
+
+    record MarkProgress(boolean clearChanged, boolean pursuitChanged) {}
+
+    // 强化怪沿用原物种参与清剿，只有精英与首领能推进跨界追缉。
+    static MarkProgress markKill(Project p, MonsterRank rank, String type, String dimension,
+                                 boolean rangedOrCard, boolean dice) {
+        boolean elite = rank.isEliteOrBoss();
+        boolean clearChanged = rangedOrCard && clearMob(p, type, elite);
+        boolean pursuitChanged = dice && pursue(p, dimension, type, elite);
+        return new MarkProgress(clearChanged, pursuitChanged);
+    }
 
     static boolean clearMob(Project p, String type, boolean elite) {
         if (p.done(1)) return false;
