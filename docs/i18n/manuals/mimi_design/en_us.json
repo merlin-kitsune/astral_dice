@@ -7402,7 +7402,7 @@
           "section": "Materials",
           "title": "Which Mobs Count as Elites?",
           "l": "Elites include Endermen, Bogged, Guardians, unsplit Magma Cubes, Parched, Phantoms, Piglins, Ravagers, Zoglins, Witches, Blazes, Wither Skeletons, Piglin Brutes, and modded entries.",
-          "r": "Unlisted hostiles become enhanced at 30 max HP or 10 Defense, excluding growth and Configurable Difficulty modifiers on 1.21.1. They keep regular drops and count as regular kills for Clean Sweep, never for Pursuit. Jade labels elites and bosses only.",
+          "r": "Unlisted hostiles with 30+ max HP or 10+ Defense before growth are enhanced. They keep their usual drops and count as regular mobs for Clean Sweep. They do not count for Pursuit. Jade labels only elites and bosses.",
           "ref": "Golden Star Plate",
           "kw": "",
           "gate": "",

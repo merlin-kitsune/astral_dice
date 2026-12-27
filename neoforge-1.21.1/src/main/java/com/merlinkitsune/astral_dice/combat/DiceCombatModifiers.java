@@ -390,47 +390,16 @@ public final class DiceCombatModifiers {
     }
 
     static double defensePowerBeforeRolls(LivingEntity entity, boolean bypassArmor, double modifier) {
-        double defense = Math.max(0.0, defensePower(entity, bypassArmor, false) + VanillaMonsterDefense.bonus(entity) + modifier);
+        double defense = Math.max(0.0, defensePower(entity, bypassArmor) + VanillaMonsterDefense.bonus(entity) + modifier);
         return entity instanceof Player ? defense : Math.floor(defense + 1.0E-6D);
-    }
-
-    // Configurable Difficulty 1.2.0 将倍率写为 biomediff:<名称生成的 UUID>。
-    // 只读实体上实际生效的倍率，兼容只在服务端安装及跨群系动态切换。
-    private static final ResourceLocation BIOME_HEALTH = biomeModifierId("max_health");
-    private static final ResourceLocation BIOME_ARMOR = biomeModifierId("armor");
-    private static final ResourceLocation BIOME_TOUGHNESS = biomeModifierId("armor_toughness");
-
-    private static ResourceLocation biomeModifierId(String key) {
-        var name = ("biomediff_" + key).getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        return ResourceLocation.fromNamespaceAndPath("biomediff", java.util.UUID.nameUUIDFromBytes(name).toString());
-    }
-
-    private static AttributeModifier biomeModifier(AttributeInstance attribute, ResourceLocation id) {
-        if (attribute == null) return null;
-        AttributeModifier modifier = attribute.getModifier(id);
-        return modifier != null && modifier.operation() == AttributeModifier.Operation.ADD_MULTIPLIED_BASE
-                && modifier.amount() != 0.0 ? modifier : null;
-    }
-
-    public static float maxHealthForEliteCheck(LivingEntity entity) {
-        if (!entity.getAttributes().hasModifier(Attributes.MAX_HEALTH, BIOME_HEALTH)) return entity.getMaxHealth();
-        AttributeInstance attribute = entity.getAttribute(Attributes.MAX_HEALTH);
-        AttributeModifier biome = biomeModifier(attribute, BIOME_HEALTH);
-        if (biome == null) return entity.getMaxHealth();
-        // 同类倍率先相加，不能简单用最终生命值除以群系倍率。
-        var adjusted = new AttributeAdjustment();
-        for (AttributeModifier modifier : attribute.getModifiers()) {
-            if (!modifier.id().equals(BIOME_HEALTH)) applyAttributeModifier(adjusted, modifier);
-        }
-        return (float) attribute.getAttribute().value().sanitizeValue(adjusted.value(attribute.getBaseValue()));
     }
 
     /** 强化怪按成长前的防御判定，避免把追加的防御再次算入门槛。 */
     public static int defenseForEliteCheck(LivingEntity entity) {
-        return (int) Math.floor(Math.max(0.0, defensePower(entity, false, true)) + 1.0E-6D);
+        return (int) Math.floor(Math.max(0.0, defensePower(entity, false)) + 1.0E-6D);
     }
 
-    private static double defensePower(LivingEntity entity, boolean bypassArmor, boolean forEliteCheck) {
+    private static double defensePower(LivingEntity entity, boolean bypassArmor) {
         var armorAttribute = entity.getAttribute(Attributes.ARMOR);
         var toughnessAttribute = entity.getAttribute(Attributes.ARMOR_TOUGHNESS);
         boolean player = entity instanceof Player;
@@ -439,14 +408,8 @@ public final class DiceCombatModifiers {
         var toughnessCurse = checkCurse ? MosesEnigmaticLink.armorCurseModifier(toughnessAttribute) : null;
         boolean suppressCurse = (armorCurse != null || toughnessCurse != null)
                 && MosesEnigmaticLink.isActive((Player) entity);
-        AttributeModifier skipArmor = suppressCurse ? armorCurse : null;
-        AttributeModifier skipToughness = suppressCurse ? toughnessCurse : null;
-        if (forEliteCheck && !player) {
-            skipArmor = biomeModifier(armorAttribute, BIOME_ARMOR);
-            skipToughness = biomeModifier(toughnessAttribute, BIOME_TOUGHNESS);
-        }
-        var armor = defenseAttribute(armorAttribute, bypassArmor, skipArmor);
-        var toughness = defenseAttribute(toughnessAttribute, bypassArmor, skipToughness);
+        var armor = defenseAttribute(armorAttribute, bypassArmor, suppressCurse ? armorCurse : null);
+        var toughness = defenseAttribute(toughnessAttribute, bypassArmor, suppressCurse ? toughnessCurse : null);
         var unwavering = entity.getEffect(ModEffects.UNWAVERING);
         double astral = unwavering == null ? 0.0 : UnwaveringEffect.defensePoints(unwavering.getAmplifier());
         if (entity.hasEffect(ModEffects.BLUE_CURSE)) astral -= BlueCurseEffect.DEFENSE_PENALTY;
@@ -476,12 +439,12 @@ public final class DiceCombatModifiers {
     }
 
     private static DefenseAttribute defenseAttribute(AttributeInstance instance, boolean bypassArmor,
-                                                     AttributeModifier ignoredModifier) {
+                                                     AttributeModifier ignoredCurse) {
         if (instance == null) return new DefenseAttribute(0.0, 0.0);
         double astral = 0.0;
         var weighted = new AttributeAdjustment();
         for (AttributeModifier modifier : instance.getModifiers()) {
-            if (ignoredModifier != null && modifier.id().equals(ignoredModifier.id())) continue;
+            if (modifier == ignoredCurse) continue;
             if (UnwaveringEffect.ARMOR_MODIFIER_ID.equals(modifier.id())) continue;
             if (isAstralFlatModifier(modifier)) {
                 astral += modifier.amount();
