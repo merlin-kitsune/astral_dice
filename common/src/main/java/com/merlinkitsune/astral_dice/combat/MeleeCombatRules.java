@@ -47,8 +47,9 @@ final class MeleeCombatRules {
         return weapon == WeaponPenalty.NONE ? damage : Math.max(1.0, damage);
     }
 
-    static boolean includesWeaponAttack(double rawDamage, double nativeAmount) {
-        return nativeAmount > 0.0 && Math.abs(rawDamage - nativeAmount) < 1.0E-5;
+    /** Replace the attribute part before hurt, so cooldown, difficulty and callbacks see one adjusted hit. */
+    static float mobWeaponDamage(float raw, double original, double adjusted) {
+        return (float) Math.max(0.0, raw - Math.max(0.0, original - adjusted));
     }
 
     static double damage(double attack, double defense) {

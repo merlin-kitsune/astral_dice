@@ -92,13 +92,6 @@ public final class DamageRuleRegistry {
         }
     }
 
-    /** One native Mob.doHurtTarget hit, including enchants and weapon-specific damage sources. */
-    public interface MobWeaponSource {
-        void astralDice$markMobWeapon(Entity target, float amount);
-
-        float astralDice$takeMobWeaponAmount(Entity target);
-    }
-
     public interface PlayerCriticalSource {
         boolean astralDice$withPlayerCritical(Entity target, float multiplier, boolean vanillaCritical, BooleanSupplier hurt);
 
@@ -116,6 +109,24 @@ public final class DamageRuleRegistry {
         private final boolean defenderUsesEquipment;
         private final ItemStack attackerDie;
         private final DiceCombatModifiers.WeaponSnapshot weapon;
+        private float attackCharge = -1;
+        private ItemStack mobEnchantments;
+
+        public void recordCharge(float value) {
+            attackCharge = value;
+        }
+
+        public float attackCharge() {
+            return attackCharge;
+        }
+
+        public void recordMobEnchantments(ItemStack stack) {
+            mobEnchantments = stack.copy();
+        }
+
+        public ItemStack mobEnchantments() {
+            return mobEnchantments == null ? weapon.stack() : mobEnchantments;
+        }
 
         public DiceCombatModifiers.WeaponSnapshot weapon() {
             return weapon;
@@ -201,12 +212,6 @@ public final class DamageRuleRegistry {
 
         public LivingEntity meleeAttacker() {
             return meleeAttacker;
-        }
-
-        private float mobWeaponAmount;
-
-        public float mobWeaponAmount() {
-            return mobWeaponAmount;
         }
 
         public boolean isDiceBattle() {
@@ -457,12 +462,8 @@ public final class DamageRuleRegistry {
                 diceBattle = defenderUsesEquipment;
             }
         }
-        var hit = new Hit(rules, id, diceBattle ? Category.DICE_MELEE : Category.MELEE,
+        return new Hit(rules, id, diceBattle ? Category.DICE_MELEE : Category.MELEE,
                 false, attacker, attackerUsesEquipment, defenderUsesEquipment, attackerDie, weapon);
-        if (source instanceof MobWeaponSource nativeHit) {
-            hit.mobWeaponAmount = nativeHit.astralDice$takeMobWeaponAmount(target);
-        }
-        return hit;
     }
 
     private static Category hitCategory(DamageSource source, LivingEntity target, Snapshot rules) {

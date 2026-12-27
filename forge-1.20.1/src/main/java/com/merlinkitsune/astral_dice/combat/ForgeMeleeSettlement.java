@@ -1,6 +1,5 @@
 package com.merlinkitsune.astral_dice.combat;
 
-import com.merlinkitsune.astral_dice.advancement.CombatGoals;
 
 import com.merlinkitsune.astral_dice.damage.DamageRuleRegistry;
 import com.merlinkitsune.astral_dice.item.RenShieldHealth;
@@ -121,6 +120,9 @@ public final class ForgeMeleeSettlement {
         if (hit == null || !(amount > 0.0F)) return;
         if (hit.damage.meleeAttacker() == null) return;
         float shield = RenShieldManager.remainingShieldAbsorption(target);
+        // Use the amount returned by ForgeHooks.onLivingHurt for ordinary registered mob attacks.
+        if (hit.damage.attackerUsesEquipment() && !hit.damage.isDiceBattle()
+                && !(hit.damage.meleeAttacker() instanceof Player)) hit.rawDamage = amount;
         hit.snapshot = new Snapshot(target.getAbsorptionAmount(), shield, hit.rawDamage);
     }
 
@@ -224,7 +226,7 @@ public final class ForgeMeleeSettlement {
         private Hit(LivingEntity target, DamageSource source) {
             this.target = target;
             this.source = source;
-            this.damage = CombatGoals.beginHit(DiceCombatEvents.classifyHit(source, target));
+            this.damage = DiceCombatEvents.beginHit(source, target);
         }
     }
 }

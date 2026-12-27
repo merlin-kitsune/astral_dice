@@ -1,6 +1,5 @@
 package com.merlinkitsune.astral_dice.mixin.bridge;
 
-import com.merlinkitsune.astral_dice.advancement.CombatGoals;
 
 import com.merlinkitsune.astral_dice.effect.RenShieldEffect;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -87,7 +86,7 @@ public abstract class LivingDamageHitMixin implements DamageRuleRegistry.HitLook
     private boolean astralDice$beginHit(LivingEntity target, DamageContainer container) {
         try {
             ((DamageRuleRegistry.HitStorage) container).astralDice$setDamageHit(
-                    CombatGoals.beginHit(DiceCombatEvents.classifyHit(container.getSource(), target)));
+                    DiceCombatEvents.beginHit(container.getSource(), target));
             return CommonHooks.onEntityIncomingDamage(target, container);
         } catch (RuntimeException | Error failure) {
             damageContainers.removeElement(container);

@@ -45,15 +45,16 @@ public final class MeleeBalanceTest {
                         MeleeCombatRules.attackWithCards(8, 6, true), defense, chipBonus));
             }
         }
-        if (!MeleeCombatRules.includesWeaponAttack(11, 11)
-                || MeleeCombatRules.includesWeaponAttack(11, 8)
-                || MeleeCombatRules.includesWeaponAttack(20, 8)
-                || MeleeCombatRules.includesWeaponAttack(20, 0)
-                || MeleeCombatRules.includesWeaponAttack(8, 0)
-                || !MeleeCombatRules.includesWeaponAttack(8, 8)
-                || MeleeCombatRules.includesWeaponAttack(4, 8)
-                || MeleeCombatRules.includesWeaponAttack(4, 0)) throw new AssertionError("native mob damage");
-        checks += 8;
+        // 原生普通近战先扣武器点数，保留附魔，随后才由原版处理无敌帧差值与伤害缩放。
+        float enchanted = MeleeCombatRules.mobWeaponDamage(11, 8, 3);
+        check(6, enchanted);
+        check(5, enchanted - 1);
+        check(9, enchanted * 1.5);
+        check(3, enchanted * 0.5);
+        check(5, MeleeCombatRules.mobWeaponDamage(8, 8, 5));
+        check(1, MeleeCombatRules.mobWeaponDamage(7, 7, 1));
+        check(0, MeleeCombatRules.mobWeaponDamage(2, 8, 3));
+        check(4, MeleeCombatRules.mobWeaponDamage(4, 4, 7));
         for (boolean elite : new boolean[]{false, true}) {
             long interval = (elite ? 5L : 10L) * 24_000L;
             int cap = elite ? 20 : 8;

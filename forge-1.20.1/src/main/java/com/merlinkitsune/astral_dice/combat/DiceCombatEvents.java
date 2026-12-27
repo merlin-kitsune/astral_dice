@@ -730,7 +730,7 @@ public class DiceCombatEvents {
 
         CombatStatContext statContext = new CombatStatContext(player, target, source, false);
         var attackAttribute = DiceCombatModifiers.diceAttackAttribute(player, player.getAttribute(Attributes.ATTACK_DAMAGE), hit.weapon());
-        float attackCooldown = diceBattleAttackStrengthScale(player);
+        float attackCooldown = hit.attackCharge() >= 0 ? hit.attackCharge() : diceBattleAttackStrengthScale(player);
         double baseAttack = playerMeleeBaseAttack(ctx, statContext, attackAttribute, attackCooldown);
         double criticalAttack = baseAttack * DamageRuleRegistry.playerCriticalMultiplier(source, target, attackCooldown);
         double enchantmentBonus = enchantDamageBonus(hit.weapon().stack(), target) * attackCooldown;
@@ -984,7 +984,7 @@ public class DiceCombatEvents {
                                                       DamageRuleRegistry.Hit hit) {
         CombatStatContext statContext = new CombatStatContext(player, target, source, false);
         var attackAttribute = DiceCombatModifiers.plainAttackAttribute(player, player.getAttribute(Attributes.ATTACK_DAMAGE), hit.weapon());
-        float attackCooldown = diceBattleAttackStrengthScale(player);
+        float attackCooldown = hit.attackCharge() >= 0 ? hit.attackCharge() : diceBattleAttackStrengthScale(player);
         double attack = playerMeleeBaseAttack(null, statContext, attackAttribute, attackCooldown);
         if (isVanillaCriticalHit(player, target, attackCooldown)) {
             attack *= 1.5;
@@ -1217,16 +1217,11 @@ public class DiceCombatEvents {
         } else {
             // Keep damage supplied directly by the creature and replace only its native attack contribution.
             attackPoints += fixed;
-            // 注册参战者的原生近战允许携带锋利等额外点数，只替换原始属性贡献。
-            // 不用伤害类型或面板大小猜测来源，脚本直伤与入站替换值沿用原值。
-            var held = hit.weapon();
-            boolean nativeWeapon = attackerUsesEquipment
-                    && held.penalty() != MeleeCombatRules.WeaponPenalty.NONE
-                    && MeleeCombatRules.includesWeaponAttack(attackPoints - fixed, hit.mobWeaponAmount());
+            // 原生普通近战在进入 hurt 前已扣过武器，不能从入站值再扣一次。
             var attackAttribute = DiceCombatModifiers.plainAttackAttribute(mob, mobAttackAttr,
-                    nativeWeapon ? held : DiceCombatModifiers.WeaponSnapshot.EMPTY);
-            if (nativeWeapon || attackAttribute.astral() != 0.0) {
-                attackPoints += attackAttribute.total() - (nativeWeapon ? held.originalAttack() : mobAttackAttr.getValue());
+                    DiceCombatModifiers.WeaponSnapshot.EMPTY);
+            if (attackAttribute.astral() != 0.0) {
+                attackPoints += attackAttribute.total() - mobAttackAttr.getValue();
             }
         }
         CombatStatContext statContext = new CombatStatContext(mob, target, source, false);
@@ -1754,6 +1749,27 @@ public class DiceCombatEvents {
 
     private static final TagKey<EntityType<?>> DICE_COMBATANT_TYPES =
             TagKey.create(Registries.ENTITY_TYPE, new ResourceLocation("astral_dice", "dice_combatants"));
+
+    /** Called only from the native Mob melee invocation, before vanilla cooldown and incoming events. */
+    public static float plainMobWeaponDamage(LivingEntity attacker, LivingEntity target, DamageSource source, float amount) {
+        if (amount <= 0 || attacker.getMainHandItem().isEmpty() || !isEquipmentCombatant(attacker)) return amount;
+        var hit = classifyHit(source, target);
+        if (hit.meleeAttacker() != attacker || hit.isDiceBattle()
+                || hit.weapon().penalty() == MeleeCombatRules.WeaponPenalty.NONE) return amount;
+        var instance = attacker.getAttribute(Attributes.ATTACK_DAMAGE);
+        if (instance == null) return amount;
+        double adjusted = DiceCombatModifiers.nativeAttackAttribute(attacker, instance, hit.weapon());
+        return MeleeCombatRules.mobWeaponDamage(amount, hit.weapon().originalAttack(), adjusted);
+    }
+
+    // Real hits only. Read-only category queries must not probe attack speed or consume goals.
+    public static DamageRuleRegistry.Hit beginHit(DamageSource source, LivingEntity target) {
+        var hit = classifyHit(source, target);
+        if (hit.meleeAttacker() instanceof Player player) {
+            hit.recordCharge(diceBattleAttackStrengthScale(player));
+        }
+        return CombatGoals.beginHit(hit);
+    }
 
     public static DamageRuleRegistry.Hit classifyHit(DamageSource source, LivingEntity target) {
         return DamageRuleRegistry.resolveHit(source, target, DiceCombatEvents::isEquipmentCombatant,
