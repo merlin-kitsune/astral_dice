@@ -14,6 +14,7 @@
 - Vanilla monsters gain 1–4 defense per individual, or 4–8 for enhanced mobs, elites and bosses. The bonus grows by 1 every 10 days of elapsed world ticks for regular monsters (up to 8) and every 5 days for the other three groups (up to 20).
 - Melee attacks and the HUD retain the player’s own base attack. Weapon penalties use the equipment combatant’s main hand at the start of each hit. The Healing bonuses from Utility Knives, both Flashlights and the Star Coin Hammer now join the same hit after critical and Full Power multipliers. Defense applies once. Eagle Eye Sight and other independent damage remain separate.
 - Hostile mobs outside the elite and boss lists become enhanced at 30 maximum health or 10 defense, before the individual and world-age bonus. They keep their usual drops and have no Elite label in Jade. Clean Sweep counts them as regular kills of their original type. They give no elite credit and do not count for Pursuit. Twilight Forest’s Death Tomes and Skeleton Druids leave the default elite list.
+- Listed elites now drop worn armor at a quarter of the previous rate, including Looting bonuses. Guaranteed drops, picked-up gear, weapons and loot tables are unchanged. Regular mobs, enhanced mobs and bosses are unaffected.
 
 ## 2.0.0-pre.8
 

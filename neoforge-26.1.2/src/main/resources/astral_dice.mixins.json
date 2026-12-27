@@ -17,6 +17,7 @@
     "bridge.EnigmaticCurseMixin",
     "bridge.ArmorCurseMixin",
     "bridge.MobWeaponAttackMixin",
+    "bridge.EliteArmorDropMixin",
     "bridge.PlayerAttackCriticalMixin",
     "bridge.PiercingWeaponSignUpgradeMixin",
     "bridge.PrecisionStrikeApplicabilityMixin",
