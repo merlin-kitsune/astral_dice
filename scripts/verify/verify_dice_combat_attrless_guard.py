@@ -323,7 +323,7 @@ def main(argv: list[str] | None = None) -> int:
             continue
         block = re.search(r"if\s*\(\s*opposed\s*&&\s*!\s*" + re.escape(flag.group(1))
                           + r"\s*\)\s*\{([^{}]*)\}", body)
-        read = f"DiceCombatModifiers.diceAttackAttribute(mob, {inst})"
+        read = f"DiceCombatModifiers.diceAttackAttribute(mob, {inst}, hit.weapon())"
         ok = block is not None and block.group(1).count(read) == body.count(read) == 1
         add(name, ok, f"{line.path}: {read} is only reached for dice battles with an attack attribute")
 

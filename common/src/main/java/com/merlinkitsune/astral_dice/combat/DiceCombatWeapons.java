@@ -59,9 +59,7 @@ final class DiceCombatWeapons {
     }
 
     /** 只对已经通过近战白名单的主手分类。复合斧在三个平台采用同一档。 */
-    static MeleeCombatRules.WeaponPenalty penalty(net.minecraft.world.entity.LivingEntity holder) {
-        if (!DiceCombatEvents.isMeleeWeaponAttack(holder)) return MeleeCombatRules.WeaponPenalty.NONE;
-        ItemStack stack = holder.getMainHandItem();
+    static MeleeCombatRules.WeaponPenalty penalty(ItemStack stack) {
         var id = BuiltInRegistries.ITEM.getKey(stack.getItem());
         if ("minecraft".equals(id.getNamespace())) {
             switch (id.getPath()) {
@@ -76,6 +74,7 @@ final class DiceCombatWeapons {
         // 森罗物语会把农夫乐事的刀具也加入 swords。具体武器类型优先于兼容标签。
         if (stack.is(ModTags.Items.DICE_COMBAT_OTHER_WEAPONS)) return MeleeCombatRules.WeaponPenalty.OTHER;
         return stack.getItem() instanceof AxeItem || stack.is(ModTags.Items.DICE_COMBAT_SWORDS_AND_AXES)
+                || DiceCombatEvents.hasSwordOrAxeAction(stack)
                 ? MeleeCombatRules.WeaponPenalty.SWORD_OR_AXE : MeleeCombatRules.WeaponPenalty.OTHER;
     }
 

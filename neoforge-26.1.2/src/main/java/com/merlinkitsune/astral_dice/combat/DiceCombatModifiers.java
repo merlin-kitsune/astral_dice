@@ -1115,7 +1115,7 @@ public final class DiceCombatModifiers {
         Set<Identifier> excluded = new HashSet<>(held);
         if (lastHeld != null) excluded.addAll(lastHeld);
         if (!held.isEmpty()) LAST_HELD_WEAPON_MODIFIERS.put(player, Set.copyOf(held));
-        return attackAttribute(player, instance, excluded, true, MeleeCombatRules.WeaponPenalty.NONE).total();
+        return attackAttribute(player, instance, excluded, true, WeaponSnapshot.EMPTY).total();
     }
 
     record AttackAttribute(double astral, double base, double statusBonus,
@@ -1125,8 +1125,20 @@ public final class DiceCombatModifiers {
         }
     }
 
-    static AttackAttribute plainAttackAttribute(LivingEntity attacker, AttributeInstance instance) {
-        return attackAttribute(attacker, instance, Set.of(), false, DiceCombatWeapons.penalty(attacker));
+    public record WeaponSnapshot(ItemStack stack, MeleeCombatRules.WeaponPenalty penalty, Set<Identifier> modifierIds) {
+        public static final WeaponSnapshot EMPTY = new WeaponSnapshot(ItemStack.EMPTY, MeleeCombatRules.WeaponPenalty.NONE, Set.of());
+    }
+
+    public static WeaponSnapshot captureWeapon(LivingEntity attacker, boolean eligible) {
+        ItemStack held = attacker.getMainHandItem();
+        if (held.isEmpty()) return WeaponSnapshot.EMPTY;
+        if (!eligible) return new WeaponSnapshot(held.copy(), MeleeCombatRules.WeaponPenalty.NONE, Set.of());
+        return new WeaponSnapshot(held.copy(), DiceCombatWeapons.penalty(held),
+                Set.copyOf(heldWeaponModifierIds(attacker, EquipmentSlot.MAINHAND)));
+    }
+
+    static AttackAttribute plainAttackAttribute(LivingEntity attacker, AttributeInstance instance, WeaponSnapshot held) {
+        return attackAttribute(attacker, instance, Set.of(), false, held);
     }
 
     static double playerBaseAttackDamage(Player player) {
@@ -1134,39 +1146,52 @@ public final class DiceCombatModifiers {
     }
 
     static AttackAttribute diceAttackAttribute(LivingEntity attacker, AttributeInstance instance) {
-        return attackAttribute(attacker, instance, Set.of(), true, DiceCombatWeapons.penalty(attacker));
+        boolean eligible = DiceCombatEvents.isEquipmentCombatant(attacker) && DiceCombatEvents.isMeleeWeaponAttack(attacker);
+        return diceAttackAttribute(attacker, instance, captureWeapon(attacker, eligible));
+    }
+
+    static AttackAttribute diceAttackAttribute(LivingEntity attacker, AttributeInstance instance, WeaponSnapshot held) {
+        return attackAttribute(attacker, instance, Set.of(), true, held);
     }
 
     private static AttackAttribute attackAttribute(LivingEntity attacker, AttributeInstance instance,
                                                    Set<Identifier> excluded, boolean separateStatus,
-                                                   MeleeCombatRules.WeaponPenalty weapon) {
+                                                   WeaponSnapshot held) {
+        var weapon = held.penalty();
         double astral = statusAttackPower(attacker);
         if (instance == null) return new AttackAttribute(astral, 0.0, 0.0, weapon, 0.0);
         Set<Identifier> effects = separateStatus ? positiveEffectAttackModifiers(attacker, instance) : Set.of();
-        // 合规主手只削减武器贡献。空手、非合规物品和排除手持物的显示快照保留旧口径。
-        double attributeBase = attacker instanceof Player && weapon == MeleeCombatRules.WeaponPenalty.NONE
-                ? Math.max(0.0, instance.getBaseValue() - 1.0) : instance.getBaseValue();
+        double attributeBase = instance.getBaseValue();
         var base = new AttributeAdjustment();
         var full = effects.isEmpty() ? base : new AttributeAdjustment();
-        Set<Identifier> mainHand = weapon == MeleeCombatRules.WeaponPenalty.NONE
-                ? Set.of() : heldWeaponModifierIds(attacker, EquipmentSlot.MAINHAND);
-        var unarmed = mainHand.isEmpty() ? base : new AttributeAdjustment();
+        var unarmed = held.modifierIds().isEmpty() ? base : new AttributeAdjustment();
+        var unarmedFull = unarmed == base || effects.isEmpty() ? unarmed : new AttributeAdjustment();
         for (AttributeModifier modifier : instance.getModifiers()) {
             if (excluded.contains(modifier.id())) continue;
             if (isAstralFlatModifier(modifier)) {
                 astral += modifier.amount();
                 continue;
             }
+            boolean unarmedModifier = unarmed != base && !held.modifierIds().contains(modifier.id());
             if (full != base) applyAttributeModifier(full, modifier);
+            if (unarmedModifier && unarmedFull != unarmed) applyAttributeModifier(unarmedFull, modifier);
             if (effects.contains(modifier.id())) continue;
             applyAttributeModifier(base, modifier);
-            if (unarmed != base && !mainHand.contains(modifier.id())) applyAttributeModifier(unarmed, modifier);
+            if (unarmedModifier) applyAttributeModifier(unarmed, modifier);
         }
-        double baseValue = base.value(attributeBase);
-        double status = full.value(attributeBase) - baseValue;
-        double adjusted = unarmed == base ? baseValue : weapon.apply(baseValue, unarmed.value(attributeBase));
-        return new AttackAttribute(astral, instance.getAttribute().value().sanitizeValue(adjusted),
-                Double.isFinite(status) ? Math.max(0.0, status) : 0.0, weapon, baseValue - adjusted);
+        double raw = base.value(attributeBase);
+        double adjusted = unarmed == base ? raw : weapon.apply(raw, unarmed.value(attributeBase));
+        // 正向效果用同一档位分别求值，不能借状态增量恢复主手倍率。
+        double status = 0.0;
+        if (full != base) {
+            double total = full.value(attributeBase);
+            status = (unarmed == base ? total : weapon.apply(total, unarmedFull.value(attributeBase))) - adjusted;
+        }
+        var attribute = instance.getAttribute().value();
+        double points = attribute.sanitizeValue(adjusted);
+        double deducted = Math.max(0.0, attribute.sanitizeValue(raw) - points);
+        return new AttackAttribute(astral, points, Double.isFinite(status) ? Math.max(0.0, status) : 0.0,
+                weapon, deducted);
     }
 
     private static Set<Identifier> positiveEffectAttackModifiers(LivingEntity attacker, AttributeInstance instance) {

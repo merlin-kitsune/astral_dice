@@ -527,12 +527,12 @@ public class DiceCombatEvents {
                         triggeredBlessing, misakiBurst, misakiStar, misakiStacks);
 
         CombatStatContext statContext = new CombatStatContext(player, target, source, false);
-        var attackAttribute = DiceCombatModifiers.diceAttackAttribute(player, player.getAttribute(Attributes.ATTACK_DAMAGE));
+        var attackAttribute = DiceCombatModifiers.diceAttackAttribute(player, player.getAttribute(Attributes.ATTACK_DAMAGE), hit.weapon());
         double rawAttackDamage = attackAttribute.total();
         float attackCooldown = diceBattleAttackStrengthScale(player);
-        double baseAttack = playerMeleeBaseAttack(player, ctx, statContext, attackAttribute, attackCooldown);
+        double baseAttack = playerMeleeBaseAttack(hit.weapon().stack(), ctx, statContext, attackAttribute, attackCooldown);
         double criticalAttack = baseAttack * DamageRuleRegistry.playerCriticalMultiplier(source, target, attackCooldown);
-        double enchantmentBonus = enchantDamageDelta(player.level(), player.getMainHandItem(), target, source, rawAttackDamage) * attackCooldown;
+        double enchantmentBonus = enchantDamageDelta(player.level(), hit.weapon().stack(), target, source, rawAttackDamage) * attackCooldown;
         double apothicBonus = MeleeCombatRules.apothicCriticalBonus(criticalAttack, hit.apothicCriticalMultiplier());
         ctx.appealBoost = hit.paidSix();
         boolean hasShadowStrike = ctx.hasShadowStrike;
@@ -698,7 +698,7 @@ public class DiceCombatEvents {
         return false;
     }
 
-    private static double playerMeleeBaseAttack(Player player, DiceCombatContext ctx,
+    private static double playerMeleeBaseAttack(ItemStack weapon, DiceCombatContext ctx,
                                                  CombatStatContext statContext, DiceCombatModifiers.AttackAttribute attack,
                                                  float attackCooldown) {
         CombatGoals.meleePower(statContext.attacker(), statContext.target(), statContext.source());
@@ -706,7 +706,7 @@ public class DiceCombatEvents {
         fixed += DiceCombatModifiers.investigationAttackPower(statContext.attacker(), statContext.target());
         double charged = attack.base() * (0.2 + attackCooldown * attackCooldown * 0.8);
         double attackPower = applyAttackStatModifiers(ctx, statContext, fixed + charged);
-        double bonus = player.getWeaponItem().getItem()
+        double bonus = weapon.getItem()
                 .getAttackDamageBonus(statContext.target(), (float) attackPower, statContext.source());
         return attackPower + attack.weapon().remainingBonus(bonus, attack.deducted());
     }
@@ -790,14 +790,14 @@ public class DiceCombatEvents {
                                                       LivingDamageEvent.Pre event, DamageSource source,
                                                       double victimFactor, DamageRuleRegistry.Hit hit) {
         CombatStatContext statContext = new CombatStatContext(player, target, source, false);
-        var attackAttribute = DiceCombatModifiers.plainAttackAttribute(player, player.getAttribute(Attributes.ATTACK_DAMAGE));
+        var attackAttribute = DiceCombatModifiers.plainAttackAttribute(player, player.getAttribute(Attributes.ATTACK_DAMAGE), hit.weapon());
         double rawAttackDamage = attackAttribute.total();
         float attackCooldown = diceBattleAttackStrengthScale(player);
-        double attack = playerMeleeBaseAttack(player, null, statContext, attackAttribute, attackCooldown);
+        double attack = playerMeleeBaseAttack(hit.weapon().stack(), null, statContext, attackAttribute, attackCooldown);
         if (isVanillaCriticalHit(player, target, attackCooldown)) {
             attack *= 1.5;
         }
-        attack += enchantDamageDelta(player.level(), player.getMainHandItem(), target, source, rawAttackDamage) * attackCooldown;
+        attack += enchantDamageDelta(player.level(), hit.weapon().stack(), target, source, rawAttackDamage) * attackCooldown;
         attack = CombatStatHooks.apply(statContext, CombatStat.ATTACK, CombatStatStage.FINAL, attack);
         double defense = CombatStatHooks.apply(statContext, CombatStat.DEFENSE, CombatStatStage.BASE,
                 baseMeleeDefense(source, target, 0));
@@ -1016,17 +1016,20 @@ public class DiceCombatEvents {
             attackPoints /= criticalMultiplier;
         }
         if (opposed && !attrless) {
-            var attackAttribute = DiceCombatModifiers.diceAttackAttribute(mob, mobAttackAttr);
+            var attackAttribute = DiceCombatModifiers.diceAttackAttribute(mob, mobAttackAttr, hit.weapon());
             statusBonus = attackAttribute.statusBonus();
             attackPoints = fixed + attackAttribute.astral()
                     + com.merlinkitsune.starengine.combat.TargetBattleStats.baseAttack(mob) + attackAttribute.base();
-            attackBonus = enchantDamageDelta(mob.level(), mob.getWeaponItem(), target, source, attackAttribute.total());
+            attackBonus = enchantDamageDelta(mob.level(), attackerUsesEquipment ? hit.weapon().stack() : mob.getWeaponItem(), target, source, attackAttribute.total());
         } else if (attrless) {
             attackPoints += fixed + DiceCombatModifiers.statusAttackPower(mob);
         } else {
             // Keep damage supplied directly by the creature and replace only its native attack contribution.
             attackPoints += fixed;
-            var attackAttribute = DiceCombatModifiers.plainAttackAttribute(mob, mobAttackAttr);
+            // 不从生物脚本直伤或已按难度缩放的金额中扣除整份武器点数。
+            var held = attackerUsesEquipment && Math.abs(attackPoints - fixed - mobAttackAttr.getValue()) < 1.0E-5
+                    ? hit.weapon() : DiceCombatModifiers.WeaponSnapshot.EMPTY;
+            var attackAttribute = DiceCombatModifiers.plainAttackAttribute(mob, mobAttackAttr, held);
             if (attackAttribute.astral() != 0.0 || attackAttribute.deducted() > 0.0) {
                 attackPoints += attackAttribute.total() - mobAttackAttr.getValue();
             }
@@ -1689,6 +1692,13 @@ public class DiceCombatEvents {
 
     public static boolean isMeleeWeaponAttack(LivingEntity holder) {
         return holder != null && isMeleeWeapon(holder.getMainHandItem());
+    }
+
+    // 只给已获准的武器分档。部分模组仅提供动作，未写入剑斧标签。
+    static boolean hasSwordOrAxeAction(ItemStack stack) {
+        return stack.getItem() instanceof net.minecraft.world.item.SwordItem
+                || stack.canPerformAction(ItemAbilities.SWORD_SWEEP)
+                || stack.canPerformAction(ItemAbilities.AXE_DIG);
     }
 
     private static boolean isMeleeWeapon(ItemStack held) {

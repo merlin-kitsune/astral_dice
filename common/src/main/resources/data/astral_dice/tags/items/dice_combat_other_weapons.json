@@ -15,6 +15,9 @@
     { "id": "mace_port:mace", "required": false },
     { "id": "mekanism:meka_tool", "required": false },
     { "id": "mekanism:atomic_disassembler", "required": false },
+    { "id": "enigmaticlegacy:eldritch_pan", "required": false },
+    { "id": "enigmaticdelicacy:voracious_pan", "required": false },
+    { "id": "tconstruct:battlesign", "required": false },
     { "id": "tconstruct:javelin", "required": false },
     { "id": "tconstruct:sledge_hammer", "required": false }
   ]

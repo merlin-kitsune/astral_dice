@@ -330,7 +330,7 @@ def evaluate_doc(
 
     # ── 05 属性值只在有属性的近战路径读取 ───────────────────────
     block = re.search(r"if\s*\(\s*opposed\s*&&\s*!\s*attrless\s*\)\s*\{([^{}]*)\}", mob_text)
-    read = f"DiceCombatModifiers.diceAttackAttribute(mob, {init_var})"
+    read = f"DiceCombatModifiers.diceAttackAttribute(mob, {init_var}, hit.weapon())"
     ok5 = block is not None and block.group(1).count(read) == mob_text.count(read) == 1
     detail5 = f"{read} is limited to the opposed branch with a non-null attribute"
     check("05 C1 guard precedes the attack attribute value read", ok5, detail5)

@@ -9,6 +9,7 @@ import com.merlinkitsune.astral_dice.advancement.CombatGoals;
 import com.merlinkitsune.astral_dice.item.chip.BattleChipItem;
 import com.merlinkitsune.astral_dice.platform.AstralDicePlatforms;
 import com.merlinkitsune.astral_dice.combat.DiceCombatEvents;
+import com.merlinkitsune.astral_dice.combat.DiceCombatModifiers;
 import com.merlinkitsune.astral_dice.combat.SpellDamageRegistry;
 import com.merlinkitsune.starengine.api.astral.combat.DamageCategory;
 import com.merlinkitsune.starengine.api.astral.combat.SpellDamageMatcher;
@@ -106,6 +107,11 @@ public final class DamageRuleRegistry {
         private final boolean attackerUsesEquipment;
         private final boolean defenderUsesEquipment;
         private final ItemStack attackerDie;
+        private final DiceCombatModifiers.WeaponSnapshot weapon;
+
+        public DiceCombatModifiers.WeaponSnapshot weapon() {
+            return weapon;
+        }
         private int attackRoll = -1;
         public CombatGoals goals;
 
@@ -162,7 +168,8 @@ public final class DamageRuleRegistry {
 
         private Hit(Snapshot rules, String sourceId, Category category, boolean counter,
                     LivingEntity meleeAttacker, boolean attackerUsesEquipment,
-                    boolean defenderUsesEquipment, ItemStack attackerDie) {
+                    boolean defenderUsesEquipment, ItemStack attackerDie, DiceCombatModifiers.WeaponSnapshot weapon) {
+            this.weapon = weapon;
             this.rules = rules;
             this.sourceId = sourceId;
             this.category = category;
@@ -400,21 +407,24 @@ public final class DamageRuleRegistry {
         boolean counter = DefaultDamageCategories.COUNTER_SOURCE.equals(id) || override == Category.COUNTER;
         boolean settlesMelee = override != null ? override.isMelee() : category == Category.MELEE;
         if (!settlesMelee || target == null) {
-            return new Hit(rules, id, category, counter, null, false, false, ItemStack.EMPTY);
+            return new Hit(rules, id, category, counter, null, false, false, ItemStack.EMPTY, DiceCombatModifiers.WeaponSnapshot.EMPTY);
         }
 
         if (counter || target.level().isClientSide() || DiceCombatEvents.isInternalAoe()
                 || DiceCombatEvents.isInCounterChain() || !(source.getDirectEntity() instanceof LivingEntity attacker)
                 || source.getEntity() != attacker || attacker == target) {
-            return new Hit(rules, id, Category.MELEE, counter, null, false, false, ItemStack.EMPTY);
+            return new Hit(rules, id, Category.MELEE, counter, null, false, false, ItemStack.EMPTY, DiceCombatModifiers.WeaponSnapshot.EMPTY);
         }
 
         boolean attackerUsesEquipment = usesEquipment.test(attacker);
         boolean defenderUsesEquipment = usesEquipment.test(target);
         ItemStack attackerDie = ItemStack.EMPTY;
+        // 入站回调可能换装。固定出手时的档位、主手属性标识和武器栈，不能用结算时的新武器。
+        boolean eligible = attackerUsesEquipment && hasWeapon.test(attacker);
+        var weapon = DiceCombatModifiers.captureWeapon(attacker, eligible);
         boolean diceBattle = false;
         if (override != Category.MELEE) {
-            if (attackerUsesEquipment && hasWeapon.test(attacker)) {
+            if (eligible) {
                 attackerDie = findDie.apply(attacker);
                 // Equipment combatants oppose each other even when their rolls are both fixed.
                 diceBattle = defenderUsesEquipment || !attackerDie.isEmpty();
@@ -423,7 +433,7 @@ public final class DamageRuleRegistry {
             }
         }
         return new Hit(rules, id, diceBattle ? Category.DICE_MELEE : Category.MELEE,
-                false, attacker, attackerUsesEquipment, defenderUsesEquipment, attackerDie);
+                false, attacker, attackerUsesEquipment, defenderUsesEquipment, attackerDie, weapon);
     }
 
     private static Category hitCategory(DamageSource source, LivingEntity target, Snapshot rules) {
