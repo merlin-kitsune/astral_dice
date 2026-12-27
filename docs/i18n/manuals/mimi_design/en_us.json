@@ -4398,7 +4398,7 @@
           "section": "Healing",
           "title": "Utility Knife - Basic",
           "l": "Epic · Healing School\n\nWhen at 70% HP or higher, ATK +2, and attacks deal extra damage equal to your current Healing stacks.\nBoth Utility Knives share one icon. Its level shows how many are active.",
-          "r": "Complete Lulu's \"Mystery Flash Drive - Bouncy\" commission first, then buy it at the Chip Shop.\n\nWith 20 max HP, having 12 HP left still meets the threshold. If you have 6 stacks of Healing then, the bonus damage is +6.",
+          "r": "Complete Lulu's \"Mystery Flash Drive - Bouncy\" commission first, then buy it at the Chip Shop.\n\nWith 20 max HP, having 14 HP left still meets the threshold. If you have 6 stacks of Healing then, the bonus damage is +6.",
           "ref": "Healing",
           "kw": "Healing School, Epic",
           "gate": "Healing Permit",
