@@ -1,6 +1,10 @@
 package com.merlinkitsune.astral_dice.mixin.jade;
 
 import com.merlinkitsune.astral_dice.combat.DiceCombatModifiers;
+import com.merlinkitsune.astral_dice.compat.jade.MobTierServerDataProvider;
+import snownee.jade.api.EntityAccessor;
+import snownee.jade.api.ITooltip;
+import snownee.jade.api.config.IPluginConfig;
 
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -33,7 +37,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  * <p>⇒ Jade 的护甲图标（{@code ArmorElement} 每图标 2 点）在**两条分支上都是防御力**，
  * 与 HUD、与伤害结算同源；生物不再显示原版护甲值。
  * <p>2026-09-26 那句「防御力是玩家侧派生值、对生物没有意义」**已过期**（生物当日就有独立公式），
- * 本改动即为此收口：全套铁甲僵尸 = {@code floor(15×0.40) = 6} 点防御（3 图标），
+ * 本改动即为此收口：不含个体加成的全套铁甲僵尸基础防御 = {@code floor(15×0.40) = 6} 点防御（3 图标），
  * 而不是原版 15 护甲（8 图标）。
  * <p>门控同时统一：{@code getArmorValue() > 0} 被重定向后判的是**防御力 > 0** ——
  * 护甲折不出 1 点防御（&lt; 2.5）的生物整行不显示，与公式自洽。
@@ -59,9 +63,15 @@ public abstract class ArmorValueProviderMixin {
                     + "Lsnownee/jade/api/config/IPluginConfig;)V",
             at = @At(value = "INVOKE",
                     target = "Lnet/minecraft/world/entity/LivingEntity;getArmorValue()I"))
-    private static int astralDice$armorAsDefense(LivingEntity entity) {
+    private int astralDice$armorAsDefense(LivingEntity entity, ITooltip tooltip,
+                                          EntityAccessor accessor, IPluginConfig config) {
         if (entity instanceof Player player) {
             return DiceCombatModifiers.defensePowerOf(player);
+        }
+        // 优先读取服务端结果，避免客户端缺少判级数据或游戏时钟不同步。
+        var data = accessor.getServerData();
+        if (data.contains(MobTierServerDataProvider.DEFENSE_KEY)) {
+            return data.getInt(MobTierServerDataProvider.DEFENSE_KEY);
         }
         return DiceCombatModifiers.defensePowerBeforeRolls(entity);
     }

@@ -201,7 +201,7 @@ public final class DiceKillLootHandler {
         if (victim.getType().builtInRegistryHolder().is(ELITES)) return true;
         if (!isHostileMonster(victim) || isBoss(victim)) return false;
         if (victim.getMaxHealth() >= DYNAMIC_ELITE_MIN_MAX_HEALTH) return true;
-        return com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.defensePowerBeforeRolls(victim) >= DYNAMIC_ELITE_MIN_DEFENSE;
+        return com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.defenseForEliteCheck(victim) >= DYNAMIC_ELITE_MIN_DEFENSE;
     }
 
     public static boolean isBoss(LivingEntity victim) {

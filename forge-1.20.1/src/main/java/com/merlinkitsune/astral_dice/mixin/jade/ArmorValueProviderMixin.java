@@ -1,6 +1,10 @@
 package com.merlinkitsune.astral_dice.mixin.jade;
 
 import com.merlinkitsune.astral_dice.combat.DiceCombatModifiers;
+import com.merlinkitsune.astral_dice.compat.jade.MobTierServerDataProvider;
+import snownee.jade.api.EntityAccessor;
+import snownee.jade.api.ITooltip;
+import snownee.jade.api.config.IPluginConfig;
 
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -100,9 +104,15 @@ public abstract class ArmorValueProviderMixin {
     // ⚠️ 必须**非 static**：被注入方法 appendTooltip 是实例方法，而本线 Mixin 0.8.5 要求二者
     //    static 修饰符严格一致（详见类头 javadoc）。写成 static ⇒ 类加载时抛
     //    InvalidInjectionException，整条 mixin 被摘掉（只留 WARN，防御力显示静默失效）。
-    private int astralDice$armorAsDefense(LivingEntity entity) {
+    private int astralDice$armorAsDefense(LivingEntity entity, ITooltip tooltip,
+                                          EntityAccessor accessor, IPluginConfig config) {
         if (entity instanceof Player player) {
             return DiceCombatModifiers.defensePowerOf(player);
+        }
+        // 优先读取服务端结果，避免客户端缺少判级数据或游戏时钟不同步。
+        var data = accessor.getServerData();
+        if (data.contains(MobTierServerDataProvider.DEFENSE_KEY)) {
+            return data.getInt(MobTierServerDataProvider.DEFENSE_KEY);
         }
         return DiceCombatModifiers.defensePowerBeforeRolls(entity);
     }

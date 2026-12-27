@@ -366,8 +366,13 @@ public final class DiceCombatModifiers {
     }
 
     static double defensePowerBeforeRolls(LivingEntity entity, boolean bypassArmor, double modifier) {
-        double defense = Math.max(0.0, defensePower(entity, bypassArmor) + modifier);
+        double defense = Math.max(0.0, defensePower(entity, bypassArmor) + VanillaMonsterDefense.bonus(entity) + modifier);
         return entity instanceof Player ? defense : Math.floor(defense + 1.0E-6D);
+    }
+
+    /** 与研究和战利品共用原有判级标准，不能将判级后的成长防御反馈到精英门槛。 */
+    public static int defenseForEliteCheck(LivingEntity entity) {
+        return (int) Math.floor(Math.max(0.0, defensePower(entity, false)) + 1.0E-6D);
     }
 
     private static double defensePower(LivingEntity entity, boolean bypassArmor) {
@@ -386,7 +391,6 @@ public final class DiceCombatModifiers {
         if (entity.hasEffect(ModEffects.BLUE_CURSE.get())) astral -= BlueCurseEffect.DEFENSE_PENALTY;
         double armorCoefficient = player ? CombatFormula.PLAYER_ARMOR_COEF : CombatFormula.MOB_ARMOR_COEF;
         double toughnessCoefficient = player ? CombatFormula.PLAYER_TOUGHNESS_COEF : CombatFormula.MOB_TOUGHNESS_COEF;
-        astral += VanillaMonsterDefense.bonus(entity);
         astral += armor.astral() * armorCoefficient + toughness.astral() * toughnessCoefficient;
         if (bypassArmor) return astral;
 
