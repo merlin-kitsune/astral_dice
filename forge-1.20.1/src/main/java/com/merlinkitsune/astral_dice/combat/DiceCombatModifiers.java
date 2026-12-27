@@ -1128,14 +1128,16 @@ public final class DiceCombatModifiers {
     }
 
     public record WeaponSnapshot(ItemStack stack, MeleeCombatRules.WeaponPenalty penalty,
-                                 Map<UUID, AttributeModifier> modifiers, double originalAttack) {
-        public static final WeaponSnapshot EMPTY = new WeaponSnapshot(ItemStack.EMPTY, MeleeCombatRules.WeaponPenalty.NONE, Map.of(), 0);
+                                 Map<UUID, AttributeModifier> modifiers, double originalAttack, boolean captured) {
+        // HUD 与脚本原值不回放主手。实际空手命中则必须排除回调新装备的武器。
+        public static final WeaponSnapshot EMPTY = new WeaponSnapshot(ItemStack.EMPTY, MeleeCombatRules.WeaponPenalty.NONE, Map.of(), 0, false);
+        private static final WeaponSnapshot UNARMED = new WeaponSnapshot(ItemStack.EMPTY, MeleeCombatRules.WeaponPenalty.NONE, Map.of(), 0, true);
     }
 
     public static WeaponSnapshot captureWeapon(LivingEntity attacker, boolean eligible) {
         ItemStack held = attacker.getMainHandItem();
-        if (held.isEmpty()) return WeaponSnapshot.EMPTY;
-        if (!eligible) return new WeaponSnapshot(held.copy(), MeleeCombatRules.WeaponPenalty.NONE, Map.of(), 0);
+        if (held.isEmpty()) return WeaponSnapshot.UNARMED;
+        var penalty = eligible ? DiceCombatWeapons.penalty(held) : MeleeCombatRules.WeaponPenalty.NONE;
         var instance = attacker.getAttribute(Attributes.ATTACK_DAMAGE);
         var modifiers = new HashMap<UUID, AttributeModifier>();
         // Damaged or disabled equipment can still advertise modifiers that were never applied.
@@ -1146,8 +1148,8 @@ public final class DiceCombatModifiers {
                 if (active != null) modifiers.put(id, active);
             });
         }
-        return new WeaponSnapshot(held.copy(), DiceCombatWeapons.penalty(held), Map.copyOf(modifiers),
-                instance == null ? 0.0 : instance.getValue());
+        return new WeaponSnapshot(held.copy(), penalty, Map.copyOf(modifiers),
+                instance == null ? 0.0 : instance.getValue(), true);
     }
 
     static AttackAttribute plainAttackAttribute(LivingEntity attacker, AttributeInstance instance, WeaponSnapshot held) {
@@ -1178,8 +1180,8 @@ public final class DiceCombatModifiers {
         var base = new AttributeAdjustment();
         var full = effects.isEmpty() ? base : new AttributeAdjustment();
         // 入站回调可能替换物品并刷新属性。排除新旧主手，随后只放回出手时记录的修饰器。
-        Set<UUID> live = weapon == MeleeCombatRules.WeaponPenalty.NONE
-                ? Set.of() : heldWeaponModifierIds(attacker, EquipmentSlot.MAINHAND);
+        Set<UUID> live = held.captured()
+                ? heldWeaponModifierIds(attacker, EquipmentSlot.MAINHAND) : Set.of();
         for (AttributeModifier modifier : instance.getModifiers()) {
             var id = modifier.getId();
             if (excluded.contains(id) || held.modifiers().containsKey(id) || live.contains(id)) continue;
@@ -1193,6 +1195,10 @@ public final class DiceCombatModifiers {
         double unarmed = base.value(attributeBase);
         double unarmedFull = full.value(attributeBase);
         for (AttributeModifier modifier : held.modifiers().values()) {
+            if (isAstralFlatModifier(modifier)) {
+                astral += modifier.getAmount();
+                continue;
+            }
             applyAttributeModifier(base, modifier);
             if (full != base) applyAttributeModifier(full, modifier);
         }
