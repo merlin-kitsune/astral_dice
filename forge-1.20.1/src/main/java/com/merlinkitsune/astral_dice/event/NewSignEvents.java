@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.event;
 
+import com.merlinkitsune.astral_dice.item.CompanionEquipment;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.sign.SignEquipCheck;
@@ -33,6 +34,11 @@ import net.minecraftforge.event.entity.living.MobEffectEvent;
  */
 @Mod.EventBusSubscriber(modid = "astral_dice")
 public final class NewSignEvents {
+    @SubscribeEvent
+    public static void onExternalEquipmentTick(net.minecraftforge.event.entity.living.LivingEvent.LivingTickEvent event) {
+        CompanionEquipment.tick(event.getEntity());
+    }
+
     @SubscribeEvent
     public static void onMaidLoaded(EntityJoinLevelEvent event) {
         if (!event.getLevel().isClientSide() && event.getEntity() instanceof LivingEntity target

@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.item.chip;
 
+import com.merlinkitsune.astral_dice.item.CompanionEquipment;
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.InteractionHand;
@@ -42,6 +43,7 @@ public abstract class BaseChipItem extends Item implements AstralCurioItem {
 
     @Override
     public boolean canEquip(SlotContext slotContext, ItemStack stack) {
+        if (!CompanionEquipment.acceptsCurio(slotContext, stack)) return false;
         // 筹码只能放入"chip"饰品栏
         if (!"chip".equals(slotContext.identifier()) || CurioSlotUtil.deniesChipEquip(slotContext, stack)) return false;
         // 流派与重复装备均由服务端校验。
@@ -132,6 +134,10 @@ public abstract class BaseChipItem extends Item implements AstralCurioItem {
 
     // 卸下时通用清理(空实现;子类若需在真正卸下时清理自身数据可覆写)
     protected void onChipUnequip(Player player, ItemStack stack) {
+    }
+
+    public final void removedFromSource(LivingEntity actor, ItemStack stack) {
+        onActorUnequip(actor, stack);
     }
 
     protected void onActorUnequip(LivingEntity actor, ItemStack stack) {}

@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.item.chip;
 
+import com.merlinkitsune.astral_dice.item.CompanionEquipment;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Item;
 import top.theillusivec4.curios.api.CuriosApi;
@@ -25,6 +26,8 @@ public final class ChipEquip {
     }
 
     static boolean active(LivingEntity entity, Item target) {
+        if (CompanionEquipment.merged(entity)) return target != null && CompanionEquipment.INSTANCE.loadout(entity).chips().stream()
+                .anyMatch(s -> s.is(target) && CompanionChips.usable(entity, s));
         return target != null && CuriosApi.getCuriosInventory(entity)
                 .flatMap(handler -> handler.findFirstCurio(stack -> stack.is(target) && CompanionChips.usable(entity, stack)))
                 .isPresent();
@@ -33,6 +36,7 @@ public final class ChipEquip {
     /** 该实体当前装备的全部筹码栈（物理清单，包含暂时停用的装备）。 */
     // Physical ownership also includes temporarily suspended equipment (shop duplicate checks).
     public static List<net.minecraft.world.item.ItemStack> equippedChips(LivingEntity entity) {
+        if (CompanionEquipment.merged(entity)) return CompanionEquipment.INSTANCE.loadout(entity).chips();
         if (entity == null) return List.of();
         List<net.minecraft.world.item.ItemStack> result = new ArrayList<>();
         CuriosApi.getCuriosInventory(entity).ifPresent(handler -> {

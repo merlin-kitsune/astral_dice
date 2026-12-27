@@ -76,7 +76,9 @@ public final class CompanionChips {
     /** For effect lookups only. Never hide a suspended item from removal, death drops or the inventory UI. */
     public static boolean usable(LivingEntity holder, ItemStack stack) {
         if (!(stack.getItem() instanceof BaseChipItem)) return true;
-        return enabled(holder) && !ChipResearch.locked(holder, stack);
+        return enabled(holder) && !ChipResearch.locked(holder, stack)
+                && (!com.merlinkitsune.astral_dice.item.CompanionEquipment.merged(holder)
+                || com.merlinkitsune.astral_dice.item.CompanionEquipment.INSTANCE.loadout(holder).active(stack));
     }
 
     public static boolean equipped(LivingEntity holder, Item item) {

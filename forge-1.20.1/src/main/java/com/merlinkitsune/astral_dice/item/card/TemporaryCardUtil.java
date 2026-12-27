@@ -492,6 +492,8 @@ public final class TemporaryCardUtil {
     }
 
     public static ItemStack findEquippedDice(net.minecraft.world.entity.LivingEntity player) {
+        if (com.merlinkitsune.astral_dice.item.CompanionEquipment.merged(player))
+            return com.merlinkitsune.astral_dice.item.CompanionEquipment.INSTANCE.loadout(player).dice();
         if (player == null) return ItemStack.EMPTY;
         var curios = CuriosCompat.getCuriosInventory(player);
         if (curios.isEmpty()) return ItemStack.EMPTY;

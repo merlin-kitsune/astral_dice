@@ -471,6 +471,14 @@ public final class AstralDiceServiceImpl implements AstralDiceService {
 
     /** 是否是可装备的骰子物品。 */
     @Override
+    public boolean supportsEquipmentSources() { return true; }
+
+    @Override
+    public com.merlinkitsune.starengine.api.astral.EquipmentAccess equipment() {
+        return com.merlinkitsune.astral_dice.item.CompanionEquipment.INSTANCE;
+    }
+
+    @Override
     public boolean isDiceItem(ItemStack stack) {
         return stack != null && DiceCurioItem.isDiceItem(stack);
     }

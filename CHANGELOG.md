@@ -4,6 +4,12 @@
 > The two files correspond one-to-one by version number: each version appears once in both files, and every change must update both together — never only one side.
 > Convention: later edits to an entry already recorded for this version are merged into that entry — only the final version is kept, no “updated again” follow-ups.
 
+## 2.0.0-pre.9
+
+### Changes
+
+- Companion add-ons can provide native equipment alongside Curios. Both inventories share dice, sign, chip, school and research limits. Suspended equipment stays in its original slot. Requires StarEngine 2.0.0-pre.3.
+
 ## 2.0.0-pre.8
 
 ### Changes

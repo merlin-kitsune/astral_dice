@@ -2,6 +2,7 @@ package com.merlinkitsune.astral_dice.combat;
 
 
 
+import com.merlinkitsune.astral_dice.item.CompanionEquipment;
 import com.merlinkitsune.astral_dice.network.ActionBars;
 import com.merlinkitsune.astral_dice.item.sign.FenSignItem;
 
@@ -1787,6 +1788,7 @@ public class DiceCombatEvents {
     }
 
     static ItemStack findEquippedDie(LivingEntity holder) {
+        if (CompanionEquipment.merged(holder)) return CompanionEquipment.INSTANCE.loadout(holder).dice();
         return CuriosCompat.getCuriosInventory(holder)
                 .flatMap(inventory -> inventory.findFirstCurio(DiceCurioItem::isDiceItem))
                 .map(result -> result.stack())

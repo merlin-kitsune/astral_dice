@@ -30,6 +30,14 @@ import java.util.Set;
  * 提供下蹲右键自动装备与重复装备限制的通用逻辑。
  */
 public final class CurioSlotUtil {
+    static boolean equipmentActive(ICurioStacksHandler handler, int index) {
+        return true; // Curios 5 has no per-slot active flags.
+    }
+
+    public static java.util.Optional<ICurioStacksHandler> equipmentHandler(LivingEntity holder, String group) {
+        return CuriosCompat.getCuriosInventory(holder).flatMap(inv -> inv.getStacksHandler(group));
+    }
+
     private static final Logger LOGGER = LoggerFactory.getLogger(CurioSlotUtil.class);
 
     private CurioSlotUtil() {
@@ -64,6 +72,11 @@ public final class CurioSlotUtil {
      */
     /** 当前装备在**全部饰品槽**里的物品（副本，按槽位顺序；2026-10-21 死亡不掉落用）。 */
     public static java.util.List<ItemStack> allEquipped(LivingEntity entity) {
+        if (CompanionEquipment.merged(entity)) {
+            java.util.List<ItemStack> active = new java.util.ArrayList<>();
+            for (var e : CompanionEquipment.INSTANCE.loadout(entity).entries()) if (e.active()) active.add(e.stack());
+            return active;
+        }
         java.util.List<ItemStack> out = new java.util.ArrayList<>();
         var curios = CuriosCompat.getCuriosInventory(entity);
         if (curios.isEmpty()) return out;
@@ -79,6 +92,7 @@ public final class CurioSlotUtil {
     }
 
     public static boolean hasAnyCurioMatching(LivingEntity entity, java.util.function.Predicate<ItemStack> predicate) {
+        if (CompanionEquipment.merged(entity)) return allEquipped(entity).stream().anyMatch(predicate);
         var curios = CuriosCompat.getCuriosInventory(entity);
         if (curios.isEmpty()) return false;
         var curiosMap = curios.get().getCurios();
@@ -101,6 +115,8 @@ public final class CurioSlotUtil {
      * 只返回 boolean），同时继续遵守「Curios 入口一律收敛到本类」的纪律。
      */
     public static ItemStack findFirstCurioMatching(LivingEntity entity, java.util.function.Predicate<ItemStack> predicate) {
+        if (CompanionEquipment.merged(entity)) return allEquipped(entity).stream()
+                .filter(predicate).findFirst().map(ItemStack::copy).orElse(ItemStack.EMPTY);
         var curios = CuriosCompat.getCuriosInventory(entity);
         if (curios.isEmpty()) return ItemStack.EMPTY;
         var curiosMap = curios.get().getCurios();
@@ -125,6 +141,14 @@ public final class CurioSlotUtil {
     public static boolean mutateFirstCurioMatching(LivingEntity entity,
                                                    java.util.function.Predicate<ItemStack> predicate,
                                                    java.util.function.Consumer<ItemStack> mutator) {
+        if (CompanionEquipment.merged(entity)) {
+            for (ItemStack live : allEquipped(entity)) {
+                if (!predicate.test(live)) continue;
+                mutator.accept(live);
+                return true;
+            }
+            return false;
+        }
         var curios = CuriosCompat.getCuriosInventory(entity);
         if (curios.isEmpty()) return false;
         var curiosMap = curios.get().getCurios();
@@ -154,6 +178,11 @@ public final class CurioSlotUtil {
      * 只差获取入口（{@code CuriosApi.getCuriosInventory(entity)}），遍历语义逐行一致（只走指定 slotId、跳过空栈、升序）。
      */
     public static void forEachCurioStack(LivingEntity entity, String slotId, java.util.function.Consumer<ItemStack> action) {
+        if (CompanionEquipment.merged(entity)) {
+            for (var e : CompanionEquipment.INSTANCE.loadout(entity).entries())
+                if (e.active() && CompanionEquipment.group(e.kind()).equals(slotId)) action.accept(e.stack());
+            return;
+        }
         var curios = CuriosCompat.getCuriosInventory(entity);
         if (curios.isEmpty()) return;
         var handlerOpt = curios.get().getStacksHandler(slotId);
@@ -249,6 +278,7 @@ public final class CurioSlotUtil {
 
     /** Reconciles legacy loadouts and restores that same invariant after a slot rebuild. */
     public static void enforceChipSchoolLimit(LivingEntity holder, ICurioStacksHandler handler) {
+        if (CompanionEquipment.merged(holder)) return;
         var stacks = handler.getStacks();
         if (stacks.getSlots() == 0) return;
         var permissions = ChipResearch.loadoutPermissions(holder);
@@ -425,6 +455,7 @@ public final class CurioSlotUtil {
      * 直到重生 / 重新进入仍未佩戴时由 {@code DiceCurioItem#enforceNoDiceState} 强制复位。
      */
     public static boolean hasDiceEquipped(net.minecraft.world.entity.LivingEntity player) {
+        if (CompanionEquipment.merged(player)) return !CompanionEquipment.INSTANCE.loadout(player).dice().isEmpty();
         if (player == null) return false;
         var curios = CuriosCompat.getCuriosInventory(player);
         return curios.isPresent() && curios.get().findFirstCurio(DiceCurioItem::isDiceItem).isPresent();

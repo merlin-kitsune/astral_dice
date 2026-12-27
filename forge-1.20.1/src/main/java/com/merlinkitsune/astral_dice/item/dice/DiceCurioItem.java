@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.item.dice;
 
+import com.merlinkitsune.astral_dice.item.CompanionEquipment;
 import com.merlinkitsune.astral_dice.item.chip.CompanionChips;
 import com.merlinkitsune.astral_dice.item.sign.SignDiceState;
 import com.merlinkitsune.astral_dice.component.ModDataComponents;
@@ -67,6 +68,7 @@ public class DiceCurioItem extends Item implements AstralCurioItem {
 
     @Override
     public boolean canEquip(SlotContext slotContext, ItemStack stack) {
+        if (!CompanionEquipment.acceptsCurio(slotContext, stack)) return false;
         // 骰子只能放入"dice"饰品栏
         return "dice".equals(slotContext.identifier());
     }
@@ -150,6 +152,7 @@ public class DiceCurioItem extends Item implements AstralCurioItem {
     }
 
     private static void reconcileEquippedDice(SlotContext context, ItemStack stack) {
+        if (CompanionEquipment.merged(context.entity())) { refreshChipSlotCountForEntity(context.entity()); return; }
         LivingEntity holder = context.entity();
         if (context.cosmetic() || !"dice".equals(context.identifier()) || context.index() != 0 || !isDiceItem(stack)) return;
         if (!com.merlinkitsune.astral_dice.target.PlayerLikeTargets.isPlayerLike(holder)
@@ -165,6 +168,16 @@ public class DiceCurioItem extends Item implements AstralCurioItem {
 
     /** 类玩家生物(经 PlayerLikeTargets / DiceCombatParticipants 注册)的筹码栏对账;未注册生物整段跳过。 */
     public static void refreshChipSlotCountForEntity(net.minecraft.world.entity.LivingEntity holder) {
+        if (CompanionEquipment.merged(holder)) {
+            if (holder.level().isClientSide()) return;
+            var view = CompanionEquipment.INSTANCE.loadout(holder);
+            int occupied = (int) view.entries().stream().filter(e -> e.slot().external()
+                    && e.kind() == com.merlinkitsune.starengine.api.astral.EquipmentAccess.Kind.CHIP
+                    && e.reason() != com.merlinkitsune.starengine.api.astral.EquipmentAccess.Reason.INACTIVE).count();
+            CurioSlotUtil.equipmentHandler(holder, "chip").ifPresent(handler ->
+                    setSlotCount(holder, handler, Math.max(0, view.chipCapacity() - occupied), false));
+            return;
+        }
         if (holder == null || holder.level().isClientSide()) return;
         if (holder instanceof Player player) {
             refreshChipSlotCount(player);
@@ -204,6 +217,7 @@ public class DiceCurioItem extends Item implements AstralCurioItem {
     }
 
     public static void onMimiUnequipped(LivingEntity holder, ItemStack removedStack) {
+        if (CompanionEquipment.merged(holder)) { refreshChipSlotCountForEntity(holder); return; }
         if (holder == null || holder.level().isClientSide()) return;
         if (!CurioSlotUtil.hasDiceEquipped(holder)) return;
         if (hasOtherActiveMimi(holder, removedStack)) return;
@@ -281,9 +295,13 @@ public class DiceCurioItem extends Item implements AstralCurioItem {
      * <p>看板娘立牌被动的 +1 只在其「已佩戴骰子」的前提下生效，故放在骰子非空分支内。
      */
     private static int chipSlotsFor(LivingEntity holder, ItemStack dice) {
+        return equipmentCapacity(dice, dice != null && !dice.isEmpty() && MimiSignItem.isEquipped(holder));
+    }
+
+    public static int equipmentCapacity(ItemStack dice, boolean mimi) {
         if (dice == null || dice.isEmpty()) return CHIP_NO_DICE_SLOTS;
         int target = targetChipSlots(dice);
-        if (MimiSignItem.isEquipped(holder)) {
+        if (mimi) {
             target += 1;
         }
         return target;
@@ -318,7 +336,7 @@ public class DiceCurioItem extends Item implements AstralCurioItem {
                 if (stack.isEmpty()) continue;
                 if (enabled && !ItemStack.matches(stack, stacks.getStackInSlot(i))) continue;
                 BaseChipItem.setChipAttributes(new SlotContext("chip", holder, i, false, handler.isVisible()), stack,
-                        enabled && CompanionChips.usable(holder, stack));
+                        enabled && CompanionChips.usable(holder, stacks.getStackInSlot(i)));
             }
         });
     }
@@ -333,6 +351,7 @@ public class DiceCurioItem extends Item implements AstralCurioItem {
     }
 
     private void tryRemoveChipBonus(SlotContext slotContext, ItemStack stack) {
+        if (CompanionEquipment.merged(slotContext.entity())) { refreshChipSlotCountForEntity(slotContext.entity()); return; }
         net.minecraft.world.entity.LivingEntity holder = slotContext.entity();
         // 骰子已卸下(或即将离开槽位):目标 0。仍走防御式收缩 —— 栏内还有筹码时保持占用它的那些槽位,
         // 不会像强制收缩那样把合法筹码交给背包。

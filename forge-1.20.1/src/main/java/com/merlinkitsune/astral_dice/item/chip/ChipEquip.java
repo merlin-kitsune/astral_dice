@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.item.chip;
 
+import com.merlinkitsune.astral_dice.item.CompanionEquipment;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -29,6 +30,8 @@ public final class ChipEquip {
     }
 
     static boolean active(LivingEntity entity, Item target) {
+        if (CompanionEquipment.merged(entity)) return target != null && CompanionEquipment.INSTANCE.loadout(entity).chips().stream()
+                .anyMatch(s -> s.is(target) && CompanionChips.usable(entity, s));
         return target != null && CuriosCompat.getCuriosInventory(entity)
                 .flatMap(handler -> handler.findFirstCurio(stack -> stack.is(target) && CompanionChips.usable(entity, stack)))
                 .isPresent();
@@ -36,6 +39,7 @@ public final class ChipEquip {
 
     // Physical ownership also includes temporarily suspended equipment (shop duplicate checks).
     public static List<ItemStack> equippedChips(LivingEntity entity) {
+        if (CompanionEquipment.merged(entity)) return CompanionEquipment.INSTANCE.loadout(entity).chips();
         if (entity == null) return List.of();
         List<ItemStack> result = new ArrayList<>();
         CuriosApi.getCuriosInventory(entity).ifPresent(handler -> {

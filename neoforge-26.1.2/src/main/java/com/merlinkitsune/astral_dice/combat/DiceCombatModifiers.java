@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.combat;
 
+import com.merlinkitsune.astral_dice.item.CompanionEquipment;
 import com.merlinkitsune.astral_dice.item.chip.CompanionChips;
 import com.merlinkitsune.astral_dice.advancement.Attempt;
 
@@ -575,6 +576,8 @@ public final class DiceCombatModifiers {
     }
 
     private static boolean hasCurio(net.minecraft.world.entity.LivingEntity player, net.minecraft.world.item.Item item) {
+        if (CompanionEquipment.merged(player)) return CompanionEquipment.INSTANCE.loadout(player).entries().stream()
+                .anyMatch(e -> e.active() && e.stack().is(item) && CompanionChips.usable(player, e.stack()));
         if (player == null) return false;
         // 总闸门:未佩戴骰子 ⇒ 立牌/筹码的战斗数值加成一律不生效(数值仍保留在附件/物品上)
         if (!com.merlinkitsune.astral_dice.item.CurioSlotUtil.hasDiceEquipped(player)) return false;
@@ -994,6 +997,7 @@ public final class DiceCombatModifiers {
     }
 
     private static ItemStack equippedPowerDice(LivingEntity holder) {
+        if (CompanionEquipment.merged(holder)) return CompanionEquipment.INSTANCE.loadout(holder).dice();
         var curios = CuriosApi.getCuriosInventory(holder);
         if (curios.isEmpty()) return ItemStack.EMPTY;
         return curios.get().findFirstCurio(com.merlinkitsune.astral_dice.item.dice.DiceCurioItem::isDiceItem)

@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
+import com.merlinkitsune.astral_dice.item.CompanionEquipment;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
@@ -27,6 +28,7 @@ public final class SignEquipCheck {
     }
 
     public static boolean hasSign(LivingEntity player, Item signItem) {
+        if (CompanionEquipment.merged(player)) return signItem != null && CompanionEquipment.INSTANCE.loadout(player).sign().is(signItem);
         if (player == null || signItem == null) return false;
         var curios = CuriosCompat.getCuriosInventory(player);
         if (curios.isEmpty()) return false;
@@ -59,6 +61,10 @@ public final class SignEquipCheck {
         if (!CurioSlotUtil.hasDiceEquipped(holder) || !(holder instanceof Player)
                 && !com.merlinkitsune.astral_dice.target.PlayerLikeTargets.supports(holder,
                     com.merlinkitsune.astral_dice.target.PlayerLikeTargets.Capability.SIGNS)) return ItemStack.EMPTY;
+        if (CompanionEquipment.merged(holder)) {
+            ItemStack active = CompanionEquipment.INSTANCE.loadout(holder).activeSign();
+            return !active.isEmpty() && matches.test(active) ? active : ItemStack.EMPTY;
+        }
         var curios = CuriosCompat.getCuriosInventory(holder);
         if (curios.isEmpty()) return ItemStack.EMPTY;
         var standOpt = curios.get().getStacksHandler("stand");
@@ -73,6 +79,7 @@ public final class SignEquipCheck {
 
     /** 检查非外观 {@code stand} 槽位中是否直接持有该精确物品栈引用。 */
     public static boolean hasStandStack(LivingEntity holder, ItemStack target) {
+        if (CompanionEquipment.merged(holder)) return target != null && !target.isEmpty() && CompanionEquipment.INSTANCE.loadout(holder).sign() == target;
         if (holder == null || target == null || target.isEmpty()) return false;
         var curios = CuriosCompat.getCuriosInventory(holder);
         if (curios.isEmpty()) return false;
@@ -93,6 +100,10 @@ public final class SignEquipCheck {
         if (!(holder instanceof Player) && !com.merlinkitsune.astral_dice.target.PlayerLikeTargets.supports(holder,
                 com.merlinkitsune.astral_dice.target.PlayerLikeTargets.Capability.SIGNS)) {
             return java.util.List.of();
+        }
+        if (CompanionEquipment.merged(holder)) {
+            var sign = CompanionEquipment.INSTANCE.loadout(holder).activeSign();
+            return sign.getItem() instanceof BaseSignItem item ? java.util.List.of(item) : java.util.List.of();
         }
         var curios = CuriosCompat.getCuriosInventory(holder);
         if (curios.isEmpty()) return java.util.List.of();

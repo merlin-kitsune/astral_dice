@@ -1,0 +1,101 @@
+import com.merlinkitsune.astral_dice.item.CompanionEquipment;
+import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
+import com.merlinkitsune.astral_dice.item.chip.BaseChipItem;
+import com.merlinkitsune.astral_dice.item.dice.DiceCurioItem;
+import com.merlinkitsune.astral_dice.item.sign.*;
+import com.merlinkitsune.astral_dice.shop.ChipResearch;
+import com.merlinkitsune.astral_dice.shop.ChipShopCatalog.School;
+import com.merlinkitsune.starengine.api.astral.EquipmentAccess.*;
+import java.util.*;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import static net.minecraft.world.item.ItemStack.EMPTY;
+
+public class EquipmentTest {
+    static final CompanionEquipment api = CompanionEquipment.INSTANCE;
+    static final LivingEntity maid = new LivingEntity();
+    static final ItemStack[] bag = new ItemStack[30];
+    static final String id = "test:bag";
+    static int open = 10;
+
+    static Edit edit(int index, ItemStack stack) {
+        return new Edit(Slot.external(id, index), bag[index], stack);
+    }
+    static Reason check(Edit... edits) { return api.previewChange(maid, List.of(edits)); }
+
+    public static void main(String[] args) {
+        Arrays.fill(bag, EMPTY);
+        Source source = new Source() {
+            public boolean supports(LivingEntity h) { return true; }
+            public int size(LivingEntity h) { return bag.length; }
+            public ItemStack stack(LivingEntity h, int i) { return bag[i]; }
+            public boolean enabled(LivingEntity h, int i) { return i < open; }
+        };
+        var unregister = api.registerSource(id, source);
+        assert !api.hasExternalSource(new Player());
+        var die = new ItemStack(new DiceCurioItem());
+        var sign = new ItemStack(new MimiSignItem());
+        var a = new ItemStack(new BaseChipItem());
+        var b = new ItemStack(new BaseChipItem());
+        var c = new ItemStack(new BaseChipItem());
+        var generic = new ItemStack(new BaseChipItem());
+        a.item.school = School.A;
+        b.item.school = School.B;
+        c.item.school = School.C;
+        assert check(edit(0, a)) == Reason.NO_DICE;
+        assert check(edit(9, sign)) == Reason.OK;
+        for (int size : new int[]{10, 20, 30}) {
+            open = size;
+            assert check(edit(size - 1, die)) == Reason.OK;
+            if (size < 30) assert check(edit(size, die)) == Reason.INACTIVE;
+        }
+        bag[0] = die;
+        bag[29] = sign;
+        bag[1] = a;
+        assert api.loadout(maid).dice() == die && api.loadout(maid).activeSign() == sign;
+        assert api.loadout(maid).chipCapacity() == 3;
+        for (String group : List.of("dice", "stand", "chip")) {
+            CurioSlotUtil.handlers.put(group, new CurioSlotUtil());
+            var item = group.equals("dice") ? die : group.equals("stand") ? sign : a;
+            assert check(new Edit(Slot.curio(group, 0), EMPTY, item.copy())) == Reason.DUPLICATE;
+        }
+        var slot = CurioSlotUtil.handlers.get("chip");
+        slot.stack = b;
+        assert check(edit(10, c)) == Reason.SCHOOL_LIMIT;
+        assert check(edit(10, generic)) == Reason.OK;
+        bag[10] = generic;
+        assert check(edit(11, new ItemStack(new BaseChipItem()))) == Reason.CAPACITY;
+        assert check(edit(1, b), new Edit(Slot.curio("chip", 0), b, a)) == Reason.OK;
+        assert check(edit(1, EMPTY), edit(1, c)) == Reason.INVALID;
+        assert check(new Edit(Slot.external(id, 1), a.copy(), EMPTY)) == Reason.STALE;
+        var changes = new ArrayList<Change>();
+        var stop = api.observe(changes::add);
+        CompanionEquipment.tick(maid);
+        assert BaseSignItem.ticks == 1 && BaseChipItem.balance == 2;
+        assert api.commitChange(maid, List.of(edit(10, EMPTY)), () -> false) == Reason.REJECTED;
+        assert api.commitChange(maid, List.of(edit(10, EMPTY), edit(20, generic)), () -> {
+            bag[10] = EMPTY;
+            api.changed(maid);
+            bag[20] = generic;
+            return true;
+        }) == Reason.OK;
+        assert changes.size() == 2 && BaseChipItem.balance == 2;
+        ChipResearch.locked = a.item;
+        api.changed(maid);
+        assert !api.loadout(maid).active(a) && bag[1] == a && BaseChipItem.balance == 1;
+        assert check(edit(1, a.copy())) == Reason.LOCKED;
+        generic.item = null;
+        api.changed(maid);
+        assert BaseChipItem.balance == 0 && changes.get(3).before().chips().size() == 2;
+        bag[0] = EMPTY;
+        CompanionEquipment.tick(maid);
+        assert api.loadout(maid).activeSign().isEmpty() && api.loadout(maid).sign() == sign;
+        assert BaseSignItem.ticks == 1;
+        stop.run();
+        unregister.run();
+        unregister.run();
+        assert !api.hasExternalSource(maid);
+        System.out.println("PASS merged companion equipment, boundaries, moves, permissions, cleanup");
+    }
+}

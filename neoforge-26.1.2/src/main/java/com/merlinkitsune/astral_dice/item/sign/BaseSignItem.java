@@ -1,4 +1,5 @@
 package com.merlinkitsune.astral_dice.item.sign;
+import com.merlinkitsune.astral_dice.item.CompanionEquipment;
 import com.merlinkitsune.astral_dice.apiimpl.PackService;
 import com.merlinkitsune.starengine.api.astral.PackAccess.Kind;
 import com.merlinkitsune.astral_dice.combat.DiceCombatModifiers;
@@ -38,6 +39,7 @@ public abstract class BaseSignItem extends Item implements AstralCurioItem {
 
     @Override
     public boolean canEquip(SlotContext slotContext, ItemStack stack) {
+        if (!CompanionEquipment.acceptsCurio(slotContext, stack)) return false;
         // 立牌只能放入"stand"饰品栏
         if (!"stand".equals(slotContext.identifier())) return false;
         // 禁止重复装备相同的立牌(服务端校验;客户端直接放行避免误判)
@@ -55,6 +57,17 @@ public abstract class BaseSignItem extends Item implements AstralCurioItem {
         LivingEntity holder = slotContext.entity();
         if (holder == null || holder.level().isClientSide()) return;
         if (slotContext.cosmetic() || !"stand".equals(slotContext.identifier())) return;
+        tickEquipped(slotContext, stack);
+    }
+
+    public final void removedFromSource(LivingEntity holder, ItemStack original, ItemStack saved) {
+        SignCounterTransfer.untrack(original);
+        clearEntitySignData(holder, saved);
+        ActorSigns.removed(holder, this);
+    }
+
+    public final void tickEquipped(SlotContext slotContext, ItemStack stack) {
+        LivingEntity holder = slotContext.entity();
         SignCounterTransfer.trackEquipped(holder, stack);
         // 总闸门:未佩戴骰子 / 槽位未激活 / 非玩家缺 SIGNS 能力 ⇒ 立牌的一切持续被动都不生效(值保留在物品数据/附件上)
         if (SignEquipCheck.findActiveSign(holder, this) != stack) {
@@ -132,6 +145,7 @@ public abstract class BaseSignItem extends Item implements AstralCurioItem {
     }
 
     public static ItemStack equippedSignStack(net.minecraft.world.entity.LivingEntity player) {
+        if (CompanionEquipment.merged(player)) return CompanionEquipment.INSTANCE.loadout(player).sign();
         var curios = CuriosApi.getCuriosInventory(player);
         if (curios.isEmpty()) return ItemStack.EMPTY;
         var handlerOpt = curios.get().getStacksHandler("stand");
