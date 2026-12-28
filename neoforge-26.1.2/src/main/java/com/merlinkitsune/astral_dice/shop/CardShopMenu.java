@@ -110,8 +110,10 @@ public class CardShopMenu extends AbstractContainerMenu {
     private int companionStarlightCount = 0;
     private static final java.util.concurrent.atomic.AtomicLong COMPANION_QUOTE_SEQ =
             new java.util.concurrent.atomic.AtomicLong();
-    private record PendingCompanionQuote(long quoteId, List<UUID> companionIds,
-                                         com.merlinkitsune.starengine.api.astral.CompanionResources.Quote quote) {
+    private record PendingCompanionQuote(long quoteId, int ownerBalance,
+                                         List<UUID> companionIds,
+                                         java.util.Map<UUID, Integer> companionBalances,
+                                         long cycle) {
     }
     private PendingCompanionQuote pendingCompanionQuote = null;
 
@@ -575,27 +577,37 @@ public class CardShopMenu extends AbstractContainerMenu {
                 ? Math.max(1, (int) (baseCoins * PARUNAN_EXCHANGE_BONUS_RATE))
                 : 0;
         List<com.merlinkitsune.astral_dice.network.CardShopCompanionQuotePayload.Entry> entries = new ArrayList<>();
+        java.util.Map<UUID, Integer> companionBalances = new java.util.LinkedHashMap<>();
         for (int i = 0; i < quote.sources().size(); i++) {
             var source = quote.sources().get(i);
-            if (source.debit() <= 0) {
-                continue;
-            }
             boolean isOwner = i == 0;
-            String name = isOwner
-                    ? exchanger.getDisplayName().getString()
-                    : companions.get(i - 1).getDisplayName().getString();
-            int remaining = Math.max(0, source.balance() - source.debit());
-            entries.add(new com.merlinkitsune.astral_dice.network.CardShopCompanionQuotePayload.Entry(
-                    name, isOwner, source.balance(), source.debit(), remaining));
+            if (isOwner) {
+                if (source.balance() <= 0) {
+                    continue;
+                }
+                int remaining = Math.max(0, source.balance() - source.debit());
+                entries.add(new com.merlinkitsune.astral_dice.network.CardShopCompanionQuotePayload.Entry(
+                        exchanger.getUUID(), exchanger.getDisplayName().getString(),
+                        true, source.balance(), source.debit(), remaining));
+            } else {
+                var companion = companions.get(i - 1);
+                companionBalances.put(companion.getUUID(), source.balance());
+                int remaining = Math.max(0, source.balance() - source.debit());
+                entries.add(new com.merlinkitsune.astral_dice.network.CardShopCompanionQuotePayload.Entry(
+                        companion.getUUID(), companion.getDisplayName().getString(),
+                        false, source.balance(), source.debit(), remaining));
+            }
         }
         List<UUID> companionIds = companions.stream().map(net.minecraft.world.entity.LivingEntity::getUUID).toList();
-        pendingCompanionQuote = new PendingCompanionQuote(quoteId, companionIds, quote);
+        pendingCompanionQuote = new PendingCompanionQuote(
+                quoteId, quote.sources().get(0).balance(), companionIds,
+                java.util.Map.copyOf(companionBalances), quote.cycle());
         refreshCompanionStarlight();
         PacketDistributor.sendToPlayer(exchanger, new com.merlinkitsune.astral_dice.network.CardShopCompanionQuotePayload(
                 this.containerId, quoteId, baseCoins, bonusCoins, entries));
     }
 
-    public void handleConfirmCompanionExchange(ServerPlayer exchanger, long quoteId) {
+    public void handleConfirmCompanionExchange(ServerPlayer exchanger, long quoteId, List<UUID> selectedCompanionIds) {
         if (exchanger != this.player || exchanger.level().isClientSide()
                 || exchanger.containerMenu != this || !stillValid(exchanger)) {
             return;
@@ -603,24 +615,51 @@ public class CardShopMenu extends AbstractContainerMenu {
         PendingCompanionQuote pending = this.pendingCompanionQuote;
         this.pendingCompanionQuote = null;
         if (pending == null || pending.quoteId() != quoteId || computeCycleRunning()
-                || com.merlinkitsune.astral_dice.item.StarLightManager.get(exchanger) >= ResourceConversion.STARLIGHT_PER_COIN) {
+                || this.exchangeCycle != pending.cycle()
+                || com.merlinkitsune.astral_dice.item.StarLightManager.get(exchanger) >= ResourceConversion.STARLIGHT_PER_COIN
+                || com.merlinkitsune.astral_dice.item.StarLightManager.get(exchanger) != pending.ownerBalance()
+                || selectedCompanionIds == null || selectedCompanionIds.isEmpty()) {
             refreshCompanionStarlight();
             sendCompanionQuoteClear(exchanger);
             ActionBars.deny(exchanger, "msg.astral_dice.card_shop_companion_quote_stale");
             return;
         }
+        java.util.Set<UUID> requested = new java.util.HashSet<>();
+        for (UUID id : selectedCompanionIds) {
+            if (id == null || !requested.add(id) || !pending.companionBalances().containsKey(id)) {
+                refreshCompanionStarlight();
+                sendCompanionQuoteClear(exchanger);
+                ActionBars.deny(exchanger, "msg.astral_dice.card_shop_companion_quote_stale");
+                return;
+            }
+        }
+        List<UUID> orderedSelected = pending.companionIds().stream().filter(requested::contains).toList();
         List<net.minecraft.world.entity.LivingEntity> resolved =
-                StarlightExchange.resolveLiveOwnedCompanions(exchanger, pending.companionIds());
-        var fresh = resolved == null
-                ? java.util.Optional.<com.merlinkitsune.starengine.api.astral.CompanionResources.Quote>empty()
-                : StarlightExchange.quote(exchanger, resolved);
-        if (resolved == null || fresh.isEmpty() || !pending.quote().equals(fresh.get())) {
+                StarlightExchange.resolveLiveOwnedCompanions(exchanger, orderedSelected);
+        if (resolved == null) {
             refreshCompanionStarlight();
             sendCompanionQuoteClear(exchanger);
             ActionBars.deny(exchanger, "msg.astral_dice.card_shop_companion_quote_stale");
             return;
         }
-        boolean ok = exchangeSelected(exchanger, resolved, pending.quote());
+        for (var companion : resolved) {
+            Integer expectedBalance = pending.companionBalances().get(companion.getUUID());
+            if (expectedBalance == null
+                    || com.merlinkitsune.astral_dice.item.StarLightManager.get(companion) != expectedBalance) {
+                refreshCompanionStarlight();
+                sendCompanionQuoteClear(exchanger);
+                ActionBars.deny(exchanger, "msg.astral_dice.card_shop_companion_quote_stale");
+                return;
+            }
+        }
+        var fresh = StarlightExchange.quote(exchanger, resolved);
+        if (fresh.isEmpty()) {
+            refreshCompanionStarlight();
+            sendCompanionQuoteClear(exchanger);
+            ActionBars.deny(exchanger, "msg.astral_dice.card_shop_companion_quote_stale");
+            return;
+        }
+        boolean ok = exchangeSelected(exchanger, resolved, fresh.get());
         if (!ok) {
             ActionBars.deny(exchanger, "msg.astral_dice.card_shop_companion_quote_stale");
         }

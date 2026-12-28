@@ -567,6 +567,7 @@
   "gui.astral_dice.card_shop.companion_exchange_summary": "预计获得 %s 枚星币",
   "gui.astral_dice.card_shop.companion_exchange_summary_bonus": "预计获得 %s 枚星币（含经商加成 +%s）",
   "gui.astral_dice.card_shop.companion_exchange_row": "-%s（余 %s）",
+  "gui.astral_dice.card_shop.companion_exchange_skipped": "不兑换（余 %s）",
   "gui.astral_dice.card_shop.companion_exchange_more": "以及其余 %s 名随从…",
   "gui.astral_dice.card_shop.companion_exchange_confirm": "确认兑换",
   "gui.astral_dice.card_shop.companion_exchange_cancel": "取消",

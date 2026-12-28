@@ -572,6 +572,7 @@
   "gui.astral_dice.card_shop.companion_exchange_summary": "%s スターコインを獲得予定",
   "gui.astral_dice.card_shop.companion_exchange_summary_bonus": "%s スターコインを獲得予定（商売ボーナス +%s）",
   "gui.astral_dice.card_shop.companion_exchange_row": "-%s（残 %s）",
+  "gui.astral_dice.card_shop.companion_exchange_skipped": "対象外（残 %s）",
   "gui.astral_dice.card_shop.companion_exchange_more": "ほか %s 人の従者…",
   "gui.astral_dice.card_shop.companion_exchange_confirm": "交換する",
   "gui.astral_dice.card_shop.companion_exchange_cancel": "キャンセル",

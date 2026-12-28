@@ -2,12 +2,14 @@ package com.merlinkitsune.astral_dice.network;
 
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import io.netty.buffer.ByteBuf;
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 
 import java.util.List;
+import java.util.UUID;
 
 /** S2C: Card Shop companion Starlight exchange quote snapshot (quoteId <= 0 clears/closes the confirmation modal). */
 public record CardShopCompanionQuotePayload(
@@ -22,8 +24,10 @@ public record CardShopCompanionQuotePayload(
             new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(
                     AstralDiceMod.MODID, "card_shop_companion_quote"));
 
-    public record Entry(String name, boolean owner, int balance, int debit, int remaining) {
+    public record Entry(UUID id, String name, boolean owner, int balance, int debit, int remaining) {
         public static final StreamCodec<ByteBuf, Entry> STREAM_CODEC = StreamCodec.composite(
+                UUIDUtil.STREAM_CODEC,
+                Entry::id,
                 ByteBufCodecs.STRING_UTF8,
                 Entry::name,
                 ByteBufCodecs.BOOL,

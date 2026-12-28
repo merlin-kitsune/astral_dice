@@ -572,6 +572,7 @@
   "gui.astral_dice.card_shop.companion_exchange_summary": "Gain %s Star Coins",
   "gui.astral_dice.card_shop.companion_exchange_summary_bonus": "Gain %s Star Coins (incl. +%s bonus)",
   "gui.astral_dice.card_shop.companion_exchange_row": "-%s (left %s)",
+  "gui.astral_dice.card_shop.companion_exchange_skipped": "Skip (left %s)",
   "gui.astral_dice.card_shop.companion_exchange_more": "and %s more companions...",
   "gui.astral_dice.card_shop.companion_exchange_confirm": "Confirm",
   "gui.astral_dice.card_shop.companion_exchange_cancel": "Cancel",

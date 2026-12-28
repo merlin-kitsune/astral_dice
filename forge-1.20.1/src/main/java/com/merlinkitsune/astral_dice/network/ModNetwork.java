@@ -1074,7 +1074,7 @@ public final class ModNetwork {
     // === 卡牌商店随从星光兑换（S→C 预览报价 / C→S 确认） ===
 
     public static class CardShopCompanionQuoteMessage {
-        public record Entry(String name, boolean owner, int balance, int debit, int remaining) {
+        public record Entry(UUID id, String name, boolean owner, int balance, int debit, int remaining) {
         }
 
         private final int containerId;
@@ -1104,6 +1104,7 @@ public final class ModNetwork {
             buf.writeVarInt(msg.baseCoins);
             buf.writeVarInt(msg.bonusCoins);
             buf.writeCollection(msg.entries, (b, entry) -> {
+                b.writeUUID(entry.id());
                 b.writeUtf(entry.name());
                 b.writeBoolean(entry.owner());
                 b.writeVarInt(entry.balance());
@@ -1118,7 +1119,7 @@ public final class ModNetwork {
             int baseCoins = buf.readVarInt();
             int bonusCoins = buf.readVarInt();
             List<Entry> entries = buf.readList(b -> new Entry(
-                    b.readUtf(), b.readBoolean(), b.readVarInt(), b.readVarInt(), b.readVarInt()));
+                    b.readUUID(), b.readUtf(), b.readBoolean(), b.readVarInt(), b.readVarInt(), b.readVarInt()));
             return new CardShopCompanionQuoteMessage(containerId, quoteId, baseCoins, bonusCoins, entries);
         }
 
@@ -1133,21 +1134,36 @@ public final class ModNetwork {
     }
 
     public static class CardShopCompanionConfirmMessage {
+        public static final int MAX_SELECTED_COMPANIONS = 256;
         private final int containerId;
         private final long quoteId;
+        private final List<UUID> selectedCompanionIds;
 
-        public CardShopCompanionConfirmMessage(int containerId, long quoteId) {
+        public CardShopCompanionConfirmMessage(int containerId, long quoteId, List<UUID> selectedCompanionIds) {
             this.containerId = containerId;
             this.quoteId = quoteId;
+            this.selectedCompanionIds = List.copyOf(selectedCompanionIds);
         }
 
         public static void encode(CardShopCompanionConfirmMessage msg, FriendlyByteBuf buf) {
             buf.writeVarInt(msg.containerId);
             buf.writeVarLong(msg.quoteId);
+            buf.writeCollection(msg.selectedCompanionIds, FriendlyByteBuf::writeUUID);
         }
 
         public static CardShopCompanionConfirmMessage decode(FriendlyByteBuf buf) {
-            return new CardShopCompanionConfirmMessage(buf.readVarInt(), buf.readVarLong());
+            int containerId = buf.readVarInt();
+            long quoteId = buf.readVarLong();
+            int count = buf.readVarInt();
+            if (count < 0 || count > MAX_SELECTED_COMPANIONS) {
+                throw new io.netty.handler.codec.DecoderException(
+                        "card_shop_companion_confirm: invalid selection count " + count);
+            }
+            List<UUID> selectedIds = new java.util.ArrayList<>(count);
+            for (int i = 0; i < count; i++) {
+                selectedIds.add(buf.readUUID());
+            }
+            return new CardShopCompanionConfirmMessage(containerId, quoteId, selectedIds);
         }
 
         public static void handle(CardShopCompanionConfirmMessage msg, Supplier<NetworkEvent.Context> ctx) {
@@ -1156,7 +1172,7 @@ public final class ModNetwork {
                 if (serverPlayer != null
                         && serverPlayer.containerMenu instanceof com.merlinkitsune.astral_dice.shop.CardShopMenu menu
                         && menu.containerId == msg.containerId) {
-                    menu.handleConfirmCompanionExchange(serverPlayer, msg.quoteId);
+                    menu.handleConfirmCompanionExchange(serverPlayer, msg.quoteId, msg.selectedCompanionIds);
                 }
             });
             ctx.get().setPacketHandled(true);

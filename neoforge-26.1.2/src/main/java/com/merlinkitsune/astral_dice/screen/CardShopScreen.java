@@ -221,8 +221,19 @@ public class CardShopScreen extends AbstractContainerScreen<CardShopMenu> {
     private static final int CM_BTN_W = 86;
     private static final int CM_BTN_H = 18;
     private static final int CM_BTN_GAP = 16;
-    private static final int CM_MAX_ROWS = 5;
-    private static final int CM_ROW_H = 12;
+    private static final int CM_VISIBLE_ROWS = 4;
+    private static final int CM_ROW_H = 15;
+    private static final int CM_LIST_TOP = 40;
+    private static final int CM_LIST_BOTTOM = 112;
+    private static final int CM_ROW_Y0 = 45;
+    private static final int CM_CB_SIZE = 9;
+    private long companionSelectionQuoteId = 0L;
+    private final java.util.Set<UUID> companionUnchecked = new java.util.HashSet<>();
+    private int companionScroll = 0;
+
+    private record CompanionPreview(int selectedCompanions, int baseCoins, int bonusCoins,
+                                    boolean canConfirm, int[] debits, int[] remainings) {
+    }
 
     private boolean transferView = false;
     /** 记录最近一帧是否绘制主视图，供界面测试读取。 */
@@ -911,8 +922,67 @@ public class CardShopScreen extends AbstractContainerScreen<CardShopMenu> {
     }
 
     private void cancelCompanionConfirm() {
+        companionUnchecked.clear();
+        companionScroll = 0;
+        companionSelectionQuoteId = 0L;
         CardShopClientState.clearCompanionQuote();
         this.sendButton(CardShopMenu.BUTTON_EXCHANGE_COMPANIONS_CANCEL);
+    }
+
+    private void syncCompanionSelection(com.merlinkitsune.astral_dice.network.CardShopCompanionQuotePayload quote) {
+        if (quote == null || quote.quoteId() <= 0L) {
+            companionUnchecked.clear();
+            companionScroll = 0;
+            companionSelectionQuoteId = 0L;
+            return;
+        }
+        if (quote.quoteId() != companionSelectionQuoteId) {
+            companionSelectionQuoteId = quote.quoteId();
+            companionUnchecked.clear();
+            companionScroll = 0;
+        }
+        int maxScroll = Math.max(0, quote.entries().size() - CM_VISIBLE_ROWS);
+        companionScroll = Mth.clamp(companionScroll, 0, maxScroll);
+    }
+
+    private CompanionPreview computeCompanionPreview(com.merlinkitsune.astral_dice.network.CardShopCompanionQuotePayload quote) {
+        var entries = quote.entries();
+        int n = entries.size();
+        int[] debits = new int[n];
+        int[] remainings = new int[n];
+        int selectedCompanions = 0;
+        long total = 0L;
+        for (int i = 0; i < n; i++) {
+            var entry = entries.get(i);
+            boolean included = entry.owner() || !companionUnchecked.contains(entry.id());
+            if (included) {
+                total += entry.balance();
+                if (!entry.owner()) {
+                    selectedCompanions++;
+                }
+            }
+        }
+        boolean canConfirm = selectedCompanions > 0 && total >= ResourceConversion.STARLIGHT_PER_COIN
+                && total <= Integer.MAX_VALUE;
+        int baseCoins = canConfirm ? (int) (total / ResourceConversion.STARLIGHT_PER_COIN) : 0;
+        int bonusCoins = (canConfirm && quote.bonusCoins() > 0)
+                ? Math.max(1, (int) (baseCoins * 0.50F))
+                : 0;
+        int toDebit = baseCoins * ResourceConversion.STARLIGHT_PER_COIN;
+        for (int i = 0; i < n; i++) {
+            var entry = entries.get(i);
+            boolean included = entry.owner() || !companionUnchecked.contains(entry.id());
+            if (included && canConfirm) {
+                int debit = Math.min(toDebit, entry.balance());
+                debits[i] = debit;
+                remainings[i] = Math.max(0, entry.balance() - debit);
+                toDebit -= debit;
+            } else {
+                debits[i] = 0;
+                remainings[i] = entry.balance();
+            }
+        }
+        return new CompanionPreview(selectedCompanions, baseCoins, bonusCoins, canConfirm, debits, remainings);
     }
 
     public boolean companionConfirmVisible() {
@@ -940,9 +1010,27 @@ public class CardShopScreen extends AbstractContainerScreen<CardShopMenu> {
         int cancelX = mx + (CM_W - totalBtnW) / 2;
         int confirmX = cancelX + CM_BTN_W + CM_BTN_GAP;
         int btnY = my + CM_H - 28;
-        return "x=" + mx + ":y=" + my + ":w=" + CM_W + ":h=" + CM_H
-                + ":cancel=" + (cancelX + CM_BTN_W / 2) + "," + (btnY + CM_BTN_H / 2)
-                + ":confirm=" + (confirmX + CM_BTN_W / 2) + "," + (btnY + CM_BTN_H / 2);
+        var q = CardShopClientState.companionQuote();
+        syncCompanionSelection(q);
+        int maxScroll = q == null ? 0 : Math.max(0, q.entries().size() - CM_VISIBLE_ROWS);
+        CompanionPreview preview = q == null
+                ? new CompanionPreview(0, 0, 0, false, new int[0], new int[0])
+                : computeCompanionPreview(q);
+        StringBuilder sb = new StringBuilder();
+        sb.append("x=").append(mx).append(":y=").append(my).append(":w=").append(CM_W).append(":h=").append(CM_H);
+        sb.append(":cancel=").append(cancelX + CM_BTN_W / 2).append(',').append(btnY + CM_BTN_H / 2);
+        sb.append(":confirm=").append(confirmX + CM_BTN_W / 2).append(',').append(btnY + CM_BTN_H / 2);
+        sb.append(":scroll=").append(companionScroll).append(":maxScroll=").append(maxScroll);
+        sb.append(":canConfirm=").append(preview.canConfirm() ? 1 : 0);
+        sb.append(":checkedCount=").append(preview.selectedCompanions());
+        sb.append(":previewBase=").append(preview.baseCoins());
+        sb.append(":previewBonus=").append(preview.bonusCoins());
+        int cbCenterX = mx + 15 + CM_CB_SIZE / 2;
+        for (int v = 0; v < CM_VISIBLE_ROWS; v++) {
+            int rowY = my + CM_ROW_Y0 + v * CM_ROW_H;
+            sb.append(":row").append(v).append('=').append(cbCenterX).append(',').append(rowY + 1 + CM_CB_SIZE / 2);
+        }
+        return sb.toString();
     }
 
     private void renderCompanionConfirmModal(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY) {
@@ -950,6 +1038,8 @@ public class CardShopScreen extends AbstractContainerScreen<CardShopMenu> {
         if (quote == null) {
             return;
         }
+        syncCompanionSelection(quote);
+        CompanionPreview preview = computeCompanionPreview(quote);
         int mx = companionModalX();
         int my = companionModalY();
         int cx = mx + CM_W / 2;
@@ -961,43 +1051,87 @@ public class CardShopScreen extends AbstractContainerScreen<CardShopMenu> {
         guiGraphics.fill(0, 0, this.width, this.height, 0xAA0C0A18);
         guiGraphics.fill(mx, my, mx + CM_W, my + CM_H, 0xFF9789BF);
         guiGraphics.fill(mx + 1, my + 1, mx + CM_W - 1, my + CM_H - 1, 0xF2211E39);
-        guiGraphics.fill(mx + 10, my + 40, mx + CM_W - 10, my + 112, 0xFF15142A);
+        guiGraphics.fill(mx + 10, my + CM_LIST_TOP, mx + CM_W - 10, my + CM_LIST_BOTTOM, 0xFF15142A);
 
         String titleText = this.font.plainSubstrByWidth(
                 Component.translatable("gui.astral_dice.card_shop.companion_exchange_title").getString(),
                 CM_W - 16);
         guiGraphics.centeredText(this.font, titleText, cx, my + 10, 0xFFFFDA87);
 
-        int totalCoins = quote.baseCoins() + quote.bonusCoins();
-        Component summaryComp = quote.bonusCoins() > 0
+        int totalCoins = preview.baseCoins() + preview.bonusCoins();
+        Component summaryComp = preview.bonusCoins() > 0
                 ? Component.translatable("gui.astral_dice.card_shop.companion_exchange_summary_bonus",
-                        totalCoins, quote.bonusCoins())
+                        totalCoins, preview.bonusCoins())
                 : Component.translatable("gui.astral_dice.card_shop.companion_exchange_summary",
-                        quote.baseCoins());
+                        preview.baseCoins());
         String summaryText = this.font.plainSubstrByWidth(summaryComp.getString(), CM_W - 16);
-        guiGraphics.centeredText(this.font, summaryText, cx, my + 25, 0xFFEEE8FF);
+        guiGraphics.centeredText(this.font, summaryText, cx, my + 25,
+                preview.canConfirm() ? 0xFFEEE8FF : 0xFFB8B3CE);
 
         var entries = quote.entries();
-        int shown = entries.size() > CM_MAX_ROWS ? CM_MAX_ROWS - 1 : entries.size();
-        for (int i = 0; i < shown; i++) {
-            var entry = entries.get(i);
-            int rowY = my + 46 + i * CM_ROW_H;
-            String right = Component.translatable("gui.astral_dice.card_shop.companion_exchange_row",
-                    entry.debit(), entry.remaining()).getString();
+        boolean hasScroll = entries.size() > CM_VISIBLE_ROWS;
+        int listRight = mx + CM_W - (hasScroll ? 19 : 14);
+        int visible = Math.min(CM_VISIBLE_ROWS, Math.max(0, entries.size() - companionScroll));
+        for (int v = 0; v < visible; v++) {
+            int idx = companionScroll + v;
+            var entry = entries.get(idx);
+            int rowY = my + CM_ROW_Y0 + v * CM_ROW_H;
+            boolean checked = entry.owner() || !companionUnchecked.contains(entry.id());
+            boolean rowHover = !entry.owner() && isHoveringAbs(mouseX, mouseY, mx + 12, rowY - 2, listRight - (mx + 12), CM_ROW_H);
+            if (rowHover) {
+                guiGraphics.fill(mx + 12, rowY - 2, listRight, rowY + CM_ROW_H - 3, 0x22FFFFFF);
+            }
+            int nameX;
+            int nameColor;
+            int rightColor;
+            String right;
+            if (entry.owner()) {
+                nameX = mx + 15;
+                nameColor = 0xFFFFE29A;
+                rightColor = 0xFFD8D4EA;
+                right = Component.translatable("gui.astral_dice.card_shop.companion_exchange_row",
+                        preview.debits()[idx], preview.remainings()[idx]).getString();
+            } else {
+                int cbX = mx + 15;
+                int cbY = rowY + 1;
+                int cbBorder = checked
+                        ? (rowHover ? 0xFFFFEA9E : 0xFFE6C873)
+                        : (rowHover ? 0xFFA59DC7 : 0xFF7A739C);
+                int cbFill = checked ? 0xFF3E3563 : 0xFF1A1830;
+                guiGraphics.fill(cbX, cbY, cbX + CM_CB_SIZE, cbY + CM_CB_SIZE, cbBorder);
+                guiGraphics.fill(cbX + 1, cbY + 1, cbX + CM_CB_SIZE - 1, cbY + CM_CB_SIZE - 1, cbFill);
+                if (checked) {
+                    guiGraphics.fill(cbX + 2, cbY + 4, cbX + 3, cbY + 6, 0xFFFFE58F);
+                    guiGraphics.fill(cbX + 3, cbY + 5, cbX + 4, cbY + 7, 0xFFFFE58F);
+                    guiGraphics.fill(cbX + 4, cbY + 4, cbX + 5, cbY + 6, 0xFFFFE58F);
+                    guiGraphics.fill(cbX + 5, cbY + 3, cbX + 6, cbY + 5, 0xFFFFE58F);
+                    guiGraphics.fill(cbX + 6, cbY + 2, cbX + 7, cbY + 4, 0xFFFFE58F);
+                }
+                nameX = mx + 28;
+                nameColor = checked ? COLOR_WHITE : 0xFF8884A0;
+                rightColor = checked ? 0xFFD8D4EA : 0xFF8884A0;
+                right = checked
+                        ? Component.translatable("gui.astral_dice.card_shop.companion_exchange_row",
+                                preview.debits()[idx], preview.remainings()[idx]).getString()
+                        : Component.translatable("gui.astral_dice.card_shop.companion_exchange_skipped",
+                                entry.balance()).getString();
+            }
             int rightW = this.font.width(right);
-            int maxNameW = Math.max(24, (CM_W - 36) - rightW);
+            int maxNameW = Math.max(20, (listRight - 2 - nameX) - rightW);
             String left = this.font.plainSubstrByWidth(entry.name(), maxNameW);
-            guiGraphics.text(this.font, left, mx + 16, rowY,
-                    entry.owner() ? 0xFFFFE29A : COLOR_WHITE, false);
-            guiGraphics.text(this.font, right, mx + CM_W - 16 - rightW, rowY,
-                    0xFFD8D4EA, false);
+            guiGraphics.text(this.font, left, nameX, rowY, nameColor, false);
+            guiGraphics.text(this.font, right, listRight - 2 - rightW, rowY, rightColor, false);
         }
-        if (entries.size() > CM_MAX_ROWS) {
-            int hidden = entries.size() - shown;
-            String more = this.font.plainSubstrByWidth(
-                    Component.translatable("gui.astral_dice.card_shop.companion_exchange_more", hidden).getString(),
-                    CM_W - 28);
-            guiGraphics.centeredText(this.font, more, cx, my + 46 + shown * CM_ROW_H, COLOR_GRAY);
+        if (hasScroll) {
+            int trackX = mx + CM_W - 15;
+            int trackTop = my + 44;
+            int trackBottom = my + 108;
+            int trackH = trackBottom - trackTop;
+            guiGraphics.fill(trackX, trackTop, trackX + 3, trackBottom, 0xFF282542);
+            int maxScroll = Math.max(1, entries.size() - CM_VISIBLE_ROWS);
+            int thumbH = Math.max(14, trackH * CM_VISIBLE_ROWS / entries.size());
+            int thumbY = trackTop + (trackH - thumbH) * companionScroll / maxScroll;
+            guiGraphics.fill(trackX, thumbY, trackX + 3, thumbY + thumbH, 0xFF9789BF);
         }
 
         boolean cancelHover = isHoveringAbs(mouseX, mouseY, cancelX, btnY, CM_BTN_W, CM_BTN_H);
@@ -1009,14 +1143,15 @@ public class CardShopScreen extends AbstractContainerScreen<CardShopMenu> {
                 Component.translatable("gui.astral_dice.card_shop.companion_exchange_cancel"),
                 cancelX + CM_BTN_W / 2, btnY + 5, COLOR_WHITE);
 
-        boolean confirmHover = isHoveringAbs(mouseX, mouseY, confirmX, btnY, CM_BTN_W, CM_BTN_H);
+        boolean canConfirm = preview.canConfirm();
+        boolean confirmHover = canConfirm && isHoveringAbs(mouseX, mouseY, confirmX, btnY, CM_BTN_W, CM_BTN_H);
         guiGraphics.fill(confirmX, btnY, confirmX + CM_BTN_W, btnY + CM_BTN_H,
-                confirmHover ? 0xFFFFE29A : 0xFFD4A74A);
+                !canConfirm ? 0xFF54506B : (confirmHover ? 0xFFFFE29A : 0xFFD4A74A));
         guiGraphics.fill(confirmX + 1, btnY + 1, confirmX + CM_BTN_W - 1, btnY + CM_BTN_H - 1,
-                confirmHover ? 0xFF7B5A2C : 0xFF5A4224);
+                !canConfirm ? 0xFF28253A : (confirmHover ? 0xFF7B5A2C : 0xFF5A4224));
         guiGraphics.centeredText(this.font,
                 Component.translatable("gui.astral_dice.card_shop.companion_exchange_confirm"),
-                confirmX + CM_BTN_W / 2, btnY + 5, 0xFFFFF3C4);
+                confirmX + CM_BTN_W / 2, btnY + 5, canConfirm ? 0xFFFFF3C4 : 0xFF8A86A0);
     }
 
     private void renderMainButtons(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY) {
@@ -1311,22 +1446,54 @@ public class CardShopScreen extends AbstractContainerScreen<CardShopMenu> {
         final int my = (int) mouseY;
         if (isCompanionConfirmOpen()) {
             if (button == 0) {
-                int modalX = companionModalX();
-                int modalY = companionModalY();
-                int totalBtnW = CM_BTN_W * 2 + CM_BTN_GAP;
-                int cancelX = modalX + (CM_W - totalBtnW) / 2;
-                int confirmX = cancelX + CM_BTN_W + CM_BTN_GAP;
-                int btnY = modalY + CM_H - 28;
-                if (isHoveringAbs(mx, my, cancelX, btnY, CM_BTN_W, CM_BTN_H)) {
-                    cancelCompanionConfirm();
-                } else if (isHoveringAbs(mx, my, confirmX, btnY, CM_BTN_W, CM_BTN_H)) {
-                    var quote = CardShopClientState.companionQuote();
-                    if (quote != null && quote.quoteId() > 0L) {
-                        long quoteId = quote.quoteId();
-                        CardShopClientState.clearCompanionQuote();
-                        net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(
-                                new com.merlinkitsune.astral_dice.network.CardShopCompanionConfirmPayload(
-                                        this.menu.containerId, quoteId));
+                var quote = CardShopClientState.companionQuote();
+                if (quote != null && quote.quoteId() > 0L) {
+                    syncCompanionSelection(quote);
+                    CompanionPreview preview = computeCompanionPreview(quote);
+                    int modalX = companionModalX();
+                    int modalY = companionModalY();
+                    int totalBtnW = CM_BTN_W * 2 + CM_BTN_GAP;
+                    int cancelX = modalX + (CM_W - totalBtnW) / 2;
+                    int confirmX = cancelX + CM_BTN_W + CM_BTN_GAP;
+                    int btnY = modalY + CM_H - 28;
+                    if (isHoveringAbs(mx, my, cancelX, btnY, CM_BTN_W, CM_BTN_H)) {
+                        cancelCompanionConfirm();
+                    } else if (isHoveringAbs(mx, my, confirmX, btnY, CM_BTN_W, CM_BTN_H)) {
+                        if (preview.canConfirm()) {
+                            List<UUID> selectedIds = new ArrayList<>();
+                            for (var entry : quote.entries()) {
+                                if (!entry.owner() && !companionUnchecked.contains(entry.id())) {
+                                    selectedIds.add(entry.id());
+                                }
+                            }
+                            long quoteId = quote.quoteId();
+                            companionUnchecked.clear();
+                            companionScroll = 0;
+                            companionSelectionQuoteId = 0L;
+                            CardShopClientState.clearCompanionQuote();
+                            net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(
+                                    new com.merlinkitsune.astral_dice.network.CardShopCompanionConfirmPayload(
+                                            this.menu.containerId, quoteId, selectedIds));
+                        }
+                    } else {
+                        var entries = quote.entries();
+                        boolean hasScroll = entries.size() > CM_VISIBLE_ROWS;
+                        int listRight = modalX + CM_W - (hasScroll ? 19 : 14);
+                        int visible = Math.min(CM_VISIBLE_ROWS, Math.max(0, entries.size() - companionScroll));
+                        for (int v = 0; v < visible; v++) {
+                            int idx = companionScroll + v;
+                            var entry = entries.get(idx);
+                            if (entry.owner()) {
+                                continue;
+                            }
+                            int rowY = modalY + CM_ROW_Y0 + v * CM_ROW_H;
+                            if (isHoveringAbs(mx, my, modalX + 12, rowY - 2, listRight - (modalX + 12), CM_ROW_H)) {
+                                if (!companionUnchecked.remove(entry.id())) {
+                                    companionUnchecked.add(entry.id());
+                                }
+                                break;
+                            }
+                        }
                     }
                 }
             }
@@ -1584,6 +1751,12 @@ public class CardShopScreen extends AbstractContainerScreen<CardShopMenu> {
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
         if (isCompanionConfirmOpen()) {
+            var quote = CardShopClientState.companionQuote();
+            if (quote != null && quote.entries().size() > CM_VISIBLE_ROWS) {
+                syncCompanionSelection(quote);
+                int maxScroll = Math.max(0, quote.entries().size() - CM_VISIBLE_ROWS);
+                companionScroll = Mth.clamp(companionScroll + (verticalAmount > 0 ? -1 : 1), 0, maxScroll);
+            }
             return true;
         }
         final int mx = (int) mouseX;
