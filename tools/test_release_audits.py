@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import audit_actionbar as bars
 import audit_mixin_injection as mixin
+import verify_sign_display_names as names
 from java_scan import LINES, strip
 
 sys.path.insert(0, str(bars.ROOT / "scripts/verify"))
@@ -126,6 +127,23 @@ class ActionBarTests(unittest.TestCase):
         self.assertEqual([], list(bars.translations({ui: "§aUI"}, set())))
         for doc in ({}, {ui: " "}, {ui: "§rtest"}):
             self.assertTrue(list(bars.translations(doc, {ui})))
+
+
+class SignNameTests(unittest.TestCase):
+    def test_generic_instruction_does_not_hide_unknown_signs(self):
+        key = "terminal.astral_dice.advanced.task.2.brief"
+        instruction = "• Use sign active"
+
+        def scan(value):
+            with patch.object(names, "checks", 0):
+                return names.scan_structural("test", {"en": {key: value}, "ja": {}}, [])
+
+        self.assertEqual([], scan(instruction))
+        for bad in ("Unknown Sign", "Use Unknown sign active", "Use Sign", "Use sign activity", "Detective Sign"):
+            with self.subTest(bad=bad):
+                errors = scan(instruction + "\n• " + bad)
+                self.assertEqual(1, len(errors))
+                self.assertIn(bad, errors[0])
 
 
 class ExitTests(unittest.TestCase):

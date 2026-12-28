@@ -70,6 +70,9 @@ def scan_structural(line, langs, line_signs):
             words = m.group(1).split()
             if not words or m.group(0).strip() in en_allow:
                 continue
+            # “Use sign active” 是任务指令。只排除这个动宾短语，仍检查同一条文本中的其他立牌名。
+            if re.fullmatch(r'Use[ \t]+sign', m.group(0)) and re.match(r'[ \t]+active\b', val[m.end():]):
+                continue
             if any(' '.join(words[i:]) in en_bare for i in range(len(words))):
                 continue
             if words[-1][:1].islower():
