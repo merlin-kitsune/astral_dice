@@ -64,6 +64,7 @@ public class EquipmentTest {
             assert !DynamicStackHandler.isItemValid(ctx, item);
             assert CurioInventoryCapability.CurioInventoryWrapper.readTag(ctx, item);
             assert CurioInventory.init(ctx, item, false);
+            assert CurioInventory.loadInventoryConfiguration(ctx, item);
             assert !CurioInventory.init(ctx, item, true);
             assert !CurioInventory.init(new SlotContext("other", maid, 0, false, true), item, false);
         }

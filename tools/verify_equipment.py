@@ -29,6 +29,9 @@ STUBS = {
         }
     }''',
     'top.theillusivec4.curios.common.capability.CurioInventory': '''class CurioInventory {
+        public static boolean loadInventoryConfiguration(SlotContext slot, ItemStack stack) {
+            return top.theillusivec4.curios.common.inventory.DynamicStackHandler.isItemValid(slot, stack);
+        }
         public static boolean init(SlotContext slot, ItemStack stack, boolean nested) {
             java.util.function.BooleanSupplier restore = () -> nested
                 ? top.theillusivec4.curios.common.inventory.DynamicStackHandler.insertItem(slot, stack)

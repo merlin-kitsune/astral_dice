@@ -202,7 +202,8 @@ public final class CompanionEquipment implements EquipmentAccess {
                     case "top.theillusivec4.curios.common.capability.CurioInventoryCapability$CurioInventoryWrapper" ->
                             name.equals("readTag") || name.startsWith("lambda$readTag$");
                     case "top.theillusivec4.curios.common.capability.CurioInventory" ->
-                            name.equals("init") || name.startsWith("lambda$init$");
+                            name.equals("init") || name.startsWith("lambda$init$")
+                                    || name.equals("loadInventoryConfiguration");
                     default -> false;
                 };
             }
