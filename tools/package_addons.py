@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -15,6 +16,8 @@ ROOT = Path(__file__).resolve().parents[1]
 KJS = ROOT.parent / "astral_dice_kubejs"
 MAID = ROOT.parent / "touhou_little_maid_astraldice"
 LINES = ("forge-1.20.1", "neoforge-1.21.1")
+HOST_LINES = (*LINES, "neoforge-26.1.2")
+MAVEN = Path.home() / ".m2/repository/com/merlinkitsune"
 KID = "astral_dice_kubejs"
 TID = "touhou_little_maid_astra_dice"
 INDEX = ROOT / "run/.astral-addons.json"
@@ -79,6 +82,47 @@ def check_rhino():
         raise ValueError(f"Expected one testbench Rhino ({asset['name']}) in {mods}, found {copies}")
 
 
+def release_key(version):
+    """Only compare numbered project releases. Leave snapshots, classifiers and custom builds alone."""
+    match = re.fullmatch(r"([0-9]+)[.]([0-9]+)[.]([0-9]+)(?:-(pre|rc)[.]([0-9]+))?", version)
+    if not match:
+        return None
+    major, minor, patch, phase, number = match.groups()
+    return int(major), int(minor), int(patch), {"pre": 0, "rc": 1, None: 2}[phase], int(number or 0)
+
+
+def stale_engines():
+    """Retire only verified Maven copies in the main distribution directory."""
+    libs = ROOT / "build/libs"
+    # ROOT is canonical. A directory junction to a loader's own output must not pass this check.
+    if libs.resolve() != libs:
+        raise ValueError(f"Unexpected destination: {libs}")
+    if not libs.is_dir():
+        return
+    for line in HOST_LINES:
+        artifact = f"starengine-{line}"
+        prefix = artifact + "-"
+        versions = {jar.stem[len(prefix):]: jar for jar in libs.glob(prefix + "*.jar")}
+        if len(versions) < 2:
+            continue
+        pin = props(ROOT / line)["starengine_version"]
+        current = release_key(pin)
+        if current is None or pin not in versions:
+            continue
+
+        def verified(version):
+            jar = versions[version]
+            local = MAVEN / "starengine" / artifact / version / jar.name
+            return (not jar.is_symlink() and jar.is_file() and local.is_file()
+                    and digest(jar) == digest(local) and mod_ids(jar) == {"starengine"})
+
+        if verified(pin):
+            for version, jar in versions.items():
+                key = release_key(version)
+                if key is not None and key < current and verified(version):
+                    yield jar
+
+
 def stage():
     # Check all inputs and destinations before changing either line. Never take ownership by glob.
     check_rhino()
@@ -105,6 +149,8 @@ def stage():
             if jar not in wanted:
                 stale.append(jar)
 
+    # Use the same backup and rollback as the addon replacements on both loaders.
+    stale.extend(stale_engines())
     INDEX.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=INDEX.parent, prefix=".addons-") as tmp:
         copies = {}
@@ -150,17 +196,16 @@ def payload(jar):
 
 
 def check_upstream(line, host):
-    local = Path.home() / ".m2/repository/com/merlinkitsune"
     libs = ROOT / "build/libs"
     engine = "starengine-" + line
     version = host["starengine_version"]
     jar = f"{engine}-{version}.jar"
-    if digest(libs / jar) != digest(local / "starengine" / engine / version / jar):
+    if digest(libs / jar) != digest(MAVEN / "starengine" / engine / version / jar):
         raise ValueError(f"StarEngine Maven mismatch: {jar}")
     name = f"astral_dice-{host['mod_version']}.jar"
     artifact = "astral_dice-" + line if line.startswith("forge-") else line
     version = host["mod_version"].split("+")[0] if line.startswith("forge-") else host["mod_version"]
-    maven = local / "astral_dice" / artifact / version / f"{artifact}-{version}.jar"
+    maven = MAVEN / "astral_dice" / artifact / version / f"{artifact}-{version}.jar"
     if digest(maven) != digest(MAID / "libs/astra/dist" / name) or payload(maven) != payload(libs / name):
         raise ValueError(f"Host Maven, TLMDice archive and mainline jar must match: {name}")
 

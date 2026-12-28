@@ -2,6 +2,7 @@
 import contextlib
 import io
 import json
+import shutil
 from pathlib import Path
 import tempfile
 import unittest
@@ -23,10 +24,55 @@ class BundleChecks(unittest.TestCase):
         self.dst = self.mods / self.jar.name
         self.index = self.root / "run/.astral-addons.json"
         stack.enter_context(patch.multiple(pkg, ROOT=self.root, INDEX=self.index,
-                                           LINES=("forge-1.20.1",)))
+                                           LINES=("forge-1.20.1",), MAVEN=self.root / "maven"))
         stack.enter_context(patch.object(pkg, "sources", return_value=[(pkg.KID, self.jar, self.mods)]))
         stack.enter_context(patch.object(pkg, "check_rhino"))
         stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
+
+    def engine(self, version, *, pin="2.0.0-pre.5", line="neoforge-26.1.2"):
+        project = self.root / line
+        project.mkdir(exist_ok=True)
+        (project / "gradle.properties").write_text("starengine_version=" + pin, encoding="utf-8")
+        name = "starengine-" + line
+        jar = self.root / "build/libs" / f"{name}-{version}.jar"
+        jar.parent.mkdir(parents=True, exist_ok=True)
+        with ZipFile(jar, "w") as z:
+            z.writestr("META-INF/neoforge.mods.toml", '[[mods]]' + chr(10) + 'modId="starengine"')
+        local = pkg.MAVEN / "starengine" / name / version / jar.name
+        local.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(jar, local)
+        return jar
+
+    def test_only_verified_older_engines_are_removed(self):
+        old = self.engine("2.0.0-pre.4")
+        keep = [self.engine(v) for v in ("2.0.0-pre.5", "2.0.0-pre.10", "2.0.0-rc.1", "2.0.0",
+                                         "2.0.0-pre.1-sources", "2.0.0-pre.3")]
+        keep[-1].write_bytes(b"custom")
+        pkg.stage()
+        self.assertFalse(old.exists())
+        self.assertTrue(all(jar.is_file() for jar in keep))
+        self.assertTrue(any(pkg.MAVEN.rglob(old.name)))
+
+    def test_reject_redirect_to_loader_output(self):
+        old = self.engine("2.0.0-pre.4")
+        self.engine("2.0.0-pre.5")
+        loader = self.root / "neoforge-26.1.2/build/libs"
+        # Simulate a Windows junction without requiring permission to create links.
+        resolve = Path.resolve
+        with patch.object(Path, "resolve", lambda path: loader if path == old.parent else resolve(path)):
+            with self.assertRaisesRegex(ValueError, "Unexpected destination"):
+                pkg.stage()
+        self.assertTrue(old.exists())
+        self.assertFalse(self.index.exists())
+
+    def test_missing_or_unverified_current_jar_keeps_old_versions(self):
+        old = self.engine("2.0.0-pre.2")
+        self.engine("2.0.0-pre.3")
+        pkg.stage()
+        self.assertTrue(old.exists())
+        self.engine("2.0.0-pre.5").write_bytes(b"modified")
+        pkg.stage()
+        self.assertTrue(old.exists())
 
     def test_never_adopt_manual_copy(self):
         self.dst.write_bytes(self.jar.read_bytes())
@@ -58,6 +104,8 @@ class BundleChecks(unittest.TestCase):
 
     def test_restore_old_version_if_manifest_write_fails(self):
         pkg.stage()
+        old_engine = self.engine("2.0.0-pre.4")
+        self.engine("2.0.0-pre.5")
         old = self.dst.read_bytes()
         manifest = self.index.read_bytes()
         with ZipFile(self.jar, "a") as z:
@@ -72,6 +120,7 @@ class BundleChecks(unittest.TestCase):
         with patch.object(Path, "replace", fail_manifest):
             with self.assertRaisesRegex(OSError, "simulated failure"):
                 pkg.stage()
+        self.assertTrue(old_engine.is_file())
         self.assertEqual(self.dst.read_bytes(), old)
         self.assertEqual(self.index.read_bytes(), manifest)
 

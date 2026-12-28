@@ -38,6 +38,8 @@ Install matching builds of StarEngine and Curios API. Forge 1.20.1 also requires
 
 After staging StarEngine and Astral Dice in `build/libs` and installing their matching local Maven artifacts, run `bash gradlew :packageAddons` in the mainline workspace with Python 3.11+, both sibling addon checkouts and the TLMDice local maid dependencies. The NeoForge test directory must contain the Rhino build pinned in `scripts/test/resources/test-assets.json`. Use this task for combined packaging. Ordinary `build` and single-loader tasks stay independent.
 
+`:packageAddons` also checks the root `build/libs` for older StarEngine jars across all three host platforms. It removes older releases only when both the pinned jar and the older copy match their local Maven SHA-256 hashes. Subproject outputs and Maven caches stay intact.
+
 Production addons go to `build/libs`. Each supported `run/<platform>/mods` gets the two development addons and matching KubeJS and Touhou Little Maid runtimes. Forge uses Mojmap in development. The task tracks SHA-256 hashes in `run/.astral-addons.json` and stops on conflicting local copies. It does not launch Minecraft or install into a modpack.
 
 ## License

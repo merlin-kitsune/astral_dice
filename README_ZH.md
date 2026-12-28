@@ -40,6 +40,8 @@
 
 先归集 StarEngine 和星骰到 `build/libs` 并安装配套本地 Maven 依赖，再在主线工作区用 `bash gradlew :packageAddons` 构建并归集双线 KubeJS 与 TLMDice。需要 Python 3.11+、同级的两个附属主仓及 TLMDice 本地女仆依赖缓存。NeoForge 测试目录需有 `scripts/test/resources/test-assets.json` 固定的 Rhino。整套打包使用此任务，普通 `build` 和单线任务仍独立构建。
 
+`:packageAddons` 同时检查三条主线的 `build/libs` 归集包。按各平台的 `starengine_version` 清理旧版 StarEngine，只有当前包与旧包的 SHA-256 均匹配本地 Maven 时才清理。子项目输出和 Maven 缓存保持原样。
+
 生产包进入 `build/libs`，开发包和配套的 KubeJS、车万女仆进入 `run/<平台>/mods`。Forge 开发目录使用 Mojmap 包。`run/.astral-addons.json` 记录文件和 SHA-256，发现手工副本或已修改的包会停止。此任务不启动游戏、不投放整合包。
 
 ## 许可
