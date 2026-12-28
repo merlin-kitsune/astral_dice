@@ -36,6 +36,10 @@ Install matching builds of StarEngine and Curios API. Forge 1.20.1 also requires
 - Third-party mods (front-ends included) come only from **Curse Maven** (`curse.maven:`) or **Modrinth Maven** (`maven.modrinth:`). `exclusiveContent` in `build.gradle` enforces this during resolution, and `tools/check_mod_sources.py` checks it statically. Details in `AGENTS.md`. Mod jars are never committed.
 - The library resolves from mavenLocal. Publish it first when working on a new version: `./gradlew :<platform>:publishToMavenLocal` inside the StarEngine repository.
 
+After staging StarEngine and Astral Dice in `build/libs` and installing their matching local Maven artifacts, run `bash gradlew :packageAddons` in the mainline workspace with Python 3.11+, both sibling addon checkouts and the TLMDice local maid dependencies. The NeoForge test directory must contain the Rhino build pinned in `scripts/test/resources/test-assets.json`. Use this task for combined packaging. Ordinary `build` and single-loader tasks stay independent.
+
+Production addons go to `build/libs`. Each supported `run/<platform>/mods` gets the two development addons and matching KubeJS and Touhou Little Maid runtimes. Forge uses Mojmap in development. The task tracks SHA-256 hashes in `run/.astral-addons.json` and stops on conflicting local copies. It does not launch Minecraft or install into a modpack.
+
 ## License
 
 - **Source code** — Java sources, Gradle scripts, everything under `tools/` and `scripts/`, and the documentation in `docs/` are free software under the **GNU General Public License v3.0 only** (`GPL-3.0-only`); the full text is in [LICENSE](LICENSE). The source for every published jar is this repository at the matching tag.

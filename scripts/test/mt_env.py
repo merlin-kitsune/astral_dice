@@ -616,7 +616,22 @@ def archive_legacy_probe_files(paths, *, autojs_jar=None, rhino_on_classpath=Fal
     if paths.version == "1.20.1":
         classpath_mods += ("collective-", "superflatworldnoslimes-", "embeddium-", "oculus-")
     kubejs = os.path.join(run_dir, "kubejs")
-    if os.path.lexists(kubejs):
+    # KubeJS can be a real addon dependency. Preserve only the packaged pair for this run.
+    manifest = Path(root, "run", ".astral-addons.json")
+    managed = set()
+    if manifest.is_file():
+        prefix = Path(mods_dir).relative_to(root).as_posix() + "/"
+        entries = json.loads(manifest.read_text(encoding="utf-8"))
+        for key, expected in entries.items():
+            if not key.startswith(prefix) or not key.endswith(".jar"):
+                continue
+            name = key[len(prefix):]
+            jar = Path(mods_dir, name)
+            if (name != jar.name or jar.is_symlink() or not jar.is_file()
+                    or hashlib.sha256(jar.read_bytes()).hexdigest() != expected):
+                raise ValueError(f"附属测试包缺失或已修改，请核对 :packageAddons 的产物 {jar}")
+            managed.add(name)
+    if os.path.lexists(kubejs) and not managed:
         legacy.append(kubejs)
     if os.path.isdir(mods_dir):
         for name in os.listdir(mods_dir):
@@ -624,7 +639,7 @@ def archive_legacy_probe_files(paths, *, autojs_jar=None, rhino_on_classpath=Fal
             if not lower.endswith(".jar"):
                 continue
             stem = re.sub(r"^(?:\[[^\]]*\]\s*)+", "", lower)
-            if "kubejs" in lower:
+            if "kubejs" in lower and name not in managed:
                 legacy.append(os.path.join(mods_dir, name))
             elif stem.startswith("autojs") and autojs_jar is not None and os.path.normcase(name) != os.path.normcase(autojs_jar):
                 legacy.append(os.path.join(mods_dir, name))

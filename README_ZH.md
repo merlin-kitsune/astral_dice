@@ -38,6 +38,10 @@
 - 第三方模组（含前端模组）只从 **Curse Maven**（`curse.maven:`）或 **Modrinth Maven**（`maven.modrinth:`）获取。`build.gradle` 的 `exclusiveContent` 在依赖解析时强制这一点，`tools/check_mod_sources.py` 负责静态检查，细则见 `AGENTS.md`。模组 jar 不入库。
 - 库从 mavenLocal 解析。做新版本时先发布：在 StarEngine 仓库里执行 `./gradlew :<platform>:publishToMavenLocal`。
 
+先归集 StarEngine 和星骰到 `build/libs` 并安装配套本地 Maven 依赖，再在主线工作区用 `bash gradlew :packageAddons` 构建并归集双线 KubeJS 与 TLMDice。需要 Python 3.11+、同级的两个附属主仓及 TLMDice 本地女仆依赖缓存。NeoForge 测试目录需有 `scripts/test/resources/test-assets.json` 固定的 Rhino。整套打包使用此任务，普通 `build` 和单线任务仍独立构建。
+
+生产包进入 `build/libs`，开发包和配套的 KubeJS、车万女仆进入 `run/<平台>/mods`。Forge 开发目录使用 Mojmap 包。`run/.astral-addons.json` 记录文件和 SHA-256，发现手工副本或已修改的包会停止。此任务不启动游戏、不投放整合包。
+
 ## 许可
 
 - **源代码**：Java 源码、Gradle 脚本、`tools/` 与 `scripts/` 下的工具、以及 `docs/` 下的文档，按 **GNU 通用公共许可证第 3 版（仅第 3 版，`GPL-3.0-only`）**发布，全文见 [LICENSE](LICENSE)。每个已发布 jar 的源码就是本仓库对应 tag 上的那棵树。

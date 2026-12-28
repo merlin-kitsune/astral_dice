@@ -32,3 +32,11 @@ if (!mcHomePath) {
 }
 ext.mcHomePath = mcHomePath
 logger.lifecycle("整合包根目录 (MC_HOME): ${ext.mcHomePath}")
+
+// Mainline local aggregate only. A standalone checkout and individual loader builds stay independent.
+tasks.register('packageAddons', Exec) {
+    group = 'build'
+    description = 'Build the two mainline addons and stage production and dev jars separately.'
+    commandLine 'python', '-B', 'tools/package_addons.py'
+    if (gradle.startParameter.offline) args '--offline'
+}
