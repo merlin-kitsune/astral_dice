@@ -346,6 +346,7 @@ public final class ActorSigns {
     }
 
     static void removed(LivingEntity actor, BaseSignItem sign) {
+        SignPlans.clear(actor.getUUID());
         if (sign instanceof MosesSignItem) {
             SignControls.release(actor, "moses_sign");
             com.merlinkitsune.astral_dice.combat.DiceCombatEvents.cancelWeaknessRevealDecay(actor);

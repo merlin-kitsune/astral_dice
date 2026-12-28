@@ -12,6 +12,8 @@ import com.merlinkitsune.astral_dice.item.card.EffectCardPeriod;
 import com.merlinkitsune.astral_dice.party.AiSignals;
 import com.merlinkitsune.astral_dice.party.TokenLedger.Dragon;
 import com.merlinkitsune.astral_dice.party.TokenWallet;
+import com.merlinkitsune.astral_dice.party.TokenLedger;
+import com.merlinkitsune.starengine.api.astral.EntityActions.DragonCost;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -96,14 +98,43 @@ public final class DragonSkill {
         }
     }
 
-    static void cast(LivingEntity p, LivingEntity target, ItemStack sign) {
-        var state = TokenWallet.dragon(p);
+    private record Scales(int current, int limit, int spent, int retained, List<LivingEntity> allies) {
+        boolean full() { return spent >= limit; }
+    }
+
+    private static Scales scales(LivingEntity p, ItemStack sign) {
+        int current = TokenWallet.dragon(p).scales();
         int limit = max(sign);
-        int spent = Math.min(limit, state.scales());
-        boolean full = spent >= limit;
-        boolean paid = full && TokenWallet.payActor(p, true, 0);
+        int spent = Math.min(limit, current);
         var allies = activeAiAllies(p);
         int retain = AiRules.retain(spent, !allies.isEmpty(), Outsourcing.formal(p) || Permissions.permitted(p));
+        return new Scales(current, limit, spent, retain, allies);
+    }
+
+    static Optional<DragonCost> quote(LivingEntity p, ItemStack sign) {
+        var s = scales(p, sign);
+        return TokenWallet.companionBalance(p).map(wallet -> new DragonCost(s.current, s.limit, s.spent, s.retained,
+                wallet.availableOwn(), wallet.frozenOwn(), wallet.budget(), TokenLedger.ACTIVE_COST,
+                s.full() && TokenWallet.canPayActor(p, true, 0)));
+    }
+
+    static void cast(LivingEntity p, LivingEntity target, ItemStack sign) {
+        var s = scales(p, sign);
+        apply(p, target, sign, s, s.full() && TokenWallet.payActor(p, true, 0));
+    }
+
+    static boolean confirm(LivingEntity p, LivingEntity target, ItemStack sign, DragonCost cost) {
+        var s = scales(p, sign);
+        if (cost.enhanced() && !TokenWallet.payActor(p, true, 0)) return false;
+        apply(p, target, sign, s, cost.enhanced());
+        return true;
+    }
+
+    private static void apply(LivingEntity p, LivingEntity target, ItemStack sign, Scales s, boolean paid) {
+        var state = TokenWallet.dragon(p);
+        int spent = s.spent, retain = s.retained;
+        boolean full = s.full();
+        var allies = s.allies;
         save(p, new Dragon(retain, "", state.pending(), state.paidRound()));
         if (full) {
             if (p instanceof ServerPlayer sp) EffectCardPeriod.grantCycleBonusPlays(sp, EXTRA_PLAYS);

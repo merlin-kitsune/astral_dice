@@ -32,6 +32,8 @@ import com.merlinkitsune.astral_dice.item.sign.LukaRide;
 import com.merlinkitsune.astral_dice.item.sign.MisakiSignItem;
 import com.merlinkitsune.astral_dice.item.sign.SignChoiceSessions;
 import com.merlinkitsune.astral_dice.item.sign.SignEquipCheck;
+import com.merlinkitsune.astral_dice.item.sign.SignPlans;
+import com.merlinkitsune.astral_dice.item.sign.SherrySignItem;
 import com.merlinkitsune.astral_dice.shop.ShopCardChoiceMenu;
 import com.merlinkitsune.astral_dice.target.PlayerLikeTargets;
 import com.merlinkitsune.starengine.api.astral.EntityActions;
@@ -194,6 +196,66 @@ public final class EntityActionService implements EntityActions {
 
     @Override public Result activateSignWithCards(LivingEntity actor, ItemStack equipped, Target target, List<ItemStack> cards) {
         return requestWithCards(actor, equipped, target, cards, true);
+    }
+
+    @Override public Set<Aim> signAims(LivingEntity actor, ItemStack stack) {
+        if (ActorAuthority.registered(actor) && stack != null && !stack.isEmpty()
+                && stack.getItem() instanceof SherrySignItem) return Set.of(Aim.SELF, Aim.BLOCK);
+        return EntityActions.super.signAims(actor, stack);
+    }
+
+    private static Reason planCheck(ServerPlayer owner, LivingEntity actor, ItemStack stack, Target target) {
+        if (owner == null || ActorAuthority.owner(actor) != owner || owner.level() != actor.level())
+            return Reason.NOT_OWNED;
+        Reason equipment = checkEquipped(actor, stack, PlayerLikeTargets.find(actor));
+        if (equipment != Reason.READY) return equipment;
+        if (target == null) return Reason.TARGET_REQUIRED;
+        var sign = (BaseSignItem) stack.getItem();
+        if (sign instanceof SherrySignItem)
+            return ActorTargets.throwSite(actor, target, SherrySignItem.AIM_MIN_DISTANCE, SherrySignItem.AIM_MAX_DISTANCE);
+        var ability = ActorSigns.describe(sign);
+        if (ability == null) return Reason.UNSUPPORTED;
+        return ActorTargets.check(actor, target, adjusted(actor, stack, ability));
+    }
+
+    @Override public SignPlan previewSignPlan(ServerPlayer owner, LivingEntity actor, ItemStack sign, Target target) {
+        return plan(owner, actor, sign, target, false);
+    }
+
+    @Override public SignPlan prepareSignPlan(ServerPlayer owner, LivingEntity actor, ItemStack sign, Target target) {
+        return plan(owner, actor, sign, target, true);
+    }
+
+    private SignPlan plan(ServerPlayer owner, LivingEntity actor, ItemStack sign, Target target, boolean prepare) {
+        if (!ActorAuthority.registered(actor)) return SignPlan.rejected(result(Reason.INVALID_ACTOR));
+        if (!executing.add(actor)) return SignPlan.rejected(result(Reason.BUSY));
+        try {
+            if (prepare && owner != null && ActorAuthority.owner(actor) == owner) SignPlans.clear(actor.getUUID());
+            var reason = planCheck(owner, actor, sign, target);
+            if (reason != Reason.READY) return SignPlan.rejected(result(reason));
+            return SignPlans.inspect(owner, actor, sign, target, prepare);
+        } finally {
+            executing.remove(actor);
+        }
+    }
+
+    @Override public boolean discardSignPlan(ServerPlayer owner, LivingEntity actor, long token) {
+        return ActorAuthority.live(actor) && SignPlans.take(owner, actor, token) != null;
+    }
+
+    @Override public Result confirmSignPlan(ServerPlayer owner, LivingEntity actor, long token) {
+        if (!ActorAuthority.live(actor) || actor instanceof Player) return result(Reason.INVALID_ACTOR);
+        if (!executing.add(actor)) return result(Reason.BUSY);
+        try {
+            var order = SignPlans.take(owner, actor, token);
+            if (order == null) return result(Reason.REJECTED);
+            var reason = planCheck(owner, actor, order.sign(), order.target());
+            if (reason != Reason.READY) return result(reason);
+            String id = BuiltInRegistries.ITEM.getKey(order.sign().getItem()).toString();
+            return publish(Kind.SIGN, actor, id, order.target(), order.execute());
+        } finally {
+            executing.remove(actor);
+        }
     }
 
     private static Reason checkEquipped(LivingEntity actor, ItemStack equipped, PlayerLikeTargets.Handler handler) {

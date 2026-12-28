@@ -4,6 +4,12 @@
 > The two files correspond one-to-one by version number: each version appears once in both files, and every change must update both together — never only one side.
 > Convention: later edits to an entry already recorded for this version are merged into that entry — only the final version is kept, no “updated again” follow-ups.
 
+## 2.0.0-pre.11
+
+### Changes
+
+- Updated to StarEngine 2.0.0-pre.5. Add-ons can preview and confirm recycling and random returns, ordered bombardment costs and strikes, explicit throw destinations, and dragon scales and the owner’s Token budget. Orders recheck ownership, equipment, targets and costs before spending anything.
+
 ## 2.0.0-pre.10
 
 ### Changes

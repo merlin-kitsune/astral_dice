@@ -152,9 +152,11 @@ public final class SignChoiceSessions {
 
     public static void clear(UUID actorId) {
         ACTIVE.clear(actorId);
+        SignPlans.clear(actorId);
     }
 
     public static void clearAll() {
         ACTIVE.clearAll();
+        SignPlans.clearAll();
     }
 }

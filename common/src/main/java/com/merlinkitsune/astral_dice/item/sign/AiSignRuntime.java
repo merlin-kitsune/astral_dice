@@ -225,6 +225,7 @@ public final class AiSignRuntime {
     }
 
     public void tick(MinecraftServer server) {
+        SignPlans.expire(server);
         long now = server.overworld().getGameTime();
         companions.removeIf(actor -> !live(actor) || !TokenWallet.isAiSign(BaseSignItem.equippedSignStack(actor)));
         orders.tick(now);

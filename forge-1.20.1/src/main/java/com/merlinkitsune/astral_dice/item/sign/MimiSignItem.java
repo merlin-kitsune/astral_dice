@@ -185,39 +185,6 @@ public class MimiSignItem extends BaseSignItem {
         return count;
     }
 
-    private static int recycleAllCards(net.minecraft.world.entity.LivingEntity holder) {
-        if (holder instanceof Player player) return recycleAllCards(player);
-        int count = 0;
-        ItemStack main = holder.getMainHandItem();
-        if (!main.isEmpty() && (ModItems.isCardItem(main) || CardRegistry.itemToType(main) != null)) {
-            count += main.getCount();
-            holder.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, ItemStack.EMPTY);
-        }
-        ItemStack off = holder.getOffhandItem();
-        if (!off.isEmpty() && (ModItems.isCardItem(off) || CardRegistry.itemToType(off) != null)) {
-            count += off.getCount();
-            holder.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, ItemStack.EMPTY);
-        }
-        var handler = com.merlinkitsune.astral_dice.target.PlayerLikeTargets.find(holder);
-        if (handler == null) return count;
-        int bagCount = 0;
-        java.util.Set<ItemStack> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-        seen.add(main);
-        seen.add(off);
-        seen.add(holder.getMainHandItem());
-        seen.add(holder.getOffhandItem());
-        for (ItemStack stack : handler.inventory(holder)) {
-            if (stack == null || stack.isEmpty() || !seen.add(stack)) continue;
-            if (ModItems.isCardItem(stack) || CardRegistry.itemToType(stack) != null) {
-                int n = stack.getCount();
-                stack.shrink(n);
-                bagCount += n;
-            }
-        }
-        if (bagCount > 0) com.merlinkitsune.astral_dice.apiimpl.ActorAuthority.changed(handler, holder);
-        return count + bagCount;
-    }
-
     private static void giveStarCoin(Player player) {
         giveStarCoin(player, 1);
     }
@@ -237,9 +204,11 @@ public class MimiSignItem extends BaseSignItem {
     @Override
     protected boolean activateForEntity(net.minecraft.world.entity.LivingEntity owner) {
         if (owner == null || owner.level().isClientSide() || !isEquipped(owner)) return false;
-        int recycled = recycleAllCards(owner);
+        return PackCast.recycle(owner);
+    }
+
+    static boolean returnCards(net.minecraft.world.entity.LivingEntity owner, int recycled, List<ItemStack> pool) {
         int battleGained = 0;
-        List<ItemStack> pool = RandomCardHandler.getCardPool(RandomCardHandler.CardCategory.ALL);
         for (int i = 0; !pool.isEmpty() && i < recycled + 1; i++) {
             ItemStack returned = pool.get(ThreadLocalRandom.current().nextInt(pool.size())).copy();
             if (CardRegistry.itemToType(returned) != null) battleGained++;

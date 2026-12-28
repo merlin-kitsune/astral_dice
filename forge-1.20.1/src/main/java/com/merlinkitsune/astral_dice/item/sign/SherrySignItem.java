@@ -301,7 +301,7 @@ public class SherrySignItem extends BaseSignItem {
         return InteractionResultHolder.success(stack);
     }
 
-    private static List<LivingEntity> findThrowTargets(LivingEntity caster) {
+    static List<LivingEntity> findThrowTargets(LivingEntity caster) {
         List<LivingEntity> targets = new ArrayList<>();
         for (LivingEntity candidate : RadiusTargets.find(caster.level(), LivingEntity.class, caster.position(), THROW_RADIUS,
                 e -> e != caster && e.isAlive())) {
@@ -345,14 +345,37 @@ public class SherrySignItem extends BaseSignItem {
     }
 
     private static int castThrowTo(LivingEntity caster, List<LivingEntity> targets, Vec3 aim) {
-        Level level = caster.level();
+        var throwsTo = landings(caster, targets, aim, false);
+        launch(caster, throwsTo);
+        return throwsTo.size();
+    }
+
+    record Throw(LivingEntity target, Vec3 dest) {}
+
+    static List<Throw> specified(LivingEntity caster, net.minecraft.core.BlockPos block, List<LivingEntity> targets) {
+        Vec3 center = Vec3.atCenterOf(block);
+        Vec3 aim = groundBelow(caster.level(), caster, center.x, center.z);
+        if (aim == null || !net.minecraft.core.BlockPos.containing(aim.x, aim.y - 0.051D, aim.z).equals(block))
+            return List.of();
+        targets.sort(java.util.Comparator.comparing(LivingEntity::getUUID));
+        return landings(caster, targets, aim, true);
+    }
+
+    static void launch(LivingEntity caster, List<Throw> throwsTo) {
         boolean maxed = getLayers(caster) >= THROW_BONUS_THRESHOLD;
         var trial = caster instanceof Player player ? TrialGoals.startThrow(player, maxed) : null;
         int bonus = maxed ? THROW_BONUS_DAMAGE : 0;
         int throwDamage = SignSkillUpgrade.SHERRY_THROW_DAMAGE.value(caster, THROW_BASE_DAMAGE) + bonus;
 
+        for (Throw t : throwsTo) SherryThrowManager.schedule(t.target(), t.dest(), caster, throwDamage, trial);
+    }
+
+    private static List<Throw> landings(LivingEntity caster, List<LivingEntity> targets, Vec3 aim, boolean strict) {
+        Level level = caster.level();
+        List<Throw> result = new ArrayList<>();
         // 水平视线方向(去掉俯仰,仅用于多点散布的垂直向量)
-        Vec3 look = caster instanceof Player ? caster.getLookAngle() : aim.subtract(caster.position());
+        // A selected block fixes the scatter grid independently of small caster movements.
+        Vec3 look = strict ? new Vec3(0, 0, 1) : caster instanceof Player ? caster.getLookAngle() : aim.subtract(caster.position());
         Vec3 flat = new Vec3(look.x, 0.0D, look.z);
         if (flat.lengthSqr() < 1.0E-4D) {
             Vec3 fallbackLook = caster.getLookAngle();
@@ -365,7 +388,6 @@ public class SherrySignItem extends BaseSignItem {
         // 与视线垂直的水平向量,用于多点散布
         Vec3 side = new Vec3(-flat.z, 0.0D, flat.x);
 
-        int n = targets.size();
         double spacing = DROP_SPACING;
         for (LivingEntity candidate : targets) {
             spacing = Math.max(spacing, (double) candidate.getBbWidth() + DROP_SPACING_MARGIN);
@@ -378,13 +400,23 @@ public class SherrySignItem extends BaseSignItem {
                 int[] cell = cells.get(cursor++);
                 double x = aim.x + side.x * cell[0] * spacing + flat.x * cell[1] * spacing;
                 double z = aim.z + side.z * cell[0] * spacing + flat.z * cell[1] * spacing;
+                if (strict && !level.hasChunkAt(net.minecraft.core.BlockPos.containing(x, aim.y, z))) continue;
                 dest = groundBelow(level, caster, x, z);
+                if (strict && dest != null) {
+                    var pos = net.minecraft.core.BlockPos.containing(dest);
+                    var owner = com.merlinkitsune.astral_dice.apiimpl.ActorAuthority.owner(caster);
+                    if (owner == null || !level.getWorldBorder().isWithinBounds(pos) || !level.mayInteract(owner, pos)
+                            || !level.noCollision(target, target.getBoundingBox().move(dest.subtract(target.position()))))
+                        dest = null;
+                }
                 if (dest != null) break;
+                if (strict && result.isEmpty()) return List.of();
             }
-            // 候选格点耗尽（地形受限）⇒ 退化为共用中心落点（至少保证每个目标都有落点）
-            SherryThrowManager.schedule(target, dest != null ? dest : aim, caster, throwDamage, trial);
+            if (strict && (dest == null || result.isEmpty() && !dest.equals(aim))) return List.of();
+            // Only the original free-aim throw can fall back to a shared center.
+            result.add(new Throw(target, dest != null ? dest : aim));
         }
-        return n;
+        return List.copyOf(result);
     }
 
     private static Vec3 resolveThrowDestination(LivingEntity caster, List<LivingEntity> targets) {

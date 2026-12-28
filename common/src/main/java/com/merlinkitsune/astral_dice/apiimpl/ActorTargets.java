@@ -61,6 +61,22 @@ public final class ActorTargets {
         return actor == other || actor.hasLineOfSight(other) ? Reason.READY : Reason.OBSTRUCTED;
     }
 
+    /** A throw uses a surface, not a block placement. Retain world protection and line of sight.
+     * The skill verifies the surface height, clearance and every secondary destination. */
+    static Reason throwSite(LivingEntity actor, Target target, double min, double max) {
+        if (target.block() == null || target.face() != net.minecraft.core.Direction.UP) return Reason.INVALID_TARGET;
+        ServerPlayer owner = ActorAuthority.owner(actor);
+        var level = actor.level();
+        var pos = target.block();
+        var center = Vec3.atCenterOf(pos);
+        double distance = Math.hypot(center.x - actor.getX(), center.z - actor.getZ());
+        if (distance < min || distance > max || Math.abs(center.y - actor.getY()) > 9) return Reason.OUT_OF_RANGE;
+        if (owner == null || !level.isInWorldBounds(pos) || !level.isInWorldBounds(pos.above())
+                || !level.hasChunkAt(pos) || !level.getWorldBorder().isWithinBounds(pos)
+                || !level.mayInteract(owner, pos) || !level.mayInteract(owner, pos.above())) return Reason.INVALID_TARGET;
+        return Reason.READY;
+    }
+
     private static Reason block(LivingEntity actor, Target target, double range) {
         if (target.block() == null) return target.entity() == null ? Reason.TARGET_REQUIRED : Reason.INVALID_TARGET;
         ServerPlayer owner = ActorAuthority.owner(actor);
