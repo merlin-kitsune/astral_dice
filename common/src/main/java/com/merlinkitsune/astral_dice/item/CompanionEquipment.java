@@ -184,7 +184,7 @@ public final class CompanionEquipment implements EquipmentAccess {
      * the completed inventory becomes visible. Never grant a new equip based on missing data.
      */
     public static boolean restoringCurio(SlotContext context, ItemStack stack) {
-        if (context.cosmetic() || context.index() < 0 || stack.getCount() != 1
+        if (context.index() < 0 || stack.getCount() != 1
                 || !merged(context.entity())) return false;
         Kind kind = INSTANCE.classify(stack);
         if (kind == Kind.OTHER || !group(kind).equals(context.identifier())) return false;

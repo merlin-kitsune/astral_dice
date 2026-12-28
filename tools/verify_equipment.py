@@ -15,6 +15,7 @@ import com.merlinkitsune.astral_dice.shop.ChipShopCatalog.School;
 STUBS = {
     'top.theillusivec4.curios.common.inventory.DynamicStackHandler': '''class DynamicStackHandler {
         public static boolean isItemValid(SlotContext slot, ItemStack stack) {
+            if (slot.cosmetic()) return com.merlinkitsune.astral_dice.item.CompanionEquipment.restoringCurio(slot, stack);
             return com.merlinkitsune.astral_dice.item.CompanionEquipment.acceptsCurio(slot, stack);
         }
         public static boolean insertItem(SlotContext slot, ItemStack stack) { return isItemValid(slot, stack); }

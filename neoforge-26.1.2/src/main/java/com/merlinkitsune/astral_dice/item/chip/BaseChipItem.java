@@ -43,6 +43,7 @@ public abstract class BaseChipItem extends Item implements AstralCurioItem {
 
     @Override
     public boolean canEquip(SlotContext slotContext, ItemStack stack) {
+        if (slotContext.cosmetic() && CompanionEquipment.restoringCurio(slotContext, stack)) return true;
         if (!slotContext.cosmetic() && CompanionEquipment.merged(slotContext.entity()))
             return "chip".equals(slotContext.identifier()) && CompanionEquipment.acceptsCurio(slotContext, stack);
         // 筹码只能放入"chip"饰品栏

@@ -65,6 +65,9 @@ public class EquipmentTest {
             assert CurioInventoryCapability.CurioInventoryWrapper.readTag(ctx, item);
             assert CurioInventory.init(ctx, item, false);
             assert CurioInventory.loadInventoryConfiguration(ctx, item);
+            var cosmetic = new SlotContext(group, maid, 0, true, true);
+            assert CurioInventory.init(cosmetic, item, false);
+            assert !CurioInventory.init(cosmetic, item, true);
             assert !CurioInventory.init(ctx, item, true);
             assert !CurioInventory.init(new SlotContext("other", maid, 0, false, true), item, false);
         }

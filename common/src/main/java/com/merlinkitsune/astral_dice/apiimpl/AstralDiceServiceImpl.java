@@ -469,9 +469,9 @@ public final class AstralDiceServiceImpl implements AstralDiceService {
 
     // ---------------------------------------------------------------- 骰子与立牌查询
 
-    /** 是否是可装备的骰子物品。 */
     @Override
     public java.util.OptionalInt defensePowerBeforeRolls(LivingEntity target) {
+        if (target == null) return java.util.OptionalInt.empty();
         return java.util.OptionalInt.of(
                 com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.defensePowerBeforeRolls(target));
     }
@@ -484,6 +484,7 @@ public final class AstralDiceServiceImpl implements AstralDiceService {
         return com.merlinkitsune.astral_dice.item.CompanionEquipment.INSTANCE;
     }
 
+    /** 是否是可装备的骰子物品。 */
     @Override
     public boolean isDiceItem(ItemStack stack) {
         return stack != null && DiceCurioItem.isDiceItem(stack);
