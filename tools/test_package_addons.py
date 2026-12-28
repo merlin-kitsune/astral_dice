@@ -1,5 +1,6 @@
 """Offline regression checks for the local addon bundle. No real run directory or Gradle needed."""
 import contextlib
+import hashlib
 import io
 import json
 import shutil
@@ -10,6 +11,76 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 import package_addons as pkg
+
+
+class PlatformChecks(unittest.TestCase):
+    def test_kubejs_only_on_26(self):
+        line = "neoforge-26.1.2"
+        self.assertIn(line, pkg.LINES)
+        self.assertNotIn(line, pkg.MAID_LINES)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            kjs = root / "kjs"
+            (kjs / line).mkdir(parents=True)
+            (kjs / "gradle.properties").write_text("mod_version=test")
+            (kjs / line / "gradle.properties").write_text("kubejs_version=26.1.2-8.0.8")
+            with patch.multiple(pkg, ROOT=root, KJS=kjs, MAID=root / "missing"):
+                rows = list(pkg.sources(line))
+            prod = kjs / line / "build/libs/astral_dice_kubejs-neoforge-26.1.2-test.jar"
+            runtime = kjs / line / "build/dev-runtime/kubejs-neoforge-26.1.2-8.0.8.jar"
+            mods = root / "run" / line / "mods"
+            self.assertCountEqual(rows, [(pkg.KID, prod, root / "build/libs"),
+                                         (pkg.KID, prod, mods), ("kubejs", runtime, mods)])
+
+    def test_26_host_needs_no_maid_archive_but_must_match_loader_build(self):
+        line = "neoforge-26.1.2"
+        version = "2.0.0-pre.11+neoforge_26.1.2"
+        host = {"mod_version": version, "starengine_version": "2.0.0-pre.5"}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            engine = "starengine-" + line
+            engine_name = engine + "-" + host["starengine_version"] + ".jar"
+            local = root / "maven/starengine" / engine / host["starengine_version"] / engine_name
+            local.parent.mkdir(parents=True)
+            local.write_bytes(b"engine")
+            libs = root / "build/libs"
+            libs.mkdir(parents=True)
+            shutil.copyfile(local, libs / engine_name)
+            name = "astral_dice-" + version + ".jar"
+            built = root / line / "build/libs" / name
+            built.parent.mkdir(parents=True)
+            with patch.multiple(pkg, ROOT=root, MAVEN=root / "maven", MAID=root / "missing"):
+                for actual in ("wrong", version):
+                    with ZipFile(built, "w") as jar:
+                        jar.writestr("META-INF/neoforge.mods.toml", "\n".join(
+                            ("[[mods]]", 'modId="astral_dice"', f'version="{actual}"')))
+                    shutil.copyfile(built, libs / name)
+                    if actual == "wrong":
+                        with self.assertRaisesRegex(ValueError, "Host production"):
+                            pkg.check_upstream(line, host)
+                    else:
+                        pkg.check_upstream(line, host)
+                with ZipFile(libs / name, "a") as jar:
+                    jar.writestr("changed", b"changed")
+                with self.assertRaisesRegex(ValueError, "Host production"):
+                    pkg.check_upstream(line, host)
+
+    def test_rhino_required_on_both_neoforge_lines(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            assets = root / "scripts/test/resources/test-assets.json"
+            assets.parent.mkdir(parents=True)
+            assets.write_text(json.dumps({"rhino": {"name": "fixture", "sha512": "test"}}))
+            with patch.object(pkg, "ROOT", root), patch.object(pkg, "mod_ids", return_value={"rhino"}):
+                with self.assertRaisesRegex(ValueError, "neoforge-1.21.1"):
+                    pkg.check_rhino()
+                jar = root / "run/neoforge-1.21.1/mods/rhino.jar"
+                jar.parent.mkdir(parents=True)
+                jar.write_bytes(b"fixture")
+                assets.write_text(json.dumps({"rhino": {"name": "fixture",
+                                 "sha512": hashlib.sha512(jar.read_bytes()).hexdigest()}}))
+                with self.assertRaisesRegex(ValueError, "neoforge-26.1.2"):
+                    pkg.check_rhino()
 
 
 class BundleChecks(unittest.TestCase):
@@ -73,6 +144,18 @@ class BundleChecks(unittest.TestCase):
         self.engine("2.0.0-pre.5").write_bytes(b"modified")
         pkg.stage()
         self.assertTrue(old.exists())
+
+    def test_26_retire_only_previous_managed_addon(self):
+        folder = self.root / "run/neoforge-26.1.2/mods"
+        old = folder / self.jar.name
+        current = self.root / "new.jar"
+        shutil.copyfile(self.jar, current)
+        with patch.object(pkg, "sources", return_value=[(pkg.KID, self.jar, folder)]):
+            pkg.stage()
+        with patch.object(pkg, "sources", return_value=[(pkg.KID, current, folder)]):
+            pkg.stage()
+        self.assertFalse(old.exists())
+        self.assertEqual(pkg.digest(current), pkg.digest(folder / current.name))
 
     def test_never_adopt_manual_copy(self):
         self.dst.write_bytes(self.jar.read_bytes())

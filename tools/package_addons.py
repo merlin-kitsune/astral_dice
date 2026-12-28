@@ -15,8 +15,9 @@ from zipfile import BadZipFile, ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 KJS = ROOT.parent / "astral_dice_kubejs"
 MAID = ROOT.parent / "touhou_little_maid_astraldice"
-LINES = ("forge-1.20.1", "neoforge-1.21.1")
-HOST_LINES = (*LINES, "neoforge-26.1.2")
+MAID_LINES = ("forge-1.20.1", "neoforge-1.21.1")
+HOST_LINES = (*MAID_LINES, "neoforge-26.1.2")
+LINES = HOST_LINES
 MAVEN = Path.home() / ".m2/repository/com/merlinkitsune"
 KID = "astral_dice_kubejs"
 TID = "touhou_little_maid_astra_dice"
@@ -53,19 +54,23 @@ def mod_ids(jar, interested=None):
 def sources(line):
     loader, mc = line.split("-")
     forge = loader == "forge"
-    kt, mt = props(KJS / line), props(MAID / line)
+    kt = props(KJS / line)
     k = f"{KID}-{line}-{props(KJS)['mod_version']}.jar"
-    t = f"{TID}-{mt['mod_version']}.jar"
-    if not t.endswith(f"+{loader}_{mc}.jar"):
-        raise ValueError(f"Wrong TLMDice platform: {t}")
-    tlm = f"touhoulittlemaid-{mt['touhou_little_maid_version']}-{loader}+mc{mc}"
-    cache = MAID / "libs/local"
+    addons = [(KID, KJS, k)]
     runtime = {
         "kubejs": KJS / line / "build/dev-runtime" / f"kubejs-{loader}-{kt['kubejs_version']}.jar",
-        "touhou_little_maid": (cache / "tlm-mojmap" / (tlm + "-mojmap.jar") if forge
-                               else cache / "dev-mods" / (tlm + ".jar")),
     }
-    for mod, repo, filename in ((KID, KJS, k), (TID, MAID, t)):
+    if line in MAID_LINES:
+        mt = props(MAID / line)
+        t = f"{TID}-{mt['mod_version']}.jar"
+        if not t.endswith(f"+{loader}_{mc}.jar"):
+            raise ValueError(f"Wrong TLMDice platform: {t}")
+        addons.append((TID, MAID, t))
+        tlm = f"touhoulittlemaid-{mt['touhou_little_maid_version']}-{loader}+mc{mc}"
+        cache = MAID / "libs/local"
+        runtime["touhou_little_maid"] = (cache / "tlm-mojmap" / (tlm + "-mojmap.jar") if forge
+                                        else cache / "dev-mods" / (tlm + ".jar"))
+    for mod, repo, filename in addons:
         prod = repo / line / "build/libs" / filename
         runtime[mod] = repo / line / "build/devlibs" / filename if forge else prod
         yield mod, prod, ROOT / "build/libs"
@@ -76,10 +81,12 @@ def sources(line):
 def check_rhino():
     # Forge loads Rhino through ModDevGradle. NeoForge reuses the testbench-owned runtime.
     asset = json.loads((ROOT / "scripts/test/resources/test-assets.json").read_text("utf-8"))["rhino"]
-    mods = ROOT / "run/neoforge-1.21.1/mods"
-    copies = [jar for jar in mods.glob("*.jar") if "rhino" in mod_ids(jar, {"rhino"})]
-    if len(copies) != 1 or hashlib.sha512(copies[0].read_bytes()).hexdigest() != asset["sha512"]:
-        raise ValueError(f"Expected one testbench Rhino ({asset['name']}) in {mods}, found {copies}")
+    for line in LINES:
+        if line.startswith("neoforge-"):
+            mods = ROOT / "run" / line / "mods"
+            copies = [jar for jar in mods.glob("*.jar") if "rhino" in mod_ids(jar, {"rhino"})]
+            if len(copies) != 1 or hashlib.sha512(copies[0].read_bytes()).hexdigest() != asset["sha512"]:
+                raise ValueError(f"Expected one testbench Rhino ({asset['name']}) in {mods}, found {copies}")
 
 
 def release_key(version):
@@ -124,7 +131,7 @@ def stale_engines():
 
 
 def stage():
-    # Check all inputs and destinations before changing either line. Never take ownership by glob.
+    # Check all inputs and destinations before changing any line. Never take ownership by glob.
     check_rhino()
     previous = json.loads(INDEX.read_text("utf-8")) if INDEX.exists() else {}
     wanted = {}
@@ -203,6 +210,15 @@ def check_upstream(line, host):
     if digest(libs / jar) != digest(MAVEN / "starengine" / engine / version / jar):
         raise ValueError(f"StarEngine Maven mismatch: {jar}")
     name = f"astral_dice-{host['mod_version']}.jar"
+    if line not in MAID_LINES:
+        # KubeJS compiles against StarEngine alone. There is no TLMDice archive for this target.
+        built = ROOT / line / "build/libs" / name
+        with ZipFile(built) as z:
+            meta = tomllib.loads(z.read("META-INF/neoforge.mods.toml").decode("utf-8-sig"))
+        if (not any(m["modId"] == "astral_dice" and m["version"] == host["mod_version"]
+                    for m in meta["mods"]) or payload(built) != payload(libs / name)):
+            raise ValueError(f"Host production and mainline jar must match: {name}")
+        return
     artifact = "astral_dice-" + line if line.startswith("forge-") else line
     version = host["mod_version"].split("+")[0] if line.startswith("forge-") else host["mod_version"]
     maven = MAVEN / "astral_dice" / artifact / version / f"{artifact}-{version}.jar"
@@ -222,7 +238,7 @@ def main():
         host = props(ROOT / line)
         check_upstream(line, host)
         versions = (host["mod_version"].split("+")[0], host["starengine_version"])
-        for repo in (KJS, MAID):
+        for repo in ((KJS, MAID) if line in MAID_LINES else (KJS,)):
             addon = props(repo)
             if (addon["astral_dice_version"], addon["starengine_version"]) != versions:
                 raise ValueError(f"{repo.name} must target {line} {versions}")

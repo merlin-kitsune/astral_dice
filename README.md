@@ -36,11 +36,11 @@ Install matching builds of StarEngine and Curios API. Forge 1.20.1 also requires
 - Third-party mods (front-ends included) come only from **Curse Maven** (`curse.maven:`) or **Modrinth Maven** (`maven.modrinth:`). `exclusiveContent` in `build.gradle` enforces this during resolution, and `tools/check_mod_sources.py` checks it statically. Details in `AGENTS.md`. Mod jars are never committed.
 - The library resolves from mavenLocal. Publish it first when working on a new version: `./gradlew :<platform>:publishToMavenLocal` inside the StarEngine repository.
 
-After staging StarEngine and Astral Dice in `build/libs` and installing their matching local Maven artifacts, run `bash gradlew :packageAddons` in the mainline workspace with Python 3.11+, both sibling addon checkouts and the TLMDice local maid dependencies. The NeoForge test directory must contain the Rhino build pinned in `scripts/test/resources/test-assets.json`. Use this task for combined packaging. Ordinary `build` and single-loader tasks stay independent.
+After staging StarEngine and Astral Dice in `build/libs` and installing their matching local Maven artifacts, run `bash gradlew :packageAddons` in the mainline workspace with Python 3.11+, both sibling addon checkouts and the TLMDice local maid dependencies. Both NeoForge test directories must contain the Rhino build pinned in `scripts/test/resources/test-assets.json`. Use this task for combined packaging. Ordinary `build` and single-loader tasks stay independent.
 
 `:packageAddons` also checks the root `build/libs` for older StarEngine jars across all three host platforms. It removes older releases only when both the pinned jar and the older copy match their local Maven SHA-256 hashes. Subproject outputs and Maven caches stay intact.
 
-Production addons go to `build/libs`. Each supported `run/<platform>/mods` gets the two development addons and matching KubeJS and Touhou Little Maid runtimes. Forge uses Mojmap in development. The task tracks SHA-256 hashes in `run/.astral-addons.json` and stops on conflicting local copies. It does not launch Minecraft or install into a modpack.
+Production addons go to `build/libs`. All three `run/<platform>/mods` directories get Astral Dice KubeJS and matching KubeJS. Only Forge 1.20.1 and NeoForge 1.21.1 also get TLMDice and Touhou Little Maid. NeoForge 26.1.2 uses its local host production jar for verification. Forge uses Mojmap in development. The task tracks SHA-256 hashes in `run/.astral-addons.json` and stops on conflicting local copies. It does not launch Minecraft or install into a modpack.
 
 ## License
 
