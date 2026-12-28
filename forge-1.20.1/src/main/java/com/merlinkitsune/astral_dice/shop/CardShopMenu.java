@@ -62,6 +62,8 @@ public class CardShopMenu extends AbstractContainerMenu {
     public static final int BUTTON_TRANSFER = 16;             // 打开二级转账视图
     public static final int BUTTON_EXCHANGE = 17;             // 星光兑换星币（原经商立牌主动技能）
     public static final int BUTTON_REFRESH_TRANSFER = 18;     // 刷新候选玩家名单
+    public static final int BUTTON_EXCHANGE_COMPANIONS_PREVIEW = 19; // 请求随从星光兑换确认报价
+    public static final int BUTTON_EXCHANGE_COMPANIONS_CANCEL = 20;  // 取消随从星光兑换确认报价
 
     public static final int MIN_TRANSFER = 5;
     public static final int MAX_TRANSFER = 20;
@@ -102,6 +104,14 @@ public class CardShopMenu extends AbstractContainerMenu {
 
     /** 本轮转账额度是否用完。换架时清零。 */
     private boolean transferUsedThisCycle = false;
+    private int companionStarlightTotal = 0;
+    private int companionStarlightCount = 0;
+    private static final java.util.concurrent.atomic.AtomicLong COMPANION_QUOTE_SEQ =
+            new java.util.concurrent.atomic.AtomicLong();
+    private record PendingCompanionQuote(long quoteId, List<UUID> companionIds,
+                                         com.merlinkitsune.starengine.api.astral.CompanionResources.Quote quote) {
+    }
+    private PendingCompanionQuote pendingCompanionQuote = null;
 
     /** 2 参构造 = {@link ModMenuTypes#CARD_SHOP} 的工厂入口（客户端实例的 viaActiveSkill 无意义：initShelf 只在服务端执行） */
     public CardShopMenu(int containerId, Inventory playerInventory) {
@@ -195,6 +205,29 @@ public class CardShopMenu extends AbstractContainerMenu {
                 transferUsedThisCycle = value != 0;
             }
         });
+        // 第 11/12 个 DataSlot：当前已加载自家随从星光合计与人数（short 同步，由服务端刷新）
+        addDataSlot(new DataSlot() {
+            @Override
+            public int get() {
+                return companionStarlightTotal;
+            }
+
+            @Override
+            public void set(int value) {
+                companionStarlightTotal = value;
+            }
+        });
+        addDataSlot(new DataSlot() {
+            @Override
+            public int get() {
+                return companionStarlightCount;
+            }
+
+            @Override
+            public void set(int value) {
+                companionStarlightCount = value;
+            }
+        });
 
         if (!player.level().isClientSide()) {
             if (player instanceof ServerPlayer serverPlayer) {
@@ -238,6 +271,7 @@ public class CardShopMenu extends AbstractContainerMenu {
                         StarEngineEconomy.getBalance(player));
             }
         }
+        refreshCompanionStarlight();
     }
 
     /**
@@ -267,10 +301,12 @@ public class CardShopMenu extends AbstractContainerMenu {
      */
     public void reloadShelf() {
         exchangeCycle = StarlightExchange.nextCycle();
+        clearPendingCompanionQuote();
         CardShopShelf shelf = CardShopShelf.get(player);
         if (shelf.initialized()) {
             applyShelf(shelf);
         }
+        refreshCompanionStarlight();
     }
 
     // ────────────────────────── 补差额牌 ──────────────────────────
@@ -326,6 +362,7 @@ public class CardShopMenu extends AbstractContainerMenu {
         if (topped != shelf) {
             applyShelf(topped);
         }
+        refreshCompanionStarlight();
     }
 
     // ────────────────────────────── 按钮入口 ──────────────────────────────
@@ -344,6 +381,19 @@ public class CardShopMenu extends AbstractContainerMenu {
         if (id == BUTTON_TRANSFER || id == BUTTON_REFRESH_TRANSFER) {
             if (player instanceof ServerPlayer serverPlayer) {
                 sendTransferCandidates(serverPlayer);
+            }
+            return true;
+        }
+        if (id == BUTTON_EXCHANGE_COMPANIONS_PREVIEW) {
+            if (player instanceof ServerPlayer serverPlayer) {
+                requestCompanionExchangePreview(serverPlayer);
+            }
+            return true;
+        }
+        if (id == BUTTON_EXCHANGE_COMPANIONS_CANCEL) {
+            pendingCompanionQuote = null;
+            if (player instanceof ServerPlayer serverPlayer) {
+                sendCompanionQuoteClear(serverPlayer);
             }
             return true;
         }
@@ -453,6 +503,7 @@ public class CardShopMenu extends AbstractContainerMenu {
     }
 
     private void tryExchange(ServerPlayer exchanger) {
+        clearPendingCompanionQuote();
         if (exchanger.level().getGameTime() < ModAttachments.getShopTransferCooldownEnd(exchanger)) return;
         var quote = StarlightExchange.quote(exchanger, java.util.List.of());
         if (quote.isEmpty()) {
@@ -460,6 +511,119 @@ public class CardShopMenu extends AbstractContainerMenu {
             return;
         }
         exchangeSelected(exchanger, java.util.List.of(), quote.get());
+    }
+
+    public int companionStarlightTotal() {
+        return companionStarlightTotal;
+    }
+
+    public int companionStarlightCount() {
+        return companionStarlightCount;
+    }
+
+    public void refreshCompanionStarlight() {
+        if (player instanceof ServerPlayer serverPlayer && !player.level().isClientSide()) {
+            int[] summary = StarlightExchange.companionStarlightSummary(serverPlayer);
+            this.companionStarlightTotal = summary[0];
+            this.companionStarlightCount = summary[1];
+        }
+    }
+
+    private void clearPendingCompanionQuote() {
+        if (pendingCompanionQuote != null) {
+            pendingCompanionQuote = null;
+            if (player instanceof ServerPlayer serverPlayer && serverPlayer.containerMenu == this) {
+                sendCompanionQuoteClear(serverPlayer);
+            }
+        }
+    }
+
+    private void sendCompanionQuoteClear(ServerPlayer target) {
+        ModNetwork.sendToPlayer(target, new ModNetwork.CardShopCompanionQuoteMessage(
+                this.containerId, 0L, 0, 0, List.of()));
+    }
+
+    private void requestCompanionExchangePreview(ServerPlayer exchanger) {
+        pendingCompanionQuote = null;
+        if (computeCycleRunning()
+                || com.merlinkitsune.astral_dice.item.StarLightManager.get(exchanger) >= ResourceConversion.STARLIGHT_PER_COIN) {
+            sendCompanionQuoteClear(exchanger);
+            refreshCompanionStarlight();
+            return;
+        }
+        List<net.minecraft.world.entity.LivingEntity> companions =
+                StarlightExchange.loadedCompanionsWithStarlight(exchanger);
+        if (companions.isEmpty()) {
+            sendCompanionQuoteClear(exchanger);
+            refreshCompanionStarlight();
+            ActionBars.deny(exchanger, "msg.astral_dice.card_shop_no_starlight");
+            return;
+        }
+        var quoteOpt = StarlightExchange.quote(exchanger, companions);
+        if (quoteOpt.isEmpty()) {
+            sendCompanionQuoteClear(exchanger);
+            refreshCompanionStarlight();
+            ActionBars.deny(exchanger, "msg.astral_dice.card_shop_no_starlight");
+            return;
+        }
+        var quote = quoteOpt.get();
+        long quoteId = COMPANION_QUOTE_SEQ.incrementAndGet();
+        int baseCoins = quote.coins();
+        int bonusCoins = ParunanSignItem.isEquipped(exchanger)
+                ? Math.max(1, (int) (baseCoins * PARUNAN_EXCHANGE_BONUS_RATE))
+                : 0;
+        List<ModNetwork.CardShopCompanionQuoteMessage.Entry> entries = new ArrayList<>();
+        for (int i = 0; i < quote.sources().size(); i++) {
+            var source = quote.sources().get(i);
+            if (source.debit() <= 0) {
+                continue;
+            }
+            boolean isOwner = i == 0;
+            String name = isOwner
+                    ? exchanger.getDisplayName().getString()
+                    : companions.get(i - 1).getDisplayName().getString();
+            int remaining = Math.max(0, source.balance() - source.debit());
+            entries.add(new ModNetwork.CardShopCompanionQuoteMessage.Entry(
+                    name, isOwner, source.balance(), source.debit(), remaining));
+        }
+        List<UUID> companionIds = companions.stream().map(net.minecraft.world.entity.LivingEntity::getUUID).toList();
+        pendingCompanionQuote = new PendingCompanionQuote(quoteId, companionIds, quote);
+        refreshCompanionStarlight();
+        ModNetwork.sendToPlayer(exchanger, new ModNetwork.CardShopCompanionQuoteMessage(
+                this.containerId, quoteId, baseCoins, bonusCoins, entries));
+    }
+
+    public void handleConfirmCompanionExchange(ServerPlayer exchanger, long quoteId) {
+        if (exchanger != this.player || exchanger.level().isClientSide()
+                || exchanger.containerMenu != this || !stillValid(exchanger)) {
+            return;
+        }
+        PendingCompanionQuote pending = this.pendingCompanionQuote;
+        this.pendingCompanionQuote = null;
+        if (pending == null || pending.quoteId() != quoteId || computeCycleRunning()
+                || com.merlinkitsune.astral_dice.item.StarLightManager.get(exchanger) >= ResourceConversion.STARLIGHT_PER_COIN) {
+            refreshCompanionStarlight();
+            sendCompanionQuoteClear(exchanger);
+            ActionBars.deny(exchanger, "msg.astral_dice.card_shop_companion_quote_stale");
+            return;
+        }
+        List<net.minecraft.world.entity.LivingEntity> resolved =
+                StarlightExchange.resolveLiveOwnedCompanions(exchanger, pending.companionIds());
+        var fresh = resolved == null
+                ? java.util.Optional.<com.merlinkitsune.starengine.api.astral.CompanionResources.Quote>empty()
+                : StarlightExchange.quote(exchanger, resolved);
+        if (resolved == null || fresh.isEmpty() || !pending.quote().equals(fresh.get())) {
+            refreshCompanionStarlight();
+            sendCompanionQuoteClear(exchanger);
+            ActionBars.deny(exchanger, "msg.astral_dice.card_shop_companion_quote_stale");
+            return;
+        }
+        boolean ok = exchangeSelected(exchanger, resolved, pending.quote());
+        if (!ok) {
+            ActionBars.deny(exchanger, "msg.astral_dice.card_shop_companion_quote_stale");
+        }
+        refreshCompanionStarlight();
+        sendCompanionQuoteClear(exchanger);
     }
 
     private void completeExchange(ServerPlayer exchanger, int gained) {
@@ -473,6 +637,7 @@ public class CardShopMenu extends AbstractContainerMenu {
         StarCoinBalanceSync.notifyChanged(exchanger);
         // 兑换成功即进入/开启同一 60 秒周期（就绪态下开新一轮；进行中不重开）
         startCycleIfReady();
+        refreshCompanionStarlight();
         ChatNotices.send(exchanger, "msg.astral_dice.card_shop_exchange_done", gained + bonus);
     }
 
@@ -671,6 +836,7 @@ public class CardShopMenu extends AbstractContainerMenu {
     /** 换架由服务端计时，关闭菜单后继续运行。 */
     @Override
     public void removed(Player player) {
+        pendingCompanionQuote = null;
         super.removed(player);
     }
 
@@ -712,6 +878,7 @@ public class CardShopMenu extends AbstractContainerMenu {
             return;
         }
         exchangeCycle = StarlightExchange.nextCycle();
+        clearPendingCompanionQuote();
         ModAttachments.setShopTransferCooldownEnd(player, now + TRANSFER_COOLDOWN_SECONDS * 20L);
         // 新一轮 ⇒ 转账额度恢复：清掉上一轮（或掉线前）残留的「已转账」标记，
         // 否则新一轮一开就被自己的旧标记锁住（2026-10-26 用户裁决后转账锁与周期互相独立）。

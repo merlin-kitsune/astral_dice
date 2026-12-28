@@ -166,6 +166,15 @@ public final class ModNetwork {
                 ListTargetActionMessage::encode, ListTargetActionMessage::decode,
                 ListTargetActionMessage::handle,
                 java.util.Optional.of(net.minecraftforge.network.NetworkDirection.PLAY_TO_SERVER));
+        // 卡牌商店随从星光兑换（严格追加在末尾，保持既有消息 id 顺序）
+        CHANNEL.registerMessage(id++, CardShopCompanionQuoteMessage.class,
+                CardShopCompanionQuoteMessage::encode, CardShopCompanionQuoteMessage::decode,
+                CardShopCompanionQuoteMessage::handle,
+                java.util.Optional.of(net.minecraftforge.network.NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(id++, CardShopCompanionConfirmMessage.class,
+                CardShopCompanionConfirmMessage::encode, CardShopCompanionConfirmMessage::decode,
+                CardShopCompanionConfirmMessage::handle,
+                java.util.Optional.of(net.minecraftforge.network.NetworkDirection.PLAY_TO_SERVER));
     }
 
     // === 发送助手(对应 1.21 PacketDistributor 静态方法) ===
@@ -1056,6 +1065,98 @@ public final class ModNetwork {
                     com.merlinkitsune.astral_dice.target.ListTargetSelectionManager.refresh(serverPlayer, msg.token);
                 } else if (msg.action == ACTION_CANCEL) {
                     com.merlinkitsune.astral_dice.target.ListTargetSelectionManager.cancel(serverPlayer, msg.token);
+                }
+            });
+            ctx.get().setPacketHandled(true);
+        }
+    }
+
+    // === 卡牌商店随从星光兑换（S→C 预览报价 / C→S 确认） ===
+
+    public static class CardShopCompanionQuoteMessage {
+        public record Entry(String name, boolean owner, int balance, int debit, int remaining) {
+        }
+
+        private final int containerId;
+        private final long quoteId;
+        private final int baseCoins;
+        private final int bonusCoins;
+        private final List<Entry> entries;
+
+        public CardShopCompanionQuoteMessage(int containerId, long quoteId, int baseCoins, int bonusCoins,
+                                             List<Entry> entries) {
+            this.containerId = containerId;
+            this.quoteId = quoteId;
+            this.baseCoins = baseCoins;
+            this.bonusCoins = bonusCoins;
+            this.entries = List.copyOf(entries);
+        }
+
+        public int containerId() { return containerId; }
+        public long quoteId() { return quoteId; }
+        public int baseCoins() { return baseCoins; }
+        public int bonusCoins() { return bonusCoins; }
+        public List<Entry> entries() { return entries; }
+
+        public static void encode(CardShopCompanionQuoteMessage msg, FriendlyByteBuf buf) {
+            buf.writeVarInt(msg.containerId);
+            buf.writeVarLong(msg.quoteId);
+            buf.writeVarInt(msg.baseCoins);
+            buf.writeVarInt(msg.bonusCoins);
+            buf.writeCollection(msg.entries, (b, entry) -> {
+                b.writeUtf(entry.name());
+                b.writeBoolean(entry.owner());
+                b.writeVarInt(entry.balance());
+                b.writeVarInt(entry.debit());
+                b.writeVarInt(entry.remaining());
+            });
+        }
+
+        public static CardShopCompanionQuoteMessage decode(FriendlyByteBuf buf) {
+            int containerId = buf.readVarInt();
+            long quoteId = buf.readVarLong();
+            int baseCoins = buf.readVarInt();
+            int bonusCoins = buf.readVarInt();
+            List<Entry> entries = buf.readList(b -> new Entry(
+                    b.readUtf(), b.readBoolean(), b.readVarInt(), b.readVarInt(), b.readVarInt()));
+            return new CardShopCompanionQuoteMessage(containerId, quoteId, baseCoins, bonusCoins, entries);
+        }
+
+        public static void handle(CardShopCompanionQuoteMessage msg, Supplier<NetworkEvent.Context> ctx) {
+            ctx.get().enqueueWork(() -> {
+                if (ctx.get().getDirection().getReceptionSide().isClient()) {
+                    com.merlinkitsune.astral_dice.client.CardShopClientState.setCompanionQuote(msg);
+                }
+            });
+            ctx.get().setPacketHandled(true);
+        }
+    }
+
+    public static class CardShopCompanionConfirmMessage {
+        private final int containerId;
+        private final long quoteId;
+
+        public CardShopCompanionConfirmMessage(int containerId, long quoteId) {
+            this.containerId = containerId;
+            this.quoteId = quoteId;
+        }
+
+        public static void encode(CardShopCompanionConfirmMessage msg, FriendlyByteBuf buf) {
+            buf.writeVarInt(msg.containerId);
+            buf.writeVarLong(msg.quoteId);
+        }
+
+        public static CardShopCompanionConfirmMessage decode(FriendlyByteBuf buf) {
+            return new CardShopCompanionConfirmMessage(buf.readVarInt(), buf.readVarLong());
+        }
+
+        public static void handle(CardShopCompanionConfirmMessage msg, Supplier<NetworkEvent.Context> ctx) {
+            ctx.get().enqueueWork(() -> {
+                ServerPlayer serverPlayer = ctx.get().getSender();
+                if (serverPlayer != null
+                        && serverPlayer.containerMenu instanceof com.merlinkitsune.astral_dice.shop.CardShopMenu menu
+                        && menu.containerId == msg.containerId) {
+                    menu.handleConfirmCompanionExchange(serverPlayer, msg.quoteId);
                 }
             });
             ctx.get().setPacketHandled(true);

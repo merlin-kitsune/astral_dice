@@ -15,6 +15,7 @@ public final class CardShopClientState {
     private static volatile int denyTicks = 0;
     /** 拒绝原因（{@code CardShopMenu.DENY_NO_COIN} / {@code DENY_INVENTORY_FULL}；仅给提示文案用） */
     private static volatile int denyReason = 0;
+    private static volatile ModNetwork.CardShopCompanionQuoteMessage companionQuote = null;
 
     private CardShopClientState() {}
 
@@ -56,10 +57,23 @@ public final class CardShopClientState {
         return transferCandidates;
     }
 
+    public static void setCompanionQuote(ModNetwork.CardShopCompanionQuoteMessage quote) {
+        companionQuote = (quote == null || quote.quoteId() <= 0L) ? null : quote;
+    }
+
+    public static ModNetwork.CardShopCompanionQuoteMessage companionQuote() {
+        return companionQuote;
+    }
+
+    public static void clearCompanionQuote() {
+        companionQuote = null;
+    }
+
     /** 关闭界面时清空，避免下次打开闪现上一次的名单 / 残留闪烁 */
     public static void clear() {
         transferCandidates = List.of();
         denyTicks = 0;
         denyReason = 0;
+        companionQuote = null;
     }
 }

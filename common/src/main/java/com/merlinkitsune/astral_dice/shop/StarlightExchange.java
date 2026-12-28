@@ -6,8 +6,11 @@ import com.merlinkitsune.astral_dice.item.StarLightManager;
 import com.merlinkitsune.astral_dice.resource.ResourceConversion;
 import com.merlinkitsune.starengine.api.astral.CompanionResources.Quote;
 import com.merlinkitsune.starengine.api.astral.CompanionResources.Source;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 
 import java.util.*;
 
@@ -62,6 +65,65 @@ public final class StarlightExchange {
                 return Optional.empty();
         }
         return plan(balances, cycle);
+    }
+
+    /** Scan loaded levels (never force-loading chunks) for live owned companions holding Starlight. */
+    public static List<LivingEntity> loadedCompanionsWithStarlight(ServerPlayer owner) {
+        if (!ActorAuthority.live(owner)) return List.of();
+        ServerLevel ownerLevel = (ServerLevel) owner.level();
+        Map<UUID, LivingEntity> found = new LinkedHashMap<>();
+        for (ServerLevel level : ownerLevel.getServer().getAllLevels()) {
+            for (Entity entity : level.getAllEntities()) {
+                if (entity instanceof LivingEntity living && !(living instanceof Player)
+                        && ActorAuthority.owner(living) == owner
+                        && StarLightManager.get(living) > 0) {
+                    found.putIfAbsent(living.getUUID(), living);
+                }
+            }
+        }
+        List<LivingEntity> ordered = new ArrayList<>(found.values());
+        ordered.sort(Comparator
+                .comparing((LivingEntity e) -> e.level() != ownerLevel)
+                .thenComparingDouble(e -> e.level() == ownerLevel ? owner.distanceToSqr(e) : Double.MAX_VALUE)
+                .thenComparing(LivingEntity::getUUID));
+        return List.copyOf(ordered);
+    }
+
+    /** Returns {clampedTotalStarlight, clampedCompanionCount} suitable for DataSlot short sync. */
+    public static int[] companionStarlightSummary(ServerPlayer owner) {
+        long total = 0L;
+        int count = 0;
+        for (LivingEntity companion : loadedCompanionsWithStarlight(owner)) {
+            total += StarLightManager.get(companion);
+            count++;
+        }
+        return new int[]{
+                (int) Math.min(Short.MAX_VALUE, Math.max(0L, total)),
+                Math.min(Short.MAX_VALUE, count)
+        };
+    }
+
+    /** Resolve an exact companion list without loading chunks; returns null if any entry is missing or changed owner. */
+    public static List<LivingEntity> resolveLiveOwnedCompanions(ServerPlayer owner, List<UUID> companionIds) {
+        if (!ActorAuthority.live(owner) || companionIds == null) return null;
+        var server = ((ServerLevel) owner.level()).getServer();
+        List<LivingEntity> resolved = new ArrayList<>(companionIds.size());
+        Set<UUID> seen = new HashSet<>();
+        for (UUID id : companionIds) {
+            if (id == null || !seen.add(id)) return null;
+            LivingEntity match = null;
+            for (ServerLevel level : server.getAllLevels()) {
+                Entity entity = level.getEntity(id);
+                if (entity instanceof LivingEntity living && !(living instanceof Player)
+                        && ActorAuthority.owner(living) == owner) {
+                    match = living;
+                    break;
+                }
+            }
+            if (match == null) return null;
+            resolved.add(match);
+        }
+        return List.copyOf(resolved);
     }
 
     static int redeem(ServerPlayer owner, List<? extends LivingEntity> selected, Quote expected) {

@@ -211,6 +211,15 @@ public class CardShopScreen extends AbstractContainerScreen<CardShopMenu> {
     private static final int COLOR_WHITE = 0xFFFFFFFF;
     private static final int COLOR_YELLOW = 0xFFFFFF55;
 
+    // ── 随从星光兑换确认弹窗（主视图原生按钮在自身星光不足时触发） ──
+    private static final int CM_W = 228;
+    private static final int CM_H = 148;
+    private static final int CM_BTN_W = 86;
+    private static final int CM_BTN_H = 18;
+    private static final int CM_BTN_GAP = 16;
+    private static final int CM_MAX_ROWS = 5;
+    private static final int CM_ROW_H = 12;
+
     private boolean transferView = false;
     /** 记录最近一帧是否绘制主视图，供界面测试读取。 */
     private boolean lastMainViewPainted = true;
@@ -386,6 +395,13 @@ public class CardShopScreen extends AbstractContainerScreen<CardShopMenu> {
                 closeTransferView();
             }
         }
+        if (isCompanionConfirmOpen()) {
+            dragIndex = -1;
+            pressedIndex = -1;
+            if (canExchange() || this.menu.transferCooldownSeconds() > 0) {
+                cancelCompanionConfirm();
+            }
+        }
         // 按界面收到的左键状态判断拖拽。窗口失焦时也取消拖拽。
         if (dragIndex >= 0 && !leftDragHeld) {
             dragIndex = -1;
@@ -434,15 +450,20 @@ public class CardShopScreen extends AbstractContainerScreen<CardShopMenu> {
         // 幽灵卡牌画在最上层（在物品栏、余额条、按钮之上；tooltip 的 z 更高）
         // 转账视图下不画幽灵卡（完全独立的一页；拖拽状态在打开面板的那次点击里就已清掉，
         //   这里把「不画」写死，堵住任何残留路径把卡面透到面板上）。
-        this.lastGhostAllowed = !transferView;
-        if (!transferView) {
+        boolean confirmOpen = isCompanionConfirmOpen();
+        this.lastGhostAllowed = !transferView && !confirmOpen;
+        if (!transferView && !confirmOpen) {
             renderDragGhost(guiGraphics);
         }
-        if (!transferView) {
+        if (!transferView && !confirmOpen) {
             // 转账视图下也不再画容器槽位的悬停 tooltip（否则会浮到转账面板之上）
             this.renderTooltip(guiGraphics, mouseX, mouseY);
         }
-        renderShopTooltips(guiGraphics, mouseX, mouseY);
+        if (!confirmOpen) {
+            renderShopTooltips(guiGraphics, mouseX, mouseY);
+        } else {
+            renderCompanionConfirmModal(guiGraphics, mouseX, mouseY);
+        }
     }
 
     @Override
@@ -862,14 +883,150 @@ public class CardShopScreen extends AbstractContainerScreen<CardShopMenu> {
         return spendable >= ResourceConversion.STARLIGHT_PER_COIN;
     }
 
-    /** 星光足够且换架周期就绪时允许兑换。 */
+    /** 自身星光不足时，是否可经确认弹窗一次性兑换已加载自家随从星光。 */
+    private boolean canExchangeCompanions() {
+        if (canExchange() || this.minecraft == null || this.minecraft.player == null) {
+            return false;
+        }
+        int own = StarLightManager.get(this.minecraft.player);
+        return this.menu.companionStarlightCount() > 0
+                && (own + this.menu.companionStarlightTotal()) >= ResourceConversion.STARLIGHT_PER_COIN;
+    }
+
+    /** 星光足够（自身或兜底随从）且换架周期就绪时允许兑换。 */
     private boolean canExchangeNow() {
-        return canExchange() && this.menu.transferCooldownSeconds() <= 0;
+        return (canExchange() || canExchangeCompanions()) && this.menu.transferCooldownSeconds() <= 0;
+    }
+
+    private boolean isCompanionConfirmOpen() {
+        var q = CardShopClientState.companionQuote();
+        return !transferView && q != null && q.containerId() == this.menu.containerId && q.quoteId() > 0L;
+    }
+
+    private int companionModalX() {
+        return Math.max(4, (this.width - CM_W) / 2);
+    }
+
+    private int companionModalY() {
+        return Math.max(4, (this.height - CM_H) / 2);
+    }
+
+    private void cancelCompanionConfirm() {
+        CardShopClientState.clearCompanionQuote();
+        this.sendButton(CardShopMenu.BUTTON_EXCHANGE_COMPANIONS_CANCEL);
+    }
+
+    public boolean companionConfirmVisible() {
+        return isCompanionConfirmOpen();
+    }
+
+    public String companionExchangeProbe() {
+        int own = this.minecraft != null && this.minecraft.player != null
+                ? StarLightManager.get(this.minecraft.player) : -1;
+        var q = CardShopClientState.companionQuote();
+        return "own=" + own
+                + ":compTotal=" + this.menu.companionStarlightTotal()
+                + ":compCount=" + this.menu.companionStarlightCount()
+                + ":canOwn=" + (canExchange() ? 1 : 0)
+                + ":canComp=" + (canExchangeCompanions() ? 1 : 0)
+                + ":cd=" + this.menu.transferCooldownSeconds()
+                + ":modal=" + (isCompanionConfirmOpen() ? 1 : 0)
+                + ":quoteId=" + (q == null ? 0L : q.quoteId());
+    }
+
+    public String companionModalGeometry() {
+        int mx = companionModalX();
+        int my = companionModalY();
+        int totalBtnW = CM_BTN_W * 2 + CM_BTN_GAP;
+        int cancelX = mx + (CM_W - totalBtnW) / 2;
+        int confirmX = cancelX + CM_BTN_W + CM_BTN_GAP;
+        int btnY = my + CM_H - 28;
+        return "x=" + mx + ":y=" + my + ":w=" + CM_W + ":h=" + CM_H
+                + ":cancel=" + (cancelX + CM_BTN_W / 2) + "," + (btnY + CM_BTN_H / 2)
+                + ":confirm=" + (confirmX + CM_BTN_W / 2) + "," + (btnY + CM_BTN_H / 2);
+    }
+
+    private void renderCompanionConfirmModal(GuiGraphics guiGraphics, int mouseX, int mouseY) {
+        var quote = CardShopClientState.companionQuote();
+        if (quote == null) {
+            return;
+        }
+        int mx = companionModalX();
+        int my = companionModalY();
+        int cx = mx + CM_W / 2;
+        int totalBtnW = CM_BTN_W * 2 + CM_BTN_GAP;
+        int cancelX = mx + (CM_W - totalBtnW) / 2;
+        int confirmX = cancelX + CM_BTN_W + CM_BTN_GAP;
+        int btnY = my + CM_H - 28;
+
+        guiGraphics.pose().pushPose();
+        guiGraphics.pose().translate(0.0F, 0.0F, 400.0F);
+        guiGraphics.fill(0, 0, this.width, this.height, 0xAA0C0A18);
+        guiGraphics.fill(mx, my, mx + CM_W, my + CM_H, 0xFF9789BF);
+        guiGraphics.fill(mx + 1, my + 1, mx + CM_W - 1, my + CM_H - 1, 0xF2211E39);
+        guiGraphics.fill(mx + 10, my + 40, mx + CM_W - 10, my + 112, 0xFF15142A);
+
+        String titleText = this.font.plainSubstrByWidth(
+                Component.translatable("gui.astral_dice.card_shop.companion_exchange_title").getString(),
+                CM_W - 16);
+        guiGraphics.drawCenteredString(this.font, titleText, cx, my + 10, 0xFFFFDA87);
+
+        int totalCoins = quote.baseCoins() + quote.bonusCoins();
+        Component summaryComp = quote.bonusCoins() > 0
+                ? Component.translatable("gui.astral_dice.card_shop.companion_exchange_summary_bonus",
+                        totalCoins, quote.bonusCoins())
+                : Component.translatable("gui.astral_dice.card_shop.companion_exchange_summary",
+                        quote.baseCoins());
+        String summaryText = this.font.plainSubstrByWidth(summaryComp.getString(), CM_W - 16);
+        guiGraphics.drawCenteredString(this.font, summaryText, cx, my + 25, 0xFFEEE8FF);
+
+        var entries = quote.entries();
+        int shown = entries.size() > CM_MAX_ROWS ? CM_MAX_ROWS - 1 : entries.size();
+        for (int i = 0; i < shown; i++) {
+            var entry = entries.get(i);
+            int rowY = my + 46 + i * CM_ROW_H;
+            String right = Component.translatable("gui.astral_dice.card_shop.companion_exchange_row",
+                    entry.debit(), entry.remaining()).getString();
+            int rightW = this.font.width(right);
+            int maxNameW = Math.max(24, (CM_W - 36) - rightW);
+            String left = this.font.plainSubstrByWidth(entry.name(), maxNameW);
+            guiGraphics.drawString(this.font, left, mx + 16, rowY,
+                    entry.owner() ? 0xFFFFE29A : COLOR_WHITE, false);
+            guiGraphics.drawString(this.font, right, mx + CM_W - 16 - rightW, rowY,
+                    0xFFD8D4EA, false);
+        }
+        if (entries.size() > CM_MAX_ROWS) {
+            int hidden = entries.size() - shown;
+            String more = this.font.plainSubstrByWidth(
+                    Component.translatable("gui.astral_dice.card_shop.companion_exchange_more", hidden).getString(),
+                    CM_W - 28);
+            guiGraphics.drawCenteredString(this.font, more, cx, my + 46 + shown * CM_ROW_H, COLOR_GRAY);
+        }
+
+        boolean cancelHover = isHoveringAbs(mouseX, mouseY, cancelX, btnY, CM_BTN_W, CM_BTN_H);
+        guiGraphics.fill(cancelX, btnY, cancelX + CM_BTN_W, btnY + CM_BTN_H,
+                cancelHover ? 0xFFE1DAFA : 0xFF655E8F);
+        guiGraphics.fill(cancelX + 1, btnY + 1, cancelX + CM_BTN_W - 1, btnY + CM_BTN_H - 1,
+                cancelHover ? 0xFF453F6A : 0xFF302B4B);
+        guiGraphics.drawCenteredString(this.font,
+                Component.translatable("gui.astral_dice.card_shop.companion_exchange_cancel"),
+                cancelX + CM_BTN_W / 2, btnY + 5, COLOR_WHITE);
+
+        boolean confirmHover = isHoveringAbs(mouseX, mouseY, confirmX, btnY, CM_BTN_W, CM_BTN_H);
+        guiGraphics.fill(confirmX, btnY, confirmX + CM_BTN_W, btnY + CM_BTN_H,
+                confirmHover ? 0xFFFFE29A : 0xFFD4A74A);
+        guiGraphics.fill(confirmX + 1, btnY + 1, confirmX + CM_BTN_W - 1, btnY + CM_BTN_H - 1,
+                confirmHover ? 0xFF7B5A2C : 0xFF5A4224);
+        guiGraphics.drawCenteredString(this.font,
+                Component.translatable("gui.astral_dice.card_shop.companion_exchange_confirm"),
+                confirmX + CM_BTN_W / 2, btnY + 5, 0xFFFFF3C4);
+        guiGraphics.pose().popPose();
     }
 
     private void renderMainButtons(GuiGraphics guiGraphics, int mouseX, int mouseY) {
-        boolean exchangeHover = isHovering(mouseX, mouseY, EXCHANGE_X, EXCHANGE_Y, BUTTON_SIZE, BUTTON_SIZE);
-        boolean transferHover = isHovering(mouseX, mouseY, TRANSFER_X, TRANSFER_Y, BUTTON_SIZE, BUTTON_SIZE);
+        boolean modalOpen = isCompanionConfirmOpen();
+        boolean exchangeHover = !modalOpen && isHovering(mouseX, mouseY, EXCHANGE_X, EXCHANGE_Y, BUTTON_SIZE, BUTTON_SIZE);
+        boolean transferHover = !modalOpen && isHovering(mouseX, mouseY, TRANSFER_X, TRANSFER_Y, BUTTON_SIZE, BUTTON_SIZE);
         this.lastHoverExchange = exchangeHover; // 记录本帧真实悬停（供外部真光标驱动脚本回读）
         this.lastHoverTransfer = transferHover;
         // 左按钮兑换星光，中按钮打开转账视图。
@@ -1109,8 +1266,18 @@ public class CardShopScreen extends AbstractContainerScreen<CardShopMenu> {
                 return;
             }
             if (isHovering(mouseX, mouseY, EXCHANGE_X, EXCHANGE_Y, BUTTON_SIZE, BUTTON_SIZE)) {
-                guiGraphics.renderTooltip(this.font,
-                        Component.translatable("gui.astral_dice.card_shop.exchange_hint"), mouseX, mouseY);
+                if (canExchangeCompanions()) {
+                    List<Component> lines = List.of(
+                            Component.translatable("gui.astral_dice.card_shop.exchange_companion_hint",
+                                    this.menu.companionStarlightCount(), this.menu.companionStarlightTotal()),
+                            Component.translatable("gui.astral_dice.card_shop.exchange_companion_hint_sub")
+                                    .withStyle(ChatFormatting.GRAY)
+                    );
+                    guiGraphics.renderComponentTooltip(this.font, lines, mouseX, mouseY);
+                } else {
+                    guiGraphics.renderTooltip(this.font,
+                            Component.translatable("gui.astral_dice.card_shop.exchange_hint"), mouseX, mouseY);
+                }
             } else if (isHovering(mouseX, mouseY, TRANSFER_X, TRANSFER_Y, BUTTON_SIZE, BUTTON_SIZE)) {
                 guiGraphics.renderTooltip(this.font,
                         Component.translatable("gui.astral_dice.card_shop.transfer_hint"), mouseX, mouseY);
@@ -1143,6 +1310,28 @@ public class CardShopScreen extends AbstractContainerScreen<CardShopMenu> {
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         final int mx = (int) mouseX;
         final int my = (int) mouseY;
+        if (isCompanionConfirmOpen()) {
+            if (button == 0) {
+                int modalX = companionModalX();
+                int modalY = companionModalY();
+                int totalBtnW = CM_BTN_W * 2 + CM_BTN_GAP;
+                int cancelX = modalX + (CM_W - totalBtnW) / 2;
+                int confirmX = cancelX + CM_BTN_W + CM_BTN_GAP;
+                int btnY = modalY + CM_H - 28;
+                if (isHoveringAbs(mx, my, cancelX, btnY, CM_BTN_W, CM_BTN_H)) {
+                    cancelCompanionConfirm();
+                } else if (isHoveringAbs(mx, my, confirmX, btnY, CM_BTN_W, CM_BTN_H)) {
+                    var quote = CardShopClientState.companionQuote();
+                    if (quote != null && quote.quoteId() > 0L) {
+                        long quoteId = quote.quoteId();
+                        CardShopClientState.clearCompanionQuote();
+                        ModNetwork.sendToServer(new ModNetwork.CardShopCompanionConfirmMessage(
+                                this.menu.containerId, quoteId));
+                    }
+                }
+            }
+            return true;
+        }
         if (button != 0) {
             return super.mouseClicked(mouseX, mouseY, button);
         }
@@ -1214,7 +1403,11 @@ public class CardShopScreen extends AbstractContainerScreen<CardShopMenu> {
                 //   冷却中同样走这一条（两种不可用原因共用同一处理，且都不发包）。
                 return true;
             }
-            this.sendButton(CardShopMenu.BUTTON_EXCHANGE);
+            if (canExchange()) {
+                this.sendButton(CardShopMenu.BUTTON_EXCHANGE);
+            } else {
+                this.sendButton(CardShopMenu.BUTTON_EXCHANGE_COMPANIONS_PREVIEW);
+            }
             return true;
         }
         if (isHovering(mx, my, TRANSFER_X, TRANSFER_Y, BUTTON_SIZE, BUTTON_SIZE)) {
@@ -1283,6 +1476,9 @@ public class CardShopScreen extends AbstractContainerScreen<CardShopMenu> {
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (isCompanionConfirmOpen()) {
+            return true;
+        }
         if (transferView && transferScrollBar != null && transferScrollBar.isHandleDragging()) {
             return transferScrollBar.mouseDragged(mouseX, mouseY, button, dragX, dragY);
         }
@@ -1304,6 +1500,15 @@ public class CardShopScreen extends AbstractContainerScreen<CardShopMenu> {
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (isCompanionConfirmOpen()) {
+            if (button == 0) {
+                pressedIndex = -1;
+                dragIndex = -1;
+                dragGateWarned = false;
+                leftDragHeld = false;
+            }
+            return true;
+        }
         if (transferView && transferScrollBar != null && transferScrollBar.isHandleDragging()) {
             return transferScrollBar.mouseReleased(mouseX, mouseY, button);
         }
@@ -1372,6 +1577,9 @@ public class CardShopScreen extends AbstractContainerScreen<CardShopMenu> {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double verticalAmount) {
+        if (isCompanionConfirmOpen()) {
+            return true;
+        }
         final int mx = (int) mouseX;
         final int my = (int) mouseY;
         if (transferView) {
@@ -1530,6 +1738,9 @@ public class CardShopScreen extends AbstractContainerScreen<CardShopMenu> {
 
     /** 打开二级视图：只在本地切状态 + 请求服务端下发候选名单，不发转账包 */
     private void openTransferView() {
+        if (isCompanionConfirmOpen()) {
+            cancelCompanionConfirm();
+        }
         this.transferView = true;
         this.transferSelectedPlayer = null;
         this.transferScroll = 0;
@@ -1683,6 +1894,12 @@ public class CardShopScreen extends AbstractContainerScreen<CardShopMenu> {
     /** 键盘输入交给父类处理。 */
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (isCompanionConfirmOpen()) {
+            if (keyCode == 256) {
+                cancelCompanionConfirm();
+            }
+            return true;
+        }
         boolean textFocused = this.transferView
                 && (this.transferSearchBox != null && this.transferSearchBox.isFocused());
         // 输入框聚焦时按键**只交给 EditBox**、不再冒泡：AbstractContainerScreen.keyPressed 会在 super 返回 false

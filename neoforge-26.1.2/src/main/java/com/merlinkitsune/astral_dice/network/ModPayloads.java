@@ -237,5 +237,17 @@ public class ModPayloads {
                 ListTargetActionPayload.STREAM_CODEC,
                 ListTargetActionPayload::handle
         );
+        // 卡牌商店: 随从星光兑换预览报价（S2C）与确认（C2S）
+        registrar.playToClient(
+                CardShopCompanionQuotePayload.TYPE,
+                CardShopCompanionQuotePayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() ->
+                        CardShopClientState.setCompanionQuote(payload))
+        );
+        registrar.playToServer(
+                CardShopCompanionConfirmPayload.TYPE,
+                CardShopCompanionConfirmPayload.STREAM_CODEC,
+                CardShopCompanionConfirmPayload::handle
+        );
     }
 }
