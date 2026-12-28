@@ -4,6 +4,12 @@
 > The two files correspond one-to-one by version number: each version appears once in both files, and every change must update both together — never only one side.
 > Convention: later edits to an entry already recorded for this version are merged into that entry — only the final version is kept, no “updated again” follow-ups.
 
+## 2.0.0-pre.12
+
+### Changes
+
+- Updated to StarEngine 2.0.0-pre.6. Add-ons can read defense before rolls and limit a companion to Curios equipment. Saved equipment now survives slot reconstruction before the owner and inventory are ready.
+
 ## 2.0.0-pre.11
 
 ### Changes

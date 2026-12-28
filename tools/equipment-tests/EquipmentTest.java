@@ -45,6 +45,16 @@ public class EquipmentTest {
         var b = new ItemStack(new BaseChipItem());
         var c = new ItemStack(new BaseChipItem());
         var generic = new ItemStack(new BaseChipItem());
+        var first = api.registerCuriosOnly(LivingEntity.class);
+        var last = api.registerCuriosOnly(LivingEntity.class);
+        first.run();
+        first.run();
+        bag[0] = die;
+        assert api.loadout(maid).dice().isEmpty();
+        assert !api.hasExternalSource(maid) && CompanionEquipment.merged(maid);
+        assert !CompanionEquipment.merged(new Player());
+        assert check(edit(1, sign)) != Reason.OK;
+        bag[0] = EMPTY;
         // A temporary Curios table is not visible via equipmentHandler. A live insertion
         // (even nested inside a restore) must never use the saved-stack path.
         ChipResearch.locked = a.item;
@@ -58,6 +68,8 @@ public class EquipmentTest {
             assert !CurioInventory.init(new SlotContext("other", maid, 0, false, true), item, false);
         }
         assert !CompanionEquipment.restoringCurio(new SlotContext("chip", maid, 0, false, true), a);
+        last.run();
+        assert api.hasExternalSource(maid);
         ChipResearch.locked = null;
         a.item.school = School.A;
         b.item.school = School.B;

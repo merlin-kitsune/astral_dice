@@ -45,10 +45,28 @@ public final class CompanionEquipment implements EquipmentAccess {
         };
     }
 
-    public static boolean merged(LivingEntity holder) { return INSTANCE.hasExternalSource(holder); }
+    private record CuriosOnly(Class<? extends LivingEntity> type) {}
+    private final List<CuriosOnly> curiosTypes = new CopyOnWriteArrayList<>();
+
+    @Override public Runnable registerCuriosOnly(Class<? extends LivingEntity> type) {
+        Objects.requireNonNull(type);
+        var registration = new CuriosOnly(type);
+        curiosTypes.add(registration);
+        return () -> curiosTypes.removeIf(entry -> entry == registration);
+    }
+
+    private boolean curiosOnly(LivingEntity holder) {
+        if (holder == null || holder instanceof Player) return false;
+        for (var entry : curiosTypes) if (entry.type().isInstance(holder)) return true;
+        return false;
+    }
+
+    public static boolean merged(LivingEntity holder) {
+        return INSTANCE.curiosOnly(holder) || INSTANCE.hasExternalSource(holder);
+    }
 
     @Override public boolean hasExternalSource(LivingEntity holder) {
-        if (holder == null || holder instanceof Player || sources.isEmpty()) return false;
+        if (holder == null || holder instanceof Player || sources.isEmpty() || curiosOnly(holder)) return false;
         for (Source source : sources.values()) if (source.supports(holder)) return true;
         return false;
     }
@@ -86,7 +104,7 @@ public final class CompanionEquipment implements EquipmentAccess {
                     slots.put(Slot.curio(group, i), new Cell(stack, CurioSlotUtil.equipmentActive(handler, i)));
             }
         }
-        if (!(holder instanceof Player)) sources.forEach((id, source) -> {
+        if (!(holder instanceof Player) && !curiosOnly(holder)) sources.forEach((id, source) -> {
             if (!source.supports(holder)) return;
             int size = source.size(holder);
             for (int i = 0; i < size; i++) {
