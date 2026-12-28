@@ -1,6 +1,12 @@
 package com.merlinkitsune.astral_dice.apiimpl;
 
+import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.entity.AbstractMotorcycle;
+import com.merlinkitsune.astral_dice.item.sign.ParunanSignItem;
+import com.merlinkitsune.astral_dice.shop.CardShopMenu;
+import com.merlinkitsune.astral_dice.shop.CardShopOpener;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerPlayer;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.item.card.ActorCards;
 import com.merlinkitsune.astral_dice.item.card.DiceCardLoadout;
@@ -181,22 +187,88 @@ public final class EntityActionService implements EntityActions {
         return requestWithCards(actor, equipped, target, cards, true);
     }
 
+    private static Reason checkEquipped(LivingEntity actor, ItemStack equipped, PlayerLikeTargets.Handler handler) {
+        if (handler == null) return Reason.NOT_REGISTERED;
+        if (equipped == null || equipped.isEmpty()) return Reason.WRONG_EQUIPMENT;
+        if (!CurioSlotUtil.hasDiceEquipped(actor)) return Reason.MISSING_DICE;
+        if (!(equipped.getItem() instanceof BaseSignItem sign)
+                || !PlayerLikeTargets.supports(actor, PlayerLikeTargets.Capability.SIGNS)
+                || BaseSignItem.equippedSignStack(actor) != equipped
+                || SignEquipCheck.findActiveSign(actor, sign) != equipped) return Reason.WRONG_EQUIPMENT;
+        return InkShadowSignManager.hasPending(actor) ? Reason.REJECTED : Reason.READY;
+    }
+
+    private static Reason checkMaterial(LivingEntity actor, PlayerLikeTargets.Handler handler,
+                                        CardRequirement req, ItemStack card) {
+        if (req == null || card == null || card.isEmpty() || !req.type().matches(card)
+                || TemporaryCardUtil.isTemporary(card)) return Reason.UNSUPPORTED;
+        if (!handler.ownsStack(actor, card) || ActorCards.isExclusiveToOther(actor, card)) return Reason.NOT_OWNED;
+        return Reason.READY;
+    }
+
+    @Override public Result previewSignMaterial(LivingEntity actor, ItemStack equipped, ItemStack live) {
+        if (!ActorAuthority.live(actor) || actor instanceof Player) return result(Reason.INVALID_ACTOR);
+        if (!executing.add(actor)) return result(Reason.BUSY);
+        try {
+            var handler = PlayerLikeTargets.find(actor);
+            Reason equipment = checkEquipped(actor, equipped, handler);
+            if (equipment != Reason.READY) return result(equipment);
+            return result(checkMaterial(actor, handler, cardRequirement(equipped).orElse(null), live));
+        } finally {
+            executing.remove(actor);
+        }
+    }
+
+    @Override public Optional<PendingGate> pendingGate(LivingEntity actor) {
+        if (!hasPendingSign(actor)) return Optional.empty();
+        int left = InkShadowSignManager.pendingRemainingTicks(actor);
+        if (left <= 0) return Optional.empty();
+        return Optional.of(new PendingGate(ModAttachments.getInkShadowPendingDim(actor),
+                BlockPos.of(ModAttachments.getInkShadowPendingPos(actor)), left));
+    }
+
+    @Override public Result previewOwnerShop(LivingEntity actor, ItemStack equipped, ServerPlayer owner) {
+        return ownerShop(actor, equipped, owner, false);
+    }
+
+    @Override public Result openOwnerShop(LivingEntity actor, ItemStack equipped, ServerPlayer owner) {
+        return ownerShop(actor, equipped, owner, true);
+    }
+
+    private Result ownerShop(LivingEntity actor, ItemStack equipped, ServerPlayer owner, boolean commit) {
+        if (!ActorAuthority.live(actor) || actor instanceof Player) return result(Reason.INVALID_ACTOR);
+        if (!executing.add(actor)) return result(Reason.BUSY);
+        try {
+            Reason equipment = checkEquipped(actor, equipped, PlayerLikeTargets.find(actor));
+            if (equipment != Reason.READY) return result(equipment);
+            if (!(equipped.getItem() instanceof ParunanSignItem sign)) return result(Reason.UNSUPPORTED);
+            if (owner == null || ActorAuthority.owner(actor) != owner || actor.level() != owner.level())
+                return result(Reason.INVALID_TARGET);
+            if (actor.distanceToSqr(owner) > 16 * 16) return result(Reason.OUT_OF_RANGE);
+            if (owner.containerMenu != owner.inventoryMenu) return result(Reason.BUSY);
+            long left = ActorSigns.remaining(actor, sign);
+            if (left > 0) return new Result(Reason.COOLDOWN, left, 0);
+            if (!commit) return result(Reason.READY);
+            // Never grant the player's active-skill bonus for a companion's cast.
+            CardShopOpener.open(owner);
+            if (!(owner.containerMenu instanceof CardShopMenu)) return result(Reason.REJECTED);
+            long cooldown = ActorSigns.startCooldown(actor, sign);
+            return publish(Kind.SIGN, actor, BuiltInRegistries.ITEM.getKey(sign).toString(),
+                    Target.at(owner), new Result(Reason.APPLIED, cooldown, 0));
+        } finally {
+            executing.remove(actor);
+        }
+    }
+
     private Result requestWithCards(LivingEntity actor, ItemStack equipped, Target target,
                                     List<ItemStack> cards, boolean commit) {
         if (!ActorAuthority.live(actor) || actor instanceof Player) return result(Reason.INVALID_ACTOR);
         if (!executing.add(actor)) return result(Reason.BUSY);
         try {
             var handler = PlayerLikeTargets.find(actor);
-            if (handler == null) return result(Reason.NOT_REGISTERED);
-            if (equipped == null || equipped.isEmpty()) return result(Reason.WRONG_EQUIPMENT);
-            if (!CurioSlotUtil.hasDiceEquipped(actor)) return result(Reason.MISSING_DICE);
-            if (!(equipped.getItem() instanceof BaseSignItem baseSign)
-                    || !PlayerLikeTargets.supports(actor, PlayerLikeTargets.Capability.SIGNS)
-                    || BaseSignItem.equippedSignStack(actor) != equipped
-                    || SignEquipCheck.findActiveSign(actor, baseSign) != equipped) {
-                return result(Reason.WRONG_EQUIPMENT);
-            }
-            if (InkShadowSignManager.hasPending(actor)) return result(Reason.REJECTED);
+            Reason equipment = checkEquipped(actor, equipped, handler);
+            if (equipment != Reason.READY) return result(equipment);
+            BaseSignItem baseSign = (BaseSignItem) equipped.getItem();
             var req = cardRequirement(equipped).orElse(null);
             if (req == null) return result(Reason.UNSUPPORTED);
             Ability ability = ActorSigns.describe(baseSign);
@@ -207,14 +279,8 @@ public final class EntityActionService implements EntityActions {
                 return result(Reason.LIMIT);
             }
             for (ItemStack card : cards) {
-                if (card == null || card.isEmpty() || !req.type().matches(card)
-                        || TemporaryCardUtil.isTemporary(card)) {
-                    return result(Reason.UNSUPPORTED);
-                }
-                if (!handler.ownsStack(actor, card)) return result(Reason.NOT_OWNED);
-                if (ActorCards.isExclusiveToOther(actor, card)) {
-                    return result(Reason.NOT_OWNED);
-                }
+                Reason material = checkMaterial(actor, handler, req, card);
+                if (material != Reason.READY) return result(material);
             }
             if (!fitsCardCounts(req.minCards(), req.maxCards(), cards, ItemStack::getCount)) {
                 return result(Reason.NOT_OWNED);

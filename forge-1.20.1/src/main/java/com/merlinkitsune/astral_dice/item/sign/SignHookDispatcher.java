@@ -52,7 +52,10 @@ public final class SignHookDispatcher {
         List<BaseSignItem> signs = SignEquipCheck.collectActiveSigns(player);
         if (signs.isEmpty()) return;
         // 稳定排序:优先表内的立牌按表序前置,其余保持 Curios 槽位序
-        signs.sort(Comparator.comparingInt(SignHookDispatcher::priorityOf));
+        if (signs.size() > 1) {
+            signs = new ArrayList<>(signs);
+            signs.sort(Comparator.comparingInt(SignHookDispatcher::priorityOf));
+        }
         for (BaseSignItem sign : signs) {
             action.accept(sign);
         }

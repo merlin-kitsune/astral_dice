@@ -83,7 +83,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: merlin-kitsune/StarEngine
-          ref: b8360df5b8fd29455095d34a444d8faedc71c7d7 # StarEngine 2.0.0-pre.3
+          ref: f18bcf5a397c913d00c918c5338b791269057a3b # StarEngine 2.0.0-pre.4
           path: .ci/StarEngine
           fetch-depth: 1
 

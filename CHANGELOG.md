@@ -4,6 +4,13 @@
 > The two files correspond one-to-one by version number: each version appears once in both files, and every change must update both together — never only one side.
 > Convention: later edits to an entry already recorded for this version are merged into that entry — only the final version is kept, no “updated again” follow-ups.
 
+## 2.0.0-pre.10
+
+### Changes
+
+- Updated to StarEngine 2.0.0-pre.4. Add-ons can check individual sign materials, inspect a pending gate and its lifetime, and ask a companion wearing the merchant sign to open the owner's ordinary shop. The companion gets the cooldown and the owner's existing benefits apply.
+- Fixed a server crash when kills or other sign hooks sorted a read-only sign list from a companion's merged equipment.
+
 ## 2.0.0-pre.9
 
 ### Changes
