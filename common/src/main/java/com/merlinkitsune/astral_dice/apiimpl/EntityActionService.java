@@ -2,6 +2,10 @@ package com.merlinkitsune.astral_dice.apiimpl;
 
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.entity.AbstractMotorcycle;
+import com.merlinkitsune.astral_dice.event.EventAnimationLock;
+import com.merlinkitsune.astral_dice.event.EventChoiceManager;
+import com.merlinkitsune.astral_dice.target.ListTargetSelectionManager;
+import com.merlinkitsune.astral_dice.target.TargetSelectionManager;
 import com.merlinkitsune.astral_dice.item.sign.ParunanSignItem;
 import com.merlinkitsune.astral_dice.shop.CardShopMenu;
 import com.merlinkitsune.astral_dice.shop.CardShopOpener;
@@ -47,6 +51,7 @@ import java.util.Set;
 /** The inventory and target checks run again at commit, even immediately after a successful preview. */
 public final class EntityActionService implements EntityActions {
     public static final EntityActionService INSTANCE = new EntityActionService();
+    private static final int OWNER_SHOP_RANGE = 16;
     private final Set<LivingEntity> executing = Collections.newSetFromMap(new IdentityHashMap<>());
     private final CopyOnWriteArrayList<Consumer<Commit>> listeners = new CopyOnWriteArrayList<>();
     private EntityActionService() {}
@@ -92,7 +97,8 @@ public final class EntityActionService implements EntityActions {
             if (InkShadowSignManager.hasPending(actor)) return result(Reason.REJECTED);
             if (card == null || card.isEmpty() || CardRegistry.itemToType(card) == null)
                 return result(Reason.UNSUPPORTED);
-            if (!handler.ownsStack(actor, card)) return result(Reason.NOT_OWNED);
+            if (!handler.ownsStack(actor, card) || ActorCards.isExclusiveToOther(actor, card))
+                return result(Reason.NOT_OWNED);
             if (TemporaryCardUtil.isTemporary(card) && !TemporaryCardUtil.isUsableByActor(actor, card))
                 return result(Reason.NOT_OWNED);
             ItemStack dice = TemporaryCardUtil.findEquippedDice(actor);
@@ -110,6 +116,9 @@ public final class EntityActionService implements EntityActions {
 
     @Override public Optional<Ability> describe(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return Optional.empty();
+        // Discovery only. The dedicated owner request below checks the actual player and UI state.
+        if (stack.getItem() instanceof ParunanSignItem)
+            return Optional.of(new Ability(Aim.ENTITY, Optional.of(TargetType.PLAYER), false, OWNER_SHOP_RANGE));
         return Optional.ofNullable(stack.getItem() instanceof BaseSignItem sign
                 ? ActorSigns.describe(sign) : ActorCards.describe(stack));
     }
@@ -119,7 +128,7 @@ public final class EntityActionService implements EntityActions {
     }
 
     private static Ability adjusted(LivingEntity actor, ItemStack stack, Ability base) {
-        if (base.aim() != Aim.ENTITY) return base;
+        if (base.aim() != Aim.ENTITY || stack.getItem() instanceof ParunanSignItem) return base;
         if (stack.getItem() instanceof com.merlinkitsune.astral_dice.item.card.BaseEffectCardItem card) {
             double range = com.merlinkitsune.astral_dice.target.SelectorRangeModifiers.applyCard(actor,
                     card.selectorActionId(), base.range());
@@ -222,9 +231,10 @@ public final class EntityActionService implements EntityActions {
     @Override public Optional<PendingGate> pendingGate(LivingEntity actor) {
         if (!hasPendingSign(actor)) return Optional.empty();
         int left = InkShadowSignManager.pendingRemainingTicks(actor);
-        if (left <= 0) return Optional.empty();
-        return Optional.of(new PendingGate(ModAttachments.getInkShadowPendingDim(actor),
-                BlockPos.of(ModAttachments.getInkShadowPendingPos(actor)), left));
+        String dimension = ModAttachments.getInkShadowPendingDim(actor);
+        long packed = ModAttachments.getInkShadowPendingPos(actor);
+        if (left <= 0 || dimension.isBlank() || packed == Long.MIN_VALUE) return Optional.empty();
+        return Optional.of(new PendingGate(dimension, BlockPos.of(packed), left));
     }
 
     @Override public Result previewOwnerShop(LivingEntity actor, ItemStack equipped, ServerPlayer owner) {
@@ -244,8 +254,10 @@ public final class EntityActionService implements EntityActions {
             if (!(equipped.getItem() instanceof ParunanSignItem sign)) return result(Reason.UNSUPPORTED);
             if (owner == null || ActorAuthority.owner(actor) != owner || actor.level() != owner.level())
                 return result(Reason.INVALID_TARGET);
-            if (actor.distanceToSqr(owner) > 16 * 16) return result(Reason.OUT_OF_RANGE);
-            if (owner.containerMenu != owner.inventoryMenu) return result(Reason.BUSY);
+            if (actor.distanceToSqr(owner) > OWNER_SHOP_RANGE * OWNER_SHOP_RANGE) return result(Reason.OUT_OF_RANGE);
+            if (owner.containerMenu != owner.inventoryMenu || EventAnimationLock.isAnimating(owner)
+                    || EventChoiceManager.isChoosing(owner) || TargetSelectionManager.isSelectingByKey(owner)
+                    || ListTargetSelectionManager.isSelecting(owner)) return result(Reason.BUSY);
             long left = ActorSigns.remaining(actor, sign);
             if (left > 0) return new Result(Reason.COOLDOWN, left, 0);
             if (!commit) return result(Reason.READY);

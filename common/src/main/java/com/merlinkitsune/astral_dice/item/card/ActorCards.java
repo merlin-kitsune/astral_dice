@@ -63,11 +63,10 @@ public final class ActorCards {
     }
 
     public static boolean isExclusiveToOther(LivingEntity actor, ItemStack stack) {
-        if (actor == null || stack == null || stack.isEmpty() || !(stack.getItem() instanceof BaseEffectCardItem card)) {
-            return false;
-        }
-        var id = actor.getUUID();
-        return card.isExclusive() && !ExclusiveCardUtil.ownerOf(stack).orElse(id).equals(id);
+        if (actor == null || stack == null || stack.isEmpty()) return false;
+        boolean bound = ExclusiveCardUtil.isExclusive(stack)
+                || stack.getItem() instanceof BaseEffectCardItem card && card.isExclusive();
+        return bound && !ExclusiveCardUtil.ownerOf(stack).orElse(actor.getUUID()).equals(actor.getUUID());
     }
 
     public static CardCycle cycle(LivingEntity actor) { return ActorCardRound.read(actor); }

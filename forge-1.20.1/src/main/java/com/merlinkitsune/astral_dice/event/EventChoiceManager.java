@@ -45,6 +45,11 @@ public final class EventChoiceManager {
 
     private static final Map<UUID, Session> SESSIONS = new ConcurrentHashMap<>();
 
+    /** A shop must not replace a pending event choice and force the default option. */
+    public static boolean isChoosing(ServerPlayer player) {
+        return player != null && SESSIONS.containsKey(player.getUUID());
+    }
+
     private EventChoiceManager() {
     }
 

@@ -8,7 +8,7 @@
 
 ### Changes
 
-- Updated to StarEngine 2.0.0-pre.4. Add-ons can check individual sign materials, inspect a pending gate and its lifetime, and ask a companion wearing the merchant sign to open the owner's ordinary shop. The companion gets the cooldown and the owner's existing benefits apply.
+- Updated to StarEngine 2.0.0-pre.4. Add-ons can check individual sign materials, inspect a pending gate and its lifetime, and ask a companion wearing the merchant sign to open the owner's ordinary shop. The companion gets the cooldown and the owner's existing benefits apply. An active selection or event animation prevents opening. Companions cannot equip or spend another holder’s bound combat cards.
 - Fixed a server crash when kills or other sign hooks sorted a read-only sign list from a companion's merged equipment.
 
 ## 2.0.0-pre.9
