@@ -192,6 +192,8 @@ public final class CurioSlotUtil {
     /** Curios also checks the live stack already in a slot. Never exempt a replacement or copy. */
     public static boolean deniesChipEquip(SlotContext context, ItemStack stack) {
         if (stack.isEmpty() || ChipResearch.required(stack.getItem()) == null) return false;
+        // The owner may not have joined yet. Keep saved chips in place, with effects still gated.
+        if (CompanionEquipment.restoringCurio(context, stack)) return false;
         // Non-player inventories do not synchronize their owner's research to the inspecting client.
         if (!(context.entity() instanceof Player) && context.entity().level().isClientSide()) return false;
         var mask = ChipResearch.loadoutPermissions(context.entity());

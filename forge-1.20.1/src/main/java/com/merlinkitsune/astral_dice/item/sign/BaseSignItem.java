@@ -44,6 +44,8 @@ public abstract class BaseSignItem extends Item implements AstralCurioItem {
         if (!"stand".equals(slotContext.identifier())) return false;
         // 禁止重复装备相同的立牌(服务端校验;客户端直接放行避免误判)
         if (slotContext.entity().level().isClientSide()) return true;
+        // During replacement the old inventory may still contain a separate copy of this sign.
+        if (CompanionEquipment.restoringCurio(slotContext, stack)) return true;
         boolean dup = CurioSlotUtil.hasSameItemEquipped(slotContext.entity(), stack);
         if (dup) {
             LOGGER.warn("[Astral Dice][canEquip] 立牌被判定为重复装备被拒: item={}",

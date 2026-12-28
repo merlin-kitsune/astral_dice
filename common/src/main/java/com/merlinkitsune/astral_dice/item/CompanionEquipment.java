@@ -156,9 +156,46 @@ public final class CompanionEquipment implements EquipmentAccess {
         return new Loadout(entries, capacity);
     }
 
+    private static final StackWalker CALLERS = StackWalker.getInstance();
+
+    /**
+     * Curios validates the saved stack in a temporary handler before publishing the replacement
+     * inventory. The public slot context has no restore flag. Match only the direct call into the
+     * nearest validator, never an arbitrary operation further down a load/event call stack.
+     * Physical slot tags still apply. resolve() enforces research, capacity and duplicates when
+     * the completed inventory becomes visible. Never grant a new equip based on missing data.
+     */
+    public static boolean restoringCurio(SlotContext context, ItemStack stack) {
+        if (context.cosmetic() || context.index() < 0 || stack.getCount() != 1
+                || !merged(context.entity())) return false;
+        Kind kind = INSTANCE.classify(stack);
+        if (kind == Kind.OTHER || !group(kind).equals(context.identifier())) return false;
+        return CALLERS.walk(frames -> {
+            var it = frames.iterator();
+            while (it.hasNext()) {
+                var frame = it.next();
+                if (!"isItemValid".equals(frame.getMethodName())
+                        || !"top.theillusivec4.curios.common.inventory.DynamicStackHandler".equals(frame.getClassName()))
+                    continue;
+                if (!it.hasNext()) return false;
+                var caller = it.next();
+                String name = caller.getMethodName();
+                return switch (caller.getClassName()) {
+                    case "top.theillusivec4.curios.common.capability.CurioInventoryCapability$CurioInventoryWrapper" ->
+                            name.equals("readTag") || name.startsWith("lambda$readTag$");
+                    case "top.theillusivec4.curios.common.capability.CurioInventory" ->
+                            name.equals("init") || name.startsWith("lambda$init$");
+                    default -> false;
+                };
+            }
+            return false;
+        });
+    }
+
     public static boolean acceptsCurio(SlotContext context, ItemStack stack) {
         LivingEntity holder = context.entity();
         if (context.cosmetic() || !merged(holder) || holder.level().isClientSide()) return true;
+        if (restoringCurio(context, stack)) return true;
         var handler = CurioSlotUtil.equipmentHandler(holder, context.identifier()).orElse(null);
         if (handler == null || context.index() < 0 || context.index() >= handler.getStacks().getSlots()) return false;
         var current = handler.getStacks().getStackInSlot(context.index());

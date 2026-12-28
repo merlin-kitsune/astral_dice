@@ -8,6 +8,10 @@ import com.merlinkitsune.astral_dice.shop.ChipResearch;
 import com.merlinkitsune.astral_dice.shop.ChipShopCatalog.School;
 import com.merlinkitsune.starengine.api.astral.EquipmentAccess.*;
 import java.util.*;
+import top.theillusivec4.curios.api.SlotContext;
+import top.theillusivec4.curios.common.inventory.DynamicStackHandler;
+import top.theillusivec4.curios.common.capability.CurioInventory;
+import top.theillusivec4.curios.common.capability.CurioInventoryCapability;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -41,6 +45,20 @@ public class EquipmentTest {
         var b = new ItemStack(new BaseChipItem());
         var c = new ItemStack(new BaseChipItem());
         var generic = new ItemStack(new BaseChipItem());
+        // A temporary Curios table is not visible via equipmentHandler. A live insertion
+        // (even nested inside a restore) must never use the saved-stack path.
+        ChipResearch.locked = a.item;
+        for (var item : List.of(a, sign, die)) {
+            var group = CompanionEquipment.group(api.classify(item));
+            var ctx = new SlotContext(group, maid, 0, false, true);
+            assert !DynamicStackHandler.isItemValid(ctx, item);
+            assert CurioInventoryCapability.CurioInventoryWrapper.readTag(ctx, item);
+            assert CurioInventory.init(ctx, item, false);
+            assert !CurioInventory.init(ctx, item, true);
+            assert !CurioInventory.init(new SlotContext("other", maid, 0, false, true), item, false);
+        }
+        assert !CompanionEquipment.restoringCurio(new SlotContext("chip", maid, 0, false, true), a);
+        ChipResearch.locked = null;
         a.item.school = School.A;
         b.item.school = School.B;
         c.item.school = School.C;

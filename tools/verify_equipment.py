@@ -13,6 +13,29 @@ import top.theillusivec4.curios.api.SlotContext;
 import com.merlinkitsune.astral_dice.shop.ChipShopCatalog.School;
 '''
 STUBS = {
+    'top.theillusivec4.curios.common.inventory.DynamicStackHandler': '''class DynamicStackHandler {
+        public static boolean isItemValid(SlotContext slot, ItemStack stack) {
+            return com.merlinkitsune.astral_dice.item.CompanionEquipment.acceptsCurio(slot, stack);
+        }
+        public static boolean insertItem(SlotContext slot, ItemStack stack) { return isItemValid(slot, stack); }
+    }''',
+    'top.theillusivec4.curios.common.capability.CurioInventoryCapability': '''class CurioInventoryCapability {
+        public static class CurioInventoryWrapper {
+            public static boolean readTag(SlotContext slot, ItemStack stack) {
+                java.util.function.BooleanSupplier restore = () ->
+                    top.theillusivec4.curios.common.inventory.DynamicStackHandler.isItemValid(slot, stack);
+                return restore.getAsBoolean();
+            }
+        }
+    }''',
+    'top.theillusivec4.curios.common.capability.CurioInventory': '''class CurioInventory {
+        public static boolean init(SlotContext slot, ItemStack stack, boolean nested) {
+            java.util.function.BooleanSupplier restore = () -> nested
+                ? top.theillusivec4.curios.common.inventory.DynamicStackHandler.insertItem(slot, stack)
+                : top.theillusivec4.curios.common.inventory.DynamicStackHandler.isItemValid(slot, stack);
+            return restore.getAsBoolean();
+        }
+    }''',
     'net.minecraft.world.entity.LivingEntity': '''class LivingEntity {
         public ObjectLevel level(){return new net.minecraft.server.level.ServerLevel();}
         public static class ObjectLevel { public boolean isClientSide(){return false;} }
