@@ -516,7 +516,7 @@ public final class ActorSigns {
             return result(Reason.INVALID_TARGET);
         if (sign instanceof Z3000SignItem && !Z3000SignItem.canPull(actor, other))
             return result(Reason.INVALID_TARGET);
-        if (sign instanceof MegasSignItem && MegasSignItem.countHandCards(actor) < MegasSignItem.MIN_CARDS_TO_ACTIVATE)
+        if (sign instanceof MegasSignItem && PackCast.handCount(actor, true) < MegasSignItem.MIN_CARDS_TO_ACTIVATE)
             return result(Reason.LIMIT);
         if (sign instanceof GptSignItem && !AiTargetSignItem.hostile(actor, other))
             return result(Reason.INVALID_TARGET);

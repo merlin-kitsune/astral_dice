@@ -409,7 +409,10 @@ public class SherrySignItem extends BaseSignItem {
                 if (strict && dest != null) {
                     var pos = net.minecraft.core.BlockPos.containing(dest);
                     var owner = com.merlinkitsune.astral_dice.apiimpl.ActorAuthority.owner(caster);
-                    if (owner == null || !level.getWorldBorder().isWithinBounds(pos) || !level.mayInteract(owner, pos)
+                    var floor = net.minecraft.core.BlockPos.containing(dest.x, dest.y - 0.051D, dest.z);
+                    if (owner == null || !level.isInWorldBounds(floor) || !level.isInWorldBounds(pos)
+                            || !level.getWorldBorder().isWithinBounds(pos)
+                            || !level.mayInteract(owner, floor) || !level.mayInteract(owner, pos)
                             || !level.noCollision(target, target.getBoundingBox().move(dest.subtract(target.position()))))
                         dest = null;
                 }

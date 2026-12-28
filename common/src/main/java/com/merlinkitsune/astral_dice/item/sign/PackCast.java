@@ -22,7 +22,13 @@ record PackCast(List<Card> sources, List<MaterialLine> lines, int taken, int str
                 float damage, boolean precision, List<ItemStack> pool) {
     record Card(ItemStack stack, MaterialSource source, int index) {}
 
-    static List<Card> cards(LivingEntity actor, boolean recycle) {
+    static int handCount(LivingEntity actor, boolean usableOnly) {
+        int total = 0;
+        for (var card : cards(actor, false, usableOnly)) total += card.stack().getCount();
+        return total;
+    }
+
+    private static List<Card> cards(LivingEntity actor, boolean recycle, boolean usableOnly) {
         List<Card> cards = new ArrayList<>();
         cards.add(new Card(actor.getMainHandItem(), MaterialSource.MAIN_HAND, 0));
         cards.add(new Card(actor.getOffhandItem(), MaterialSource.OFF_HAND, 0));
@@ -36,14 +42,14 @@ record PackCast(List<Card> sources, List<MaterialLine> lines, int taken, int str
             var s = card.stack();
             return s == null || s.isEmpty() || !seen.add(s)
                     || !(ModItems.isCardItem(s) || recycle && CardRegistry.itemToType(s) != null)
-                    || ActorCards.isExclusiveToOther(actor, s) || TemporaryCardUtil.isTemporary(s)
-                    || handler != null && !handler.ownsStack(actor, s);
+                    || usableOnly && (ActorCards.isExclusiveToOther(actor, s) || TemporaryCardUtil.isTemporary(s)
+                    || handler != null && !handler.ownsStack(actor, s));
         });
         return cards;
     }
 
     static PackCast plan(LivingEntity actor, boolean recycle) {
-        var sources = cards(actor, recycle);
+        var sources = cards(actor, recycle, true);
         List<MaterialLine> lines = new ArrayList<>();
         int taken = 0;
         int cost = 0;

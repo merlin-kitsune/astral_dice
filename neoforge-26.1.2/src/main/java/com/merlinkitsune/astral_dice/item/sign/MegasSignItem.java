@@ -289,9 +289,8 @@ public class MegasSignItem extends BaseSignItem {
     public static int countHandCards(LivingEntity holder) {
         if (holder == null) return 0;
         if (holder instanceof Player player) return countHandCards(player);
-        int count = 0;
-        for (var card : PackCast.cards(holder, false)) count += card.stack().getCount();
-        return count;
+        // Passive resupply counts even cards which cannot be spent on bombardment.
+        return PackCast.handCount(holder, false);
     }
 
 
