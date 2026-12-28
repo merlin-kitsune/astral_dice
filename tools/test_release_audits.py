@@ -17,16 +17,26 @@ import verify_event_choice_exit as events
 class ActionBarTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.files = bars.load(bars.ROOT / LINES[1]) | bars.load(bars.ROOT / "common")
-        # 减小负例的扫描集合。保留实际的公共入口、接线、预检、协议等文件。
-        cls.sample = {k: v for k, v in cls.files.items() if k in {
-            "network/ActionBars.java", "network/ActionBarTransport.java", "network/ModPayloads.java",
+        # 用各线自己的协议、HUD 和选择器；负例只替换内存中的单个文件。
+        paths = {
+            "network/ActionBars.java", "network/ChatNotices.java", "network/ActionBarTransport.java",
             "client/ModClientEvents.java", "client/EventChoiceScreen.java", "client/TargetSelectionClient.java",
             "item/card/BaseEffectCardItem.java", "item/sign/SignActionBar.java", "event/EventAnimationLock.java",
-        }}
+        }
+        shared = bars.load(bars.ROOT / "common")
+        cls.samples = {}
+        for line in LINES:
+            receiver = "network/ModNetwork.java" if line == LINES[0] else "network/ModPayloads.java"
+            files = shared | bars.load(bars.ROOT / line)
+            cls.samples[line] = {path: files[path] for path in paths | {receiver}}
+
+    def test_clean_routes(self):
+        for line, files in self.samples.items():
+            with self.subTest(line=line):
+                self.assertEqual([], bars.scan(line, files)[0])
 
     def scan(self, text):
-        return bars.scan(LINES[1], self.sample | {"Probe.java": strip(text)})
+        return bars.scan(LINES[1], self.samples[LINES[1]] | {"Probe.java": strip(text)})
 
     def test_comments_strings_and_chat(self):
         errors, *_ = self.scan('''// player.displayClientMessage(msg, true);
@@ -40,19 +50,63 @@ class ActionBarTests(unittest.TestCase):
         for code in ("p.displayClientMessage(\nComponent.translatable(key, foo(x, y)), true)",
                      "p.sendSystemMessage(msg, true)", "gui.setOverlayMessage(msg, false)",
                      "p.sendOverlayMessage(msg)", "new ActionBarPayload(msg, 60)",
-                     "ActionBarTransport.send(player, msg, 40)", "ActionBarManager.show(msg, 20)"):
+                     "ActionBarTransport.send(player, msg, 40)", "ActionBarManager.show(msg, 20)",
+                     "ModClientEvents.showActionBar(msg, ticks)", "showActionBar(msg, ticks)"):
             with self.subTest(code=code):
                 self.assertTrue(self.scan(code)[0])
 
     def test_packet_receiver_missing_or_twice(self):
-        for line in LINES:
-            forge = line == LINES[0]
-            name = "network/ModNetwork.java" if forge else "network/ModPayloads.java"
-            text = strip((bars.ROOT / line / bars.JAVA / name).read_text("utf-8-sig"))
-            for altered in (text.replace("ActionBarManager.show(", "ignored("),
-                            text + text[text.index("ActionBarManager.show("):]):
-                issues = bars.contract(self.sample | {name: altered}, line)
+        for line, files in self.samples.items():
+            name = "network/ModNetwork.java" if line == LINES[0] else "network/ModPayloads.java"
+            text = files[name]
+            call = bars.display_entry(line) + "("
+            self.assertIn(call, text)
+            for altered in (text.replace(call, "ignored("), text + text[text.index(call):],
+                            text.replace("msg.durationTicks" if line == LINES[0] else "payload.durationTicks()", "20")):
+                issues = bars.contract(files | {name: altered}, line)
                 self.assertTrue(any("仅显示一次" in issue for issue in issues), line)
+
+    def test_hud_and_prompts_cannot_bypass_display_entry(self):
+        for line, files in self.samples.items():
+            tracked = line != "neoforge-26.1.2"
+            expected, wrong = (bars.TRACKED, bars.DIRECT) if tracked else (bars.DIRECT, bars.TRACKED)
+            hud, target = files[bars.HUD], files[bars.SELECTOR]
+            broken = hud.replace(expected.replace(".", "::"), wrong.replace(".", "::"))
+            self.assertTrue(bars.contract(files | {bars.HUD: broken}, line), line)
+            for method in bars.PROMPT_METHODS:
+                start, end = bars.method_span(target, method)
+                altered = target[:start] + target[start:end].replace(expected, wrong) + target[end:]
+                issues = bars.contract(files | {bars.SELECTOR: altered}, line)
+                self.assertTrue(any(method in issue for issue in issues), line)
+
+    def test_avoidance_requires_one_record_and_one_forward(self):
+        for line in ("forge-1.20.1", "neoforge-1.21.1"):
+            files = self.samples[line]
+            hud = files[bars.HUD]
+            show = "ActionBarManager.show(msg, ticks);"
+            record = "ActionBarAvoidance.recordShow(msg, ticks, now);"
+            for altered in (hud.replace(record, ""), hud.replace(show, show + show),
+                            hud.replace(show, ""), hud.replace(show, "ActionBarManager.show(msg, 60);"),
+                            hud.replace(show, "ActionBarAvoidance.recordShow(msg, 1, now);" + show),
+                            hud.replace(record, "").replace(show, show + record)):
+                with self.subTest(line=line):
+                    self.assertNotEqual(hud, altered)
+                    self.assertTrue(any("避让" in issue for issue in bars.contract(files | {bars.HUD: altered}, line)))
+            for invocation in (show, "showActionBar(msg, ticks);"):
+                extra = hud.replace("public static void showActionBar(",
+                                    "void other(){ " + invocation + " } public static void showActionBar(")
+                issues = bars.scan(line, files | {bars.HUD: extra})[0]
+                self.assertTrue(any("本地反馈" in issue for issue in issues))
+
+    def test_avoidance_applies_offset_before_rendering(self):
+        for line in ("forge-1.20.1", "neoforge-1.21.1"):
+            files = self.samples[line]
+            hud = files[bars.HUD]
+            for translation in ("", "pose.translate(0, 0, 0);"):
+                with self.subTest(line=line, translation=translation):
+                    altered = hud.replace("pose.translate(0, offsetY, 0);", translation)
+                    self.assertNotEqual(hud, altered)
+                    self.assertTrue(any("避让" in issue for issue in bars.contract(files | {bars.HUD: altered}, line)))
 
     def test_key_resolution(self):
         errors, keys, colors, _ = self.scan('''

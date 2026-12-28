@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 import sys
 
-from java_scan import ASSETS, JAVA, LANGS, LINES, arguments, calls, method_span, strip, utf8
+from java_scan import ASSETS, JAVA, LANGS, LINES, arguments, block, calls, method_span, strip, utf8
 
 ROOT = Path(__file__).resolve().parents[1]
 KEY = re.compile(r'"((?:msg|hud|message|terminal)\.astral_dice\.[\w.]+)"(?!\s*\+)')
@@ -15,11 +15,16 @@ CONST = re.compile(r'\bString\s+(\w+)\s*=\s*"([\w.]+\.astral_dice\.[\w.]+)"')
 CALL = re.compile(
     r"\b(displayClientMessage|sendOverlayMessage|setOverlayMessage|sendSystemMessage|"
     r"ActionBars\s*\.\s*(?:send|deny|notice|localNotice|localDeny|bindClient)|"
-    r"ActionBarTransport\s*\.\s*send|ActionBarManager\s*\.\s*show|"
+    r"ActionBarTransport\s*\.\s*send|ActionBarManager\s*\.\s*show|(?:ModClientEvents\s*\.\s*)?showActionBar|"
     r"sendSignActionBarColored|sendSignActionBar|notifyActionBar|sendActionBar|actionBar|showPrompt|"
     r"new\s+(?:\w+\.)*ActionBar(?:Message|Payload))\s*\("
 )
 PROMPT = "msg.astral_dice.target_select.prompt"
+DIRECT = "ActionBarManager.show"
+TRACKED = "ModClientEvents.showActionBar"
+HUD = "client/ModClientEvents.java"
+SELECTOR = "client/TargetSelectionClient.java"
+PROMPT_METHODS = ("refreshActionBarPrompt", "showPrompt")
 # 同一提示只允许一种语义。补充新键无需在这里登记，跨线检查还会比较调用方用色。
 DENIED = set("""need_dice repulsion_not_owner repulsion_need_sign repulsion_invalid
     effect_card_barricade_invalid effect_card_repulsion_invalid blue_curse_blocked
@@ -30,19 +35,49 @@ NORMAL = set("""repulsion_hit repulsion_placed effect_card_barricade_placed
     expired cancelled effect_card_repulsion_placed locked esc_warning""".split())
 
 
+def display_entry(line):
+    # 铁魔法书兼容线必须先记录文本，不能绕开 HUD 避让。26.1.2 直接交给 StarEngine。
+    return TRACKED if line in ("forge-1.20.1", "neoforge-1.21.1") else DIRECT
+
+
+def compact(text):
+    return re.sub(r"\s+", "", strip(text, True))
+
+
+def method_body(text, name):
+    start, end = method_span(text, name)
+    return compact(text[start:end])
+
+
+def applies_avoidance(render):
+    """偏移分支在平移后绘制一次，普通分支原位绘制一次。"""
+    condition = "if(offsetY!=0){"
+    before, branch, _ = render.partition(condition)
+    if (not branch or "ActionBarAvoidance.currentMessage(" not in before
+            or "offsetY=ActionBarAvoidance.computeOffsetY(" not in before):
+        return False
+    start, end = block(render, re.escape(condition))
+    shifted = render[start:end]
+    draw = "ActionBarManager.render("
+    move = "pose.translate(0,offsetY,0);"
+    return (render.count(draw) == 2 and shifted.count(draw) == 1
+            and move in shifted and shifted.index(move) < shifted.index(draw)
+            and render[end+1:].startswith("else{" + draw))
+
+
 def contract(sources, line):
     """仅平台适配器可构造服务端包，客户端 HUD 注册同一个显示回调。"""
     checks = []
     shared = sources["network/ActionBars.java"]
-    compact = re.sub(r"\s+", "", strip(shared, True))
+    shared_code = compact(shared)
     for expr in ("playerinstanceofServerPlayerrecipient&&recipient.connection!=null", "ActionBarTransport.send(recipient,message,GameplayConstants.ACTIONBAR_DURATION_TICKS)",
                  "display.accept(message,GameplayConstants.ACTIONBAR_DURATION_TICKS)", "localDisplay=display;"):
-        if expr not in compact:
+        if expr not in shared_code:
             checks.append(f"ActionBars 缺少 {expr}")
-    if "ActionBarManager" in compact or "net.minecraft.client." in compact:
+    if "ActionBarManager" in shared_code or "net.minecraft.client." in shared_code:
         checks.append("共享入口直接加载客户端类")
     chat_raw = sources["network/ChatNotices.java"]
-    chat = re.sub(r"\s+", "", strip(chat_raw, True))
+    chat = compact(chat_raw)
     if not re.search(r'PREFIX_KEY\s*=\s*"party\.astral_dice\.notify\.prefix"\s*;', chat_raw):
         checks.append('ChatNotices 缺少 PREFIX_KEY="party.astral_dice.notify.prefix"')
     for expr in ("recipient.sendSystemMessage(prefixed(key,args));", "target!=actor"):
@@ -50,45 +85,72 @@ def contract(sources, line):
             checks.append(f"ChatNotices 缺少 {expr}")
     if "ActionBarManager" in chat or "net.minecraft.client." in chat:
         checks.append("ChatNotices 直接加载客户端类")
-    sign = re.sub(r"\s+", "", strip(sources["item/sign/SignActionBar.java"], True))
+    sign = compact(sources["item/sign/SignActionBar.java"])
     for rule in ("DEFAULT_COLOR=ChatFormatting.YELLOW;", "DENY_COLOR=ChatFormatting.RED;",
                  "ActionBars.notice(player,langKey,args);"):
         if rule not in sign:
             checks.append(f"立牌反馈缺少 {rule}")
     for name in ("notice", "deny", "localNotice", "localDeny"):
-        start, end = method_span(shared, name)
-        body = re.sub(r"\s+", "", strip(shared[start:end], True))
+        body = method_body(shared, name)
         color = "RED" if name.lower().endswith("deny") else "YELLOW"
         route = "local(" if name.startswith("local") else "send(player,"
         if route + f"Component.translatable(key,args).withStyle(ChatFormatting.{color}));" not in body:
             checks.append(f"ActionBars.{name} 分流或颜色异常")
     packet = ("ModNetwork.sendToPlayer(player,newModNetwork.ActionBarMessage(message,ticks));"
               if line == "forge-1.20.1" else "PacketDistributor.sendToPlayer(player,newActionBarPayload(message,ticks));")
-    transport = re.sub(r"\s+", "", strip(sources["network/ActionBarTransport.java"], True))
+    transport = compact(sources["network/ActionBarTransport.java"])
     if transport.count(packet) != 1:
         checks.append("动作栏发包必须保留接收者、文本与时长")
+    checks.extend(client_contract(sources, line))
+    return checks
+
+
+def client_contract(sources, line):
+    """接包、本地回调、选择器必须使用本线的同一显示入口。"""
+    checks = []
+    display = display_entry(line)
     if line == LINES[0]:
         receiver = sources["network/ModNetwork.java"]
         registration = "ActionBarMessage.class,ActionBarMessage::encode,ActionBarMessage::decode,ActionBarMessage::handle)"
-        delivery = "ActionBarManager.show(msg.message,msg.durationTicks)"
+        delivery = display + "(msg.message,msg.durationTicks)"
+        start, end = block(receiver, r"\bclass\s+ActionBarMessage\s*\{")
+        handler = method_body(receiver[start:end], "handle")
     else:
         receiver = sources["network/ModPayloads.java"]
         registration = "playToClient(ActionBarPayload.TYPE,ActionBarPayload.STREAM_CODEC,"
-        delivery = "ActionBarManager.show(payload.message(),payload.durationTicks())"
-    wire = re.sub(r"\s+", "", strip(receiver, True))
-    if wire.count(registration) != 1 or wire.count(delivery) != 1:
+        delivery = display + "(payload.message(),payload.durationTicks())"
+        handlers = (compact(raw) for _, raw, _ in calls(receiver, re.compile(r"\bplayToClient\s*\(")))
+        handler = next((args for args in handlers if args.startswith("ActionBarPayload.TYPE,")), "")
+    wire = compact(receiver)
+    if wire.count(registration) != 1 or wire.count(delivery) != 1 or delivery not in handler:
         checks.append("客户端应注册且仅显示一次收到的动作栏消息")
-    hud = re.sub(r"\s+", "", strip(sources["client/ModClientEvents.java"], True))
-    if hud.count("ActionBars.bindClient(ActionBarManager::show);") != 1 or "ActionBarManager.render(" not in hud:
+    hud = sources[HUD]
+    register = method_body(hud, "registerGuiOverlays" if line == LINES[0] else "registerGuiLayers")
+    binding = "ActionBars.bindClient(" + display.replace(".", "::") + ");"
+    start, end = block(hud, r"\bclass\s+ActionBarOverlay\b[^{]*\{")
+    render = method_body(hud[start:end], "render")
+    if (binding not in register or register.count("ActionBarOverlay.INSTANCE") != 1
+            or compact(hud).count("ActionBars.bindClient(") != 1
+            or "ActionBarManager.render(" not in render):
         checks.append("客户端动作栏未绑定或缺少 HUD 绘制")
+    if display == TRACKED:
+        wrapper = method_body(hud, "showActionBar")
+        record = "ActionBarAvoidance.recordShow(msg,ticks,now);"
+        show = "ActionBarManager.show(msg,ticks);"
+        if (wrapper.count("ActionBarAvoidance.recordShow(") != 1 or wrapper.count(DIRECT + "(") != 1
+                or record not in wrapper or show not in wrapper or wrapper.index(record) > wrapper.index(show)):
+            checks.append("动作栏避让应先记录原消息与时长，再原样显示一次")
+        if not applies_avoidance(render):
+            checks.append("动作栏避让应在绘制前应用偏移，两条分支各绘制一次")
+    elif render.count("ActionBarManager.render(") != 1:
+        checks.append("动作栏 HUD 应绘制一次")
     for path, sentry in (("client/EventChoiceScreen.java", "ActionBars.localNotice("),
                          ("item/card/BaseEffectCardItem.java", "ActionBars.localDeny(")):
-        if sentry not in re.sub(r"\s+", "", strip(sources[path], True)):
+        if sentry not in compact(sources[path]):
             checks.append(f"{path} 缺少本地反馈")
-    target = sources["client/TargetSelectionClient.java"]
-    for name in ("refreshActionBarPrompt", "showPrompt"):
-        start, end = method_span(target, name)
-        if "ActionBarManager.show(prompt,ACTIONBAR_TICKS);" not in re.sub(r"\s+", "", strip(target[start:end], True)):
+    target = sources[SELECTOR]
+    for name in PROMPT_METHODS:
+        if method_body(target, name).count(display + "(prompt,ACTIONBAR_TICKS);") != 1:
             checks.append(f"{name} 缺少选择器提示续期")
     if not re.search(r'ActionBars\.localDeny\(\s*"msg\.astral_dice\.effect_card_burst_full"', target):
         checks.append("选择器的出牌限制应走本地拒绝提示")
@@ -97,6 +159,7 @@ def contract(sources, line):
 
 def scan(line, sources):
     errors = contract(sources, line)
+    display = display_entry(line)
     keys = set()
     colors = defaultdict(set)
     constants = {(Path(file).stem, name): key for file, s in sources.items() for name, key in CONST.findall(s)}
@@ -133,18 +196,22 @@ def scan(line, sources):
                 if file != "network/ActionBarTransport.java":
                     errors.append(f"{loc} 绕过 ActionBars 构造数据包")
                 continue
-            if name == "ActionBarManager.show":
+            if name == "showActionBar" and text[end+1:].lstrip().startswith("{"):
+                continue  # 方法声明
+            if name in (DIRECT, TRACKED, "showActionBar"):
                 receiver = ("network/ModNetwork.java" if line == LINES[0] else "network/ModPayloads.java")
-                prompt = (file == "client/TargetSelectionClient.java" and args == ["prompt", "ACTIONBAR_TICKS"]
+                prompt = (file == SELECTOR and args == ["prompt", "ACTIONBAR_TICKS"]
                           and any(start <= m.start() < stop for start, stop in
-                                  (method_span(text, method) for method in ("refreshActionBarPrompt", "showPrompt"))))
+                                  (method_span(text, method) for method in PROMPT_METHODS)))
                 receive = file == receiver and args == (["msg.message", "msg.durationTicks"] if line == LINES[0]
                                                          else ["payload.message()", "payload.durationTicks()"])
-                if not (prompt or receive):
+                wrapper = (display == TRACKED and file == HUD and name == DIRECT
+                           and args == ["msg", "ticks"] and m.start() in range(*method_span(text, "showActionBar")))
+                if not (wrapper or (name == display and (prompt or receive))):
                     errors.append(f"{loc} 本地反馈应使用 ActionBars")
             if name == "ActionBarTransport.send" and file != "network/ActionBars.java":
                 errors.append(f"{loc} 直接调用平台适配器")
-            if name == "ActionBars.bindClient" and file != "client/ModClientEvents.java":
+            if name == "ActionBars.bindClient" and file != HUD:
                 errors.append(f"{loc} 非 HUD 注册点替换客户端显示器")
             if text[end+1:].lstrip().startswith("{"):
                 continue

@@ -823,7 +823,7 @@ Forge 1.20.1、NeoForge 1.21.1 和 NeoForge 26.1.2 同属开发与交付范围�
 ## 动作栏（ActionBar）口径 — 必须遵守（2026-09-29 成文）
 
 1. **普通反馈**由 common 的 `network/ActionBars` 分流。服务端用 `notice` 或 `deny`，已着色的组件用 `send`。只有 `ActionBarTransport` 负责按玩家发送，Forge 沿用 `ActionBarMessage`，NeoForge 沿用 `ActionBarPayload`。无服务端连接时跳过。
-2. **本地反馈**用 `localNotice` 或 `localDeny`，包括卡牌预检、商店和首次 Esc 提示。客户端注册 HUD 时绑定 `ActionBarManager::show`。共用类禁止直接引用客户端渲染类。原版覆盖层、带覆盖参数的系统消息与直接构造动作栏包均不作为业务入口。聊天消息保留聊天通道。
+2. **本地反馈**用 `localNotice` 或 `localDeny`，包括卡牌预检、商店和首次 Esc 提示。HUD 绑定、客户端接包与选择器续期共用本线显示入口。Forge 1.20.1 和 NeoForge 1.21.1 走 `ModClientEvents.showActionBar`，先调用 `ActionBarAvoidance.recordShow` 记录消息和时长供铁魔法书 HUD 避让，再原样转发给 `ActionBarManager.show` 一次。NeoForge 26.1.2 直接走 `ActionBarManager.show`。共用类禁止直接引用客户端渲染类。原版覆盖层、带覆盖参数的系统消息与直接构造动作栏包均不作为业务入口。聊天消息保留聊天通道。
 3. **颜色**按消息含义选择。普通、成功、引导用黄，拒绝、失败用红。同一条消息在所有入口和三线保持一致。立牌封装 `SignActionBar` 遵循同一规则。语言值内不得写入 `§` 格式码，样式在 `MutableComponent` 上设置。
 4. **目标选择器**由客户端每 tick 在同一 HUD 续期。瞄准常驻提示保留原有绿、红、白四态与黄色倒计时。无目标的点击反馈用红色，取消与过期通知用黄色。瞬态提示保留 40 tick 优先窗口。出牌次数不足属于普通拒绝反馈。
 5. **位置与时长**由 StarEngine 的 `ActionBarManager` 和 `GameplayConstants` 管理。普通提示总计 60 tick，含淡出 10 tick。调整时同步三线 `ModCommonConfig` 和库默认值。Forge 基线为 `guiHeight - 68`，NeoForge 随左右状态条上移。不要在调用点写死普通提示的时长或另绘第二层。
