@@ -1235,27 +1235,51 @@ public class ModAttachments {
     }
 
     public static long getSatelliteGiveCooldownEnd(net.minecraft.world.entity.player.Player player) {
-        return SATELLITE_GIVE_COOLDOWN_END.get(player);
+        return getSatelliteGiveCooldownEnd((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static long getSatelliteGiveCooldownEnd(net.minecraft.world.entity.LivingEntity entity) {
+        return SATELLITE_GIVE_COOLDOWN_END.get(entity);
     }
 
     public static void setSatelliteGiveCooldownEnd(net.minecraft.world.entity.player.Player player, long value) {
-        SATELLITE_GIVE_COOLDOWN_END.set(player, Math.max(0, value));
+        setSatelliteGiveCooldownEnd((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setSatelliteGiveCooldownEnd(net.minecraft.world.entity.LivingEntity entity, long value) {
+        SATELLITE_GIVE_COOLDOWN_END.set(entity, Math.max(0, value));
     }
 
     public static boolean isSatellitePlayBonusActive(net.minecraft.world.entity.player.Player player) {
-        return SATELLITE_PLAY_BONUS.get(player);
+        return isSatellitePlayBonusActive((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static boolean isSatellitePlayBonusActive(net.minecraft.world.entity.LivingEntity entity) {
+        return SATELLITE_PLAY_BONUS.get(entity);
     }
 
     public static void setSatellitePlayBonusActive(net.minecraft.world.entity.player.Player player, boolean value) {
-        SATELLITE_PLAY_BONUS.set(player, value);
+        setSatellitePlayBonusActive((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setSatellitePlayBonusActive(net.minecraft.world.entity.LivingEntity entity, boolean value) {
+        SATELLITE_PLAY_BONUS.set(entity, value);
     }
 
     public static long getSatellitePlayBonusCooldownEnd(net.minecraft.world.entity.player.Player player) {
-        return SATELLITE_PLAY_BONUS_COOLDOWN_END.get(player);
+        return getSatellitePlayBonusCooldownEnd((net.minecraft.world.entity.LivingEntity) player);
+    }
+
+    public static long getSatellitePlayBonusCooldownEnd(net.minecraft.world.entity.LivingEntity entity) {
+        return SATELLITE_PLAY_BONUS_COOLDOWN_END.get(entity);
     }
 
     public static void setSatellitePlayBonusCooldownEnd(net.minecraft.world.entity.player.Player player, long value) {
-        SATELLITE_PLAY_BONUS_COOLDOWN_END.set(player, Math.max(0, value));
+        setSatellitePlayBonusCooldownEnd((net.minecraft.world.entity.LivingEntity) player, value);
+    }
+
+    public static void setSatellitePlayBonusCooldownEnd(net.minecraft.world.entity.LivingEntity entity, long value) {
+        SATELLITE_PLAY_BONUS_COOLDOWN_END.set(entity, Math.max(0, value));
     }
 
     public static int getNancyLuPassiveType(net.minecraft.world.entity.player.Player player) {

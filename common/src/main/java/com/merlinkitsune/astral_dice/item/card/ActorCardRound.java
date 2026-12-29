@@ -9,6 +9,7 @@ import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.chip.BattleChipItem;
 import com.merlinkitsune.astral_dice.item.chip.InfiniteGridChipItem;
+import com.merlinkitsune.astral_dice.item.chip.SatelliteChipItem;
 import com.merlinkitsune.astral_dice.item.sign.BaseSignItem;
 import com.merlinkitsune.astral_dice.item.sign.SignSkillUpgrade;
 import com.merlinkitsune.starengine.api.astral.EntityActions.CardCycle;
@@ -64,6 +65,7 @@ public final class ActorCardRound {
                 if (BattleChipItem.equipped(actor, ModItems.NINJA_STAR_CHIP)) fixed++;
                 if (InfiniteGridChipItem.isEquipped(actor)) fixed++;
                 if (BattleChipItem.equipped(actor, ModItems.ANCIENT_STAFF_CHIP)) fixed += BattleChipItem.STAFF_PLAYS;
+                if (ModAttachments.isSatellitePlayBonusActive(actor)) bonus++;
             }
         }
         return view(ModAttachments.getEffectCardPlayCount(actor), deadline, now, fixed, bonus);
@@ -78,6 +80,7 @@ public final class ActorCardRound {
         ModAttachments.setRepulsionCycleBonus(actor, 0);
         ModAttachments.setEffectCardBonusPlays(actor, 0);
         ModAttachments.setEmaCycleBonus(actor, 0);
+        ModAttachments.setSatellitePlayBonusActive(actor, false);
     }
 
     public static boolean grantCycleBonus(LivingEntity actor, int plays) {
@@ -128,13 +131,16 @@ public final class ActorCardRound {
         com.merlinkitsune.astral_dice.item.sign.KomachiSignItem.onActorCardCommitted(actor);
         // The dessert flag grants the same round bonus as EffectCardPeriod.grantCycleBonusPlays.
         // This earned bonus survives gear changes. EffectCardBonusPlays is a different effect.
-        CardSettlement.after("effect card chips", () -> BattleChipItem.onCommittedPlay(actor,
-                card instanceof ChocolateCakeCardItem, () -> {
-                    int value = ModAttachments.getFuCardCycleBonus(actor);
-                    if (value >= CAP) return false;
-                    ModAttachments.setFuCardCycleBonus(actor, Math.min(CAP, value + BattleChipItem.FLAG_PLAYS));
-                    return true;
-                }));
+        CardSettlement.after("effect card chips", () -> {
+            if (card instanceof OrbitalStrikeCardItem) SatelliteChipItem.onOrbitalStrikeUsed(actor);
+            BattleChipItem.onCommittedPlay(actor,
+                    card instanceof ChocolateCakeCardItem, () -> {
+                        int value = ModAttachments.getFuCardCycleBonus(actor);
+                        if (value >= CAP) return false;
+                        ModAttachments.setFuCardCycleBonus(actor, Math.min(CAP, value + BattleChipItem.FLAG_PLAYS));
+                        return true;
+                    });
+        });
         CardSettlement.after("effect card signs", () -> {
             if (card.isHealingEffectCard()) {
                 com.merlinkitsune.astral_dice.item.sign.FenSignItem.onHealingCardUsed(actor);

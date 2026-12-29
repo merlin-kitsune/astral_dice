@@ -1,9 +1,10 @@
 package com.merlinkitsune.astral_dice.item.chip;
 
-import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.item.ModItems;
 import com.merlinkitsune.astral_dice.item.card.RandomCardHandler;
+import com.merlinkitsune.astral_dice.target.PlayerLikeTargets;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import top.theillusivec4.curios.api.SlotContext;
@@ -42,33 +43,41 @@ public class SatelliteChipItem extends BaseChipItem {
 
     @Override
     public void curioTick(SlotContext slotContext, ItemStack stack) {
-        if (!(slotContext.entity() instanceof Player player)) return;
-        if (player.level().isClientSide()) return;
-        // 总闸门:未佩戴骰子 ⇒ 本筹码的持续效果不生效(数值保留)
-        if (slotContext.entity() instanceof net.minecraft.world.entity.player.Player gatePlayer
-                && !CurioSlotUtil.hasDiceEquipped(gatePlayer)) {
-            return;
-        }
+        LivingEntity holder = slotContext.entity();
+        if (holder == null || holder.level().isClientSide() || slotContext.cosmetic()) return;
+        // 总闸门:未佩戴骰子或同伴筹码停用 ⇒ 本筹码的持续效果不生效(数值保留)
+        if (!isEquipped(holder)) return;
+        PlayerLikeTargets.Handler handler = holder instanceof Player ? null : PlayerLikeTargets.find(holder);
+        if (!(holder instanceof Player) && handler == null) return;
         // 每 1:00 尝试补充轨道炮
-        long now = player.level().getGameTime();
-        long cdEnd = ModAttachments.getSatelliteGiveCooldownEnd(player);
+        long now = holder.level().getGameTime();
+        long cdEnd = ModAttachments.getSatelliteGiveCooldownEnd(holder);
         if (now < cdEnd) return;
-        if (countOrbitalStrike(player) < TARGET_ORBITAL_STRIKE_COUNT) {
-            // 固定公共牌统一经公共发牌类(不走私有发牌)
-            RandomCardHandler.giveFixedCardTo(player, ModItems.ORBITAL_STRIKE_CARD.get());
+        if (countOrbitalStrike(holder, handler) < TARGET_ORBITAL_STRIKE_COUNT) {
+            if (holder instanceof Player player) {
+                // 固定公共牌统一经公共发牌类(不走私有发牌)
+                RandomCardHandler.giveFixedCardTo(player, ModItems.ORBITAL_STRIKE_CARD.get());
+            } else {
+                // 非玩家同伴满包时跳过不掉地，仍按周期推进冷却
+                PlayerLikeTargets.giveCardFrom(null, holder, new ItemStack(ModItems.ORBITAL_STRIKE_CARD.get()));
+            }
         }
-        ModAttachments.setSatelliteGiveCooldownEnd(player, now + GIVE_INTERVAL_TICKS);
+        ModAttachments.setSatelliteGiveCooldownEnd(holder, now + GIVE_INTERVAL_TICKS);
     }
 
     // 使用一张"轨道炮"后调用:本轮出牌数 +1(每 1:00 至多触发一次;标记随效果牌周期归零清除)
     public static void onOrbitalStrikeUsed(Player player) {
-        if (player == null || player.level().isClientSide()) return;
-        if (!isEquipped(player)) return;
-        long now = player.level().getGameTime();
-        if (now < ModAttachments.getSatellitePlayBonusCooldownEnd(player)) return;
-        if (ModAttachments.isSatellitePlayBonusActive(player)) return;
-        ModAttachments.setSatellitePlayBonusActive(player, true);
-        ModAttachments.setSatellitePlayBonusCooldownEnd(player, now + PLAY_BONUS_COOLDOWN_TICKS);
+        onOrbitalStrikeUsed((LivingEntity) player);
+    }
+
+    public static void onOrbitalStrikeUsed(LivingEntity actor) {
+        if (actor == null || actor.level().isClientSide()) return;
+        if (!isEquipped(actor)) return;
+        long now = actor.level().getGameTime();
+        if (now < ModAttachments.getSatellitePlayBonusCooldownEnd(actor)) return;
+        if (ModAttachments.isSatellitePlayBonusActive(actor)) return;
+        ModAttachments.setSatellitePlayBonusActive(actor, true);
+        ModAttachments.setSatellitePlayBonusCooldownEnd(actor, now + PLAY_BONUS_COOLDOWN_TICKS);
     }
 
     @Override
@@ -77,10 +86,19 @@ public class SatelliteChipItem extends BaseChipItem {
         ModAttachments.setSatellitePlayBonusActive(player, false);
     }
 
+    @Override
+    protected void onActorUnequip(LivingEntity actor, ItemStack stack) {
+        // 卸下筹码:清除"本轮出牌数+1"标记(每 1:00 触发冷却保留,防装卸刷新)
+        ModAttachments.setSatellitePlayBonusActive(actor, false);
+    }
+
     // 统计物品栏中轨道炮总数
-    private static int countOrbitalStrike(Player player) {
+    private static int countOrbitalStrike(LivingEntity holder, PlayerLikeTargets.Handler handler) {
         int count = 0;
-        for (ItemStack stack : player.getInventory().items) {
+        Iterable<ItemStack> stacks = holder instanceof Player player
+                ? player.getInventory().items
+                : handler == null ? java.util.List.of() : handler.inventory(holder);
+        for (ItemStack stack : stacks) {
             if (!stack.isEmpty() && stack.is(ModItems.ORBITAL_STRIKE_CARD.get())) {
                 count += stack.getCount();
             }

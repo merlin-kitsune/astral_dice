@@ -1,13 +1,10 @@
 package com.merlinkitsune.astral_dice.item.dice;
 
-import com.merlinkitsune.astral_dice.AstralDiceMod;
+import com.merlinkitsune.astral_dice.combat.DiceCombatModifiers;
 import com.merlinkitsune.astral_dice.component.ModDataComponents;
 import com.merlinkitsune.astral_dice.component.WeaponEnhancement;
-import net.minecraft.resources.Identifier;
-import net.minecraft.world.entity.ai.attributes.AttributeInstance;
-import net.minecraft.world.entity.ai.attributes.AttributeModifier;
-import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.player.Player;
+import com.merlinkitsune.astral_dice.item.CompanionEquipment;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import top.theillusivec4.curios.api.SlotContext;
 
@@ -51,46 +48,57 @@ public class NetherStarDiceItem extends DiceCurioItem {
     }
 
     @Override
+    public void onEquip(SlotContext slotContext, ItemStack prevStack, ItemStack stack) {
+        super.onEquip(slotContext, prevStack, stack);
+        LivingEntity holder = slotContext.entity();
+        if (holder == null || holder.level().isClientSide() || slotContext.cosmetic()) return;
+        if (isActiveDice(holder, stack)) applyStarAttributes(holder, stack);
+    }
+
+    @Override
     public void curioTick(SlotContext slotContext, ItemStack stack) {
         super.curioTick(slotContext, stack);
-        if (slotContext.entity().level().isClientSide()) return;
-        if (!(slotContext.entity() instanceof Player player)) return;
-        if (player.tickCount % 20 != 0) return;
-        applyStarAttributes(player, stack);
+        LivingEntity holder = slotContext.entity();
+        if (holder == null || holder.level().isClientSide() || slotContext.cosmetic()) return;
+        if (!isActiveDice(holder, stack)) {
+            if (!hasActiveNetherStarDice(holder)) clearStarAttributes(holder);
+            return;
+        }
+        if (holder.tickCount % 20 != 0) return;
+        applyStarAttributes(holder, stack);
     }
 
     @Override
     public void onUnequip(SlotContext slotContext, ItemStack newStack, ItemStack stack) {
         // Curios 官方签名:第 2 参 newStack = 将要占用槽位的栈,第 3 参 stack = 被卸下的那件骰子(按真实语义命名)
         super.onUnequip(slotContext, newStack, stack);
-        if (slotContext.entity().level().isClientSide()) return;
-        if (!(slotContext.entity() instanceof Player player)) return;
-        // 清除瞬态星级属性,防止卸下后残留
-        com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.setDefenseArmorBonus(player, ARMOR_MODIFIER_KEY, 0);
-        setAttackBonus(player, 0);
-    }
-
-    private static void applyStarAttributes(Player player, ItemStack stack) {
-        int star = actualStar(stack);
-        // 防御力:每星 +DEFENSE_PER_STAR(1 防御 = 1÷护甲系数 护甲),内部按防御点传入自动折算
-        com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.setDefenseArmorBonus(
-                player, ARMOR_MODIFIER_KEY, star * DEFENSE_PER_STAR);
-        // 攻击力:每星 +ATTACK_PER_STAR
-        setAttackBonus(player, star * ATTACK_PER_STAR);
-    }
-
-    private static void setAttackBonus(Player player, double amount) {
-        AttributeInstance attr = player.getAttribute(Attributes.ATTACK_DAMAGE);
-        if (attr == null) return;
-        Identifier id = Identifier.fromNamespaceAndPath(AstralDiceMod.MODID, ATTACK_MODIFIER_KEY);
-        var existing = attr.getModifier(id);
-        if (amount <= 0) {
-            if (existing != null) attr.removeModifier(id);
+        LivingEntity holder = slotContext.entity();
+        if (holder == null || holder.level().isClientSide() || slotContext.cosmetic()) return;
+        if (newStack != null && newStack.is(this)) {
+            if (isActiveDice(holder, newStack)) applyStarAttributes(holder, newStack);
             return;
         }
-        if (existing == null || existing.amount() != amount) {
-            attr.removeModifier(id);
-            attr.addTransientModifier(new AttributeModifier(id, amount, AttributeModifier.Operation.ADD_VALUE));
-        }
+        if (!hasActiveNetherStarDice(holder)) clearStarAttributes(holder);
+    }
+
+    private boolean isActiveDice(LivingEntity holder, ItemStack stack) {
+        return !CompanionEquipment.merged(holder) || CompanionEquipment.INSTANCE.loadout(holder).active(stack);
+    }
+
+    private boolean hasActiveNetherStarDice(LivingEntity holder) {
+        return CompanionEquipment.merged(holder) && CompanionEquipment.INSTANCE.loadout(holder).dice().is(this);
+    }
+
+    private static void applyStarAttributes(LivingEntity holder, ItemStack stack) {
+        int star = actualStar(stack);
+        // 防御力:每星 +DEFENSE_PER_STAR(1 防御 = 1÷护甲系数 护甲),内部按防御点传入自动折算
+        DiceCombatModifiers.setDefenseArmorBonus(holder, ARMOR_MODIFIER_KEY, star * DEFENSE_PER_STAR);
+        // 攻击力:每星 +ATTACK_PER_STAR
+        DiceCombatModifiers.setAttackPowerBonus(holder, ATTACK_MODIFIER_KEY, star * ATTACK_PER_STAR);
+    }
+
+    private static void clearStarAttributes(LivingEntity holder) {
+        DiceCombatModifiers.setDefenseArmorBonus(holder, ARMOR_MODIFIER_KEY, 0);
+        DiceCombatModifiers.setAttackPowerBonus(holder, ATTACK_MODIFIER_KEY, 0);
     }
 }
