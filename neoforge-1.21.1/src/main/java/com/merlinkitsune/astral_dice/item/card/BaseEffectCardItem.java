@@ -385,6 +385,9 @@ public abstract class BaseEffectCardItem extends Item {
                 return;
             }
             if (!card.playFromSelector(player, target, live)) return;
+            if (target != null && target != player && com.merlinkitsune.astral_dice.combat.TeamTargets.isFriendly(player, target)) {
+                com.merlinkitsune.astral_dice.item.sign.AllyActionBus.fire(player, target);
+            }
             live.consume(1, player);
         }
     }

@@ -87,22 +87,19 @@ public class DiceCurioItem extends Item implements AstralCurioItem {
 
     @Override
     public void onEquip(SlotContext slotContext, ItemStack prevStack, ItemStack stack) {
-        // Curios 官方签名:第 2 参 prevStack = **槽位原内容**(普通装备时是空栈),第 3 参 stack = 刚装上的骰子。
-        // 旧实现把第 2 参当骰子用 ⇒ targetChipSlots(EMPTY) 恒为 0、「装备即加筹码栏」整条路径是空操作,
-        // 只能等 curioTick 每 20 tick(≈1 秒)补上 —— 玩家反馈的「装备骰子时偶发不增加筹码栏位」即此。
+        handleAddonEquip(slotContext.entity(), prevStack, stack);
+    }
+
+    /** Handles equip lifecycle for both built-in {@link DiceCurioItem} and addon dice items. */
+    public static void handleAddonEquip(LivingEntity holder, ItemStack prevStack, ItemStack stack) {
         if (!stack.isEmpty() && !stack.has(ModDataComponents.WEAPON_ENHANCEMENT.get())) {
             stack.set(ModDataComponents.WEAPON_ENHANCEMENT.get(), WeaponEnhancement.EMPTY);
         }
-        LivingEntity holder = slotContext.entity();
-        if (holder.level().isClientSide()) return;
+        if (holder == null || holder.level().isClientSide()) return;
         if (holder instanceof Player player) {
-            // 装备/换装骰子：此刻 dice 槽里就是**刚装上的**那件（第 3 参 stack），目标尺寸可确定，
-            // 故走**强制收缩**（forceRemove=true）—— 佩戴可用筹码栏更少的骰子时，超出新上限的筹码
-            // 会被取出并退回物品栏（需求）。注意与登录/数据包同步/tick 那条 forceRemove=false 的
-            // 防御式路径区分开：那条路径下 dice 槽可能瞬时为空、目标被算成 0，强制收缩会误伤在用槽位。
             refreshChipSlotCount(player, chipSlotsFor(player, stack), true, false);
         } else {
-            reconcileEquippedDice(slotContext, stack);
+            reconcileEquippedDice(new SlotContext("dice", holder, 0, false, true), stack);
             com.merlinkitsune.astral_dice.item.card.TemporaryCardUtil.onEntityDiceEquipped(holder);
         }
         if (!isDiceItem(prevStack)) setRetainedChipAttributes(holder, true);
@@ -111,48 +108,51 @@ public class DiceCurioItem extends Item implements AstralCurioItem {
 
     @Override
     public void onUnequip(SlotContext slotContext, ItemStack newStack, ItemStack stack) {
-        if (!slotContext.entity().level().isClientSide()) {
-            // Curios 官方签名:第 2 参 newStack = 将要占用槽位的栈,第 3 参 stack = **被卸下的那件骰子**。
-            // 旧实现误把第 2 参(newStack)传给了 tryRemoveChipBonus——那不是被卸下的骰子。
-            tryRemoveChipBonus(slotContext, stack);
-            if (!isDiceItem(newStack) && !CurioSlotUtil.hasDiceEquipped(slotContext.entity())) {
-                setRetainedChipAttributes(slotContext.entity(), false);
-                if (slotContext.entity() instanceof Player player) {
-                    SignDiceState.reconcile(player, false);
-                } else {
-                    SignDiceState.suspendEntitySkills(slotContext.entity());
-                }
+        handleAddonUnequip(slotContext.entity(), newStack, stack);
+    }
+
+    /** Handles unequip lifecycle for both built-in {@link DiceCurioItem} and addon dice items. */
+    public static void handleAddonUnequip(LivingEntity holder, ItemStack newStack, ItemStack stack) {
+        if (holder == null || holder.level().isClientSide()) return;
+        tryRemoveChipBonus(holder);
+        if (!isDiceItem(newStack) && !CurioSlotUtil.hasDiceEquipped(holder)) {
+            setRetainedChipAttributes(holder, false);
+            if (holder instanceof Player player) {
+                SignDiceState.reconcile(player, false);
+            } else {
+                SignDiceState.suspendEntitySkills(holder);
             }
         }
     }
 
     @Override
     public void curioTick(SlotContext slotContext, ItemStack stack) {
-        if (slotContext.entity().level().isClientSide()) return;
-        // 每 20 tick 对账一次(兜底:/curios reset、同步包丢失、旧存档漂移);
-        // 正常路径(装备/卸下/登录/数据包同步)已即时生效,不再依赖这条 20 tick 轮询。
-        var actor = slotContext.entity();
+        handleAddonTick(slotContext.entity(), stack);
+    }
+
+    /** Handles periodic dice reconciliation for both built-in and addon dice items. */
+    public static void handleAddonTick(LivingEntity actor, ItemStack stack) {
+        if (actor == null || actor.level().isClientSide()) return;
         if (CompanionChips.changed(actor)) setRetainedChipAttributes(actor, true);
         if (actor.tickCount % 20 != 0) return;
-        if (slotContext.entity() instanceof Player player) {
+        if (actor instanceof Player player) {
             refreshChipSlotCount(player, null, false, true);
-        } else if (com.merlinkitsune.astral_dice.target.PlayerLikeTargets
-                .isPlayerLike(slotContext.entity())
-                || com.merlinkitsune.astral_dice.combat.DiceCombatParticipants
-                .isParticipant(slotContext.entity())) {
-            // G6:注册的类玩家生物与玩家同口径 —— 佩戴骰子即获得筹码栏。
-            // 玩家侧的「装备即生效」走 onEquip/登录/同步包三条路径;生物的 Curios 装备不触发那些钩子,
-            // 故统一由这条 20 tick 对账兜底(尺寸按骰子档位,不叠加 Mimi 立牌的 +1 —— 那是玩家装备检查)。
-            refreshChipSlotCountForEntity(slotContext.entity());
+        } else if (com.merlinkitsune.astral_dice.target.PlayerLikeTargets.isPlayerLike(actor)
+                || com.merlinkitsune.astral_dice.combat.DiceCombatParticipants.isParticipant(actor)) {
+            refreshChipSlotCountForEntity(actor);
             com.merlinkitsune.astral_dice.item.card.TemporaryCardUtil.tickEntity(actor);
-            // 2026-11-09（D）：类玩家首次拿到商店状态时幂等播种一次候选，下游不必自己 prepareOffers。
-            if (com.merlinkitsune.astral_dice.shop.ChipShopState.get(slotContext.entity()).offers().isEmpty()) {
-                com.merlinkitsune.astral_dice.shop.ChipShopService.prepareOffers(slotContext.entity());
+            if (com.merlinkitsune.astral_dice.shop.ChipShopState.get(actor).offers().isEmpty()) {
+                com.merlinkitsune.astral_dice.shop.ChipShopService.prepareOffers(actor);
                 LOGGER.info("AP_CHIP_SHOP_AUTOSEED: holder={}:offers={}",
-                        slotContext.entity().getName().getString(),
-                        com.merlinkitsune.astral_dice.shop.ChipShopState.get(slotContext.entity()).offers().size());
+                        actor.getName().getString(),
+                        com.merlinkitsune.astral_dice.shop.ChipShopState.get(actor).offers().size());
             }
         }
+    }
+
+    public static boolean tryAutoEquipDice(Player player, ItemStack stack) {
+        if (player == null || stack == null || stack.isEmpty()) return false;
+        return CurioSlotUtil.tryAutoEquip(player, stack, "dice").getResult().consumesAction();
     }
 
     private static void reconcileEquippedDice(SlotContext context, ItemStack stack) {
@@ -360,8 +360,11 @@ public class DiceCurioItem extends Item implements AstralCurioItem {
     }
 
     private void tryRemoveChipBonus(SlotContext slotContext, ItemStack stack) {
-        if (CompanionEquipment.merged(slotContext.entity())) { refreshChipSlotCountForEntity(slotContext.entity()); return; }
-        net.minecraft.world.entity.LivingEntity holder = slotContext.entity();
+        tryRemoveChipBonus(slotContext.entity());
+    }
+
+    private static void tryRemoveChipBonus(LivingEntity holder) {
+        if (CompanionEquipment.merged(holder)) { refreshChipSlotCountForEntity(holder); return; }
         if (holder instanceof Player player) {
             // 骰子已卸下(或即将离开槽位):目标 0。仍走防御式收缩 —— 栏内还有筹码时保持占用它的那些槽位,
             // 不会像强制收缩那样把合法筹码交给背包。

@@ -387,6 +387,9 @@ public abstract class BaseEffectCardItem extends Item {
                 return;
             }
             if (!card.playFromSelector(player, target, live)) return;
+            if (target != null && target != player && com.merlinkitsune.astral_dice.combat.TeamTargets.isFriendly(player, target)) {
+                com.merlinkitsune.astral_dice.item.sign.AllyActionBus.fire(player, target);
+            }
             // 创造模式不扣卡（对齐 1.21.1 的 consume(1, player)：instabuild ⇒ 不减少）；生存模式仍扣 1 张
             if (!player.isCreative()) live.shrink(1);
         }

@@ -1346,6 +1346,43 @@ public final class AstralDiceServiceImpl implements AstralDiceService {
         requirePlatform("setTransientDefenseBonus").setTransientDefenseBonus(entity, sanitizeModifierKey(key), points);
     }
 
+    @Override
+    public void onAddonDiceEquip(LivingEntity holder, ItemStack prevStack, ItemStack stack) {
+        if (holder == null) {
+            return;
+        }
+        requirePlatform("onAddonDiceEquip").onAddonDiceEquip(holder, prevStack, stack);
+    }
+
+    @Override
+    public void onAddonDiceUnequip(LivingEntity holder, ItemStack newStack, ItemStack stack) {
+        if (holder == null) {
+            return;
+        }
+        requirePlatform("onAddonDiceUnequip").onAddonDiceUnequip(holder, newStack, stack);
+    }
+
+    @Override
+    public void onAddonDiceTick(LivingEntity holder, ItemStack stack) {
+        if (holder == null) {
+            return;
+        }
+        requirePlatform("onAddonDiceTick").onAddonDiceTick(holder, stack);
+    }
+
+    @Override
+    public boolean tryAutoEquipDice(Player player, ItemStack stack) {
+        if (player == null || stack == null || stack.isEmpty()) {
+            return false;
+        }
+        return requirePlatform("tryAutoEquipDice").tryAutoEquipDice(player, stack);
+    }
+
+    @Override
+    public Runnable observeAllySkillOrCard(java.util.function.BiConsumer<LivingEntity, LivingEntity> listener) {
+        return com.merlinkitsune.astral_dice.item.sign.AllyActionBus.register(listener);
+    }
+
     private static String sanitizeModifierKey(String key) {
         String lower = key.trim().toLowerCase(java.util.Locale.ROOT);
         StringBuilder sb = new StringBuilder("addon_");

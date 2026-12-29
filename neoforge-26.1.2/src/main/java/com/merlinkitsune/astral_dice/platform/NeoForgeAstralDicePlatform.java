@@ -366,5 +366,25 @@ public final class NeoForgeAstralDicePlatform implements AstralDicePlatform {
     public void setTransientDefenseBonus(LivingEntity entity, String key, int points) {
         com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.setDefenseArmorBonus(entity, key, points);
     }
+
+    @Override
+    public void onAddonDiceEquip(LivingEntity holder, ItemStack prevStack, ItemStack stack) {
+        com.merlinkitsune.astral_dice.item.dice.DiceCurioItem.handleAddonEquip(holder, prevStack, stack);
+    }
+
+    @Override
+    public void onAddonDiceUnequip(LivingEntity holder, ItemStack newStack, ItemStack stack) {
+        com.merlinkitsune.astral_dice.item.dice.DiceCurioItem.handleAddonUnequip(holder, newStack, stack);
+    }
+
+    @Override
+    public void onAddonDiceTick(LivingEntity holder, ItemStack stack) {
+        com.merlinkitsune.astral_dice.item.dice.DiceCurioItem.handleAddonTick(holder, stack);
+    }
+
+    @Override
+    public boolean tryAutoEquipDice(Player player, ItemStack stack) {
+        return com.merlinkitsune.astral_dice.item.dice.DiceCurioItem.tryAutoEquipDice(player, stack);
+    }
 }
 
