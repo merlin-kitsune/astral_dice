@@ -122,6 +122,8 @@
   "effect.astral_dice.empower": "賦能",
   "effect.astral_dice.empower.description": "每層：攻擊力 §a+1§7、防禦力 §a+1§7；每 §90:30§7 減少 §e1§7 層（上限 §e10§7 層）",
   "effect.astral_dice.ender_dice_guard_cd": "末影骰子",
+  "effect.astral_dice.sign_cooldown": "立牌冷卻",
+  "effect.astral_dice.sign_cooldown.description": "目前佩戴的立牌主動技能處於冷卻中",
   "effect.astral_dice.fate_guidance": "命運的指引",
   "effect.astral_dice.fen_frenzy": "戰鬥爽",
   "effect.astral_dice.fight_poison_with_poison": "以毒攻毒",

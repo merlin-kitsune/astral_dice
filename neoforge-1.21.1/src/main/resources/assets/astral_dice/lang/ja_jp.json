@@ -132,6 +132,8 @@
   "effect.astral_dice.empower": "エンパワー",
   "effect.astral_dice.empower.description": "スタック毎に：攻撃力 §a+1§7、防御力 §a+1§7；§90:30§7 毎に §e1§7 スタック減少（上限 §e10§7 スタック）",
   "effect.astral_dice.ender_dice_guard_cd": "エンダーのダイス",
+  "effect.astral_dice.sign_cooldown": "スタンドクールダウン",
+  "effect.astral_dice.sign_cooldown.description": "装備中のスタンドのアクティブスキルはクールダウン中です",
   "effect.astral_dice.fate_guidance": "運命の導き",
   "effect.astral_dice.fen_frenzy": "バトルフィーバー",
   "effect.astral_dice.fight_poison_with_poison": "毒をもって毒を制す",

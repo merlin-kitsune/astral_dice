@@ -132,6 +132,8 @@
   "effect.astral_dice.empower": "Empower",
   "effect.astral_dice.empower.description": "Per stack: Attack Power §a+1§7, Defense §a+1§7; lose §e1§7 stack every §90:30§7 (max §e10§7 stacks)",
   "effect.astral_dice.ender_dice_guard_cd": "Ender Dice",
+  "effect.astral_dice.sign_cooldown": "Sign Cooldown",
+  "effect.astral_dice.sign_cooldown.description": "The equipped stand's active skill is currently on cooldown",
   "effect.astral_dice.fate_guidance": "Guidance of Fate",
   "effect.astral_dice.fen_frenzy": "Battle Frenzy",
   "effect.astral_dice.fight_poison_with_poison": "Fight Fire with Fire",

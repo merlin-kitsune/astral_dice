@@ -198,6 +198,10 @@ public class ModEffects {
     public static final RegistryObject<MobEffect> ENDER_DICE_GUARD_CD =
             EFFECTS.register("ender_dice_guard_cd", () -> new ChipReadyEffect(0x80559D));
 
+    // 立牌冷却：仅在佩戴立牌且处于主动技能冷却时显示，时长跟随当前立牌剩余冷却，摘牌即消失
+    public static final RegistryObject<MobEffect> SIGN_COOLDOWN =
+            EFFECTS.register("sign_cooldown", () -> new MobEffect(MobEffectCategory.NEUTRAL, 0x8EA3B0) {});
+
     // 对怪激光的旧状态注册
     public static final RegistryObject<MobEffect> MONSTER_LASER =
             EFFECTS.register("monster_laser", () -> new RangedBoostEffect(0xFF3D3D));

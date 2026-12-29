@@ -94,6 +94,7 @@ public class PlayerLifecycleHandler {
         // 层数留在立牌物品的数据组件上,卸下立牌时 {@code MisakiSignItem#clearSignData} 的清零语义保留。
         // 扫地机立牌(jasmine)攻/防加成死亡保留(2026-09-30 裁决);上班族立牌(padman)已于上方对所有死亡实体清零。
         player.removeEffect(ModEffects.DICE_BLESSING.get());
+        player.removeEffect(ModEffects.SIGN_COOLDOWN.get());
         // 风水师立牌「白泽赐福」(规格 §4.6②):与 DICE_BLESSING **同段**清理 —— 这里保住的是
         // 「移除 MobEffect」+「清零有真实读取方的附件」两类真实副作用:
         //   ① 效果实例本身(可见载体,死亡后不该留在尸体上);

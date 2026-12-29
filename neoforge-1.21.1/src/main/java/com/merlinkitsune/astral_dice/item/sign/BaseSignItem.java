@@ -583,6 +583,10 @@ public abstract class BaseSignItem extends Item implements AstralCurioItem {
         }
         SignCounterTransfer.untrack(stack);
         SignReequipCooldown.removed(player, this);
+        if (!(newStack.getItem() instanceof BaseSignItem)) {
+            com.merlinkitsune.astral_dice.event.PlayerEffectProtection.removeNow(player,
+                    com.merlinkitsune.astral_dice.effect.ModEffects.SIGN_COOLDOWN);
+        }
         clearSignData(player, stack);
     }
 
