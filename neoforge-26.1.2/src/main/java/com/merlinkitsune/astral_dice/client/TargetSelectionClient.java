@@ -27,6 +27,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.InputEvent;
@@ -40,8 +41,10 @@ import org.slf4j.LoggerFactory;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import com.merlinkitsune.starengine.combat.PartyRelations;
 
 /**
@@ -821,6 +824,8 @@ public final class TargetSelectionClient {
      * <p>用 `InputEvent.MouseButton.Pre` 而非 KeyMapping：选择期间必须**先于原版**截住左键攻击
      * 与右键使用，原版逻辑与其它模组的鼠标绑定都不应生效（事件一律取消）。
      */
+    private static final Set<Integer> SWALLOWED_MOUSE_BUTTONS = new HashSet<>();
+
     private enum SelectorAction {
         NONE, CONFIRM, SELF, CANCEL
     }
@@ -836,8 +841,19 @@ public final class TargetSelectionClient {
                 && mapping.getKeyModifier() == KeyModifier.NONE;
     }
 
-    private static boolean matchesKeyCode(KeyMapping mapping, InputConstants.Key input) {
-        return !mapping.isUnbound() && mapping.getKey().equals(input);
+    private static boolean matchesBinding(KeyMapping mapping, InputConstants.Key input) {
+        return matchesModifier(mapping, input) || matchesPlain(mapping, input);
+    }
+
+    private static void suppressCompetingKeyMappings(InputConstants.Key input) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.options == null) return;
+        for (KeyMapping mapping : mc.options.keyMappings) {
+            if (mapping == null || mapping.isUnbound()) continue;
+            if (!mapping.getKey().equals(input)) continue;
+            mapping.setDown(false);
+            while (mapping.consumeClick()) {}
+        }
     }
 
     private static SelectorAction resolveAction(InputConstants.Key input) {
@@ -849,12 +865,6 @@ public final class TargetSelectionClient {
         if (!holdToSelect && matchesPlain(KeyBindingSetup.TARGET_SELECT_CANCEL_KEY, input)) return SelectorAction.CANCEL;
         if (matchesPlain(KeyBindingSetup.TARGET_SELECT_CONFIRM_KEY, input)) return SelectorAction.CONFIRM;
         return SelectorAction.NONE;
-    }
-
-    private static boolean shouldSwallowMouse(InputConstants.Key input) {
-        if (matchesKeyCode(KeyBindingSetup.TARGET_SELECT_CONFIRM_KEY, input)) return true;
-        if (allowSelf() && matchesKeyCode(KeyBindingSetup.TARGET_SELECT_SELF_KEY, input)) return true;
-        return !holdToSelect && matchesKeyCode(KeyBindingSetup.TARGET_SELECT_CANCEL_KEY, input);
     }
 
     private static void confirmSelf() {
@@ -880,33 +890,56 @@ public final class TargetSelectionClient {
         }
     }
 
-    @SubscribeEvent
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onMouseButton(InputEvent.MouseButton.Pre event) {
         // Handheld selection can stay active while a menu handles the mouse.
-        if (Minecraft.getInstance().screen != null) return;
-        InputConstants.Key input = InputConstants.Type.MOUSE.getOrCreate(event.getButton());
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.level == null) {
+            SWALLOWED_MOUSE_BUTTONS.clear();
+            return;
+        }
+        int button = event.getButton();
+        if (mc.screen != null) {
+            if (event.getAction() == GLFW.GLFW_RELEASE) {
+                SWALLOWED_MOUSE_BUTTONS.remove(button);
+            }
+            return;
+        }
+        if (event.getAction() == GLFW.GLFW_RELEASE) {
+            if (SWALLOWED_MOUSE_BUTTONS.remove(button)) {
+                event.setCanceled(true);
+            }
+            return;
+        }
+        InputConstants.Key input = InputConstants.Type.MOUSE.getOrCreate(button);
         if (!isActive()) {
             if (event.getAction() == GLFW.GLFW_PRESS
-                    && (matchesKeyCode(KeyBindingSetup.TARGET_SELECT_CONFIRM_KEY, input)
-                    || matchesKeyCode(KeyBindingSetup.TARGET_SELECT_SELF_KEY, input))) {
+                    && (matchesBinding(KeyBindingSetup.TARGET_SELECT_CONFIRM_KEY, input)
+                    || matchesBinding(KeyBindingSetup.TARGET_SELECT_SELF_KEY, input))) {
                 notifyHeldSelectorBlocked();
             }
             return;
         }
-        boolean swallow = shouldSwallowMouse(input);
         if (event.getAction() == GLFW.GLFW_PRESS) {
-            dispatchAction(resolveAction(input));
-        }
-        if (swallow) {
+            SelectorAction action = resolveAction(input);
+            if (action != SelectorAction.NONE) {
+                SWALLOWED_MOUSE_BUTTONS.add(button);
+                dispatchAction(action);
+                event.setCanceled(true);
+            }
+        } else if (SWALLOWED_MOUSE_BUTTONS.contains(button)) {
             event.setCanceled(true);
         }
     }
 
-    @SubscribeEvent
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onKeyInput(InputEvent.Key event) {
         if (Minecraft.getInstance().screen != null || !isActive() || event.getAction() != GLFW.GLFW_PRESS) return;
         InputConstants.Key input = InputConstants.getKey(event.getKeyEvent());
-        dispatchAction(resolveAction(input));
+        SelectorAction action = resolveAction(input);
+        if (action == SelectorAction.NONE) return;
+        suppressCompetingKeyMappings(input);
+        dispatchAction(action);
     }
 
     /**
@@ -938,7 +971,7 @@ public final class TargetSelectionClient {
      * 玩家正是靠滚轮换到别的槽位把牌换下主手来收官(见 {@code target/HoldToSelect#stillHeld}),
      * 拦滚轮等于把牌焊在手上(用户报告:可释放时滚轮不可用)。
      */
-    @SubscribeEvent
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onMouseScroll(InputEvent.MouseScrollingEvent event) {
         if (!isActive()) return;
         if (holdToSelect) return;
@@ -959,6 +992,9 @@ public final class TargetSelectionClient {
      */
     @SubscribeEvent
     public static void onScreenOpening(ScreenEvent.Opening event) {
+        if (event.getScreen() != null) {
+            SWALLOWED_MOUSE_BUTTONS.clear();
+        }
         if (!isActive() || event.getScreen() == null) return;
         if (event.getScreen() instanceof ChatScreen) return;
         if (event.getScreen() instanceof PauseScreen) {

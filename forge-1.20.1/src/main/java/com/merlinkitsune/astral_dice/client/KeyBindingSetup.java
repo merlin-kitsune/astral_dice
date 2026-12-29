@@ -7,7 +7,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.settings.KeyConflictContext;
+import net.minecraftforge.client.settings.IKeyConflictContext;
 import net.minecraftforge.client.settings.KeyModifier;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -30,9 +30,40 @@ public class KeyBindingSetup {
             "key.categories.astral_dice"
     );
 
+    private static boolean isTargetSelectorInputActive() {
+        Minecraft mc = Minecraft.getInstance();
+        return mc != null && mc.screen == null && TargetSelectionClient.isActive();
+    }
+
+    private enum TargetSelectorConflictContext implements IKeyConflictContext {
+        CONFIRM {
+            @Override
+            public boolean isActive() {
+                return isTargetSelectorInputActive();
+            }
+        },
+        SELF {
+            @Override
+            public boolean isActive() {
+                return isTargetSelectorInputActive() && TargetSelectionClient.allowSelf();
+            }
+        },
+        CANCEL {
+            @Override
+            public boolean isActive() {
+                return isTargetSelectorInputActive() && !TargetSelectionClient.isHoldToSelect();
+            }
+        };
+
+        @Override
+        public boolean conflicts(IKeyConflictContext other) {
+            return other instanceof TargetSelectorConflictContext;
+        }
+    }
+
     public static final KeyMapping TARGET_SELECT_CONFIRM_KEY = new KeyMapping(
             "key.astral_dice.target_select_confirm",
-            KeyConflictContext.IN_GAME,
+            TargetSelectorConflictContext.CONFIRM,
             KeyModifier.NONE,
             InputConstants.Type.MOUSE,
             GLFW.GLFW_MOUSE_BUTTON_LEFT,
@@ -41,7 +72,7 @@ public class KeyBindingSetup {
 
     public static final KeyMapping TARGET_SELECT_SELF_KEY = new KeyMapping(
             "key.astral_dice.target_select_self",
-            KeyConflictContext.IN_GAME,
+            TargetSelectorConflictContext.SELF,
             KeyModifier.CONTROL,
             InputConstants.Type.MOUSE,
             GLFW.GLFW_MOUSE_BUTTON_LEFT,
@@ -50,7 +81,7 @@ public class KeyBindingSetup {
 
     public static final KeyMapping TARGET_SELECT_CANCEL_KEY = new KeyMapping(
             "key.astral_dice.target_select_cancel",
-            KeyConflictContext.IN_GAME,
+            TargetSelectorConflictContext.CANCEL,
             KeyModifier.NONE,
             InputConstants.Type.MOUSE,
             GLFW.GLFW_MOUSE_BUTTON_RIGHT,
