@@ -217,7 +217,7 @@ public final class MimiBookTest {
                 "write entry after freeze");
     }
 
-    private static void checkAddonExtensibility(MimiBook.Source baseFiles, MimiBook baseBook, MimiPages basePages) throws Exception {
+    private static void checkAddonExtensibility(MimiBook.Source baseFiles, MimiBook baseBook, MimiPages basePages, Font reader) throws Exception {
         checkRegistryValidation();
         BufferedImage frame = new BufferedImage(1600, 900, BufferedImage.TYPE_INT_ARGB);
 
@@ -504,6 +504,10 @@ public final class MimiBookTest {
             cnBook.set(Place.read(1));
             cnPages.paint(cnFrame, false);
             check(cnPages.narration.toString().contains("附属：车万女仆：星骰"), "TOC renders full Chinese addon label (" + dim + ")");
+            var cnTocMiss = new TreeSet<String>();
+            cnPages.narration.codePoints().filter(c -> !Character.isWhitespace(c) && !reader.canDisplay(c))
+                    .forEach(c -> cnTocMiss.add(Character.toString(c)));
+            check(cnTocMiss.isEmpty(), "cn TOC missing pixel font glyphs (" + dim + "): " + cnTocMiss);
             for (var hit : cnPages.hits) {
                 check(hit.x() >= 0 && hit.y() >= 0 && hit.x() + hit.w() <= MimiPages.WIDTH
                         && hit.y() + hit.h() <= MimiPages.HEIGHT, "cn TOC hit bounds (" + dim + ") " + hit);
@@ -511,6 +515,10 @@ public final class MimiBookTest {
             cnBook.set(Place.read(cnEntryIdx));
             cnPages.paint(cnFrame, false);
             check(cnPages.narration.toString().contains("附属：车万女仆：星骰"), "detail badge renders full Chinese addon label (" + dim + ")");
+            var cnDetailMiss = new TreeSet<String>();
+            cnPages.narration.codePoints().filter(c -> !Character.isWhitespace(c) && !reader.canDisplay(c))
+                    .forEach(c -> cnDetailMiss.add(Character.toString(c)));
+            check(cnDetailMiss.isEmpty(), "cn detail missing pixel font glyphs (" + dim + "): " + cnDetailMiss);
             for (var hit : cnPages.hits) {
                 check(hit.x() >= 0 && hit.y() >= 0 && hit.x() + hit.w() <= MimiPages.WIDTH
                         && hit.y() + hit.h() <= MimiPages.HEIGHT, "cn detail hit bounds (" + dim + ") " + hit);
@@ -593,6 +601,21 @@ public final class MimiBookTest {
             check(localized.results(search).isEmpty(), locale + " locked soup references");
             localized.updateLocks(Set.of());
             check(localized.results(search).stream().anyMatch(a -> a.index() == soup), locale + " unlocked soup");
+            var locFont = Font.createFont(Font.TRUETYPE_FONT, assets.resolve(MimiPages.fontFile(locale)).toFile());
+            var locPages = new MimiPages(localized, files);
+            var locFrame = new BufferedImage(1600, 900, BufferedImage.TYPE_INT_ARGB);
+            var locMissing = new TreeSet<String>();
+            for (int n = 0; n < localized.total() + localized.chapters.size(); n++) {
+                boolean group = n >= localized.total();
+                localized.set(group ? Place.group(n - localized.total()) : Place.read(n));
+                do {
+                    locPages.paint(locFrame, false);
+                    locPages.narration.codePoints()
+                            .filter(c -> !Character.isWhitespace(c) && !locFont.canDisplay(c))
+                            .forEach(c -> locMissing.add(Character.toString(c)));
+                } while (group && localized.turn(1));
+            }
+            check(locMissing.isEmpty(), locale + " font " + MimiPages.fontFile(locale) + " missing glyphs: " + locMissing);
         }
         MimiBook book = new MimiBook(files);
         MimiPages pages = new MimiPages(book, files);
@@ -680,7 +703,7 @@ public final class MimiBookTest {
         book.set(Place.read(book.titles.get("调查阶段与奖励")));
         partial.paint(frame, false);
         check(partial.hits.stream().anyMatch(h -> h.label().equals("真相揭露")), "missing art retains the stage");
-        checkAddonExtensibility(files, book, pages);
+        checkAddonExtensibility(files, book, pages, reader);
         System.out.println(rendered + " composited spreads including chapter lists, permissions, addons and navigation OK");
     }
 }
