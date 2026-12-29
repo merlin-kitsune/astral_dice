@@ -10,15 +10,41 @@ import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
 import com.merlinkitsune.astral_dice.item.chip.BattleChipItem;
 import com.merlinkitsune.astral_dice.item.sign.SouriSignItem;
 import com.merlinkitsune.astral_dice.item.sign.SouriSignManager;
+import java.util.Objects;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.ObjIntConsumer;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** 玩家共用一份待用层数。效果只保存正在生效的反击时间。 */
 public final class CounterStateManager {
+    private static final Logger LOGGER = LoggerFactory.getLogger(CounterStateManager.class);
     public static final int DURATION_TICKS = 10 * 20;
+    private static final CopyOnWriteArrayList<ObjIntConsumer<LivingEntity>> GRANTED_LISTENERS =
+            new CopyOnWriteArrayList<>();
+    private static final ThreadLocal<Boolean> SUPPRESS_OBSERVER = ThreadLocal.withInitial(() -> Boolean.FALSE);
 
     private CounterStateManager() {}
+
+    public static Runnable observeGranted(ObjIntConsumer<LivingEntity> listener) {
+        Objects.requireNonNull(listener, "listener");
+        ObjIntConsumer<LivingEntity> handle = listener::accept;
+        GRANTED_LISTENERS.add(handle);
+        return () -> GRANTED_LISTENERS.remove(handle);
+    }
+
+    public static boolean grantQuiet(LivingEntity actor, int amount) {
+        boolean prev = SUPPRESS_OBSERVER.get();
+        SUPPRESS_OBSERVER.set(Boolean.TRUE);
+        try {
+            return grantAndCheck(actor, amount);
+        } finally {
+            SUPPRESS_OBSERVER.set(prev);
+        }
+    }
 
     /** 旧护盾层是总数的子集，只有闪避牌的独立余额需要合并。 */
     static void migrate(Player player) {
@@ -50,7 +76,18 @@ public final class CounterStateManager {
 
     public static boolean grantAndCheck(LivingEntity player, int amount) {
         if (!canAct(player) || amount <= 0 || charges(player) == Integer.MAX_VALUE) return false;
+        int before = charges(player);
         add(player, amount);
+        int gained = charges(player) - before;
+        if (gained > 0 && !SUPPRESS_OBSERVER.get() && !GRANTED_LISTENERS.isEmpty()) {
+            for (ObjIntConsumer<LivingEntity> listener : GRANTED_LISTENERS) {
+                try {
+                    listener.accept(player, gained);
+                } catch (RuntimeException failure) {
+                    LOGGER.error("Counter grant listener failed for {}", player.getName().getString(), failure);
+                }
+            }
+        }
         return true;
     }
 

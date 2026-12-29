@@ -271,6 +271,7 @@ public abstract class BaseSignItem extends Item implements AstralCurioItem {
         if (!triggered.isHandled()) {
             notifyActionBar(player, "msg.astral_dice.sign_active_triggered", signName, ChatFormatting.YELLOW);
         }
+        SignActivationBus.fire(player, stack);
         // 6. 冷却:目标选择器类技能(已进入选择会话)待确认目标后在 apply 中开始冷却;其余立牌立即开始玩家级冷却。
         //    ⚠️ 判据用 isSelectingByKey:「手持即选择」会话不算「本次主动开了会话」,否则玩家握着效果牌
         //    放技能时会被误判 ⇒ 冷却/锁定与电流核心充能**全部不生效**。
@@ -328,6 +329,7 @@ public abstract class BaseSignItem extends Item implements AstralCurioItem {
         if (!triggered.isHandled()) {
             notifyActionBar(player, "msg.astral_dice.sign_active_triggered", signName, ChatFormatting.YELLOW);
         }
+        SignActivationBus.fire(player, stack);
         int cooldown = (int) ChargeManager.signCooldownTicks(player, addon.activeCooldownTicks());
         int cooldownBase = (int) ChargeManager.signCooldownTicksBase(player, addon.activeCooldownTicks());
         ModAttachments.setSignActiveCooldownEnd(player, now + cooldown);
@@ -463,6 +465,7 @@ public abstract class BaseSignItem extends Item implements AstralCurioItem {
         com.merlinkitsune.starengine.event.SignActiveTriggeredEvent triggered =
                 new com.merlinkitsune.starengine.event.SignActiveTriggeredEvent(player, stack);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(triggered);
+        SignActivationBus.fire(player, stack);
         // 诡异骰子:目标选择器类立牌的主动在 apply 执行完毕后即「结束」⇒ 结算 5 点治愈。
         // 若该次施放同时进入了锁定(生效中)态,则改由 SignActiveLockMachine 在锁定寿终时结算,此处跳过。
         if (stack.getItem() instanceof BaseSignItem sign && sign.endsAtTargetSelection()

@@ -1308,6 +1308,45 @@ public final class DiceCombatModifiers {
         return displayCardRange(base, enhancement, true);
     }
 
+    private static final ThreadLocal<Boolean> SNAPSHOT_ACTIVE = ThreadLocal.withInitial(() -> Boolean.FALSE);
+
+    public static boolean isSnapshotActive() {
+        return SNAPSHOT_ACTIVE.get();
+    }
+
+    public static com.merlinkitsune.starengine.api.astral.combat.OwnerCombatSnapshot combatBonusSnapshot(Player owner) {
+        if (owner == null || owner.level().isClientSide()) {
+            return com.merlinkitsune.starengine.api.astral.combat.OwnerCombatSnapshot.EMPTY;
+        }
+        boolean prev = SNAPSHOT_ACTIVE.get();
+        SNAPSHOT_ACTIVE.set(Boolean.TRUE);
+        try {
+            ItemStack diceStack = equippedPowerDice(owner);
+            WeaponEnhancement enhancement = powerEnhancement(diceStack);
+            double atkTotal = attackPowerBase(owner, diceStack, enhancement, attackDamageExcludingHeldWeapon(owner), true);
+            int atkBonus = (int) Math.max(0L, Math.floor(atkTotal - owner.getAttributeBaseValue(Attributes.ATTACK_DAMAGE)));
+            int defBonus = Math.max(0, defensePowerBeforeRolls(owner) - equipmentDefenseOf(owner));
+            ItemStack misaki = SignEquipCheck.findActiveSign(owner, ModItems.MISAKI_SIGN.get());
+            int misakiStacks = misaki.isEmpty() ? 0 : ModDataComponents.MISAKI_SIGN_STACKS.getOrDefault(misaki, 0);
+            boolean misakiBurst = !misaki.isEmpty() && owner.hasEffect(ModEffects.MISAKI_BURST.get());
+            DiceCombatContext ctx = new DiceCombatContext(
+                    owner, owner, null, 0, diceStack, enhancement, false,
+                    misakiBurst, enhancement.starLevel(), misakiStacks);
+            ctx.displaySnapshot = true;
+            int extraDamage = Math.max(0, extraDamageOf(ctx) + defendedChipDamage(ctx));
+            double damageMultiplier = DiceCombatEvents.externalDamageFactorSnapshot(owner, owner);
+            double moveSpeedAddTotal = 0.0D;
+            AttributeInstance speed = owner.getAttribute(Attributes.MOVEMENT_SPEED);
+            if (speed != null && speed.getBaseValue() > 0.0D) {
+                moveSpeedAddTotal = Math.max(0.0D, (speed.getValue() / speed.getBaseValue()) - 1.0D);
+            }
+            return new com.merlinkitsune.starengine.api.astral.combat.OwnerCombatSnapshot(
+                    atkBonus, defBonus, damageMultiplier, extraDamage, moveSpeedAddTotal);
+        } finally {
+            SNAPSHOT_ACTIVE.set(prev);
+        }
+    }
+
     private static PowerRange displayCardRange(double base, WeaponEnhancement enhancement, boolean defense) {
         if (enhancement == null) return new PowerRange((int) Math.floor(base), (int) Math.floor(base));
         int min = 0;

@@ -72,13 +72,18 @@ public final class EntityActionService implements EntityActions {
     }
 
     private Result publish(Kind kind, LivingEntity actor, String item, Target target, Result result) {
-        if (result.committed() && !listeners.isEmpty()) {
-            var event = new Commit(kind, actor, item, target, result);
-            for (var listener : listeners) {
-                try {
-                    listener.accept(event);
-                } catch (RuntimeException failure) {
-                    org.slf4j.LoggerFactory.getLogger(EntityActionService.class).error("Action observer failed", failure);
+        if (result.committed()) {
+            if (kind == Kind.SIGN) {
+                com.merlinkitsune.astral_dice.item.sign.SignActivationBus.fire(actor, BaseSignItem.equippedSignStack(actor));
+            }
+            if (!listeners.isEmpty()) {
+                var event = new Commit(kind, actor, item, target, result);
+                for (var listener : listeners) {
+                    try {
+                        listener.accept(event);
+                    } catch (RuntimeException failure) {
+                        org.slf4j.LoggerFactory.getLogger(EntityActionService.class).error("Action observer failed", failure);
+                    }
                 }
             }
         }

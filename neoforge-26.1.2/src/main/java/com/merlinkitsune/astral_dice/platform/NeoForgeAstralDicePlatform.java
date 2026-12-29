@@ -308,5 +308,63 @@ public final class NeoForgeAstralDicePlatform implements AstralDicePlatform {
     public boolean openCardInventory(ServerPlayer player) {
         return ModMenuTypes.openCardInventory(player);
     }
+
+    @Override
+    public net.minecraft.world.item.Rarity astralRarity(int tier) {
+        return switch (tier) {
+            case 1 -> com.merlinkitsune.astral_dice.item.AstralRarities.rare();
+            case 2 -> com.merlinkitsune.astral_dice.item.AstralRarities.epic();
+            case 3 -> com.merlinkitsune.astral_dice.item.AstralRarities.legendary();
+            case 4 -> com.merlinkitsune.astral_dice.item.AstralRarities.pinnacle();
+            case 5 -> com.merlinkitsune.astral_dice.item.AstralRarities.bizarre();
+            default -> net.minecraft.world.item.Rarity.COMMON;
+        };
+    }
+
+    @Override
+    public boolean reducePlayerSignCooldown(Player player, double fraction) {
+        if (player == null || player.level().isClientSide() || !Double.isFinite(fraction) || fraction <= 0.0D) {
+            return false;
+        }
+        double clamped = Math.min(1.0D, fraction);
+        BaseSignItem.tickSignActiveLock(player);
+        long now = player.level().getGameTime();
+        long maxCooldown = ModAttachments.getSignActiveMaxCooldown(player);
+        if (maxCooldown <= 0L) {
+            maxCooldown = BaseSignItem.equippedActiveCooldownTicks(player);
+        }
+        if (maxCooldown <= 0L) return false;
+        long reduction = Math.max(1L, Math.round(maxCooldown * clamped));
+        if (BaseSignItem.isSignActiveLocked(player)) {
+            ModAttachments.addSignActiveReductionPool(player, reduction);
+            return true;
+        }
+        long cdEnd = ModAttachments.getSignActiveCooldownEnd(player);
+        if (cdEnd > now) {
+            ModAttachments.setSignActiveCooldownEnd(player, Math.max(now, cdEnd - reduction));
+            return true;
+        }
+        return false;
+    }
+
+    @Override
+    public com.merlinkitsune.starengine.api.astral.combat.OwnerCombatSnapshot combatBonusSnapshot(Player owner) {
+        return com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.combatBonusSnapshot(owner);
+    }
+
+    @Override
+    public boolean isCombatSnapshotActive() {
+        return com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.isSnapshotActive();
+    }
+
+    @Override
+    public void setTransientAttackBonus(LivingEntity entity, String key, int points) {
+        com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.setAttackPowerBonus(entity, key, points);
+    }
+
+    @Override
+    public void setTransientDefenseBonus(LivingEntity entity, String key, int points) {
+        com.merlinkitsune.astral_dice.combat.DiceCombatModifiers.setDefenseArmorBonus(entity, key, points);
+    }
 }
 

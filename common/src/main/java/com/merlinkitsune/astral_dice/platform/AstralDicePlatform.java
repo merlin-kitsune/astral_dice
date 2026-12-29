@@ -182,4 +182,22 @@ public interface AstralDicePlatform {
 
     /** 对当前目标生效的固定伤害加成。 */
     float outgoingFlatDamage(LivingEntity attacker, LivingEntity target);
+
+    /** Maps Astral rarity tier index (1=rare, 2=epic, 3=legendary, 4=pinnacle, 5=bizarre) to MC Rarity. */
+    net.minecraft.world.item.Rarity astralRarity(int tier);
+
+    /** Reduces a player's active sign cooldown by a fraction of its max cooldown. */
+    boolean reducePlayerSignCooldown(Player player, double fraction);
+
+    /** Captures an owner's non-base combat bonuses for single-direction mirroring. */
+    com.merlinkitsune.starengine.api.astral.combat.OwnerCombatSnapshot combatBonusSnapshot(Player owner);
+
+    /** True while evaluating {@link #combatBonusSnapshot(Player)} on the current thread. */
+    boolean isCombatSnapshotActive();
+
+    /** Sets or clears a transient flat attack power bonus modifier on {@code entity}. */
+    void setTransientAttackBonus(LivingEntity entity, String key, int points);
+
+    /** Sets or clears a transient flat defense power bonus modifier on {@code entity}. */
+    void setTransientDefenseBonus(LivingEntity entity, String key, int points);
 }

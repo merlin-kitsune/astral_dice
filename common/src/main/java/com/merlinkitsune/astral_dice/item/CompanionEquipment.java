@@ -4,9 +4,11 @@ import com.merlinkitsune.astral_dice.item.chip.AdrenalineChipItem;
 import com.merlinkitsune.astral_dice.item.chip.BaseChipItem;
 import com.merlinkitsune.astral_dice.item.chip.CompanionChips;
 import com.merlinkitsune.astral_dice.item.dice.DiceCurioItem;
+import com.merlinkitsune.astral_dice.item.sign.AddonSignRegistry;
 import com.merlinkitsune.astral_dice.item.sign.BaseSignItem;
 import com.merlinkitsune.astral_dice.item.sign.MimiSignItem;
 import com.merlinkitsune.astral_dice.item.sign.SignDiceState;
+import com.merlinkitsune.astral_dice.shop.AddonChipRegistry;
 import com.merlinkitsune.astral_dice.shop.ChipResearch;
 import com.merlinkitsune.astral_dice.shop.ChipSchoolRules;
 import com.merlinkitsune.astral_dice.shop.ChipShopCatalog.School;
@@ -74,8 +76,8 @@ public final class CompanionEquipment implements EquipmentAccess {
     @Override public Kind classify(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return Kind.OTHER;
         if (stack.getItem() instanceof DiceCurioItem || DiceCurioItem.isDiceItem(stack)) return Kind.DICE;
-        if (stack.getItem() instanceof BaseSignItem) return Kind.SIGN;
-        if (stack.getItem() instanceof BaseChipItem) return Kind.CHIP;
+        if (stack.getItem() instanceof BaseSignItem || AddonSignRegistry.isAddonSign(stack)) return Kind.SIGN;
+        if (stack.getItem() instanceof BaseChipItem || AddonChipRegistry.find(stack).isPresent()) return Kind.CHIP;
         return Kind.OTHER;
     }
 
@@ -158,8 +160,11 @@ public final class CompanionEquipment implements EquipmentAccess {
             Reason reason = Reason.OK;
             if (dice.isEmpty()) reason = Reason.NO_DICE;
             else if (e.kind() == Kind.CHIP) {
-                if (!holder.level().isClientSide() && ChipResearch.locked(holder, e.stack()))
+                if (!holder.level().isClientSide()
+                        && (ChipResearch.locked(holder, e.stack()) || AddonChipRegistry.isAdvancedLocked(holder, e.stack())))
                     reason = Reason.LOCKED;
+                else if (!AddonChipRegistry.canEquip(holder, e.stack()))
+                    reason = Reason.INVALID;
                 else if (chips.contains(e.stack().getItem())) reason = Reason.DUPLICATE;
                 else if (occupied >= capacity) reason = Reason.CAPACITY;
                 else if (!ChipSchoolRules.tryInclude(schools, ChipSchoolRules.schoolOf(e.stack())))

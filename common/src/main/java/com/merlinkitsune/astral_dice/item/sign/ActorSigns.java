@@ -398,6 +398,32 @@ public final class ActorSigns {
             reduce(actor, sign, "/maximum");
     }
 
+    public static boolean reduceCooldownByMaxFraction(LivingEntity actor, double fraction) {
+        if (actor == null || actor.level().isClientSide() || !Double.isFinite(fraction) || fraction <= 0.0D) {
+            return false;
+        }
+        double clamped = Math.min(1.0D, fraction);
+        ItemStack equipped = BaseSignItem.equippedSignStack(actor);
+        if (equipped.isEmpty()) return false;
+        if (equipped.getItem() instanceof BaseSignItem sign) {
+            String id = key(sign);
+            long stored = ModAttachments.actorDeadline(actor, id);
+            if (stored == 0L) return false;
+            long maximum = ModAttachments.actorDeadline(actor, id + "/maximum");
+            if (maximum <= 0L) maximum = sign.registeredActiveCooldownTicks();
+            if (maximum <= 0L) return false;
+            long reduction = Math.max(1L, Math.round(maximum * clamped));
+            long next = reduced(stored, reduction, actor.level().getGameTime());
+            if (stored != next) {
+                actor.getPersistentData().putLong(id, next);
+                return true;
+            }
+            return false;
+        }
+        com.merlinkitsune.starengine.api.astral.sign.AddonSignSpec addon = AddonSignRegistry.find(equipped);
+        return addon != null && AddonSignRegistry.reduceCooldownByMaxFraction(actor, addon, clamped);
+    }
+
     private static void reduce(LivingEntity actor, BaseSignItem sign, String basis) {
         String id = key(sign);
         long stored = ModAttachments.actorDeadline(actor, id);

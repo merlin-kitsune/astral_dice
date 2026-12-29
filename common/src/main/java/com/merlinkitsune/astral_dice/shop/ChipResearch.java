@@ -47,7 +47,9 @@ public enum ChipResearch {
 
     /** One permission per chip. Exclusive chips take precedence over an overlapping school tag. */
     public static ChipResearch required(Item item) {
-        return required(item.builtInRegistryHolder());
+        ChipResearch tagged = required(item.builtInRegistryHolder());
+        if (tagged != null) return tagged;
+        return AddonChipRegistry.isAdvanced(item) ? ADVANCED : null;
     }
 
     static ChipResearch required(Holder<Item> reference) {

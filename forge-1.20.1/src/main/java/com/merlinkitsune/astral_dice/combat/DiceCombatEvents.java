@@ -1733,6 +1733,16 @@ public class DiceCombatEvents {
         EXTERNAL_DAMAGE_FACTORS.add(factor);
     }
 
+    static double externalDamageFactorSnapshot(Player attacker, LivingEntity target) {
+        if (attacker == null || EXTERNAL_DAMAGE_FACTORS.isEmpty()) return 1.0D;
+        double sample = 100.0D;
+        double value = sample;
+        for (DiceCombatFactor factor : EXTERNAL_DAMAGE_FACTORS) {
+            value = factor.modify(attacker, target, value);
+        }
+        return !Double.isFinite(value) || value <= sample ? 1.0D : value / sample;
+    }
+
     // 伤害放大须先于 ChipDamageHandler(安全气囊,LOWEST)执行,故用 LOW
     @SubscribeEvent(priority = EventPriority.LOW)
     public static void onWeakMarkDamage(LivingDamageEvent event) {

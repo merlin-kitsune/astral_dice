@@ -105,8 +105,32 @@ public final class AddonSignRegistry {
         long cooldown = ExtraBatteryChipItem.applySignActiveCooldownReduction(actor, spec.activeCooldownTicks());
         if (cooldown > 0L) {
             actor.getPersistentData().putLong(cooldownKey(spec), actor.level().getGameTime() + cooldown);
+            actor.getPersistentData().putLong(cooldownKey(spec) + "/maximum", cooldown);
         }
         return cooldown;
+    }
+
+    /** Reduces a non-player addon sign cooldown by a fraction of its max cooldown. */
+    public static boolean reduceCooldownByMaxFraction(LivingEntity actor, AddonSignSpec spec, double fraction) {
+        if (actor == null || spec == null || !Double.isFinite(fraction) || fraction <= 0.0D) {
+            return false;
+        }
+        String key = cooldownKey(spec);
+        long now = actor.level().getGameTime();
+        long end = ModAttachments.actorDeadline(actor, key);
+        if (end <= now) {
+            return false;
+        }
+        long maximum = ModAttachments.actorDeadline(actor, key + "/maximum");
+        if (maximum <= 0L) maximum = spec.activeCooldownTicks();
+        if (maximum <= 0L) return false;
+        long reduction = Math.max(1L, Math.round(maximum * Math.min(1.0D, fraction)));
+        long next = Math.max(now, end - reduction);
+        if (next != end) {
+            actor.getPersistentData().putLong(key, next);
+            return true;
+        }
+        return false;
     }
 
     public static void freeze() {

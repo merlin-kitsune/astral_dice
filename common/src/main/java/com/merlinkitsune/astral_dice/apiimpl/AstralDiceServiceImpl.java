@@ -1283,6 +1283,82 @@ public final class AstralDiceServiceImpl implements AstralDiceService {
     public java.util.Map<String, com.merlinkitsune.starengine.api.astral.anvil.AnvilUpgradeHandler> anvilUpgrades() {
         return com.merlinkitsune.astral_dice.screen.AddonAnvilRegistry.all();
     }
+
+    @Override
+    public net.minecraft.world.item.Rarity astralRarity(int tier) {
+        return requirePlatform("astralRarity").astralRarity(tier);
+    }
+
+    @Override
+    public Runnable observeSignActivation(java.util.function.BiConsumer<LivingEntity, ItemStack> listener) {
+        return com.merlinkitsune.astral_dice.item.sign.SignActivationBus.register(listener);
+    }
+
+    @Override
+    public boolean reduceSignCooldownByMaxFraction(LivingEntity holder, double fraction) {
+        if (holder == null || holder.level().isClientSide() || !Double.isFinite(fraction) || fraction <= 0.0D) {
+            return false;
+        }
+        double clamped = Math.min(1.0D, fraction);
+        if (holder instanceof Player player) {
+            return requirePlatform("reduceSignCooldownByMaxFraction").reducePlayerSignCooldown(player, clamped);
+        }
+        return com.merlinkitsune.astral_dice.item.sign.ActorSigns.reduceCooldownByMaxFraction(holder, clamped);
+    }
+
+    @Override
+    public Runnable observeCounterGranted(java.util.function.ObjIntConsumer<LivingEntity> listener) {
+        return com.merlinkitsune.astral_dice.item.CounterStateManager.observeGranted(listener);
+    }
+
+    @Override
+    public boolean grantCounterCharges(LivingEntity target, int amount) {
+        return com.merlinkitsune.astral_dice.item.CounterStateManager.grantQuiet(target, amount);
+    }
+
+    @Override
+    public com.merlinkitsune.starengine.api.astral.combat.OwnerCombatSnapshot combatBonusSnapshot(Player owner) {
+        if (owner == null) {
+            return com.merlinkitsune.starengine.api.astral.combat.OwnerCombatSnapshot.EMPTY;
+        }
+        return requirePlatform("combatBonusSnapshot").combatBonusSnapshot(owner);
+    }
+
+    @Override
+    public boolean isCombatSnapshotActive() {
+        AstralDicePlatform target = platform();
+        return target != null && target.isCombatSnapshotActive();
+    }
+
+    @Override
+    public void setTransientAttackBonus(LivingEntity entity, String key, int points) {
+        if (entity == null || entity.level().isClientSide() || key == null || key.isBlank()) {
+            return;
+        }
+        requirePlatform("setTransientAttackBonus").setTransientAttackBonus(entity, sanitizeModifierKey(key), points);
+    }
+
+    @Override
+    public void setTransientDefenseBonus(LivingEntity entity, String key, int points) {
+        if (entity == null || entity.level().isClientSide() || key == null || key.isBlank()) {
+            return;
+        }
+        requirePlatform("setTransientDefenseBonus").setTransientDefenseBonus(entity, sanitizeModifierKey(key), points);
+    }
+
+    private static String sanitizeModifierKey(String key) {
+        String lower = key.trim().toLowerCase(java.util.Locale.ROOT);
+        StringBuilder sb = new StringBuilder("addon_");
+        for (int i = 0; i < lower.length(); i++) {
+            char c = lower.charAt(i);
+            if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.') {
+                sb.append(c);
+            } else {
+                sb.append('_');
+            }
+        }
+        return sb.toString();
+    }
     /** 选卡类型判定：COMBAT/EFFECT 走物品标签，ANY 走任意卡牌。原 {@code CardChoiceType.matches} 的实现。 */
     @Override
     public boolean matchesCardChoice(CardChoiceType type, ItemStack stack) {
