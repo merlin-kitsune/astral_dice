@@ -34,8 +34,9 @@ record PartySave(PartyBook book, TokenLedger ledger, InvitationCredit credit, Wi
             Codec.LONG.fieldOf("exchange").forGetter(a -> a.exchange),
             Codec.unboundedMap(Codec.STRING, Codec.LONG).fieldOf("clocks").forGetter(a -> a.clocks),
             DRAGON.optionalFieldOf("dragon", TokenLedger.Dragon.EMPTY).forGetter(a -> a.dragon),
-            COUNT.optionalFieldOf("companionBudget", 0).forGetter(a -> a.companionBudget)
-    ).apply(i, (free, frozen, wearing, active, passive, equipment, joined, generation, exchange, clocks, dragon, budget) -> {
+            COUNT.optionalFieldOf("companionBudget", 0).forGetter(a -> a.companionBudget),
+            ID.listOf().optionalFieldOf("companions", List.of()).forGetter(a -> List.copyOf(a.companions))
+    ).apply(i, (free, frozen, wearing, active, passive, equipment, joined, generation, exchange, clocks, dragon, budget, companions) -> {
         Account a = new Account();
         a.free = free;
         a.frozen = frozen;
@@ -49,6 +50,7 @@ record PartySave(PartyBook book, TokenLedger ledger, InvitationCredit credit, Wi
         a.clocks.putAll(clocks);
         a.dragon = dragon;
         a.companionBudget = budget;
+        a.companions.addAll(companions);
         return a;
     }));
 

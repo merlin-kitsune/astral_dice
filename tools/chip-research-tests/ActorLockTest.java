@@ -1095,8 +1095,8 @@ public final class ActorLockTest {
                 || Outsourcing.offerNeedsActiveDeepseek(ownerA, ownerB)) {
             throw new AssertionError("Outsourcing.offerNeedsActiveDeepseek invariant broken");
         }
-        if (Outsourcing.canRecordCompanionOffer(0) || !Outsourcing.canRecordCompanionOffer(1)) {
-            throw new AssertionError("Outsourcing.canRecordCompanionOffer must require PASSIVE_COST budget");
+        if (Outsourcing.canRecordCompanionOffer(false) || !Outsourcing.canRecordCompanionOffer(true)) {
+            throw new AssertionError("Outsourcing.canRecordCompanionOffer must follow owner passive toggle");
         }
         if (ActorSigns.shouldReconcileAbsenceInUnlock(DeepseekSignItem.class, false)
                 || ActorSigns.shouldReconcileAbsenceInUnlock(KomachiSignItem.class, false)

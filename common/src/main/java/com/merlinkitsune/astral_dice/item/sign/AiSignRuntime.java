@@ -14,6 +14,7 @@ import com.merlinkitsune.astral_dice.target.PlayerLikeTargets;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
@@ -107,12 +108,16 @@ public final class AiSignRuntime {
         if (actor == null || actor instanceof Player || !(actor.level() instanceof ServerLevel)) return;
         if (TokenWallet.isAiSign(BaseSignItem.equippedSignStack(actor))) {
             get(actor).companions.add(actor);
+            if (CurioSlotUtil.hasDiceEquipped(actor)) {
+                TokenWallet.equipCompanion(actor);
+            }
         }
     }
 
     public static void untrackCompanion(LivingEntity actor) {
         if (actor == null || actor instanceof Player || !(actor.level() instanceof ServerLevel)) return;
         get(actor).companions.remove(actor);
+        TokenWallet.unequipCompanion(actor);
     }
 
     public static void resumeCompanion(LivingEntity actor) {
@@ -180,7 +185,10 @@ public final class AiSignRuntime {
         runtime.permits.unequip(entity);
         runtime.dragons.unequip(entity);
         runtime.twins.clear(entity);
-        if (!(entity instanceof Player)) runtime.companions.remove(entity);
+        if (!(entity instanceof Player)) {
+            runtime.companions.remove(entity);
+            TokenWallet.unequipCompanion(entity);
+        }
     }
 
     public static void unequipDeepseek(LivingEntity entity) {
@@ -214,6 +222,7 @@ public final class AiSignRuntime {
     private static void recheckTrackedCompanion(AiSignRuntime runtime, LivingEntity entity) {
         if (!(entity instanceof Player) && !TokenWallet.isAiSign(BaseSignItem.equippedSignStack(entity))) {
             runtime.companions.remove(entity);
+            TokenWallet.unequipCompanion(entity);
         }
     }
 
@@ -227,7 +236,33 @@ public final class AiSignRuntime {
     public void tick(MinecraftServer server) {
         SignPlans.expire(server);
         long now = server.overworld().getGameTime();
-        companions.removeIf(actor -> !live(actor) || !TokenWallet.isAiSign(BaseSignItem.equippedSignStack(actor)));
+        if (!companions.isEmpty()) {
+            var it = companions.iterator();
+            while (it.hasNext()) {
+                LivingEntity actor = it.next();
+                if (actor == null) {
+                    it.remove();
+                    continue;
+                }
+                if (actor.isRemoved()) {
+                    Entity.RemovalReason reason = actor.getRemovalReason();
+                    if (reason == Entity.RemovalReason.KILLED || reason == Entity.RemovalReason.DISCARDED || !actor.isAlive()) {
+                        TokenWallet.unequipCompanion(actor);
+                    }
+                    it.remove();
+                } else if (!actor.isAlive()) {
+                    TokenWallet.unequipCompanion(actor);
+                    it.remove();
+                } else if (ActorAuthority.live(actor)) {
+                    if (!TokenWallet.isAiSign(BaseSignItem.equippedSignStack(actor)) || !CurioSlotUtil.hasDiceEquipped(actor)) {
+                        TokenWallet.unequipCompanion(actor);
+                        it.remove();
+                    } else {
+                        TokenWallet.equipCompanion(actor);
+                    }
+                }
+            }
+        }
         orders.tick(now);
         permits.tick(now);
         dragons.tick(now);

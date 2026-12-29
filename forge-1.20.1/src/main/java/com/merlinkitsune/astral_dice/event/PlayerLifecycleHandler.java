@@ -52,6 +52,7 @@ public class PlayerLifecycleHandler {
             }
         });
         if (!(dying instanceof Player player)) {
+            com.merlinkitsune.astral_dice.party.TokenWallet.unequipCompanion(dying);
             TemporaryCardUtil.purgeAll(dying);
             dying.removeEffect(ModEffects.NARDIS_PRIVILEGE.get());
             com.merlinkitsune.astral_dice.item.sign.LukaRide.cancel(dying);

@@ -393,8 +393,8 @@ public final class Outsourcing {
         }
     }
 
-    static boolean canRecordCompanionOffer(int companionBudget) {
-        return companionBudget >= com.merlinkitsune.astral_dice.party.TokenLedger.PASSIVE_COST;
+    static boolean canRecordCompanionOffer(boolean ownerPassiveEnabled) {
+        return ownerPassiveEnabled;
     }
 
     public static void mealActor(LivingEntity actor) {
@@ -417,7 +417,7 @@ public final class Outsourcing {
                     actor.getDisplayName(), MEAL_GIFT);
             ServerPlayer owner = ActorAuthority.owner(actor);
             if (together(actor, recipient) && owner != null
-                    && canRecordCompanionOffer(TokenWallet.companionBudget(owner))) {
+                    && canRecordCompanionOffer(TokenWallet.balance(owner).passive())) {
                 long gen = TokenWallet.generation(actor);
                 if (gen >= 0) {
                     get(actor).orders.offers.put(recipient, new Offer(actor, owner.getUUID(), now + DISCOUNT_TICKS,

@@ -302,6 +302,7 @@ public final class TokenLedgerTest {
     }
 
     static void companions() {
+        UUID maid1 = id(101), maid2 = id(102);
         TokenLedger t = team();
         t.equip(ABC, A, false);
         eq(0, t.credit(ABC, A, 2)); // the normal player still needs a sign
@@ -309,18 +310,22 @@ public final class TokenLedgerTest {
         eq(60, t.balance(ABC, A).capacity());
         eq(3, t.balance(ABC, A).own());
         eq(0, t.companionCredit(ABC, D, 3)); // invalid member
+        // Follows owner active/passive switches instead of companionBudget.
         eq(0, t.companionBudget(A));
+        check(t.canEnhanceCompanion(ABC, A, true, 10));
+        t.configure(A, false, true);
         check(!t.canEnhanceCompanion(ABC, A, true, 10));
+        check(!t.enhanceCompanion(ABC, A, true, 10, () -> true, () -> ABC));
+        t.configure(A, true, false);
+        check(!t.canEnhanceCompanion(ABC, A, false, 10));
+        t.configure(A, true, true);
         eq(20, t.credit(ABC, B, 20));
-        t.companionBudget(A, 4);
         check(!t.enhanceCompanion(ABC, A, true, 10, () -> false, () -> ABC));
         eq(3, t.balance(ABC, A).own());
-        eq(4, t.companionBudget(A));
         try {
             t.enhanceCompanion(ABC, A, true, 10, () -> { throw new IllegalStateException(); }, () -> ABC);
             throw new AssertionError("unexpected callback success");
         } catch (IllegalStateException expected) {
-            eq(4, t.companionBudget(A));
             eq(3, t.balance(ABC, A).own());
         }
         check(t.enhanceCompanion(ABC, A, true, 10, () -> {
@@ -328,51 +333,101 @@ public final class TokenLedgerTest {
             eq(1, t.balance(ABC, A).own());
             return true;
         }, () -> ABC));
-        eq(2, t.companionBudget(A));
-        check(!t.canEnhanceCompanion(ABC, A, true, 10)); // other members cannot pay
+        eq(1, t.balance(ABC, A).own());
         eq(20, t.balance(ABC, B).own());
+        // Active enhancement can draw from teammate pool under owner rules.
+        check(t.canEnhanceCompanion(ABC, A, true, 10));
         check(t.enhanceCompanion(ABC, A, false, 11, () -> true, () -> ABC));
-        eq(1, t.companionBudget(A));
         eq(0, t.balance(ABC, A).own());
+        eq(20, t.balance(ABC, B).own());
+        check(!t.canEnhanceCompanion(ABC, A, false, 12)); // shared enhance cooldown
+        check(!t.canPay(ABC, A, false, 12, 0));
+        check(t.canEnhanceCompanion(ABC, A, false, 11 + PASSIVE_INTERVAL));
         eq(40, t.companionCredit(ABC, A, Integer.MAX_VALUE));
         eq(0, t.companionCredit(ABC, A, 1));
-        check(!t.canEnhanceCompanion(ABC, A, false, 12));
-        check(!t.canEnhanceCompanion(ABC, A, true, 12));
-        check(t.canEnhanceCompanion(ABC, A, false, 11 + PASSIVE_INTERVAL));
-        t.companionBudget(A, 2);
         check(t.enhanceCompanion(ABC, A, true, 20, () -> {
             eq(0, t.companionCredit(ABC, A, 2));
             return true;
         }, () -> ABC));
         eq(40, t.balance(ABC, A).own()); // earned during a reservation at capacity
-        eq(0, t.companionBudget(A));
-        t.companionBudget(A, 13);
-        var tag = PartySave.TOKENS.encodeStart(NbtOps.INSTANCE, t).result().orElseThrow();
-        var copy = PartySave.TOKENS.parse(NbtOps.INSTANCE, tag).result().orElseThrow();
-        eq(13, copy.companionBudget(A));
-        eq(0, copy.companionBudget(C));
-        copy.leave(BC, A);
-        eq(10, copy.balance(BC, B).pooled());
-        eq(30, copy.balance(Group.solo(A), A).ownFrozen());
-        eq(0, copy.companionCredit(Group.solo(A), A, 1));
-        check(!copy.canEnhanceCompanion(Group.solo(A), A, true, 0));
-        copy.companionBudget(C, 2);
-        check(!copy.canEnhanceCompanion(BC, C, true, 0));
-        eq(10, copy.balance(BC, C).pooled());
-        copy.equip(Group.solo(A), A, true);
-        eq(30, copy.balance(Group.solo(A), A).own());
+
+        // Solo owner not wearing AI sign: each companion contributes +30 capacity and makes wallet visible.
+        TokenLedger solo = new TokenLedger();
+        Group gs = Group.solo(A);
+        check(!solo.visible(A));
+        check(solo.equipCompanion(gs, A, maid1));
+        check(!solo.equipCompanion(gs, A, maid1));
+        check(solo.visible(A));
+        eq(30, solo.balance(gs, A).capacity());
+        eq(30, solo.companionCredit(gs, A, 35));
+        check(solo.equipCompanion(gs, A, maid2));
+        eq(60, solo.balance(gs, A).capacity());
+        eq(20, solo.companionCredit(gs, A, 20));
+        eq(50, solo.balance(gs, A).own());
+        eq(2, solo.companionCount(A));
+        eq(A, solo.companionOwnerOf(maid1));
+
+        // NBT round-trip preserves companion capacity registrations.
+        var tag = PartySave.TOKENS.encodeStart(NbtOps.INSTANCE, solo).result().orElseThrow();
+        var restored = PartySave.TOKENS.parse(NbtOps.INSTANCE, tag).result().orElseThrow();
+        eq(60, restored.balance(gs, A).capacity());
+        eq(50, restored.balance(gs, A).own());
+        check(restored.visible(A));
+        eq(2, restored.companionCount(A));
+        eq(3, restored.exchange(gs, A, 100, 3));
+        eq(44, restored.balance(gs, A).own());
+
+        // Unequipping one companion drops capacity 60 -> 30 and discards overflow directly (zero frozen).
+        check(restored.unequipCompanion(gs, A, maid1));
+        eq(30, restored.balance(gs, A).capacity());
+        eq(30, restored.balance(gs, A).own());
+        eq(0, restored.balance(gs, A).frozen());
+        check(restored.visible(A));
+        // Unequipping last companion drops capacity 30 -> 0 and clears remaining balance directly.
+        check(restored.unequipCompanion(gs, A, maid2));
+        eq(0, restored.balance(gs, A).capacity());
+        eq(0, restored.balance(gs, A).own());
+        eq(0, restored.balance(gs, A).frozen());
+        check(!restored.visible(A));
+
+        // Unequipping companion during an open reservation must discard without resurrecting on rollback or commit.
+        for (boolean commit : new boolean[]{false, true}) {
+            TokenLedger held = new TokenLedger();
+            held.equipCompanion(gs, A, maid1);
+            eq(30, held.companionCredit(gs, A, 30));
+            check(commit == held.enhanceCompanion(gs, A, true, 0, () -> {
+                check(held.unequipCompanion(gs, A, maid1));
+                return commit;
+            }, () -> gs));
+            eq(0, held.balance(gs, A).capacity());
+            eq(0, held.balance(gs, A).available());
+            eq(0, held.balance(gs, A).frozen());
+        }
+
+        // Companion unequip inside a team discards excess from owner's share first without freezing teammates.
+        TokenLedger teamComp = team();
+        teamComp.equip(ABC, A, false);
+        teamComp.equipCompanion(ABC, A, maid1); // A:+30, B:+30, C:+30 => 90
+        eq(20, teamComp.companionCredit(ABC, A, 20));
+        eq(30, teamComp.credit(ABC, B, 30));
+        eq(30, teamComp.credit(ABC, C, 30));
+        check(teamComp.unequipCompanion(ABC, A, maid1)); // cap 90 -> 60, occupied 80, excess 20
+        eq(60, teamComp.balance(ABC, A).capacity());
+        eq(0, teamComp.balance(ABC, A).own());
+        eq(0, teamComp.balance(ABC, A).frozen());
+        eq(30, teamComp.balance(ABC, B).own());
+        eq(30, teamComp.balance(ABC, C).own());
+
         // Even a foreign callback that forces departure cannot carry a refund over the solo cap.
         for (boolean disband : new boolean[]{false, true}) {
             TokenLedger departing = team();
             departing.equip(ABC, A, false);
             eq(60, departing.companionCredit(ABC, A, 60));
-            departing.companionBudget(A, 2);
             check(!departing.enhanceCompanion(ABC, A, true, 0, () -> {
                 if (disband) departing.disband(ABC);
                 else departing.leave(BC, A);
                 return false;
             }, () -> Group.solo(A)));
-            eq(2, departing.companionBudget(A));
             eq(0, departing.balance(Group.solo(A), A).own());
             eq(CAPACITY, departing.balance(Group.solo(A), A).ownFrozen());
             if (!disband) eq(30, departing.balance(BC, B).pooled());
@@ -380,14 +435,20 @@ public final class TokenLedgerTest {
         // Changing the payer's gear during a committed effect cannot buy the effect for free.
         var used = team();
         eq(3, used.companionCredit(ABC, A, 3));
-        used.companionBudget(A, 2);
         check(used.enhanceCompanion(ABC, A, true, 0, () -> {
             used.equip(ABC, A, false);
             return true;
         }, () -> ABC));
-        eq(0, used.companionBudget(A));
         eq(1, used.balance(ABC, A).own());
-        System.out.println("PASS companion Token: own-only, zero capacity, freeze, nested, refund, NBT, pooled exclusion");
+        // Passive guaranteed income check matches player rules.
+        TokenLedger guar = new TokenLedger();
+        guar.equipCompanion(gs, A, maid1);
+        eq(1, guar.companionCredit(gs, A, 1));
+        check(!guar.canEnhanceCompanion(gs, A, false, 0, 0));
+        check(guar.canEnhanceCompanion(gs, A, false, 0, 2));
+        check(guar.enhanceCompanion(gs, A, false, 0, 2, () -> true, () -> gs));
+        eq(0, guar.balance(gs, A).own());
+        System.out.println("PASS companion Token: owner switches, +30 cap, direct discard, visibility, NBT, holds, rollback");
     }
 
     static void canEarn() {
@@ -397,7 +458,7 @@ public final class TokenLedgerTest {
         t.equip(solo, A, true);
         eq(30, t.companionCredit(solo, A, 30));
         check(!t.canCredit(solo, t.balance(solo, A)));
-        t.companionBudget(A, 2);
+        t.configure(A, true, true);
         check(t.enhanceCompanion(solo, A, true, 0, () -> {
             check(t.canCredit(solo, t.balance(solo, A)));
             eq(0, t.companionCredit(solo, A, 1));
@@ -591,7 +652,6 @@ public final class TokenLedgerTest {
         eq(10, t.companionCredit(ABC, A, 10));
         eq(40, t.credit(ABC, B, 40));
         eq(40, t.credit(ABC, C, 40));
-        t.companionBudget(A, 2);
         check(!t.enhanceCompanion(ABC, A, true, 0, () -> {
             t.leave(BC, A);
             t.equip(Group.solo(A), A, false);
@@ -601,7 +661,6 @@ public final class TokenLedgerTest {
         eq(20, t.balance(BC, C).frozen());
         eq(0, t.balance(Group.solo(A), A).available());
         eq(10, t.balance(Group.solo(A), A).ownFrozen());
-        eq(2, t.companionBudget(A));
 
         TokenLedger payer = team();
         eq(5, payer.credit(ABC, A, 5));

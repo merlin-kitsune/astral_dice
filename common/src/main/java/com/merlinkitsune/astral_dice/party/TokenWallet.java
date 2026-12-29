@@ -20,6 +20,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.*;
@@ -154,6 +155,37 @@ public final class TokenWallet {
                 && isAiSign(BaseSignItem.equippedSignStack(actor));
     }
 
+    /** Registers a qualified AI-sign companion so it contributes +30 Token capacity to its owner. */
+    public static void equipCompanion(LivingEntity actor) {
+        if (actor == null || actor instanceof Player || !(actor.level() instanceof ServerLevel level)) return;
+        MinecraftServer server = level.getServer();
+        if (!server.isSameThread() || !qualifies(actor)) return;
+        UUID ownerId = com.merlinkitsune.starengine.api.party.PartyApi.companionOwner(actor).orElse(null);
+        if (ownerId == null) return;
+        TokenWallet wallet = PartyStorage.get(server).manager.tokens;
+        UUID companionId = actor.getUUID();
+        UUID previousOwner = wallet.ledger.companionOwnerOf(companionId);
+        if (previousOwner != null && !previousOwner.equals(ownerId)) {
+            wallet.ledger.unequipCompanion(wallet.group(previousOwner), previousOwner, companionId);
+        }
+        wallet.ledger.equipCompanion(wallet.group(ownerId), ownerId, companionId);
+    }
+
+    /** Removes a companion's +30 Token capacity contribution and discards overflow directly without freezing. */
+    public static void unequipCompanion(LivingEntity actor) {
+        if (actor == null || actor instanceof Player || !(actor.level() instanceof ServerLevel level)) return;
+        unequipCompanionById(level.getServer(), actor.getUUID());
+    }
+
+    public static void unequipCompanionById(MinecraftServer server, UUID companionId) {
+        if (server == null || companionId == null || !server.isSameThread()) return;
+        TokenWallet wallet = PartyStorage.get(server).manager.tokens;
+        UUID trackedOwner = wallet.ledger.companionOwnerOf(companionId);
+        if (trackedOwner != null) {
+            wallet.ledger.unequipCompanion(wallet.group(trackedOwner), trackedOwner, companionId);
+        }
+    }
+
     public static void companionBudget(ServerPlayer owner, int remaining) {
         if (!ActorAuthority.live(owner)) throw new IllegalStateException("Expected an online owner");
         of(owner).ledger.companionBudget(owner.getUUID(), remaining);
@@ -169,37 +201,50 @@ public final class TokenWallet {
     public static Optional<Tokens> companionBalance(LivingEntity actor) {
         var owner = ActorAuthority.owner(actor);
         if (owner == null) return Optional.empty();
+        if (qualifies(actor)) equipCompanion(actor);
         var wallet = of(owner);
         var group = wallet.refreshTeam(owner);
         var b = wallet.ledger.balance(group, owner.getUUID());
         return Optional.of(new Tokens(owner.getUUID(), b.own(), b.ownFrozen(), b.capacity(),
-                companionBudget(owner), qualifies(actor) && wallet.ledger.canCredit(group, b)));
+                b.available(), qualifies(actor) && wallet.ledger.canCredit(group, b)));
     }
 
     public static int creditCompanion(LivingEntity actor, int amount) {
         if (amount < 1 || !qualifies(actor)) return 0;
         var owner = ActorAuthority.owner(actor);
         if (owner == null) return 0;
+        equipCompanion(actor);
         var wallet = of(owner);
         UUID id = owner.getUUID();
         return wallet.ledger.companionCredit(wallet.refreshTeam(owner), id, amount);
     }
 
     public static boolean canEnhanceCompanion(LivingEntity actor, Enhancement kind) {
+        return canEnhanceCompanion(actor, kind, 0);
+    }
+
+    public static boolean canEnhanceCompanion(LivingEntity actor, Enhancement kind, int guaranteed) {
         var owner = ActorAuthority.owner(actor);
         if (kind == null || owner == null || !qualifies(actor)) return false;
+        equipCompanion(actor);
         var wallet = of(owner);
         UUID id = owner.getUUID();
-        return wallet.ledger.canEnhanceCompanion(wallet.refreshTeam(owner), id, kind == Enhancement.ACTIVE, now(owner));
+        return wallet.ledger.canEnhanceCompanion(wallet.refreshTeam(owner), id,
+                kind == Enhancement.ACTIVE, now(owner), guaranteed);
     }
 
     public static boolean enhanceCompanion(LivingEntity actor, Enhancement kind, BooleanSupplier effect) {
+        return enhanceCompanion(actor, kind, 0, effect);
+    }
+
+    public static boolean enhanceCompanion(LivingEntity actor, Enhancement kind, int guaranteed, BooleanSupplier effect) {
         var owner = ActorAuthority.owner(actor);
         if (kind == null || effect == null || owner == null || !qualifies(actor)) return false;
+        equipCompanion(actor);
         var wallet = of(owner);
         UUID id = owner.getUUID();
-        return wallet.ledger.enhanceCompanion(wallet.refreshTeam(owner), id, kind == Enhancement.ACTIVE, now(owner),
-                effect, () -> wallet.group(id));
+        return wallet.ledger.enhanceCompanion(wallet.refreshTeam(owner), id,
+                kind == Enhancement.ACTIVE, now(owner), guaranteed, effect, () -> wallet.group(id));
     }
 
     public static int creditActor(LivingEntity actor, int amount) {
@@ -209,12 +254,12 @@ public final class TokenWallet {
 
     public static boolean canPayActor(LivingEntity actor, boolean active, int guaranteed) {
         if (actor instanceof ServerPlayer player) return canPay(player, active, guaranteed);
-        return canEnhanceCompanion(actor, active ? Enhancement.ACTIVE : Enhancement.PASSIVE);
+        return canEnhanceCompanion(actor, active ? Enhancement.ACTIVE : Enhancement.PASSIVE, guaranteed);
     }
 
     public static boolean payActor(LivingEntity actor, boolean active, int guaranteed) {
         if (actor instanceof ServerPlayer player) return pay(player, active, guaranteed);
-        return enhanceCompanion(actor, active ? Enhancement.ACTIVE : Enhancement.PASSIVE, () -> true);
+        return enhanceCompanion(actor, active ? Enhancement.ACTIVE : Enhancement.PASSIVE, guaranteed, () -> true);
     }
 
     public static boolean canPay(ServerPlayer player, boolean active, int guaranteed) {
@@ -249,7 +294,8 @@ public final class TokenWallet {
         if (((ServerLevel) player.level()).getServer().getPlayerList().getPlayer(id) != player
                 || !player.isAlive() || player.isSpectator() || w.requests.getOrDefault(id, -1L) == now) return;
         w.requests.put(id, now);
-        if (!w.refresh(player) || request.generation() != w.ledger.generation(id)) return;
+        w.refresh(player);
+        if (!w.ledger.visible(id) || request.generation() != w.ledger.generation(id)) return;
         Group party = w.group(id);
         TokenLedger.Balance b = w.ledger.balance(party, id);
         switch (request.action()) {
@@ -280,7 +326,7 @@ public final class TokenWallet {
         changed = false;
         for (ServerPlayer player : players) {
             UUID user = player.getUUID();
-            boolean visible = ledger.wearing(user);
+            boolean visible = ledger.visible(user);
             if ((!visible && !sent.containsKey(user)) || !PartyWire.tokensAvailable(player)) continue;
             var next = new TokenProtocol.View(user, ledger.generation(user), visible, ledger.balance(group(user), user));
             var previous = visible ? sent.put(user, next) : sent.remove(user);
