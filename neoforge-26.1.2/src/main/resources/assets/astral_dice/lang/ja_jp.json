@@ -1214,6 +1214,8 @@
   "tooltip.astral_dice.chip.electric_glove": "効果カードの命中時に、対象と周囲 §e3§7 ブロック以内の敵に §e2§7 の雷撃ダメージを与える。\n命中した対象 §e1§7 体につきチャージ §a+1§7。間隔は §91:00§7。",
   "tooltip.astral_dice.chip.electric_sword": "チャージ §e4§7 スタック毎に：攻撃力 §a+1§7\n敵対ターゲットを累計 §e10§7 体撃破：チャージ §a+2§7",
   "tooltip.astral_dice.chip.elegant_feather": "回避成功時、攻撃力 §a+%s§7（最大 §a+%s§7）",
+  "tooltip.astral_dice.chip.equip_scope.maid_only": "メイド専用",
+  "tooltip.astral_dice.chip.equip_scope.owner_only": "主人専用",
   "tooltip.astral_dice.chip.energy_recycler": "§e200§7 メートル移動するごとにチャージを §e1§7 獲得。\nチャージが §e5§7 以上なら移動速度 §a+5%%§7。",
   "tooltip.astral_dice.chip.extra_battery": "アクティブスキルのクールダウン §a-%1$s%%§r",
   "tooltip.astral_dice.chip.fine_sword_shield": "攻撃力 §a+%s§7。§9反撃§7開始時に全層を消費\n追加で §e1§7 層消費するごとに今回の反撃時間 §a+%s§7 秒、反撃ダメージ §a+%s§7",

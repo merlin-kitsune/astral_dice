@@ -102,9 +102,13 @@ public abstract class BaseSignItem extends Item implements AstralCurioItem {
 
     /** 当前装备立牌施放后的冷却时长，单位为 tick。 */
     public static int equippedActiveCooldownTicks(Player player) {
-        if (!CurioSlotUtil.hasDiceEquipped(player)
-                || !(equippedSignStack(player).getItem() instanceof BaseSignItem sign)) return 0;
-        return sign.activeCooldownBaseTicks(player);
+        if (!CurioSlotUtil.hasDiceEquipped(player)) return 0;
+        ItemStack equipped = equippedSignStack(player);
+        if (equipped.getItem() instanceof BaseSignItem sign) {
+            return sign.activeCooldownBaseTicks(player);
+        }
+        com.merlinkitsune.starengine.api.astral.sign.AddonSignSpec addon = AddonSignRegistry.find(equipped);
+        return addon == null ? 0 : (int) ChargeManager.signCooldownTicks(player, addon.activeCooldownTicks());
     }
 
     public static boolean refreshUpgradeAttributes(Player player) {
@@ -114,8 +118,10 @@ public abstract class BaseSignItem extends Item implements AstralCurioItem {
     public static boolean refreshUpgradeAttributes(Player player, boolean diceEquipped) {
         SignLevelSixEnchantments.refreshFireDuration(player);
         ItemStack physicalSign = diceEquipped ? equippedSignStack(player) : ItemStack.EMPTY;
-        ItemStack sign = physicalSign.getItem() instanceof BaseSignItem baseSign
-                && SignEquipCheck.findActiveSign(player, baseSign) == physicalSign
+        ItemStack sign = ((physicalSign.getItem() instanceof BaseSignItem baseSign
+                && SignEquipCheck.findActiveSign(player, baseSign) == physicalSign)
+                || (AddonSignRegistry.isAddonSign(physicalSign)
+                && SignEquipCheck.findActiveSign(player, s -> s == physicalSign) == physicalSign))
                 ? physicalSign : ItemStack.EMPTY;
         SignLevelSixEnchantments.refreshRespiration(player, sign);
         PadmanSignItem.refreshUpgradeSpeed(player, sign);
@@ -162,7 +168,13 @@ public abstract class BaseSignItem extends Item implements AstralCurioItem {
     // 2. 目标选择会话检查(占星师/秘密侦探等需选择目标的技能):选择进行中按键无效;
     // 3. 触发成功:非选择器类技能立即开始玩家级冷却;选择器类技能待确认目标后再开始冷却(取消/超时不冷却)。
     private static void performSkill(Player player, ItemStack stack) {
-        if (!(stack.getItem() instanceof BaseSignItem sign)) return;
+        if (!(stack.getItem() instanceof BaseSignItem sign)) {
+            com.merlinkitsune.starengine.api.astral.sign.AddonSignSpec addon = AddonSignRegistry.find(stack);
+            if (addon != null) {
+                performAddonSkill(player, stack, addon);
+            }
+            return;
+        }
         // 总闸门:未佩戴骰子 ⇒ 立牌主动技能不可用(与被动同一口径)
         if (!CurioSlotUtil.hasDiceEquipped(player)) {
             notifyActionBar(player, "msg.astral_dice.need_dice", net.minecraft.network.chat.Component.empty(), ChatFormatting.RED);
@@ -270,6 +282,96 @@ public abstract class BaseSignItem extends Item implements AstralCurioItem {
             // 由 SignActiveLockMachine#endLockAndStartCooldown 在锁定寿终时结算,两条互斥。
             if (!enteredLock) {
                 com.merlinkitsune.astral_dice.event.WeirdDiceHandler.onSignActiveEnded(player);
+            }
+        }
+    }
+
+    private static void performAddonSkill(Player player, ItemStack stack,
+                                          com.merlinkitsune.starengine.api.astral.sign.AddonSignSpec addon) {
+        if (!CurioSlotUtil.hasDiceEquipped(player)) {
+            notifyActionBar(player, "msg.astral_dice.need_dice", net.minecraft.network.chat.Component.empty(), ChatFormatting.RED);
+            return;
+        }
+        if (SignEquipCheck.findActiveSign(player, s -> s == stack) != stack) return;
+        long now = player.level().getGameTime();
+        net.minecraft.network.chat.Component signName = stack.getHoverName();
+        tickSignActiveLock(player);
+        if (isSignActiveLocked(player)) {
+            notifyActionBar(player, "msg.astral_dice.sign_active_in_effect", signName, ChatFormatting.RED);
+            return;
+        }
+        long cdEnd = ModAttachments.getSignActiveCooldownEnd(player);
+        if (cdEnd > 0 && now < cdEnd) {
+            int coreResult = com.merlinkitsune.astral_dice.item.chip.CurrentCoreChipItem
+                    .tryFinishCooldown(player, cdEnd, now);
+            if (coreResult != com.merlinkitsune.astral_dice.item.chip.CurrentCoreChipItem.FINISH_NONE) {
+                return;
+            }
+            notifyActionBar(player, "hud.astral_dice.sign_active_cooldown", signName, ChatFormatting.RED);
+            return;
+        }
+        if (com.merlinkitsune.astral_dice.target.TargetSelectionManager.isSelectingByKey(player)
+                || com.merlinkitsune.astral_dice.target.ListTargetSelectionManager.isSelecting(player)) return;
+        var target = resolveAddonPlayerTarget(player, addon.ability());
+        var preview = addon.preview().apply(player, stack, target);
+        if (preview == null || !preview.ready()) return;
+        var outcome = addon.activate().apply(player, stack, target);
+        if (outcome == null || !outcome.committed()) return;
+        playSkillUseSound(player);
+        FanBigChipItem.applyAfterSignSkill(player);
+        FanSmallChipItem.applyAfterSignSkill(player);
+        com.merlinkitsune.starengine.event.SignActiveTriggeredEvent triggered =
+                new com.merlinkitsune.starengine.event.SignActiveTriggeredEvent(player, stack);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(triggered);
+        if (!triggered.isHandled()) {
+            notifyActionBar(player, "msg.astral_dice.sign_active_triggered", signName, ChatFormatting.YELLOW);
+        }
+        int cooldown = (int) ChargeManager.signCooldownTicks(player, addon.activeCooldownTicks());
+        int cooldownBase = (int) ChargeManager.signCooldownTicksBase(player, addon.activeCooldownTicks());
+        ModAttachments.setSignActiveCooldownEnd(player, now + cooldown);
+        ModAttachments.setSignActiveMaxCooldown(player, cooldown);
+        ModAttachments.setSignActiveMaxCooldownBase(player, cooldownBase);
+        if (player instanceof net.minecraft.server.level.ServerPlayer server) {
+            PackService.emit(Kind.SIGN_ACTIVATED, server, null, addon.itemId(), cooldown);
+        }
+        com.merlinkitsune.astral_dice.item.chip.CurrentCoreChipItem.onActiveSkillUsed(player);
+        com.merlinkitsune.astral_dice.event.WeirdDiceHandler.onSignActiveEnded(player);
+    }
+
+    private static com.merlinkitsune.starengine.api.astral.EntityActions.Target resolveAddonPlayerTarget(
+            Player player, com.merlinkitsune.starengine.api.astral.EntityActions.Ability ability) {
+        if (ability.aim() == com.merlinkitsune.starengine.api.astral.EntityActions.Aim.BLOCK && ability.range() > 0.0D) {
+            var ray = player.pick(ability.range(), 1.0F, false);
+            if (ray instanceof net.minecraft.world.phys.BlockHitResult hit
+                    && hit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK) {
+                return com.merlinkitsune.starengine.api.astral.EntityActions.Target.at(hit.getBlockPos(), hit.getDirection());
+            }
+            return com.merlinkitsune.starengine.api.astral.EntityActions.Target.NONE;
+        }
+        if (ability.aim() == com.merlinkitsune.starengine.api.astral.EntityActions.Aim.ENTITY && ability.allowSelf()) {
+            return com.merlinkitsune.starengine.api.astral.EntityActions.Target.at(player);
+        }
+        return com.merlinkitsune.starengine.api.astral.EntityActions.Target.NONE;
+    }
+
+    /** Unequip cleanup hook for addon signs that do not subclass BaseSignItem. */
+    public static void handleAddonUnequip(SlotContext slotContext, ItemStack newStack, ItemStack stack) {
+        if (slotContext == null || slotContext.entity() == null) return;
+        LivingEntity holder = slotContext.entity();
+        if (holder.level().isClientSide()) return;
+        if (!"stand".equals(slotContext.identifier()) || slotContext.cosmetic()) return;
+        if (!CurioSlotUtil.isIntentionalUnequip(newStack, stack)) return;
+        com.merlinkitsune.starengine.api.astral.sign.AddonSignSpec addon = AddonSignRegistry.find(stack);
+        if (addon == null) return;
+        SignCounterTransfer.untrack(stack);
+        try {
+            addon.onUnequip().accept(holder, stack);
+        } finally {
+            if (holder instanceof Player player
+                    && !(newStack.getItem() instanceof BaseSignItem)
+                    && !AddonSignRegistry.isAddonSign(newStack)) {
+                com.merlinkitsune.astral_dice.event.PlayerEffectProtection.removeNow(player,
+                        com.merlinkitsune.astral_dice.effect.ModEffects.SIGN_COOLDOWN);
             }
         }
     }
@@ -451,8 +553,12 @@ public abstract class BaseSignItem extends Item implements AstralCurioItem {
     public static int resolveActiveCooldownBase(Player player) {
         BaseSignItem locked = SignActiveLockMachine.lockSignItem(getSignActiveLockSignId(player));
         if (locked != null) return locked.activeCooldownBaseTicksNoBattery(player);
-        return equippedSignStack(player).getItem() instanceof BaseSignItem sign
-                ? sign.activeCooldownBaseTicksNoBattery(player) : 0;
+        ItemStack equipped = equippedSignStack(player);
+        if (equipped.getItem() instanceof BaseSignItem sign) {
+            return sign.activeCooldownBaseTicksNoBattery(player);
+        }
+        com.merlinkitsune.starengine.api.astral.sign.AddonSignSpec addon = AddonSignRegistry.find(equipped);
+        return addon == null ? 0 : (int) ChargeManager.signCooldownTicksBase(player, addon.activeCooldownTicks());
     }
 
     /** 选目标或选牌确认后，由触发的立牌记录冷却和两个减免基准。 */
@@ -567,7 +673,7 @@ public abstract class BaseSignItem extends Item implements AstralCurioItem {
         }
         SignCounterTransfer.untrack(stack);
         SignReequipCooldown.removed(player, this);
-        if (!(newStack.getItem() instanceof BaseSignItem)) {
+        if (!(newStack.getItem() instanceof BaseSignItem) && !AddonSignRegistry.isAddonSign(newStack)) {
             com.merlinkitsune.astral_dice.event.PlayerEffectProtection.removeNow(player,
                     com.merlinkitsune.astral_dice.effect.ModEffects.SIGN_COOLDOWN);
         }

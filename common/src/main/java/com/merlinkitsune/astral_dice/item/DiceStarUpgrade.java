@@ -151,6 +151,8 @@ public final class DiceStarUpgrade {
 
     public static int diceTier(ItemStack input) {
         if (input == null || input.isEmpty()) return -1;
+        int registered = DiceTierRegistry.tierLevel(input);
+        if (registered >= 0) return registered;
         if (input.is(ModTags.Items.DICE_T0)) return 0;
         if (input.is(ModTags.Items.DICE_T1)) return 1;
         if (input.is(ModTags.Items.DICE_T2)) return 2;

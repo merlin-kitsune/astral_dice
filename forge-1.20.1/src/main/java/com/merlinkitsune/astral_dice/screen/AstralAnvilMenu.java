@@ -192,7 +192,23 @@ public class AstralAnvilMenu extends ItemCombinerMenu {
     }
 
     private static boolean isMaterial(ItemStack stack) {
-        return SignLevelUpgrade.isMaterial(stack) || (!stack.isEmpty() && denominationOf(stack) > 0);
+        return SignLevelUpgrade.isMaterial(stack)
+                || (!stack.isEmpty() && denominationOf(stack) > 0)
+                || (!stack.isEmpty() && AddonAnvilRegistry.hasHandlers());
+    }
+
+    private boolean canQuickMoveMaterial(ItemStack stack) {
+        if (stack.isEmpty()) {
+            return false;
+        }
+        if (SignLevelUpgrade.isMaterial(stack) || denominationOf(stack) > 0) {
+            return true;
+        }
+        if (!AddonAnvilRegistry.hasHandlers()) {
+            return false;
+        }
+        return AddonAnvilRegistry.isDeclaredMaterial(stack)
+                || AddonAnvilRegistry.findMatch(this.inputSlots.getItem(INPUT_SLOT)).isPresent();
     }
 
     private static int denominationOf(ItemStack stack) {
@@ -215,11 +231,14 @@ public class AstralAnvilMenu extends ItemCombinerMenu {
 
     @Override
     protected boolean canMoveIntoInputSlots(ItemStack stack) {
-        return !this.isBound() && (AstralAnvilUpgrade.acceptsInput(stack) || isMaterial(stack));
+        return !this.isBound() && (AstralAnvilUpgrade.acceptsInput(stack) || this.canQuickMoveMaterial(stack));
     }
 
     @Override
     public int getSlotToQuickMoveTo(ItemStack stack) {
-        return AstralAnvilUpgrade.acceptsInput(stack) ? INPUT_SLOT : MATERIAL_SLOT_FIRST;
+        if (this.inputSlots.getItem(INPUT_SLOT).isEmpty() && AstralAnvilUpgrade.acceptsInput(stack)) {
+            return INPUT_SLOT;
+        }
+        return this.canQuickMoveMaterial(stack) ? MATERIAL_SLOT_FIRST : INPUT_SLOT;
     }
 }

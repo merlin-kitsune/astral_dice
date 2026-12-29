@@ -32,7 +32,9 @@ import com.merlinkitsune.astral_dice.item.sign.PandamanSkill;
 import com.merlinkitsune.astral_dice.item.sign.SherrySignItem;
 import com.merlinkitsune.astral_dice.item.sign.SignSkillUpgrade;
 import com.merlinkitsune.astral_dice.item.sign.TeruSignItem;
+import com.merlinkitsune.astral_dice.shop.AddonChipRegistry;
 import com.merlinkitsune.astral_dice.shop.CardShopCatalog;
+import com.merlinkitsune.starengine.api.astral.chip.ChipEquipScope;
 import com.merlinkitsune.astral_dice.item.sign.MisakiSkill;
 import com.merlinkitsune.astral_dice.item.sign.MisakiSignItem;
 import com.merlinkitsune.astral_dice.item.sign.SignLevelUpgrade;
@@ -1867,6 +1869,14 @@ public class ModTooltipHandler {
                     .withStyle(ChatFormatting.RED));
             tooltip.add(Component.translatable("tooltip.astral_dice.card.exclusive_owner")
                     .withStyle(ChatFormatting.DARK_PURPLE));
+        }
+        var chipScope = AddonChipRegistry.equipScope(stack);
+        if (chipScope == ChipEquipScope.OWNER_ONLY) {
+            tooltip.add(Component.translatable("tooltip.astral_dice.chip.equip_scope.owner_only")
+                    .withStyle(ChatFormatting.GOLD));
+        } else if (chipScope == ChipEquipScope.MAID_ONLY) {
+            tooltip.add(Component.translatable("tooltip.astral_dice.chip.equip_scope.maid_only")
+                    .withStyle(ChatFormatting.AQUA));
         }
         if (sign) {
             itemTooltip.addAll(Math.min(1, itemTooltip.size()), tooltip);

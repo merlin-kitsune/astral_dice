@@ -1,10 +1,12 @@
 package com.merlinkitsune.astral_dice.event;
 
+import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.astral_dice.effect.ProblemDeliveryEffect;
 import com.merlinkitsune.astral_dice.effect.ShopBonanzaEffect;
 import com.merlinkitsune.astral_dice.item.InvestigationEventUtil;
 import com.merlinkitsune.starengine.api.astral.event.AstralEvent;
 import com.merlinkitsune.starengine.api.astral.event.AstralEventEffect;
+import com.merlinkitsune.starengine.api.astral.event.AstralEventIcons;
 import com.merlinkitsune.starengine.api.astral.event.AstralEventPolarity;
 import com.merlinkitsune.starengine.api.astral.event.AstralEventTrigger;
 import net.minecraft.resources.Identifier;
@@ -50,11 +52,18 @@ public final class AstralEventRegistry {
 
     /** 注册一条事件(id 重复立即抛错,避免静默覆盖)。 */
     public static void register(AstralEvent event) {
-        AstralEvent prev = BY_ID.putIfAbsent(event.id(), event);
-        if (prev != null) {
-            throw new IllegalStateException("[Astral Dice] 事件 id 重复注册: " + event.id());
+        boolean validateNow;
+        synchronized (AstralEventRegistry.class) {
+            AstralEvent prev = BY_ID.putIfAbsent(event.id(), event);
+            if (prev != null) {
+                throw new IllegalStateException("[Astral Dice] 事件 id 重复注册: " + event.id());
+            }
+            ORDER.add(event);
+            validateNow = initialized;
         }
-        ORDER.add(event);
+        if (validateNow) {
+            validateEvent(event, Boolean.getBoolean("astral_dice.strictEventRegistry"));
+        }
     }
 
     /** The built-in Global Events entries opt in to server-wide dispatch. */
@@ -65,13 +74,17 @@ public final class AstralEventRegistry {
     /** 按 id 取事件(未注册返回 empty)。 */
     public static Optional<AstralEvent> get(Identifier id) {
         ensureInit();
-        return Optional.ofNullable(BY_ID.get(id));
+        synchronized (AstralEventRegistry.class) {
+            return Optional.ofNullable(BY_ID.get(id));
+        }
     }
 
     /** 全部已注册事件(注册顺序)。 */
     public static Collection<AstralEvent> all() {
         ensureInit();
-        return List.copyOf(ORDER);
+        synchronized (AstralEventRegistry.class) {
+            return List.copyOf(ORDER);
+        }
     }
 
     /** 只有本模组的公共事件受脚本开关控制。 */
@@ -82,17 +95,21 @@ public final class AstralEventRegistry {
 
     public static List<AstralEvent> publicPool() {
         ensureInit();
-        return ORDER.stream().filter(e -> e.inPublicPool() && enabled(e)).toList();
+        synchronized (AstralEventRegistry.class) {
+            return ORDER.stream().filter(e -> e.inPublicPool() && enabled(e)).toList();
+        }
     }
 
     /** 公共抽取池。附属注册项可以额外限制队内装备。 */
     public static List<AstralEvent> publicPool(Player triggerer) {
         ensureInit();
-        return ORDER.stream()
-                .filter(e -> e.inPublicPool() && enabled(e))
-                // 2026-10-29 P1 修复:判据收敛到 InvestigationArbitration#canDispatchSecretOnly —— 与派发器同源。
-                .filter(e -> !e.secretOnly() || InvestigationArbitration.canDispatchSecretOnly(triggerer))
-                .toList();
+        synchronized (AstralEventRegistry.class) {
+            return ORDER.stream()
+                    .filter(e -> e.inPublicPool() && enabled(e))
+                    // 2026-10-29 P1 修复:判据收敛到 InvestigationArbitration#canDispatchSecretOnly —— 与派发器同源。
+                    .filter(e -> !e.secretOnly() || InvestigationArbitration.canDispatchSecretOnly(triggerer))
+                    .toList();
+        }
     }
 
     /**
@@ -108,10 +125,12 @@ public final class AstralEventRegistry {
      */
     public static List<AstralEvent> publicPool(Player triggerer, AstralEventTrigger source) {
         ensureInit();
-        return ORDER.stream()
-                .filter(e -> e.inPublicPool() && enabled(e))
-                .filter(e -> dispatchableFor(triggerer, e, source))
-                .toList();
+        synchronized (AstralEventRegistry.class) {
+            return ORDER.stream()
+                    .filter(e -> e.inPublicPool() && enabled(e))
+                    .filter(e -> dispatchableFor(triggerer, e, source))
+                    .toList();
+        }
     }
 
     /** 大侦探从公共事件和有资格抽取的队伍专属隐匿调查中选择。 */
@@ -192,29 +211,45 @@ public final class AstralEventRegistry {
         LOGGER.info("AP_EVENT_REG: count={}:pool={}", ORDER.size(), publicPool().size());
     }
 
-    /** 校验每条事件的必填字段;图标缺失默认 warn(严格模式抛错)。 */
+    /** 校验每条事件的必填字段;图标缺失默认 warn(严格模式仅对本模组命名空间抛错)。 */
     private static void validate() {
         boolean strict = Boolean.getBoolean("astral_dice.strictEventRegistry");
-        for (AstralEvent event : ORDER) {
-            if (event.nameKey() == null || event.nameKey().isBlank()) {
-                throw new IllegalStateException("[Astral Dice] 事件缺少 nameKey: " + event.id());
-            }
-            if (event.icon() == null) {
-                throw new IllegalStateException("[Astral Dice] 事件缺少 icon: " + event.id());
-            }
-            if (event.triggers().isEmpty()) {
-                throw new IllegalStateException("[Astral Dice] 事件未声明任何触发器: " + event.id());
-            }
-            String path = "/assets/" + event.icon().getNamespace() + "/textures/gui/event/"
-                    + event.icon().getPath() + ".png";
-            if (AstralEventRegistry.class.getResource(path) == null) {
-                String msg = "[Astral Dice] 事件图标缺失: " + event.id() + " -> " + path;
-                if (strict) {
-                    throw new IllegalStateException(msg);
-                }
+        for (AstralEvent event : List.copyOf(ORDER)) {
+            validateEvent(event, strict);
+        }
+    }
+
+    private static void validateEvent(AstralEvent event, boolean strict) {
+        if (event.nameKey() == null || event.nameKey().isBlank()) {
+            throw new IllegalStateException("[Astral Dice] 事件缺少 nameKey: " + event.id());
+        }
+        if (event.icon() == null) {
+            throw new IllegalStateException("[Astral Dice] 事件缺少 icon: " + event.id());
+        }
+        if (event.triggers().isEmpty()) {
+            throw new IllegalStateException("[Astral Dice] 事件未声明任何触发器: " + event.id());
+        }
+        String normalized = AstralEventIcons.normalizeTexturePath(event.id().getNamespace(), event.icon().toString());
+        int colon = normalized.indexOf(':');
+        String ns = normalized.substring(0, colon);
+        String texPath = normalized.substring(colon + 1);
+        String classpathPath = "/assets/" + ns + "/" + texPath;
+        String loaderPath = "assets/" + ns + "/" + texPath;
+        ClassLoader tccl = Thread.currentThread().getContextClassLoader();
+        boolean exists = AstralEventRegistry.class.getResource(classpathPath) != null
+                || (tccl != null && tccl.getResource(loaderPath) != null);
+        if (!exists) {
+            String msg = "[Astral Dice] 事件图标缺失: " + event.id() + " -> " + normalized + " (" + classpathPath + ")";
+            if (!AstralDiceMod.MODID.equals(ns)) {
                 LOGGER.warn("AP_EVENT_ICON_MISSING: {}", event.id());
-                LOGGER.warn(msg);
+                LOGGER.warn("{} (external namespace; verify addon resource pack)", msg);
+                return;
             }
+            if (strict) {
+                throw new IllegalStateException(msg);
+            }
+            LOGGER.warn("AP_EVENT_ICON_MISSING: {}", event.id());
+            LOGGER.warn(msg);
         }
     }
 

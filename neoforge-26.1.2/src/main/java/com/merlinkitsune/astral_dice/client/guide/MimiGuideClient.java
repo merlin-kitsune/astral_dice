@@ -18,6 +18,10 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import vazkii.patchouli.client.book.BookEntry;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.Optional;
+
 @EventBusSubscriber(modid = AstralDiceMod.MODID, value = Dist.CLIENT)
 public final class MimiGuideClient {
     @SubscribeEvent
@@ -35,9 +39,42 @@ public final class MimiGuideClient {
         }
 
         Reader(BookEntry entry) throws Exception {
-            super(entry, file -> Minecraft.getInstance().getResourceManager().open(Identifier.parse(
-                    file.equals("unifont.zip") ? "minecraft:font/unifont.zip" : "astral_dice:mimi/" + file)),
-                    id -> BuiltInRegistries.ITEM.getOptional(Identifier.parse("astral_dice:" + id)));
+            super(entry, new GuideSourceReader(), id -> {
+                String full = id.indexOf(':') >= 0 ? id : "astral_dice:" + id;
+                Identifier rl = Identifier.tryParse(full);
+                return rl == null ? Optional.empty() : BuiltInRegistries.ITEM.getOptional(rl);
+            });
+        }
+
+        private static final class GuideSourceReader implements MimiBook.Source {
+            @Override
+            public InputStream open(String name) throws IOException {
+                if (name.equals("unifont.zip")) return openExact("minecraft:font/unifont.zip");
+                if (name.indexOf(':') >= 0) return openExact(name);
+                return openExact("astral_dice:mimi/" + name);
+            }
+
+            @Override
+            public InputStream open(String namespace, String path) throws IOException {
+                if (path == null || path.isBlank()) throw new IOException("Empty guide resource path");
+                if (path.equals("unifont.zip") && (namespace == null || namespace.isBlank()
+                        || namespace.equals("astral_dice") || namespace.equals("minecraft"))) {
+                    return openExact("minecraft:font/unifont.zip");
+                }
+                if (namespace == null || namespace.isBlank() || namespace.equals("astral_dice")) {
+                    if (path.indexOf(':') >= 0) return openExact(path);
+                    boolean direct = path.startsWith("mimi/") || path.startsWith("textures/") || path.startsWith("font/");
+                    return openExact("astral_dice:" + (direct ? path : "mimi/" + path));
+                }
+                if (path.indexOf(':') >= 0) return openExact(path);
+                return openExact(namespace + ":" + path);
+            }
+
+            private static InputStream openExact(String id) throws IOException {
+                Identifier rl = Identifier.tryParse(id);
+                if (rl == null) throw new IOException("Invalid guide resource id: " + id);
+                return Minecraft.getInstance().getResourceManager().open(rl);
+            }
         }
 
         @Override protected DynamicTexture allocate(int width, int height) {

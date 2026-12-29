@@ -54,7 +54,7 @@ public final class ShopData {
             for (JsonElement element : array) {
                 JsonObject entry = element.getAsJsonObject();
                 String id = requireString(entry, "id");
-                if (!id.matches("[a-z0-9_]+")) {
+                if (!id.matches("[a-z0-9_]+") && !ResourceId.isValid(id)) {
                     throw new IllegalArgumentException("筹码 id 非法: " + id);
                 }
                 int tier = requireInt(entry, "tier");

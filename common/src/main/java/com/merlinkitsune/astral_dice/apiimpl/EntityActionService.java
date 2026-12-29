@@ -12,7 +12,10 @@ import com.merlinkitsune.astral_dice.shop.CardShopOpener;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
+import com.merlinkitsune.astral_dice.item.ChargeManager;
+import com.merlinkitsune.astral_dice.item.card.ActorCardRound;
 import com.merlinkitsune.astral_dice.item.card.ActorCards;
+import com.merlinkitsune.astral_dice.item.card.AddonCardRegistry;
 import com.merlinkitsune.astral_dice.item.card.DiceCardLoadout;
 import com.merlinkitsune.astral_dice.item.card.TemporaryCardUtil;
 import com.merlinkitsune.astral_dice.combat.CardRegistry;
@@ -22,6 +25,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import java.util.function.Consumer;
 import java.util.concurrent.CopyOnWriteArrayList;
 import com.merlinkitsune.astral_dice.item.sign.ActorSigns;
+import com.merlinkitsune.astral_dice.item.sign.AddonSignRegistry;
 import com.merlinkitsune.astral_dice.item.sign.AlSignItem;
 import com.merlinkitsune.astral_dice.item.sign.BaseSignItem;
 import com.merlinkitsune.astral_dice.item.sign.EmaSignItem;
@@ -37,7 +41,9 @@ import com.merlinkitsune.astral_dice.item.sign.SherrySignItem;
 import com.merlinkitsune.astral_dice.shop.ShopCardChoiceMenu;
 import com.merlinkitsune.astral_dice.target.PlayerLikeTargets;
 import com.merlinkitsune.starengine.api.astral.EntityActions;
+import com.merlinkitsune.starengine.api.astral.card.AddonEffectCardSpec;
 import com.merlinkitsune.starengine.api.astral.choice.CardChoiceType;
+import com.merlinkitsune.starengine.api.astral.sign.AddonSignSpec;
 import com.merlinkitsune.starengine.api.target.TargetType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -121,8 +127,14 @@ public final class EntityActionService implements EntityActions {
         // Discovery only. The dedicated owner request below checks the actual player and UI state.
         if (stack.getItem() instanceof ParunanSignItem)
             return Optional.of(new Ability(Aim.ENTITY, Optional.of(TargetType.PLAYER), false, OWNER_SHOP_RANGE));
-        return Optional.ofNullable(stack.getItem() instanceof BaseSignItem sign
-                ? ActorSigns.describe(sign) : ActorCards.describe(stack));
+        if (stack.getItem() instanceof BaseSignItem sign)
+            return Optional.ofNullable(ActorSigns.describe(sign));
+        AddonSignSpec addonSign = AddonSignRegistry.find(stack);
+        if (addonSign != null) return Optional.of(addonSign.ability());
+        Ability nativeCard = ActorCards.describe(stack);
+        if (nativeCard != null) return Optional.of(nativeCard);
+        AddonEffectCardSpec addonCard = AddonCardRegistry.findEffect(stack);
+        return addonCard == null ? Optional.empty() : Optional.of(AddonCardRegistry.abilityOf(addonCard));
     }
 
     @Override public Optional<Ability> describe(LivingEntity actor, ItemStack stack) {
@@ -571,8 +583,20 @@ public final class EntityActionService implements EntityActions {
             if ((sign || TemporaryCardUtil.isTemporary(stack)) && !CurioSlotUtil.hasDiceEquipped(actor))
                 return result(Reason.MISSING_DICE);
             if (sign) {
-                if (!(stack.getItem() instanceof BaseSignItem baseSign)
-                        || !PlayerLikeTargets.supports(actor, PlayerLikeTargets.Capability.SIGNS)
+                if (!(stack.getItem() instanceof BaseSignItem baseSign)) {
+                    AddonSignSpec addonSign = AddonSignRegistry.find(stack);
+                    if (addonSign == null) return result(Reason.WRONG_EQUIPMENT);
+                    if (!PlayerLikeTargets.supports(actor, PlayerLikeTargets.Capability.SIGNS)
+                            || BaseSignItem.equippedSignStack(actor) != stack
+                            || SignEquipCheck.findActiveSign(actor, s -> s == stack) != stack)
+                        return result(Reason.WRONG_EQUIPMENT);
+                    if (InkShadowSignManager.hasPending(actor)) return result(Reason.REJECTED);
+                    Reason targetCheck = ActorTargets.check(actor, target, addonSign.ability());
+                    if (targetCheck != Reason.READY) return result(targetCheck);
+                    var outcome = runAddonSign(actor, stack, target, addonSign, commit);
+                    return commit ? publish(Kind.SIGN, actor, addonSign.itemId(), target, outcome) : outcome;
+                }
+                if (!PlayerLikeTargets.supports(actor, PlayerLikeTargets.Capability.SIGNS)
                         || BaseSignItem.equippedSignStack(actor) != stack
                         || SignEquipCheck.findActiveSign(actor, baseSign) != stack)
                     return result(Reason.WRONG_EQUIPMENT);
@@ -583,6 +607,14 @@ public final class EntityActionService implements EntityActions {
             } else {
                 if (InkShadowSignManager.hasPending(actor)) return result(Reason.REJECTED);
                 if (!PlayerLikeTargets.ownsStack(actor, stack)) return result(Reason.NOT_OWNED);
+                if (ActorCards.describe(stack) == null) {
+                    AddonEffectCardSpec addonCard = AddonCardRegistry.findEffect(stack);
+                    if (addonCard == null) return result(Reason.UNSUPPORTED);
+                    Reason targetCheck = ActorTargets.check(actor, target, AddonCardRegistry.abilityOf(addonCard));
+                    if (targetCheck != Reason.READY) return result(targetCheck);
+                    var outcome = runAddonEffectCard(actor, stack, target, addonCard, commit);
+                    return commit ? publish(Kind.EFFECT_CARD, actor, addonCard.itemId(), target, outcome) : outcome;
+                }
             }
             Ability ability = sign ? ActorSigns.describe((BaseSignItem) stack.getItem()) : ActorCards.describe(stack);
             if (ability == null) return result(Reason.UNSUPPORTED);
@@ -594,6 +626,63 @@ public final class EntityActionService implements EntityActions {
         } finally {
             executing.remove(actor);
         }
+    }
+
+    private static Result runAddonSign(LivingEntity actor, ItemStack stack, Target target,
+                                       AddonSignSpec spec, boolean commit) {
+        long cdLeft = AddonSignRegistry.cooldownRemaining(actor, spec);
+        if (cdLeft > 0) return new Result(Reason.COOLDOWN, cdLeft, 0);
+        Result preview = spec.preview().apply(actor, stack, target);
+        if (preview == null) return result(Reason.REJECTED);
+        if (!preview.ready() || !commit) return preview;
+        Result outcome = spec.activate().apply(actor, stack, target);
+        if (outcome == null) return result(Reason.REJECTED);
+        if (!outcome.committed()) return outcome;
+        long cooldown = AddonSignRegistry.startCooldown(actor, spec);
+        return new Result(outcome.reason(), Math.max(outcome.remainingTicks(), cooldown), outcome.consumed());
+    }
+
+    private static Result runAddonEffectCard(LivingEntity actor, ItemStack stack, Target target,
+                                             AddonEffectCardSpec spec, boolean commit) {
+        long cdLeft = AddonCardRegistry.effectCooldownRemaining(actor, spec);
+        if (cdLeft > 0) return new Result(Reason.COOLDOWN, cdLeft, 0);
+        CardCycle before = null;
+        if (spec.consumesRoundPlay()) {
+            before = ActorCards.cycle(actor);
+            if (before.full()) return new Result(Reason.COOLDOWN, before.remainingTicks(), 0);
+        }
+        Result preview = spec.preview().apply(actor, stack, target);
+        if (preview == null) return result(Reason.REJECTED);
+        if (!preview.ready() || !commit) return preview;
+        var handler = PlayerLikeTargets.find(actor);
+        if (handler == null || !handler.ownsStack(actor, stack) || stack.isEmpty()) {
+            return result(Reason.NOT_OWNED);
+        }
+        Result outcome = spec.execute().apply(actor, stack, target);
+        if (outcome == null) return result(Reason.REJECTED);
+        if (!outcome.committed()) return outcome;
+        int consumed = 0;
+        if (!stack.isEmpty()) {
+            stack.shrink(1);
+            consumed = 1;
+        }
+        long cardCooldown = AddonCardRegistry.startEffectCooldown(actor, spec);
+        long roundTicks = 0L;
+        if (spec.consumesRoundPlay()) {
+            long now = actor.level().getGameTime();
+            long deadline = ModAttachments.getEffectCardCooldownEnd(actor);
+            if (before.remainingTicks() == 0 && deadline != 0 && deadline <= now) {
+                ActorCardRound.resetExpiredRound(actor);
+            }
+            ModAttachments.setEffectCardPlayCount(actor, before.played() + 1);
+            roundTicks = ChargeManager.effectCardCooldownTicks(actor,
+                    com.merlinkitsune.astral_dice.item.card.EffectCardPeriod.COOLDOWN_SECONDS * 20L);
+            ModAttachments.setEffectCardCooldownEnd(actor, now + roundTicks);
+        }
+        ActorAuthority.changed(handler, actor);
+        return new Result(outcome.reason(),
+                Math.max(outcome.remainingTicks(), Math.max(cardCooldown, roundTicks)),
+                Math.max(outcome.consumed(), consumed));
     }
 
     public static Result result(Reason reason) { return new Result(reason, 0, 0); }

@@ -112,6 +112,8 @@ public class AstralDiceMod {
         modEventBus.register(this);
         // 内容注册表在服务器启动后冻结(KubeJS 服务器脚本此时已加载完成)
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(AstralDiceMod::onServerStarted);
+        // 附属立牌卸除回调（不继承 BaseSignItem 的立牌经 CurioChangeEvent.Item 触发）
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(AstralDiceMod::onCurioChange);
         // Waystones 传送联动:仅在模组加载时反射注册事件,未安装时静默跳过
         com.merlinkitsune.astral_dice.event.WaystoneWarpCompat.init();
         // ⚠️ 客户端菜单界面(ModMenuTypes.CARD_INVENTORY → CardInventoryScreen)的注册**不在这里**。
@@ -183,5 +185,16 @@ public class AstralDiceMod {
         com.merlinkitsune.starengine.api.astral.AstralDiceApi.freezeContent();
         com.merlinkitsune.astral_dice.compat.XaeroPartyCompat.register(event.getServer());
         LOGGER.info("[Astral Dice] 内容注册表已在服务器启动后冻结。");
+    }
+
+    private static void onCurioChange(top.theillusivec4.curios.api.event.CurioChangeEvent.Item event) {
+        var context = event.getSlotContext();
+        if (context == null || context.cosmetic() || !"stand".equals(context.identifier())) return;
+        net.minecraft.world.item.ItemStack from = event.getFrom();
+        if (from.isEmpty() || from.getItem() instanceof com.merlinkitsune.astral_dice.item.sign.BaseSignItem
+                || !com.merlinkitsune.astral_dice.item.sign.AddonSignRegistry.isAddonSign(from)) {
+            return;
+        }
+        com.merlinkitsune.astral_dice.item.sign.BaseSignItem.handleAddonUnequip(context, event.getTo(), from);
     }
 }

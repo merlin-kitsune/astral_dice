@@ -1,14 +1,24 @@
 package com.merlinkitsune.astral_dice.client.guide;
 
 import com.merlinkitsune.astral_dice.client.guide.MimiBook.Place;
+import com.merlinkitsune.starengine.api.astral.guide.GuideChapter;
+import com.merlinkitsune.starengine.api.astral.guide.GuideEntry;
+import com.merlinkitsune.starengine.api.astral.guide.GuideSource;
 
 import javax.imageio.ImageIO;
+import java.awt.Color;
 import java.awt.Font;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -129,6 +139,391 @@ public final class MimiBookTest {
         }
     }
 
+    private static byte[] samplePng(Color color) throws IOException {
+        var img = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+        var g = img.createGraphics();
+        g.setColor(color);
+        g.fillRect(0, 0, 16, 16);
+        g.dispose();
+        var out = new ByteArrayOutputStream();
+        ImageIO.write(img, "png", out);
+        return out.toByteArray();
+    }
+
+    private static void expectThrows(Class<? extends Throwable> expected, Runnable action, String label) {
+        try {
+            action.run();
+        } catch (Throwable err) {
+            if (expected.isInstance(err)) return;
+            throw new AssertionError(label + " threw " + err + " instead of " + expected.getSimpleName(), err);
+        }
+        throw new AssertionError(label + " did not throw " + expected.getSimpleName());
+    }
+
+    private static MimiBook.Source compositeSource(MimiBook.Source base, Map<String, byte[]> virtualFiles) {
+        return new MimiBook.Source() {
+            @Override
+            public java.io.InputStream open(String name) throws IOException {
+                byte[] hit = virtualFiles.get(name);
+                if (hit != null) return new ByteArrayInputStream(hit);
+                return base.open(name);
+            }
+
+            @Override
+            public java.io.InputStream open(String namespace, String path) throws IOException {
+                byte[] hit = virtualFiles.get(namespace + ":" + path);
+                if (hit != null) return new ByteArrayInputStream(hit);
+                if (!AddonGuideRegistry.BUILTIN_SOURCE_ID.equals(namespace)) {
+                    throw new java.io.FileNotFoundException(namespace + ":" + path);
+                }
+                return base.open(namespace, path);
+            }
+        };
+    }
+
+    private static void checkRegistryValidation() {
+        var reg = new AddonGuideRegistry();
+        expectThrows(IllegalArgumentException.class,
+                () -> reg.registerSource(new GuideSource("all", "k", "All", "mock_addon")), "reserved all");
+        expectThrows(IllegalArgumentException.class,
+                () -> reg.registerSource(new GuideSource("astral_dice", "k", "Core", "astral_dice")), "reserved core");
+        var src = new GuideSource("mock_addon", "guide.mock_addon", "MockAddon", "mock_addon");
+        reg.registerSource(src);
+        expectThrows(IllegalArgumentException.class, () -> reg.registerSource(src), "dup source");
+        expectThrows(IllegalArgumentException.class,
+                () -> reg.registerChapter(new GuideChapter("unknown", "mock_addon:x", "t", "", null, 0, "mimi/x")),
+                "unregistered chapter source");
+        expectThrows(IllegalArgumentException.class,
+                () -> reg.registerChapter(new GuideChapter("mock_addon", "dice", "t", "", null, 0, "mimi/x")),
+                "reserved built-in chapterId");
+        var ch = new GuideChapter("mock_addon", "mock_addon:extra", "t", "", "dice", 1, "mimi/extra");
+        reg.registerChapter(ch);
+        expectThrows(IllegalArgumentException.class, () -> reg.registerChapter(ch), "dup chapter");
+        expectThrows(IllegalArgumentException.class,
+                () -> reg.registerEntry(new GuideEntry("unknown", "e1", "dice", null, 0, "mimi/e1", null, null, null)),
+                "unregistered entry source");
+        var entry = new GuideEntry("mock_addon", "e1", "dice", null, 0, "mimi/e1", null, null, null);
+        reg.registerEntry(entry);
+        expectThrows(IllegalArgumentException.class, () -> reg.registerEntry(entry), "dup entry");
+        reg.freeze();
+        check(reg.isFrozen(), "frozen flag");
+        expectThrows(IllegalStateException.class,
+                () -> reg.registerSource(new GuideSource("s2", "k", "S2", "s2")), "write source after freeze");
+        expectThrows(IllegalStateException.class,
+                () -> reg.registerChapter(new GuideChapter("mock_addon", "mock_addon:x2", "t", "", null, 0, "mimi/x2")),
+                "write chapter after freeze");
+        expectThrows(IllegalStateException.class,
+                () -> reg.registerEntry(new GuideEntry("mock_addon", "e2", "dice", null, 0, "mimi/e2", null, null, null)),
+                "write entry after freeze");
+    }
+
+    private static void checkAddonExtensibility(MimiBook.Source baseFiles, MimiBook baseBook, MimiPages basePages) throws Exception {
+        checkRegistryValidation();
+        BufferedImage frame = new BufferedImage(1600, 900, BufferedImage.TYPE_INT_ARGB);
+
+        // 1. Zero-addon parity (explicit empty registry + ghost source with missing/invalid JSONs).
+        var emptyReg = new AddonGuideRegistry();
+        MimiBook emptyBook = new MimiBook(baseFiles, "zh_cn", emptyReg, (k, f) -> f);
+        MimiPages emptyPages = new MimiPages(emptyBook, baseFiles);
+        check(emptyBook.atlas() == baseBook.atlas() && emptyBook.total() == baseBook.total()
+                && emptyBook.chapters.size() == 15 && !emptyBook.hasAddonSources()
+                && emptyBook.sourceFilterIds().isEmpty() && !emptyBook.cycleSourceFilter(), "empty addon parity");
+        baseBook.set(Place.read(1));
+        basePages.paint(frame, false);
+        var baseTocHits = List.copyOf(basePages.hits);
+        emptyBook.set(Place.read(1));
+        emptyPages.paint(frame, false);
+        check(baseTocHits.equals(emptyPages.hits), "zero-addon TOC hits identical");
+        check(emptyPages.hits.stream().noneMatch(h -> h.action() == MimiPages.Action.SOURCE), "no source tab with zero addons");
+
+        var ghostReg = new AddonGuideRegistry();
+        ghostReg.registerSource(new GuideSource("ghost_addon", "g.ghost", "Ghost", "ghost_addon"));
+        ghostReg.registerChapter(new GuideChapter("ghost_addon", "ghost_addon:missing", "g.missing", "", "dice", 1, "mimi/no_such_chapter"));
+        ghostReg.registerEntry(new GuideEntry("ghost_addon", "ghost_missing", "dice", null, 0, "mimi/no_such_entry", null, null, null));
+        ghostReg.registerEntry(new GuideEntry("ghost_addon", "ghost_bad_json", "dice", null, 1, "mimi/bad_json", null, null, null));
+        ghostReg.registerEntry(new GuideEntry("ghost_addon", "ghost_no_title", "dice", null, 2, "mimi/no_title", null, null, null));
+        ghostReg.registerEntry(new GuideEntry("ghost_addon", "ghost_bad_grid", "chips", null, 3, "mimi/bad_grid", null, null, null));
+        ghostReg.registerEntry(new GuideEntry("ghost_addon", "ghost_bad_cat", "nonexistent_cat", null, 4, "mimi/valid_unused", null, null, null));
+        Map<String, byte[]> ghostFiles = Map.of(
+                "ghost_addon:mimi/bad_json.json", "{not-json".getBytes(StandardCharsets.UTF_8),
+                "ghost_addon:mimi/no_title.json", "{\"l\":\"body\"}".getBytes(StandardCharsets.UTF_8),
+                "ghost_addon:mimi/bad_grid.json", "{\"title\":\"Bad\",\"grid\":[[\"a\",\"b\"]]}".getBytes(StandardCharsets.UTF_8),
+                "ghost_addon:mimi/valid_unused.json", "{\"title\":\"Unused\",\"l\":\"x\"}".getBytes(StandardCharsets.UTF_8)
+        );
+        MimiBook ghostBook = new MimiBook(compositeSource(baseFiles, ghostFiles), "zh_cn", ghostReg, (k, f) -> f);
+        check(ghostBook.atlas() == 454 && ghostBook.chapters.size() == 15 && !ghostBook.hasAddonSources(),
+                "missing/invalid addon assets must be skipped with zero blank pages");
+
+        // 2. Full addon fixture with two valid sources + one ghost source, custom PNG icon, missing PNG fallback,
+        //    chapters (anchored + chained + tail), and entries in built-in categories ("dice", "chips").
+        var virtual = new HashMap<String, byte[]>(ghostFiles);
+        virtual.put("mock_addon:textures/item/mock_icon.png", samplePng(new Color(0x33, 0xaa, 0xdd)));
+        virtual.put("mock_addon:mimi/ch_a.json", """
+                {
+                  "title": "Mock Alpha",
+                  "cover": "mock_addon:textures/item/mock_icon.png",
+                  "rows": [
+                    {
+                      "id": "alpha_one",
+                      "section": "Guide",
+                      "title": "Alpha Entry",
+                      "ico": "mock_addon:textures/item/mock_icon.png",
+                      "l": "Left body mock_alpha_token",
+                      "r": "Right body details",
+                      "kw": "alpha_kw",
+                      "go": "astral_dice:golden_dice"
+                    }
+                  ]
+                }
+                """.getBytes(StandardCharsets.UTF_8));
+        virtual.put("mock_addon:mimi/ch_a_en_us.json", """
+                {
+                  "title": "Mock Alpha EN",
+                  "cover": "mock_addon:textures/item/mock_icon.png",
+                  "rows": [
+                    {
+                      "id": "alpha_one",
+                      "section": "Guide",
+                      "title": "Alpha Entry EN",
+                      "ico": "mock_addon:textures/item/mock_icon.png",
+                      "l": "English mock_alpha_token",
+                      "r": "Right body EN",
+                      "go": "astral_dice:golden_dice"
+                    }
+                  ]
+                }
+                """.getBytes(StandardCharsets.UTF_8));
+        virtual.put("mock_addon:mimi/ch_sub.json", """
+                {
+                  "title": "Mock Sub",
+                  "cover": "star",
+                  "rows": [
+                    {
+                      "id": "sub_one",
+                      "section": "Sub",
+                      "title": "Sub Entry",
+                      "ico": "mock_addon:textures/item/missing_icon.png",
+                      "l": "Sub body mock_sub_token",
+                      "r": "Missing PNG falls back cleanly"
+                    }
+                  ]
+                }
+                """.getBytes(StandardCharsets.UTF_8));
+        virtual.put("mock_addon:mimi/ch_b.json", """
+                {
+                  "title": "Mock Beta",
+                  "cover": "star",
+                  "rows": [
+                    {
+                      "id": "beta_one",
+                      "section": "Beta",
+                      "title": "Beta Entry",
+                      "ico": "star",
+                      "l": "Beta body mock_beta_token",
+                      "r": "Ordered after Alpha"
+                    }
+                  ]
+                }
+                """.getBytes(StandardCharsets.UTF_8));
+        virtual.put("other_addon:mimi/ch_tail.json", """
+                {
+                  "title": "Other Tail",
+                  "cover": "star",
+                  "rows": [
+                    {
+                      "id": "tail_one",
+                      "section": "Tail",
+                      "title": "Tail Entry",
+                      "ico": "star",
+                      "l": "Tail body other_tail_token",
+                      "r": "Appended at end"
+                    }
+                  ]
+                }
+                """.getBytes(StandardCharsets.UTF_8));
+        virtual.put("mock_addon:mimi/dice_a.json", """
+                {
+                  "section": "Addon Dice",
+                  "title": "Mock Dice A",
+                  "ico": "mock_addon:textures/item/mock_icon.png",
+                  "l": "First inserted dice mock_unique_token",
+                  "r": "Follows golden dice",
+                  "go": "astral_dice:golden_dice"
+                }
+                """.getBytes(StandardCharsets.UTF_8));
+        virtual.put("mock_addon:mimi/dice_b.json", """
+                {
+                  "section": "Addon Dice",
+                  "title": "Mock Dice B",
+                  "ico": "mock_addon:textures/item/mock_icon.png",
+                  "l": "Second inserted dice",
+                  "r": "Ordered after Mock Dice A"
+                }
+                """.getBytes(StandardCharsets.UTF_8));
+        virtual.put("mock_addon:mimi/chip_x.json", """
+                {
+                  "section": "Addon Chip",
+                  "title": "Mock Chip X",
+                  "ico": "mock_addon:textures/item/mock_icon.png",
+                  "l": "Custom chip mock_chip_token",
+                  "r": "Recipe grid included",
+                  "grid": [
+                    ["", ""], ["星币", "star_coin"], ["", ""],
+                    ["星币", "star_coin"], ["空白筹码", "blank_chip"], ["星币", "star_coin"],
+                    ["", ""], ["星币", "star_coin"], ["", ""]
+                  ]
+                }
+                """.getBytes(StandardCharsets.UTF_8));
+
+        var reg = new AddonGuideRegistry();
+        reg.registerSource(new GuideSource("mock_addon", "guide.mock_addon", "MockAddon", "mock_addon"));
+        reg.registerSource(new GuideSource("other_addon", "guide.other_addon", "OtherAddon", "other_addon"));
+        reg.registerSource(new GuideSource("ghost_addon", "guide.ghost_addon", "GhostAddon", "ghost_addon"));
+        reg.registerChapter(new GuideChapter("mock_addon", "mock_addon:ch_b", "g.b", "", "dice", 20, "mimi/ch_b"));
+        reg.registerChapter(new GuideChapter("mock_addon", "mock_addon:ch_a", "g.a", "", "dice", 10, "mimi/ch_a"));
+        reg.registerChapter(new GuideChapter("mock_addon", "mock_addon:ch_sub", "g.sub", "", "mock_addon:ch_a", 0, "mimi/ch_sub"));
+        reg.registerChapter(new GuideChapter("other_addon", "other_addon:ch_tail", "g.tail", "", null, 5, "mimi/ch_tail"));
+        reg.registerChapter(new GuideChapter("ghost_addon", "ghost_addon:missing", "g.m", "", "dice", 1, "mimi/no_such_chapter"));
+        reg.registerEntry(new GuideEntry("mock_addon", "dice_b", "dice", "golden_dice", 20, "mimi/dice_b", "mock_addon:dice_b", null, null));
+        reg.registerEntry(new GuideEntry("mock_addon", "dice_a", "dice", "golden_dice", 10, "mimi/dice_a", "mock_addon:dice_a", null, null));
+        reg.registerEntry(new GuideEntry("mock_addon", "chip_x", "chips", null, 1, "mimi/chip_x", "mock_addon:chip_x", "research", "healing"));
+        reg.freeze();
+
+        // Snapshot canonical built-in targets BEFORE addon shifts indices.
+        String oldTitle20 = baseBook.articles.get(20).title();
+        String oldTitle100 = baseBook.articles.get(100).title();
+        String oldStatus0Ref = baseBook.articles.get(baseBook.statuses.get(0).target()).id();
+        String oldGoldenKey = baseBook.articles.get(baseBook.items.get("golden_dice")).key();
+
+        MimiBook.Source mixedSource = compositeSource(baseFiles, virtual);
+        MimiBook ext = new MimiBook(mixedSource, "zh_cn", reg, (k, f) -> f);
+        MimiPages extPages = new MimiPages(ext, mixedSource);
+
+        // Chapter order: cover, dice, ch_a, ch_sub, ch_b, signs, ..., terms, ch_tail (total 19 chapters).
+        check(ext.chapters.size() == 19, "merged chapters count: " + ext.chapters.size());
+        check(ext.chapters.get(1).key().equals("dice"), "chapter 1 is dice");
+        check(ext.chapters.get(2).key().equals("mock_addon:ch_a"), "chapter 2 is ch_a");
+        check(ext.chapters.get(3).key().equals("mock_addon:ch_sub"), "chapter 3 is ch_sub");
+        check(ext.chapters.get(4).key().equals("mock_addon:ch_b"), "chapter 4 is ch_b");
+        check(ext.chapters.get(5).key().equals("signs"), "chapter 5 is signs");
+        check(ext.chapters.get(18).key().equals("other_addon:ch_tail"), "last chapter is ch_tail");
+        check(ext.atlas() == 454 + 7, "merged article count: " + ext.atlas());
+
+        // Entry insertion order inside built-in "dice" chapter.
+        int goldenIdx = ext.items.get("golden_dice");
+        int diceAIdx = ext.keysToIndex.get("mock_addon:dice_a");
+        int diceBIdx = ext.keysToIndex.get("mock_addon:dice_b");
+        check(diceAIdx == goldenIdx + 1 && diceBIdx == goldenIdx + 2, "dice insertion order after golden_dice");
+        check(ext.articles.get(diceAIdx).see() == goldenIdx, "addon string go link resolves to merged golden_dice");
+        check(ext.articles.get(ext.statuses.get(0).target()).id().equals(oldStatus0Ref), "status target remapped cleanly");
+        check(ext.keysToIndex.get(oldGoldenKey) == goldenIdx, "built-in key remapped cleanly");
+
+        // Localization fallback: en_us uses ch_a_en_us.json; ja_jp falls back to ch_a.json.
+        MimiBook extEn = new MimiBook(mixedSource, "en_us", reg, (k, f) -> f);
+        check(extEn.chapters.get(2).title().equals("Mock Alpha EN"), "en_us addon chapter localization");
+        MimiBook extJa = new MimiBook(mixedSource, "ja_jp", reg, (k, f) -> f);
+        check(extJa.chapters.get(2).title().equals("Mock Alpha"), "ja_jp addon fallback to base JSON");
+
+        // Source filtering & search index rebuild (ghost_addon excluded).
+        check(ext.hasAddonSources(), "has addon sources");
+        check(ext.sourceFilterIds().equals(List.of("all", "astral_dice", "mock_addon", "other_addon")),
+                "active source filter list: " + ext.sourceFilterIds());
+        check(ext.results(ext.search("mock_unique_token")).size() == 1, "search finds addon entry");
+        check(ext.results(ext.search("金骰子")).stream().anyMatch(a -> a.index() == goldenIdx), "search finds built-in under all");
+        check(ext.cycleSourceFilter() && ext.sourceFilter().equals("astral_dice"), "cycle -> astral_dice");
+        check(ext.results(ext.search("mock_unique_token")).isEmpty(), "astral_dice filter hides addon");
+        check(ext.results(ext.search("金骰子")).stream().anyMatch(a -> a.index() == goldenIdx), "astral_dice filter keeps built-in");
+        check(ext.cycleSourceFilter() && ext.sourceFilter().equals("mock_addon"), "cycle -> mock_addon");
+        check(ext.results(ext.search("mock_unique_token")).size() == 1, "mock_addon filter keeps own entry");
+        check(ext.results(ext.search("金骰子")).isEmpty(), "mock_addon filter hides built-in");
+        check(ext.results(ext.search("other_tail_token")).isEmpty(), "mock_addon filter hides other_addon");
+        check(ext.tocChapters().equals(List.of(1, 2, 3, 4, ext.resolveBuiltinChapter(4))),
+                "tocChapters filtered to mock_addon: " + ext.tocChapters());
+        check(ext.cycleSourceFilter() && ext.sourceFilter().equals("other_addon"), "cycle -> other_addon");
+        check(ext.results(ext.search("other_tail_token")).size() == 1, "other_addon filter keeps own entry");
+        check(ext.cycleSourceFilter() && ext.sourceFilter().equals("all"), "cycle -> all");
+
+        // TOC pagination (> 14 chapters -> 2 TOC pages).
+        check(ext.tocPages() == 2, "tocPages with 18 chapters: " + ext.tocPages());
+        ext.go(Place.read(0));
+        extPages.paint(frame, false);
+        check(extPages.narration.toString().contains("+5 "), "home overflow entry");
+        check(ext.go(Place.read(1)) && ext.tocPage == 0, "enter TOC page 0");
+        extPages.paint(frame, false);
+        check(extPages.hits.stream().anyMatch(h -> h.action() == MimiPages.Action.SOURCE), "source tab on TOC");
+        check(ext.turn(1) && ext.pos.index() == 1 && ext.tocPage == 1, "turn to TOC page 1");
+        extPages.paint(frame, false);
+        check(extPages.narration.toString().contains("2 / 2"), "TOC page indicator");
+        check(ext.turn(1) && ext.pos.index() == 2, "turn from TOC page 1 to FAQ");
+        check(ext.turn(-1) && ext.pos.index() == 1 && ext.tocPage == 1, "turn back from FAQ to TOC page 1");
+        check(ext.back() && ext.pos.index() == 2 && ext.back() && ext.pos.index() == 1 && ext.tocPage == 1, "history preserves tocPage");
+
+        // Render addon entry with real PNG icon, missing PNG fallback, source badge, and built-in entry without badge.
+        ext.set(Place.read(diceAIdx));
+        extPages.paint(frame, false);
+        check(extPages.narration.toString().contains("MockAddon"), "source badge narration on addon entry");
+        check(extPages.hits.stream().noneMatch(h -> h.action() == MimiPages.Action.SOURCE), "no source tab in READ detail");
+        int pngBlue = 0;
+        for (int y = 100; y < 220; y++) for (int x = 180; x < 300; x++) {
+            if ((frame.getRGB(x, y) & 0x00ffffff) == 0x33aadd) pngBlue++;
+        }
+        check(pngBlue > 100, "custom addon PNG texture rendered instead of '?' fallback");
+        ext.set(Place.read(goldenIdx));
+        extPages.paint(frame, false);
+        check(!extPages.narration.toString().contains("MockAddon"), "no source badge on built-in entry");
+
+        // Verify addon sub-entry with missing PNG and chip entry with recipe grid render cleanly.
+        int subIdx = ext.keysToIndex.get("mock_addon:sub_one");
+        int chipIdx = ext.keysToIndex.get("mock_addon:chip_x");
+        for (int idx : List.of(subIdx, chipIdx, ext.keysToIndex.get("mock_addon:alpha_one"),
+                ext.keysToIndex.get("mock_addon:beta_one"), ext.keysToIndex.get("other_addon:tail_one"))) {
+            ext.set(Place.read(idx));
+            extPages.paint(frame, false);
+            for (var hit : extPages.hits) {
+                check(hit.x() >= 0 && hit.y() >= 0 && hit.x() + hit.w() <= MimiPages.WIDTH
+                        && hit.y() + hit.h() <= MimiPages.HEIGHT, "addon hit bounds " + hit);
+            }
+        }
+        ext.set(Place.group(1));
+        extPages.paint(frame, false);
+        check(extPages.hits.stream().anyMatch(h -> h.action() == MimiPages.Action.SOURCE), "source tab on GROUP");
+        ext.set(ext.search("mock_unique_token"));
+        extPages.paint(frame, false);
+        check(extPages.hits.stream().anyMatch(h -> h.action() == MimiPages.Action.SOURCE), "source tab on SEARCH");
+        ext.set(new Place(MimiBook.Mode.MARKS, 0, 0, ""));
+        extPages.paint(frame, false);
+        check(extPages.hits.stream().anyMatch(h -> h.action() == MimiPages.Action.SOURCE), "source tab on MARKS");
+
+        // 3. Stable bookmark migration from legacy int array + survival across addon toggle off/on.
+        ext.restoreState("", 20, List.of(), false, List.of(20, 100));
+        check(ext.articles.get(ext.lastRead).title().equals(oldTitle20), "legacy spread 20 migrated to exact built-in article");
+        Place marksPlace = new Place(MimiBook.Mode.MARKS, 0, 0, "");
+        var migratedTitles = ext.results(marksPlace).stream().map(MimiBook.Article::title).toList();
+        check(migratedTitles.equals(List.of(oldTitle20, oldTitle100)), "legacy marks migrated without shifting: " + migratedTitles);
+        check(ext.go(Place.read(diceAIdx)) && ext.toggleMark(), "bookmark addon entry");
+        var savedKeys = ext.exportBookmarkKeys();
+        var savedLegacy = ext.exportLegacyMarks();
+        String savedSpreadKey = ext.exportSpreadKey();
+        int savedLegacySpread = ext.exportLegacySpread();
+        check(savedKeys.contains("mock_addon:dice_a") && savedKeys.size() == 3, "exported bookmark keys include addon");
+        check(savedLegacy.equals(List.of(20, 100)), "exported legacy marks keep built-in indices: " + savedLegacy);
+
+        // Toggle addon off -> built-in bookmarks stay intact, addon key survives in export.
+        MimiBook toggledOff = new MimiBook(baseFiles, "zh_cn", null, (k, f) -> f);
+        toggledOff.restoreState(savedSpreadKey, savedLegacySpread, savedKeys, true, savedLegacy);
+        var offTitles = toggledOff.results(marksPlace).stream().map(MimiBook.Article::title).toList();
+        check(offTitles.equals(List.of(oldTitle20, oldTitle100)), "addon off keeps built-in marks unshifted: " + offTitles);
+        var offExportKeys = toggledOff.exportBookmarkKeys();
+        check(offExportKeys.equals(savedKeys), "addon off preserves missing addon bookmarkKey");
+
+        // Toggle addon back on -> addon bookmark restores cleanly.
+        MimiBook toggledOn = new MimiBook(mixedSource, "zh_cn", reg, (k, f) -> f);
+        toggledOn.restoreState(toggledOff.exportSpreadKey(), toggledOff.exportLegacySpread(), offExportKeys, true, toggledOff.exportLegacyMarks());
+        check(toggledOn.results(marksPlace).size() == 3, "addon re-added restores all 3 bookmarks");
+        check(toggledOn.results(marksPlace).stream().anyMatch(a -> a.key().equals("mock_addon:dice_a")),
+                "addon bookmark restored after re-enable");
+    }
+
     public static void main(String[] args) throws Exception {
         Path assets = Path.of("common/src/main/resources/assets/astral_dice/mimi");
         MimiBook.Source files = name -> Files.newInputStream(name.equals("unifont.zip") ? Path.of(args[0]) : assets.resolve(name));
@@ -240,6 +635,7 @@ public final class MimiBookTest {
         book.set(Place.read(book.titles.get("调查阶段与奖励")));
         partial.paint(frame, false);
         check(partial.hits.stream().anyMatch(h -> h.label().equals("真相揭露")), "missing art retains the stage");
-        System.out.println(rendered + " composited spreads including chapter lists, permissions and navigation OK");
+        checkAddonExtensibility(files, book, pages);
+        System.out.println(rendered + " composited spreads including chapter lists, permissions, addons and navigation OK");
     }
 }

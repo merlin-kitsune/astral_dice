@@ -2,6 +2,7 @@ package com.merlinkitsune.astral_dice.client;
 
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.starengine.api.astral.event.AstralEvent;
+import com.merlinkitsune.starengine.api.astral.event.AstralEventIcons;
 import com.merlinkitsune.astral_dice.event.AstralEventRegistry;
 import com.merlinkitsune.astral_dice.event.EventCardService;
 import net.minecraft.client.DeltaTracker;
@@ -138,8 +139,8 @@ public final class EventCardOverlay implements LayeredDraw.Layer {
 
     private void drawCard(GuiGraphics g, Minecraft mc, Card card, int centerX, int centerY,
                           float scale, float alpha, long ageMs) {
-        ResourceLocation icon = ResourceLocation.fromNamespaceAndPath(card.eventId().getNamespace(),
-                "textures/gui/event/" + iconPath(card) + ".png");
+        AstralEvent ev = AstralEventRegistry.get(card.eventId()).orElse(null);
+        ResourceLocation icon = resolveIcon(card.eventId(), ev, card.tier());
         g.pose().pushPose();
         // 垂直对齐：FRAME_H 为奇数时 quad 中心天然低 0.5 GUI px（=2 物理 px @guiScale4）⇒ 上移半像素
         float yOff = (FRAME_H % 2 == 0) ? 0.0F : -0.5F;
@@ -167,7 +168,6 @@ public final class EventCardOverlay implements LayeredDraw.Layer {
         // `(color & -67108864) == 0` 会把 alpha≤3 的颜色强制改回 0xFF000000（完全不透明），
         // 导致卡面贴图已淡出、卡名与计时器文字却残留。
         if (a >= 4) {
-            AstralEvent ev = AstralEventRegistry.get(card.eventId()).orElse(null);
             int color = (ev == null ? 0xFFFFFF : ev.polarity().color().getColor()) | (a << 24);
             drawTitle(g, mc, card.title(), x + FRAME_W / 2, y + NAME_Y_OFF, color, ageMs - IN_MS, HOLD_MS);
             if (card.durationTicks() > 0) {
@@ -194,8 +194,8 @@ public final class EventCardOverlay implements LayeredDraw.Layer {
         var eventId = card.eventId();
         int tier = card.tier();
         int durationTicks = card.durationTicks();
-        ResourceLocation icon = ResourceLocation.fromNamespaceAndPath(eventId.getNamespace(),
-                "textures/gui/event/" + iconPath(eventId, tier) + ".png");
+        AstralEvent ev = AstralEventRegistry.get(eventId).orElse(null);
+        ResourceLocation icon = resolveIcon(eventId, ev, tier);
         int a = 255;
         com.mojang.blaze3d.systems.RenderSystem.enableBlend();
         g.flush();
@@ -203,7 +203,6 @@ public final class EventCardOverlay implements LayeredDraw.Layer {
         g.blit(frameTex, frameX, frameY, 0.0F, 0.0F, FRAME_W, FRAME_H, FRAME_W, FRAME_H);
         drawFaceCentered(g, icon, frameX, frameY);
         g.flush();
-        AstralEvent ev = AstralEventRegistry.get(eventId).orElse(null);
         int color = (ev == null ? 0xFFFFFF : ev.polarity().color().getColor()) | (a << 24);
         drawTitle(g, mc, card.title(), frameX + FRAME_W / 2, frameY + NAME_Y_OFF, color,
                 System.currentTimeMillis() - card.startMs(), titleWindowMs);
@@ -216,11 +215,24 @@ public final class EventCardOverlay implements LayeredDraw.Layer {
     }
 
     public static Component cardName(ResourceLocation eventId, int tier) {
-        if ("investigation_stage".equals(eventId.getPath()) && tier >= 1) {
+        if (AstralDiceMod.MODID.equals(eventId.getNamespace())
+                && "investigation_stage".equals(eventId.getPath()) && tier >= 1) {
             int clamped = Math.min(4, tier);
             return Component.translatable("event.astral_dice.investigation_stage.tier_" + clamped + ".name");
         }
-        return Component.translatable("event.astral_dice." + eventId.getPath() + ".name");
+        AstralEvent ev = AstralEventRegistry.get(eventId).orElse(null);
+        if (ev != null && ev.nameKey() != null && !ev.nameKey().isBlank()) {
+            return Component.translatable(ev.nameKey());
+        }
+        return Component.translatable("event." + eventId.getNamespace() + "." + eventId.getPath() + ".name");
+    }
+
+    private static ResourceLocation resolveIcon(ResourceLocation eventId, AstralEvent ev, int tier) {
+        String rawIcon = ev != null && ev.icon() != null ? ev.icon().toString() : eventId.toString();
+        String normalized = AstralEventIcons.normalizeTexturePath(eventId.getNamespace(), rawIcon, tier);
+        ResourceLocation parsed = ResourceLocation.tryParse(normalized);
+        return parsed != null ? parsed : ResourceLocation.fromNamespaceAndPath(eventId.getNamespace(),
+                "textures/gui/event/" + iconPath(eventId, tier) + ".png");
     }
 
     private static void drawTitle(GuiGraphics g, Minecraft mc, EventCardTitle title, int centerX, int y,

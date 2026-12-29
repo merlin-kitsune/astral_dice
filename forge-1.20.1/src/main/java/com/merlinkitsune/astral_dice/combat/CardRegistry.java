@@ -1,6 +1,9 @@
 package com.merlinkitsune.astral_dice.combat;
 
 import com.merlinkitsune.astral_dice.component.AppliedStone;
+import com.merlinkitsune.astral_dice.item.card.AddonCardRegistry;
+import com.merlinkitsune.starengine.api.astral.card.AddonCombatCardSpec;
+import com.merlinkitsune.starengine.api.astral.combat.DiceBattleView;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -50,21 +53,53 @@ public final class CardRegistry {
 
     /** One fresh stack for each item registered for use in a dice card slot. */
     public static java.util.List<ItemStack> registeredItems() {
-        return BY_ID.values().stream().map(CardType::item).filter(java.util.Objects::nonNull)
-                .distinct().map(ItemStack::new).toList();
+        java.util.List<Item> items = new java.util.ArrayList<>();
+        for (CardType type : BY_ID.values()) {
+            if (type.item() != null && !items.contains(type.item())) {
+                items.add(type.item());
+            }
+        }
+        for (AddonCombatCardSpec spec : AddonCardRegistry.combatCards()) {
+            Item item = spec.item().get();
+            if (item != null && !items.contains(item)) {
+                items.add(item);
+            }
+        }
+        return items.stream().map(ItemStack::new).toList();
     }
 
     public static CardType get(String typeId) {
-        return BY_ID.get(typeId);
+        CardType builtIn = BY_ID.get(typeId);
+        if (builtIn != null) return builtIn;
+        AddonCombatCardSpec addon = AddonCardRegistry.findCombatByType(typeId);
+        return addon == null ? null : adaptAddonCard(addon);
+    }
+
+    private static CardType adaptAddonCard(AddonCombatCardSpec spec) {
+        return new CardType(
+                spec.typeId(),
+                spec.defense(),
+                spec.defaultUses(),
+                spec.cost(),
+                spec.item().get(),
+                ctx -> ctx == null ? 0 : spec.roller().applyAsInt(battleView(ctx)));
+    }
+
+    private static DiceBattleView battleView(DiceCombatContext ctx) {
+        int starLevel = ctx.enhancement == null ? 0 : ctx.enhancement.starLevel();
+        return new DiceBattleView(ctx.attacker, ctx.target, ctx.baseDice, ctx.diceStack, starLevel,
+                ctx.triggeredBlessing, ctx.misakiBurst, ctx.misakiStar, ctx.misakiStacks);
     }
 
     public static boolean exists(String typeId) {
-        return BY_ID.containsKey(typeId);
+        return BY_ID.containsKey(typeId) || AddonCardRegistry.findCombatByType(typeId) != null;
     }
 
     public static boolean isDefense(String typeId) {
-        CardType t = BY_ID.get(typeId);
-        return t != null && t.isDefense();
+        CardType builtIn = BY_ID.get(typeId);
+        if (builtIn != null) return builtIn.isDefense();
+        AddonCombatCardSpec addon = AddonCardRegistry.findCombatByType(typeId);
+        return addon != null && addon.defense();
     }
 
     public static int defaultUses(String typeId) {
@@ -91,7 +126,7 @@ public final class CardRegistry {
             case "bite" -> 1;
             case "dragon_roar" -> 5;
             default -> {
-                CardType t = BY_ID.get(typeId);
+                CardType t = get(typeId);
                 yield t != null ? t.defaultUses() : 10;
             }
         };
@@ -106,7 +141,7 @@ public final class CardRegistry {
 
     public static int equipmentCost(String typeId, net.minecraft.world.entity.LivingEntity holder) {
         Player player = holder instanceof Player user ? user : null;
-        CardType t = BY_ID.get(typeId);
+        CardType t = get(typeId);
         if (t == null) return 1;
         int cost = com.merlinkitsune.astral_dice.apiimpl.PackParameters.value(player, "card", typeId, "cost", t.cost());
         if (holder != null && "meito".equals(typeId)
@@ -127,7 +162,7 @@ public final class CardRegistry {
      * 固定值牌(暗影突袭/蓄力/全力攻击)仍走原 roller 以保留副作用(如 hasShadowStrike/hasFullPower)。
      */
     public static int roll(String typeId, DiceCombatContext ctx, boolean maxMode) {
-        CardType t = BY_ID.get(typeId);
+        CardType t = get(typeId);
         if (t == null) return 0;
         if (maxMode && isRandomRollCard(typeId)) {
             return maxRoll(typeId);
@@ -176,7 +211,7 @@ public final class CardRegistry {
             case "epic", "defense_epic" -> 3;
             case "meito" -> 4;
             case DODGE_COUNTER_TYPE -> 0;
-            default -> 1;
+            default -> BY_ID.containsKey(typeId) || AddonCardRegistry.findCombatByType(typeId) == null ? 1 : 0;
         };
     }
 
@@ -186,17 +221,19 @@ public final class CardRegistry {
     }
     /** 物品 → 类型 id;非战斗牌返回 null */
     public static String itemToType(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return null;
         for (CardType t : BY_ID.values()) {
             if (t.item() != null && stack.is(t.item())) {
                 return t.typeId();
             }
         }
-        return null;
+        AddonCombatCardSpec addon = AddonCardRegistry.findCombat(stack);
+        return addon != null ? addon.typeId() : null;
     }
 
     /** 类型 id → 物品;未知类型回退到攻击(中) */
     public static ItemStack typeToItem(String typeId) {
-        CardType t = BY_ID.get(typeId);
+        CardType t = get(typeId);
         if (t != null && t.item() != null) {
             return new ItemStack(t.item());
         }

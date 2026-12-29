@@ -9,7 +9,9 @@ import com.merlinkitsune.astral_dice.target.PlayerLikeTargets;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -123,7 +125,10 @@ public final class ChipShopService {
 
     /** Issue an authenticated stack only as part of a shop purchase. */
     static Purchase preparePurchase(LivingEntity holder, ChipShopState state, ChipShopCatalog.Entry entry) {
-        if (ChipResearch.locked(ChipResearch.permissions(holder), entry.item())) return null;
+        Item item = entry.item();
+        int permissions = ChipResearch.permissions(holder);
+        if (item == Items.AIR || ChipResearch.locked(permissions, item)
+                || AddonChipRegistry.isAdvancedLocked(permissions, item)) return null;
         ItemStack stack = entry.stack();
         ChipShopState next = state.withPurchased(entry.category());
         if (stack.getItem() instanceof RecurrenceChipItem) {

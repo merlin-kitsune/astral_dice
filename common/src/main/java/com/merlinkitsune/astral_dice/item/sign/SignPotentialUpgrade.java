@@ -1,6 +1,7 @@
 package com.merlinkitsune.astral_dice.item.sign;
 
 import com.merlinkitsune.astral_dice.platform.AstralDicePlatforms;
+import com.merlinkitsune.starengine.api.astral.sign.AddonSignSpec;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -35,11 +36,40 @@ public final class SignPotentialUpgrade {
     }
 
     private static boolean isPotentialStand(Item item) {
-        return item instanceof BaseSignItem && item instanceof Awakenable;
+        if (item instanceof BaseSignItem && item instanceof Awakenable) {
+            return true;
+        }
+        AddonSignSpec spec = AddonSignRegistry.findByItem(item);
+        return spec != null && spec.awakenable();
+    }
+
+    public static List<Component> potentialDescription(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) {
+            return List.of();
+        }
+        if (stack.getItem() instanceof BaseSignItem && stack.getItem() instanceof Awakenable potential) {
+            List<Component> description = potential.potentialDescription(stack);
+            return description == null ? List.of() : description;
+        }
+        AddonSignSpec spec = AddonSignRegistry.find(stack);
+        if (spec != null && spec.awakenable()) {
+            List<Component> description = spec.potentialDescriptions().apply(stack);
+            return description == null ? List.of() : description;
+        }
+        return List.of();
+    }
+
+    private static boolean hasAnyAddonPotential() {
+        for (AddonSignSpec spec : AddonSignRegistry.all()) {
+            if (spec.awakenable()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static MutableComponent magicCoreUseDescription() {
-        return Component.translatable(RegisteredPotentials.AVAILABLE
+        return Component.translatable(RegisteredPotentials.AVAILABLE || hasAnyAddonPotential()
                 ? "tooltip.astral_dice.magic_core" : "tooltip.astral_dice.magic_core_unavailable");
     }
 

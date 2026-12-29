@@ -28,6 +28,7 @@ public final class ChipSchoolRules {
 
     /** Shop catalogs may be loaded before the item tags. Project them when the page is used. */
     static Entry permitted(Entry entry, int permissions) {
+        if (AddonChipRegistry.isAdvancedLocked(permissions, entry.item())) return null;
         School school = ChipResearch.permittedSchool(permissions, entry.item().builtInRegistryHolder());
         if (school == null) return null;
         return school == entry.school() ? entry : new Entry(entry.id(), entry.tier(), school, entry.category());

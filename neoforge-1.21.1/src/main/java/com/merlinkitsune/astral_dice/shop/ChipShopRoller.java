@@ -13,6 +13,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -94,6 +95,9 @@ public final class ChipShopRoller {
         List<ChipShopCatalog.Entry> all = ChipShopCatalog.entries();
         List<ChipShopCatalog.Entry> pool = new ArrayList<>(all.size());
         for (ChipShopCatalog.Entry entry : all) {
+            if (entry.item() == Items.AIR || AddonChipRegistry.isAdvancedLocked(permissions, entry.item())) {
+                continue;
+            }
             if (!owned.contains(entry.item())) {
                 var candidate = ChipSchoolRules.permitted(entry, permissions);
                 if (candidate != null && ChipSchoolRules.allows(worn, candidate.school())) pool.add(candidate);

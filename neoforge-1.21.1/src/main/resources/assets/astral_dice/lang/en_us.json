@@ -1219,6 +1219,8 @@
   "tooltip.astral_dice.chip.electric_glove": "An effect card hit deals §e2§7 lightning damage to the target and enemies within §e3§7 blocks of it.\nGain §a+1§7 Charge per target hit. Interval §91:00§7.",
   "tooltip.astral_dice.chip.electric_sword": "Each §e4§7 charge: attack §a+1§7\nAfter killing §e10§7 hostiles: charge §a+2§7",
   "tooltip.astral_dice.chip.elegant_feather": "After a dodge, gain §a+%s§7 attack, up to §a+%s§7",
+  "tooltip.astral_dice.chip.equip_scope.maid_only": "Maid only",
+  "tooltip.astral_dice.chip.equip_scope.owner_only": "Owner only",
   "tooltip.astral_dice.chip.energy_recycler": "Gain §e1§7 Charge for every §e200§7 meters traveled.\nWith at least §e5§7 Charge, movement speed §a+5%%§7.",
   "tooltip.astral_dice.chip.extra_battery": "Active skill cooldown §a-%1$s%%§r",
   "tooltip.astral_dice.chip.fine_sword_shield": "Attack §a+%s§7. Starting a §9Counterattack§7 spends all charges\nEach extra charge adds §a%s§7 seconds and §a+%s§7 damage to this counterattack",

@@ -2,18 +2,25 @@ package com.merlinkitsune.astral_dice.shop;
 
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.astral_dice.data.ShopData;
+import com.merlinkitsune.starengine.api.astral.chip.AddonChipSpec;
+import com.merlinkitsune.starengine.api.content.chip.ChipCategory;
+import com.merlinkitsune.starengine.api.content.chip.ChipSchool;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * 筹码商店的**静态池与全部冻结常量**（判据正本 = {@code docs/chip-shop-logic-plan.md} §1 / §2）。
@@ -39,6 +46,8 @@ import java.util.Optional;
  * {@code assets/astral_dice/textures/gui/chip_shop/chips/<chip_id>.png}，故本类里**没有任何中文字面量**。
  */
 public final class ChipShopCatalog {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(ChipShopCatalog.class);
 
     /** 货位数（条带 cell1..cell3） */
     public static final int OFFER_COUNT = 3;
@@ -129,11 +138,21 @@ public final class ChipShopCatalog {
         }
     }
 
-    /** 池内一枚筹码：id（= 物品注册路径）、品质码、流派、类别 */
+    /** 池内一枚筹码：id（内置为物品路径，附属为 {@code namespace:path}）、品质码、流派、类别 */
     public record Entry(String id, int tier, School school, Category category) {
 
+        public String namespace() {
+            int colon = id.indexOf(':');
+            return colon > 0 ? id.substring(0, colon) : AstralDiceMod.MODID;
+        }
+
+        public String path() {
+            int colon = id.indexOf(':');
+            return colon > 0 ? id.substring(colon + 1) : id;
+        }
+
         public ResourceLocation itemId() {
-            return ResourceLocation.fromNamespaceAndPath(AstralDiceMod.MODID, id);
+            return ResourceLocation.fromNamespaceAndPath(namespace(), path());
         }
 
         /** 物品（注册表缺失时退化为 {@code minecraft:air}，不抛异常 —— 便于旧存档 / 裁剪线安全降级） */
@@ -145,14 +164,29 @@ public final class ChipShopCatalog {
             return new ItemStack(item());
         }
 
-        /** 图标贴图路径（相对 {@code assets/astral_dice/}，一律 ASCII） */
+        /** 图标贴图路径（相对对应命名空间 {@code assets/<ns>/}，一律 ASCII） */
         public String iconPath() {
-            return ICON_DIR + id + ".png";
+            AddonChipSpec spec = AddonChipRegistry.findById(id).orElse(null);
+            if (spec != null) {
+                String tex = spec.shopIconTexture();
+                int colon = tex.indexOf(':');
+                return colon > 0 ? tex.substring(colon + 1) : tex;
+            }
+            return ICON_DIR + path() + ".png";
         }
 
-        /** 图标 ResourceLocation（客户端 blit 用） */
+        /** 图标 ResourceLocation（客户端 blit 用；支持附属自定义命名空间路径） */
         public ResourceLocation iconLocation() {
-            return ResourceLocation.fromNamespaceAndPath(AstralDiceMod.MODID, iconPath());
+            AddonChipSpec spec = AddonChipRegistry.findById(id).orElse(null);
+            if (spec != null) {
+                String tex = spec.shopIconTexture();
+                String normalized = tex.indexOf(':') > 0 ? tex : namespace() + ":" + tex;
+                ResourceLocation parsed = ResourceLocation.tryParse(normalized);
+                if (parsed != null) {
+                    return parsed;
+                }
+            }
+            return ResourceLocation.fromNamespaceAndPath(namespace(), ICON_DIR + path() + ".png");
         }
     }
 
@@ -241,6 +275,8 @@ public final class ChipShopCatalog {
             e("whetstone_chip", TIER_EPIC, School.GENERIC, Category.ATTACK)
     );
 
+    private static volatile List<Entry> basePool = DEFAULT_POOL;
+    private static volatile int lastAddonVersion = -1;
     private static volatile List<Entry> activePool = DEFAULT_POOL;
     private static volatile Map<String, Entry> activeIndex = buildIndex(DEFAULT_POOL);
 
@@ -251,6 +287,27 @@ public final class ChipShopCatalog {
         return new Entry(id, tier, school, category);
     }
 
+    private static String canonicalId(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String prefix = AstralDiceMod.MODID + ":";
+        if (raw.startsWith(prefix) && raw.length() > prefix.length()) {
+            return raw.substring(prefix.length());
+        }
+        return raw;
+    }
+
+    private static School mapSchool(ChipSchool school) {
+        return School.byKey(school.name().toLowerCase(Locale.ROOT))
+                .orElseThrow(() -> new IllegalArgumentException("Unknown chip school: " + school));
+    }
+
+    private static Category mapCategory(ChipCategory category) {
+        return Category.byKey(category.name().toLowerCase(Locale.ROOT))
+                .orElseThrow(() -> new IllegalArgumentException("Unknown chip category: " + category));
+    }
+
     private static Map<String, Entry> buildIndex(List<Entry> pool) {
         Map<String, Entry> map = new LinkedHashMap<>();
         for (Entry entry : pool) {
@@ -259,7 +316,56 @@ public final class ChipShopCatalog {
         return Map.copyOf(map);
     }
 
-    /** 应用数据包池；空列表或全部非法时恢复内置 70 枚池。 */
+    private static void syncAddonPool() {
+        int ver = AddonChipRegistry.version();
+        if (ver != lastAddonVersion) {
+            synchronized (ChipShopCatalog.class) {
+                if (ver != lastAddonVersion) {
+                    rebuildLocked(basePool, ver);
+                }
+            }
+        }
+    }
+
+    private static void rebuildLocked(List<Entry> base, int addonVersion) {
+        List<AddonChipSpec> addons = AddonChipRegistry.all();
+        if (addons.isEmpty()) {
+            activePool = base;
+            activeIndex = buildIndex(base);
+            lastAddonVersion = addonVersion;
+            return;
+        }
+        List<Entry> merged = new ArrayList<>(base.size() + addons.size());
+        Map<String, Entry> index = new LinkedHashMap<>(base.size() + addons.size());
+        Set<String> seen = new HashSet<>(base.size() + addons.size());
+        for (Entry entry : base) {
+            String cid = canonicalId(entry.id());
+            if (!seen.add(cid)) {
+                LOGGER.warn("[astral_dice] Skipping duplicate chip id in ChipShopCatalog: {}", entry.id());
+                continue;
+            }
+            Entry normalized = cid.equals(entry.id()) ? entry : new Entry(cid, entry.tier(), entry.school(), entry.category());
+            merged.add(normalized);
+            index.put(cid, normalized);
+        }
+        for (AddonChipSpec spec : addons) {
+            String cid = canonicalId(spec.itemId());
+            if (!seen.add(cid)) {
+                LOGGER.warn("[astral_dice] Skipping duplicate addon chip id in ChipShopCatalog: {}", spec.itemId());
+                continue;
+            }
+            Entry entry = new Entry(cid, spec.tier(), mapSchool(spec.school()), mapCategory(spec.category()));
+            index.put(cid, entry);
+            if (spec.weight() > 0) {
+                merged.add(entry);
+            }
+        }
+        activePool = List.copyOf(merged);
+        activeIndex = Map.copyOf(index);
+        lastAddonVersion = addonVersion;
+    }
+
+    /** 应用数据包池；空列表或全部非法时恢复内置 81 枚池，并增量合并已注册附属筹码。 */
     public static synchronized void applyData(ShopData data) {
         List<Entry> next = new ArrayList<>();
         if (data != null) {
@@ -267,23 +373,21 @@ public final class ChipShopCatalog {
                 School school = School.byKey(chip.school()).orElse(null);
                 Category category = Category.byKey(chip.category()).orElse(null);
                 if (school != null && category != null) {
-                    next.add(new Entry(chip.id(), chip.tier(), school, category));
+                    next.add(new Entry(canonicalId(chip.id()), chip.tier(), school, category));
                 }
             }
         }
-        if (next.isEmpty()) {
-            activePool = DEFAULT_POOL;
-            activeIndex = buildIndex(DEFAULT_POOL);
-            return;
-        }
-        List<Entry> copy = List.copyOf(next);
-        activePool = copy;
-        activeIndex = buildIndex(copy);
+        basePool = next.isEmpty() ? DEFAULT_POOL : List.copyOf(next);
+        rebuildLocked(basePool, AddonChipRegistry.version());
     }
 
-    /** id → 池内条目（未知 id 返回空，不抛异常） */
+    /** id → 池内条目（未知 id 返回空，不抛异常；支持 {@code ns:path} 与内置省略前缀写法） */
     public static Optional<Entry> byId(String id) {
-        return id == null ? Optional.empty() : Optional.ofNullable(activeIndex.get(id));
+        if (id == null || id.isEmpty()) {
+            return Optional.empty();
+        }
+        syncAddonPool();
+        return Optional.ofNullable(activeIndex.get(canonicalId(id)));
     }
 
     /** 物品 → 池内条目（非筹码 / air 返回空） */
@@ -292,10 +396,13 @@ public final class ChipShopCatalog {
             return Optional.empty();
         }
         ResourceLocation id = BuiltInRegistries.ITEM.getKey(item);
-        if (!AstralDiceMod.MODID.equals(id.getNamespace())) {
+        if (id == null) {
             return Optional.empty();
         }
-        return byId(id.getPath());
+        if (AstralDiceMod.MODID.equals(id.getNamespace())) {
+            return byId(id.getPath());
+        }
+        return byId(id.toString());
     }
 
     public static Optional<Entry> byStack(ItemStack stack) {
@@ -318,6 +425,7 @@ public final class ChipShopCatalog {
 
     /** 筹码商店候选池。 */
     public static List<Entry> entries() {
+        syncAddonPool();
         return activePool;
     }
 

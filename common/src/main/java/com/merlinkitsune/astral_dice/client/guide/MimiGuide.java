@@ -10,6 +10,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
 import org.lwjgl.glfw.GLFW;
@@ -25,8 +26,10 @@ import java.awt.image.DataBufferInt;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
@@ -39,9 +42,10 @@ abstract class MimiGuide extends GuiBookEntry {
     private final MimiBook index;
     private final MimiPages pages;
     private final String requestedLocale;
-    private final Map<Integer,Optional<Item>> chips = new HashMap<>();
-    private final Map<Integer,Integer> relatedChips = new HashMap<>();
-    private final Map<Integer,String> secrets = new HashMap<>();
+    private final Map<Integer, Optional<Item>> chips = new HashMap<>();
+    private final Map<Integer, Integer> relatedChips = new HashMap<>();
+    private final Map<Integer, String> secrets = new HashMap<>();
+    private final Map<Integer, ChipResearch> researchGates = new HashMap<>();
     private final Path progress;
     private BufferedImage frame;
     private DynamicTexture texture;
@@ -56,14 +60,14 @@ abstract class MimiGuide extends GuiBookEntry {
         var entries = gui.book.getContents().entries;
         var entry = entries.values().stream().filter(e -> e.getId().toString().equals("astral_dice:design"))
                 .findFirst().orElse(null);
-        if (entry == null || entry.isLocked() || entry.getPages().size()!=1) return original;
+        if (entry == null || entry.isLocked() || entry.getPages().size() != 1) return original;
         if (gui instanceof GuiBookLanding) {
-            if (entries.size()!=1) return original;
-        } else if (!(gui instanceof GuiBookEntry page && page.getEntry()==entry)) return original;
+            if (entries.size() != 1) return original;
+        } else if (!(gui instanceof GuiBookEntry page && page.getEntry() == entry)) return original;
         var data = entry.getPages().get(0).sourceObject;
-        if (data==null || !data.has("mimi_design")) return original;
+        if (data == null || !data.has("mimi_design")) return original;
         try {
-            if (data.get("mimi_design").getAsInt()==1) return factory.make(entry);
+            if (data.get("mimi_design").getAsInt() == 1) return factory.make(entry);
         } catch (Exception invalid) {
             LOG.warn("Cannot load Mimi's design notes, using Patchouli layout", invalid);
         }
@@ -74,18 +78,43 @@ abstract class MimiGuide extends GuiBookEntry {
         return MimiBook.normalizeLocale(Minecraft.getInstance().getLanguageManager().getSelected());
     }
 
-    protected MimiGuide(BookEntry entry, MimiBook.Source source, Function<String,Optional<Item>> item) throws Exception {
-        super(entry.getBook(),entry);
+    private static String translate(String key, String fallback) {
+        return key != null && !key.isBlank() && I18n.exists(key) ? I18n.get(key) : fallback;
+    }
+
+    protected MimiGuide(BookEntry entry, MimiBook.Source source, Function<String, Optional<Item>> item) throws Exception {
+        super(entry.getBook(), entry);
         requestedLocale = currentLocale();
-        index = new MimiBook(source, requestedLocale);
-        pages = new MimiPages(index,source);
+        index = new MimiBook(source, requestedLocale, AddonGuideRegistry.INSTANCE, MimiGuide::translate);
+        pages = new MimiPages(index, source);
         for (var a : index.articles) {
-            if (a.chapter()==4 && !a.id().isEmpty()) chips.put(a.index(),item.apply(a.id()));
-            if (a.chapter()==6 && !a.field("gate").isEmpty()) relatedChips.put(a.index(),a.see());
-            if (a.chapter()==13 && !a.field("gate").isEmpty()) secrets.put(a.index(),"astral_dice:party/"+a.id());
+            if (a.isBuiltin()) {
+                if (a.builtinChapter() == 4 && !a.id().isEmpty()) chips.put(a.index(), item.apply(a.id()));
+                if (a.builtinChapter() == 6 && !a.field("gate").isEmpty() && index.visible(a.see())) {
+                    relatedChips.put(a.index(), a.see());
+                }
+                if (a.builtinChapter() == 13 && !a.field("gate").isEmpty()) {
+                    secrets.put(a.index(), "astral_dice:party/" + a.id());
+                }
+            } else if (!a.gateType().isEmpty() && !a.gateId().isEmpty()) {
+                switch (a.gateType().toLowerCase(Locale.ROOT)) {
+                    case "advancement" -> secrets.put(a.index(), a.gateId());
+                    case "chip" -> chips.put(a.index(), item.apply(a.gateId()));
+                    case "research" -> {
+                        for (ChipResearch topic : ChipResearch.values()) {
+                            if (topic.id().equalsIgnoreCase(a.gateId())) {
+                                researchGates.put(a.index(), topic);
+                                break;
+                            }
+                        }
+                    }
+                    default -> {
+                    }
+                }
+            }
         }
         var client = Minecraft.getInstance();
-        progress = client.gameDirectory.toPath().resolve("config/astral_dice/mimi-"+client.player.getUUID()+".json");
+        progress = client.gameDirectory.toPath().resolve("config/astral_dice/mimi-" + client.player.getUUID() + ".json");
         restore();
         refreshLocks(client);
         drawPage();
@@ -95,52 +124,72 @@ abstract class MimiGuide extends GuiBookEntry {
         if (!Files.isRegularFile(progress)) return;
         try {
             var save = JsonParser.parseString(Files.readString(progress)).getAsJsonObject();
-            int i = save.get("spread").getAsInt();
-            if (i>=0 && i<index.total()) index.set(Place.read(i));
-            for (var mark : save.getAsJsonArray("marks")) {
-                int n=mark.getAsInt();
-                if (n>=0 && n<index.atlas()) index.marks.add(n);
+            String spreadKey = save.has("spreadKey") && save.get("spreadKey").isJsonPrimitive()
+                    ? save.get("spreadKey").getAsString() : "";
+            int legacySpread = save.has("spread") && save.get("spread").isJsonPrimitive()
+                    ? save.get("spread").getAsInt() : 0;
+            boolean hasBookmarkKey = save.has("bookmarkKey") && save.get("bookmarkKey").isJsonArray();
+            var bookmarkKeys = new ArrayList<String>();
+            if (hasBookmarkKey) {
+                for (var el : save.getAsJsonArray("bookmarkKey")) {
+                    if (el.isJsonPrimitive()) bookmarkKeys.add(el.getAsString());
+                }
             }
+            var legacyMarks = new ArrayList<Integer>();
+            if (save.has("marks") && save.get("marks").isJsonArray()) {
+                for (var mark : save.getAsJsonArray("marks")) {
+                    if (mark.isJsonPrimitive()) legacyMarks.add(mark.getAsInt());
+                }
+            }
+            index.restoreState(spreadKey, legacySpread, bookmarkKeys, hasBookmarkKey, legacyMarks);
         } catch (RuntimeException | IOException invalid) {
-            LOG.warn("Cannot read Mimi bookmarks",invalid);
+            LOG.warn("Cannot read Mimi bookmarks", invalid);
         }
     }
 
     private void save() {
         var data = new JsonObject();
         var marks = new JsonArray();
-        index.marks.forEach(marks::add);
-        data.add("marks",marks);
-        data.addProperty("spread",index.lastRead);
+        index.exportLegacyMarks().forEach(marks::add);
+        var bookmarkKeys = new JsonArray();
+        index.exportBookmarkKeys().forEach(bookmarkKeys::add);
+        data.add("marks", marks);
+        data.add("bookmarkKey", bookmarkKeys);
+        data.addProperty("spread", index.exportLegacySpread());
+        data.addProperty("spreadKey", index.exportSpreadKey());
         try {
             Files.createDirectories(progress.getParent());
-            Files.writeString(progress,data.toString());
+            Files.writeString(progress, data.toString());
         } catch (IOException failure) {
-            LOG.warn("Cannot save Mimi bookmarks",failure);
+            LOG.warn("Cannot save Mimi bookmarks", failure);
         }
     }
 
     private void refreshLocks(Minecraft client) {
         var locked = new HashSet<Integer>();
-        int permissions = client.player==null ? 0 : ChipResearch.permissions(client.player);
-        chips.forEach((i,chip) -> {
-            if (chip.isEmpty() || ChipResearch.locked(permissions,chip.get())) locked.add(i);
+        int permissions = client.player == null ? 0 : ChipResearch.permissions(client.player);
+        chips.forEach((i, chip) -> {
+            if (chip.isEmpty() || ChipResearch.locked(permissions, chip.get())) locked.add(i);
         });
-        relatedChips.forEach((i,source) -> {
+        researchGates.forEach((i, topic) -> {
+            if (client.player == null || !topic.unlocked(client.player)) locked.add(i);
+        });
+        relatedChips.forEach((i, source) -> {
             if (locked.contains(source)) locked.add(i);
         });
-        secrets.forEach((i,key) -> {
+        secrets.forEach((i, key) -> {
             if (!ClientAdvancements.hasDone(key)) locked.add(i);
         });
         dirty |= index.updateLocks(locked);
     }
 
     private boolean current() {
-        if (book.getContents().entries.get(getEntry().getId())==getEntry() && !getEntry().isLocked()
+        if (book.getContents().entries.get(getEntry().getId()) == getEntry() && !getEntry().isLocked()
                 && requestedLocale.equals(currentLocale())) return true;
-        if (minecraft.screen==this) onClose();
+        if (minecraft.screen == this) onClose();
         return false;
     }
+
     @Override public void init() {
         if (!current()) return;
         super.init();
@@ -150,30 +199,33 @@ abstract class MimiGuide extends GuiBookEntry {
         dirty = true;
         refreshLocks(minecraft);
     }
+
     @Override public void tick() {
         if (!current()) return;
         super.tick();
         refreshLocks(minecraft);
     }
+
     @Override public void removed() {
         index.finishReading();
         save();
-        if (texture!=null) release();
-        texture=null;
-        frame=null;
-        searching=false;
-        query="";
-        dirty=true;
+        if (texture != null) release();
+        texture = null;
+        frame = null;
+        searching = false;
+        query = "";
+        dirty = true;
         super.removed();
     }
+
     @Override public Component getNarrationMessage() {
-        if (pages==null) return getTitle();
+        if (pages == null) return getTitle();
         drawPage();
         return Component.literal(pages.narration.toString());
     }
 
     protected abstract DynamicTexture allocate(int width, int height);
-    protected abstract void transfer(DynamicTexture texture,int[] pixels);
+    protected abstract void transfer(DynamicTexture texture, int[] pixels);
     protected abstract void release();
 
     private static String keyName(KeyMapping mapping) {
@@ -191,8 +243,8 @@ abstract class MimiGuide extends GuiBookEntry {
         if (!dirty) return;
         pages.paint(frame, searching, query, keyName(KeyBindingSetup.OPEN_CARD_INVENTORY_KEY),
                 keyName(KeyBindingSetup.ACTIVATE_SIGN_KEY));
-        dirty=false;
-        upload=true;
+        dirty = false;
+        upload = true;
     }
 
     protected final void prepare() {
@@ -204,11 +256,12 @@ abstract class MimiGuide extends GuiBookEntry {
         }
         if (texture == null) texture = allocate(frame.getWidth(), frame.getHeight());
         if (upload) {
-            transfer(texture,((DataBufferInt)frame.getRaster().getDataBuffer()).getData());
+            transfer(texture, ((DataBufferInt) frame.getRaster().getDataBuffer()).getData());
             texture.upload();
-            upload=false;
+            upload = false;
         }
     }
+
     protected record View(float x, float y, float w, float h, double mouseX, double mouseY) {}
 
     protected final View view(int w, int h) {
@@ -221,43 +274,48 @@ abstract class MimiGuide extends GuiBookEntry {
         return new View((pw - vw) / 2 * pixel, (ph - vh) / 2 * pixel, vw * pixel, vh * pixel,
                 pw * (double) pixel / Math.max(1, w), ph * (double) pixel / Math.max(1, h));
     }
-    private MimiPages.Hit hit(View v,double x,double y) {
+
+    private MimiPages.Hit hit(View v, double x, double y) {
         drawPage();
-        return pages.hit((x*v.mouseX-v.x)*WIDTH/v.w,(y*v.mouseY-v.y)*HEIGHT/v.h);
+        return pages.hit((x * v.mouseX - v.x) * WIDTH / v.w, (y * v.mouseY - v.y) * HEIGHT / v.h);
     }
-    protected final Component hover(View v,double x,double y) {
-        var h=hit(v,x,y);
-        if (h==null) return null;
+
+    protected final Component hover(View v, double x, double y) {
+        var h = hit(v, x, y);
+        if (h == null) return null;
         return Component.literal(h.label());
     }
 
     private boolean changed(boolean moved) {
         if (moved) {
-            dirty=true;
+            dirty = true;
             playBookFlipSound(book);
         }
         return true;
     }
+
     private boolean search(boolean open) {
-        searching=open;
-        query="";
-        dirty=true;
+        searching = open;
+        query = "";
+        dirty = true;
         return true;
     }
-    protected final boolean click(double x,double y,int button) {
+
+    protected final boolean click(double x, double y, int button) {
         if (searching) {
             var v = view(width, height);
-            double dx = (x*v.mouseX-v.x) * WIDTH/v.w, dy = (y*v.mouseY-v.y) * HEIGHT/v.h;
+            double dx = (x * v.mouseX - v.x) * WIDTH / v.w, dy = (y * v.mouseY - v.y) * HEIGHT / v.h;
             if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && dx >= 392 && dx < 1488 && dy >= 376 && dy < 656)
                 return true;
             return search(false);
         }
-        if (button==GLFW.GLFW_MOUSE_BUTTON_RIGHT) return changed(index.back());
-        var h=hit(view(width,height),x,y);
-        if (button!=GLFW.GLFW_MOUSE_BUTTON_LEFT || h==null) return false;
+        if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) return changed(index.back());
+        var h = hit(view(width, height), x, y);
+        if (button != GLFW.GLFW_MOUSE_BUTTON_LEFT || h == null) return false;
         return switch (h.action()) {
             case GO -> changed(index.go(h.target()));
             case MARK -> changed(index.toggleMark());
+            case SOURCE -> changed(index.cycleSourceFilter());
             case PREV -> changed(index.turn(-1));
             case NEXT -> changed(index.turn(1));
             case BACK -> changed(index.back());
@@ -266,34 +324,37 @@ abstract class MimiGuide extends GuiBookEntry {
             default -> true;
         };
     }
+
     protected final boolean scroll(double vertical) {
-        return searching || vertical!=0 && changed(index.turn(vertical>0?-1:1));
+        return searching || vertical != 0 && changed(index.turn(vertical > 0 ? -1 : 1));
     }
+
     protected final boolean type(int c) {
         if (!searching) return false;
         // Older clients deliver supplementary characters as two consecutive UTF-16 units.
-        boolean completingPair = c <= Character.MAX_VALUE && Character.isLowSurrogate((char)c)
-                && !query.isEmpty() && Character.isHighSurrogate(query.charAt(query.length()-1));
-        if (c>=32 && c!=127 && (completingPair || query.codePointCount(0, query.length()) < 96)) {
-            query+=Character.toString(c);
-            dirty=true;
+        boolean completingPair = c <= Character.MAX_VALUE && Character.isLowSurrogate((char) c)
+                && !query.isEmpty() && Character.isHighSurrogate(query.charAt(query.length() - 1));
+        if (c >= 32 && c != 127 && (completingPair || query.codePointCount(0, query.length()) < 96)) {
+            query += Character.toString(c);
+            dirty = true;
         }
         return true;
     }
-    private boolean edit(int code,boolean ctrl) {
+
+    private boolean edit(int code, boolean ctrl) {
         switch (code) {
             case GLFW.GLFW_KEY_ESCAPE -> search(false);
             case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> {
                 if (!query.isBlank()) {
-                    var destination=index.search(query);
+                    var destination = index.search(query);
                     search(false);
                     changed(index.go(destination));
                 }
             }
             case GLFW.GLFW_KEY_BACKSPACE -> {
                 if (!query.isEmpty()) {
-                    query=ctrl?"":query.substring(0,query.offsetByCodePoints(query.length(),-1));
-                    dirty=true;
+                    query = ctrl ? "" : query.substring(0, query.offsetByCodePoints(query.length(), -1));
+                    dirty = true;
                 }
             }
             case GLFW.GLFW_KEY_V -> {
@@ -302,10 +363,11 @@ abstract class MimiGuide extends GuiBookEntry {
         }
         return true;
     }
-    protected final boolean key(int code,int modifiers,boolean inventory) {
-        boolean ctrl=(modifiers & (GLFW.GLFW_MOD_CONTROL|GLFW.GLFW_MOD_SUPER))!=0;
-        if (searching) return edit(code,ctrl);
-        if (inventory || code==GLFW.GLFW_KEY_ESCAPE) {
+
+    protected final boolean key(int code, int modifiers, boolean inventory) {
+        boolean ctrl = (modifiers & (GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_SUPER)) != 0;
+        if (searching) return edit(code, ctrl);
+        if (inventory || code == GLFW.GLFW_KEY_ESCAPE) {
             onClose();
             return true;
         }
@@ -314,7 +376,7 @@ abstract class MimiGuide extends GuiBookEntry {
             case GLFW.GLFW_KEY_LEFT, GLFW.GLFW_KEY_PAGE_UP -> scroll(1);
             case GLFW.GLFW_KEY_RIGHT, GLFW.GLFW_KEY_PAGE_DOWN -> scroll(-1);
             case GLFW.GLFW_KEY_HOME -> changed(index.go(Place.read(0)));
-            case GLFW.GLFW_KEY_END -> changed(index.go(Place.read(index.atlas()-1)));
+            case GLFW.GLFW_KEY_END -> changed(index.go(Place.read(index.atlas() - 1)));
             case GLFW.GLFW_KEY_M -> changed(index.go(Place.read(1)));
             case GLFW.GLFW_KEY_BACKSPACE -> changed(index.back());
             default -> false;

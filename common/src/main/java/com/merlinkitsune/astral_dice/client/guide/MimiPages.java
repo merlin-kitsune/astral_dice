@@ -48,7 +48,7 @@ final class MimiPages {
     private static final Map<String, Integer> GATE_FLASH = Map.of(
             "星光许可", 298, "治愈许可", 302, "标记许可", 306, "充能许可", 310, "高阶许可", 314);
 
-    enum Action { GO, BACK, SEARCH, MARK, NEXT, PREV, CLOSE, HINT }
+    enum Action { GO, BACK, SEARCH, MARK, SOURCE, NEXT, PREV, CLOSE, HINT }
     record Hit(int x, int y, int w, int h, String label, Action action, Place target) {
         boolean contains(double px, double py) { return px>=x && py>=y && px<x+w && py<y+h; }
     }
@@ -56,8 +56,10 @@ final class MimiPages {
     final StringBuilder narration = new StringBuilder();
     private final MimiBook book;
     private final MimiBook.Ui ui;
+    private final MimiBook.Source source;
     private final BufferedImage paper, sheet;
     private final Map<String, BufferedImage> pictures = new HashMap<>();
+    private final Set<String> missingPictures = new java.util.HashSet<>();
     private final Font font;
     private final Map<Integer,Font> sizes = new HashMap<>();
     private final byte[] advances = new byte[Character.MAX_VALUE + 1];
@@ -79,6 +81,7 @@ final class MimiPages {
     MimiPages(MimiBook book, MimiBook.Source source) throws IOException, FontFormatException {
         this.book = book;
         this.ui = book.ui;
+        this.source = source;
         try (var bg = source.open("paper.png"); var icons = source.open("sheet.png"); var ttf = openFont(source, book.locale)) {
             paper = ImageIO.read(bg);
             sheet = ImageIO.read(icons);
@@ -182,8 +185,8 @@ final class MimiPages {
                 var article = book.articles.get(i);
                 detail(article);
                 if (!searching) {
-                    if (CARDS_HINTS.contains(article.index())) keyHint(cardsKey);
-                    else if (SKILL_HINTS.contains(article.index())) keyHint(skillKey);
+                    if (CARDS_HINTS.contains(article.builtinIndex())) keyHint(cardsKey);
+                    else if (SKILL_HINTS.contains(article.builtinIndex())) keyHint(skillKey);
                 }
             }
             tabs();
@@ -320,8 +323,38 @@ final class MimiPages {
     }
     private void center(String s,int x,int y,int z,int color) { text(s,x-width(s,z)/2,y,z,color); }
     private void right(String s,int x,int y,int z,int color) { text(s,x-width(s,z),y,z,color); }
+    private BufferedImage loadExternalIcon(String key) {
+        if (source == null || key == null || key.indexOf(':') < 0 || missingPictures.contains(key)) return null;
+        int colon = key.indexOf(':');
+        String ns = key.substring(0, colon);
+        String rawPath = key.substring(colon + 1);
+        while (rawPath.startsWith("/")) rawPath = rawPath.substring(1);
+        var candidates = new java.util.LinkedHashSet<String>();
+        if (rawPath.endsWith(".png")) {
+            candidates.add(rawPath);
+        } else if (rawPath.startsWith("textures/")) {
+            candidates.add(rawPath + ".png");
+        } else {
+            candidates.add("textures/" + rawPath + ".png");
+            candidates.add(rawPath + ".png");
+        }
+        for (String path : candidates) {
+            try (var in = source.open(ns, path)) {
+                BufferedImage img = ImageIO.read(in);
+                if (img != null) {
+                    pictures.put(key, img);
+                    return img;
+                }
+            } catch (IOException | RuntimeException ignored) {
+            }
+        }
+        missingPictures.add(key);
+        return null;
+    }
+
     private void icon(String key,int x,int y,int size) {
         var im = pictures.get(key);
+        if (im == null) im = loadExternalIcon(key);
         if (im==null) {
             // A partial resource pack can omit an illustration far beyond the first spread.
             rect(x,y,size,size,GOLD);
@@ -339,13 +372,27 @@ final class MimiPages {
         icon(key,x,y,size);
     }
     private void tag(int x,String label) {
+        tag(x, label, COLUMN - 44);
+    }
+    private void tag(int x,String label,int max) {
         rect(x+3,77,14,14,GOLD);
-        int max = COLUMN - 44;
-        int z = fitSize(label, 26, max);
-        String shown = trimTo(label, z, max);
+        int z = fitSize(label, 26, Math.max(40, max));
+        String shown = trimTo(label, z, Math.max(40, max));
         text(shown,x+36,96,z,BROWN);
-        int d=52+width(shown,z);
-        if (d < COLUMN) rect(x+d,84,COLUMN-d,2,GOLD);
+        int d=52+width(shown,z), limit = x + 44 + Math.max(40, max);
+        if (x+d < limit) rect(x+d,84,limit-(x+d),2,GOLD);
+    }
+    private int sourceBadge(int x, String sourceLabel) {
+        int maxText = 180;
+        int z = fitSize(sourceLabel, 20, maxText);
+        String shown = trimTo(sourceLabel, z, maxText);
+        int bw = Math.min(206, width(shown, z) + 22);
+        int bx = x + COLUMN - bw;
+        rect(bx, 68, bw, 34, GOLD);
+        rect(bx + 2, 70, bw - 4, 30, 0xe8d4a8);
+        center(shown, bx + bw / 2, 92, z, TEAL);
+        button(bx, 68, bw, 34, book.sourcePrefix() + ": " + sourceLabel, Action.HINT);
+        return bw + 12;
     }
     private void foot(int x,String label) {
         int z = fitSize(label, 27, COLUMN - 48);
@@ -373,6 +420,9 @@ final class MimiPages {
     }
 
     private void tab(boolean left,int y,String label,Action action,Place target,boolean active,int z) {
+        tab(left, y, label, label, action, target, active, z);
+    }
+    private void tab(boolean left,int y,String label,String tip,Action action,Place target,boolean active,int z) {
         int x=left?10:1736, c=active?WINE:TEAL;
         rect(x,y+6,134,66,0x342437);
         rect(x+6,y,122,78,0x342437);
@@ -381,7 +431,7 @@ final class MimiPages {
         rect(x+7,y+12,120,54,c);
         rect(x+12,y+7,110,64,c);
         center(trimTo(label, z, 114),x+67,y+49,z,PAPER);
-        hits.add(new Hit(x,y,134,78,label,action,target));
+        hits.add(new Hit(x,y,134,78,tip,action,target));
     }
     private void tabs() {
         var p=book.pos;
@@ -391,8 +441,11 @@ final class MimiPages {
                 ui.tabSearch(), ui.tabMarks(), ui.tabBack(), ui.tabClose()));
         String markLabel = read && book.visible(p.index()) ? (book.marks.contains(p.index()) ? ui.tabMarkRemove() : ui.tabMarkAdd()) : null;
         boolean hasSection = p.mode()==Mode.GROUP && book.sections().size()>2;
+        boolean hasSource = book.hasAddonSources() && (p.mode()!=Mode.READ || p.index()==1);
+        String sourceLabel = hasSource ? book.sourceFilterLabel() : null;
         if (markLabel != null) labels.add(markLabel);
         if (hasSection) labels.add(ui.tabSection());
+        if (hasSource) labels.add(sourceLabel);
         if (p.index()>book.first()) labels.add(ui.tabPrev());
         if (p.index()<book.last()) labels.add(ui.tabNext());
         int tz = uniformSize(labels, 28, 114);
@@ -409,6 +462,10 @@ final class MimiPages {
             tab(false,163,markLabel,Action.MARK,null,marked,tz);
         }
         if (hasSection) tab(false,163,ui.tabSection(),Action.GO,book.nextSection(),true,tz);
+        if (hasSource) {
+            boolean filtered = !AddonGuideRegistry.ALL_FILTER_ID.equals(book.sourceFilter());
+            tab(false,250,sourceLabel,book.sourcePrefix()+": "+sourceLabel,Action.SOURCE,null,filtered,tz);
+        }
         if (p.index()>book.first()) tab(true,879,ui.tabPrev(),Action.PREV,null,false,tz);
         if (p.index()<book.last()) tab(false,879,ui.tabNext(),Action.NEXT,null,false,tz);
     }
@@ -498,9 +555,9 @@ final class MimiPages {
         text(ui.headingFaq(),LEFT,748,35,TEAL);
         int faqMax = COLUMN - 69 - width("P.999 >", 26) - 16;
         int faqZ = uniformSize(List.of(ui.faq1(), ui.faq2(), ui.faq3()), 29, faqMax);
-        jump(LEFT,760,IDX_DODGE_COUNTER,ui.faq1(),faqZ);
-        jump(LEFT,824,IDX_INVESTIGATION,ui.faq2(),faqZ);
-        jump(LEFT,888,IDX_PERMIT,ui.faq3(),faqZ);
+        jump(LEFT,760,book.resolveBuiltin(IDX_DODGE_COUNTER),ui.faq1(),faqZ);
+        jump(LEFT,824,book.resolveBuiltin(IDX_INVESTIGATION),ui.faq2(),faqZ);
+        jump(LEFT,888,book.resolveBuiltin(IDX_PERMIT),ui.faq3(),faqZ);
         foot(LEFT,ui.footerCover());
         tag(RIGHT,ui.headingOpen());
         int rz = 29, rStep = 42, rGap = 17;
@@ -522,38 +579,61 @@ final class MimiPages {
         int barOff = width(ui.headingTocMain(), 40) + 18;
         if (barOff < COLUMN) rect(RIGHT+barOff,541,COLUMN-barOff,2,GOLD);
         int maxIdxName = 306 - 52 - width("999", 24) - 8;
+        boolean overflow = book.chapters.size() > 15;
+        int shownCount = overflow ? 13 : book.chapters.size() - 1;
         var idxTitles = new ArrayList<String>();
-        for (int i=1;i<book.chapters.size();i++) idxTitles.add(book.chapters.get(i).title());
+        for (int i = 1; i <= shownCount; i++) idxTitles.add(book.chapters.get(i).title());
+        if (overflow) idxTitles.add("+" + (book.chapters.size() - 14) + " " + ui.headingToc() + " >");
         int idxZ = uniformSize(idxTitles, 28, maxIdxName);
-        for (int i=1;i<book.chapters.size();i++) {
-            var c=book.chapters.get(i);
-            int x=RIGHT+((i-1)%2)*338, top=581+(i-1)/2*51;
-            String pg = number(2*c.start()+1);
-            icon(c.cover(),x,top,42);
-            text(trimTo(c.title(), idxZ, maxIdxName),x+52,top+33,idxZ,TEAL);
-            right(pg,x+306,top+32,24,BROWN);
-            link(x,top,312,51,c.title(),Place.group(i));
+        for (int i = 1; i <= shownCount; i++) {
+            var c = book.chapters.get(i);
+            int x = RIGHT + ((i - 1) % 2) * 338, top = 581 + (i - 1) / 2 * 51;
+            String pg = number(2 * c.start() + 1);
+            icon(c.cover(), x, top, 42);
+            text(trimTo(c.title(), idxZ, maxIdxName), x + 52, top + 33, idxZ, TEAL);
+            right(pg, x + 306, top + 32, 24, BROWN);
+            link(x, top, 312, 51, c.title(), Place.group(i));
+        }
+        if (overflow) {
+            int x = RIGHT + 338, top = 581 + 6 * 51;
+            String more = "+" + (book.chapters.size() - 14) + " " + ui.headingToc() + " >";
+            icon("mimi_sign", x, top, 42);
+            text(trimTo(more, idxZ, 306 - 52), x + 52, top + 33, idxZ, WINE);
+            link(x, top, 312, 51, ui.headingToc(), Place.read(1));
         }
         foot(RIGHT,ui.footerToc());
         link(RIGHT,950,COLUMN,50,ui.headingToc(),Place.read(1));
     }
     private void contents() {
+        var visible = book.tocChapters();
+        int tocPages = book.tocPages();
+        int pageStart = book.tocPage * 14;
+        int pageEnd = Math.min(visible.size(), pageStart + 14);
+        boolean filtered = book.hasAddonSources() && !AddonGuideRegistry.ALL_FILTER_ID.equals(book.sourceFilter());
         int maxTitle = COLUMN - 96 - width(ui.pageStart(999), 26) - 16;
         var allTitles = new ArrayList<String>();
-        for (int i=1;i<book.chapters.size();i++) allTitles.add(number(i).substring(1)+"　"+book.chapters.get(i).title());
-        int rowZ = uniformSize(allTitles, 36, maxTitle);
+        for (int idx = pageStart; idx < pageEnd; idx++) {
+            int i = visible.get(idx);
+            String chapNum = i < 10 ? "0" + i : Integer.toString(i);
+            allTitles.add(chapNum + "　" + book.chapters.get(i).title());
+        }
+        int rowZ = allTitles.isEmpty() ? 36 : uniformSize(allTitles, 36, maxTitle);
         int headZ = uniformSize(List.of(ui.headingTocLeft(), ui.headingTocRight()), TITLE, COLUMN);
         int footLinkZ = uniformSize(List.of(ui.headingFaq(), ui.headingStatusQuick()), 30, COLUMN);
         for (int j=0;j<2;j++) {
             int x=j==0?LEFT:RIGHT;
-            tag(x,ui.headingToc());
+            String headTag = ui.headingToc() + (filtered ? " [" + book.sourceFilterLabel() + "]" : "");
+            tag(x,headTag);
             String head = j==0?ui.headingTocLeft():ui.headingTocRight();
             text(head,x,170,headZ,WINE);
             for (int k=0;k<7;k++) {
-                int i=j*7+k+1,y=201+k*96;
+                int listPos = pageStart + j * 7 + k;
+                if (listPos >= pageEnd) break;
+                int i = visible.get(listPos), y = 201 + k * 96;
                 var c=book.chapters.get(i);
                 String pg = ui.pageStart(2*c.start()+1);
-                String full = number(i).substring(1)+"　"+c.title();
+                String chapNum = i < 10 ? "0" + i : Integer.toString(i);
+                String full = chapNum+"　"+c.title();
                 icon(c.cover(),x+6,y+6,66);
                 text(trimTo(full, rowZ, maxTitle),x+96,y+51,rowZ,INK);
                 right(pg,x+COLUMN-4,y+49,26,TEAL);
@@ -564,7 +644,10 @@ final class MimiPages {
             String label=j==0?ui.headingFaq():ui.headingStatusQuick();
             text(trimTo(label, footLinkZ, COLUMN),x,931,footLinkZ,TEAL);
             link(x,886,COLUMN,60,label,Place.read(j==0?2:book.atlas()));
-            foot(x,ui.tabToc()+"　·　"+number(3+j));
+            String footerText = tocPages > 1
+                    ? ui.tabToc() + "　·　" + (book.tocPage + 1) + " / " + tocPages
+                    : ui.tabToc() + "　·　" + number(3 + j);
+            foot(x, footerText);
         }
     }
     private void directory() {
@@ -576,13 +659,18 @@ final class MimiPages {
             case MARKS -> ui.headingMarks();
             default -> ui.headingSearch();
         };
+        if (book.hasAddonSources() && !AddonGuideRegistry.ALL_FILTER_ID.equals(book.sourceFilter())) {
+            title += " [" + book.sourceFilterLabel() + "]";
+        }
         int maxT = COLUMN - 90 - width("999 >", 28) - 12;
         var visTitles = new ArrayList<String>();
         var visSubs = new ArrayList<String>();
         for (int n = p.index()*16; n < Math.min(list.size(), p.index()*16+16); n++) {
             var a = list.get(n);
             visTitles.add(a.title());
-            visSubs.add(book.chapters.get(a.chapter()).title()+"　"+a.section());
+            String sub = book.chapters.get(a.chapter()).title()+"　"+a.section();
+            if (!a.isBuiltin()) sub += "　·　"+book.sourceLabel(a.sourceId());
+            visSubs.add(sub);
         }
         int tz = visTitles.isEmpty() ? 34 : uniformSize(visTitles, 34, maxT);
         int sz = visSubs.isEmpty() ? 25 : uniformSize(visSubs, 25, maxT);
@@ -597,6 +685,7 @@ final class MimiPages {
                 icon(book.icon(a),x,y+11,66);
                 text(trimTo(a.title(), tz, maxT),x+90,y+40,tz,WINE);
                 String sub = book.chapters.get(a.chapter()).title()+"　"+a.section();
+                if (!a.isBuiltin()) sub += "　·　"+book.sourceLabel(a.sourceId());
                 text(trimTo(sub, sz, maxT),x+90,y+78,sz,BROWN);
                 right(pg,x+COLUMN-4,y+52,28,TEAL);
                 rect(x,y+95,COLUMN,2,0xe3c487);
@@ -611,11 +700,13 @@ final class MimiPages {
             center(trimTo(eTitle, fitSize(eTitle, 36, COLUMN), COLUMN),LEFT+COLUMN/2,525,fitSize(eTitle, 36, COLUMN),WINE);
             center(trimTo(eHint, fitSize(eHint, 30, COLUMN), COLUMN),LEFT+COLUMN/2,600,fitSize(eHint, 30, COLUMN),INK);
         }
-        if (p.mode()==Mode.GROUP && p.chapter()==4 && book.articles.stream().anyMatch(a -> a.chapter()==4 && !book.visible(a.index()))) {
+        int chipsCh = book.resolveBuiltinChapter(4);
+        int terminalCh = book.resolveBuiltinChapter(11);
+        if (p.mode()==Mode.GROUP && p.chapter()==chipsCh && book.articles.stream().anyMatch(a -> a.chapter()==chipsCh && !book.visible(a.index()))) {
             String banner = ui.lockedPermitBanner();
             int bz = fitSize(banner, 26, COLUMN);
             text(trimTo(banner, bz, COLUMN),LEFT,986,bz,TEAL);
-            link(LEFT,950,COLUMN,50,book.chapters.get(11).title(),Place.group(11));
+            link(LEFT,950,COLUMN,50,book.chapters.get(terminalCh).title(),Place.group(terminalCh));
         } else foot(LEFT,ui.count(list.size()));
         foot(RIGHT,ui.footerBackToc());
         link(RIGHT,950,COLUMN,50,ui.tabToc(),Place.read(1));
@@ -673,7 +764,7 @@ final class MimiPages {
     }
 
     private void locked(Article a) {
-        boolean secret=a.chapter()==13;
+        boolean secret = a.builtinChapter()==13 || "advancement".equalsIgnoreCase(a.gateType());
         tag(LEFT,book.chapters.get(a.chapter()).title());
         tag(RIGHT,ui.headingConditions());
         badge(secret?"star":"party_terminal",LEFT+273,250,ICON);
@@ -685,8 +776,9 @@ final class MimiPages {
             text(line, RIGHT, hy, BODY, INK);
             hy += LINE;
         }
-        int i=secret?book.chapters.get(13).start():IDX_PERMIT;
-        jump(RIGHT,Math.max(310, hy+24),i,book.articles.get(i).title());
+        int advCh = book.resolveBuiltinChapter(13);
+        int i = secret && advCh >= 0 ? book.chapters.get(advCh).start() : book.resolveBuiltin(IDX_PERMIT);
+        if (book.visible(i)) jump(RIGHT,Math.max(310, hy+24),i,book.articles.get(i).title());
         footer(a.index());
     }
 
@@ -695,7 +787,7 @@ final class MimiPages {
             if (line.isBlank()) { y+=blankStep; continue; }
             int dx=0;
             boolean level=LEVEL_LINE.matcher(line).matches();
-            boolean indent=a.chapter()==2 && (line.startsWith("　　　") || line.startsWith("   "));
+            boolean indent=book.chapters.get(a.chapter()).builtinChapter()==2 && (line.startsWith("　　　") || line.startsWith("   "));
             if (level || indent) {
                 line=level?line.substring(3).stripLeading():line.stripLeading();
                 dx=69;
@@ -723,7 +815,7 @@ final class MimiPages {
             if (line.isBlank()) { y+=blankStep; continue; }
             int dx=0;
             boolean level=LEVEL_LINE.matcher(line).matches();
-            boolean indent=a.chapter()==2 && (line.startsWith("　　　") || line.startsWith("   "));
+            boolean indent=book.chapters.get(a.chapter()).builtinChapter()==2 && (line.startsWith("　　　") || line.startsWith("   "));
             boolean header=!level && !indent && !book.isLatin() && line.length()<24 && line.contains("　");
             if (level || indent) {
                 if (level) {
@@ -776,7 +868,8 @@ final class MimiPages {
             if (dest==null) button(sx,sy,CELL,CELL,name,Action.HINT);
             else if (book.visible(dest)) link(sx,sy,CELL,CELL,name,Place.read(dest));
         }
-        int shade=a.chapter()==2?0x684388:a.chapter()==1?0xa42156:TEAL;
+        int cat = book.chapters.get(a.chapter()).builtinChapter();
+        int shade=cat==2?0x684388:cat==1?0xa42156:TEAL;
         rect(ax-46,mid-9,60,18,shade);
         for (int i=0;i<5;i++) rect(ax+9+i*8,mid-36+i*8,8,72-i*16,shade);
         if (a.data().has("shapeless") && a.data().get("shapeless").getAsBoolean()) {
@@ -869,10 +962,10 @@ final class MimiPages {
             }
         } else if (!actor.isEmpty() && !actor.equals(book.icon(a))) {
             badge(actor,LEFT+253,y+32,144);
-        } else if (a.chapter()==6 && SCHOOL_FLASH.containsKey(a.index())) {
-            var task=book.articles.get(SCHOOL_FLASH.get(a.index()));
+        } else if (a.builtinChapter()==6 && SCHOOL_FLASH.containsKey(a.builtinIndex())) {
+            var task=book.articles.get(book.resolveBuiltin(SCHOOL_FLASH.get(a.builtinIndex())));
             jump(LEFT,y+60,task.index(),ui.questText(task.title()));
-            jump(LEFT,y+130,book.chapters.get(4).start(),book.chapters.get(4).title());
+            jump(LEFT,y+130,book.chapters.get(book.resolveBuiltinChapter(4)).start(),book.chapters.get(book.resolveBuiltinChapter(4)).title());
             if (!statuses.isEmpty()) link(LEFT,128,ICON,ICON,ui.tabStatus(),Place.read(book.atlas()+statuses.get(0)/12));
         } else if (!statuses.isEmpty() && y+150<=948) {
             int n=Math.min(3,statuses.size());
@@ -882,18 +975,18 @@ final class MimiPages {
             rect(LEFT,y+15,COLUMN,2,GOLD);
             for (int k=0;k<n;k++) statusLink(statuses.get(k),LEFT+k*COLUMN/n,y+35,COLUMN/n,slZ);
         } else if (y+128<=948) {
-            List<String> icons=switch(a.index()) {
+            List<String> icons=switch(a.builtinIndex()) {
                 case IDX_SCHOOL_LIMIT, IDX_ICON_NUMBERS -> List.of("starlight","mob_effect/healing","mob_effect/marked","mob_effect/charge");
                 case IDX_GAIN_STARLIGHT -> List.of("starlight","gui/token");
-                case IDX_PERMIT, IDX_GARBLED -> FLASH_INDICES.stream().map(idx -> book.articles.get(idx).icon()).toList();
+                case IDX_PERMIT, IDX_GARBLED -> FLASH_INDICES.stream().map(idx -> book.articles.get(book.resolveBuiltin(idx)).icon()).toList();
                 default -> List.of();
             };
             for (int k=0;k<icons.size();k++) icon(icons.get(k),LEFT+(k*2+1)*325/icons.size()-48,y+26,96);
         }
-        if (a.chapter()==4 && !a.field("gate").isEmpty() && statuses.isEmpty()) {
+        if (a.builtinChapter()==4 && !a.field("gate").isEmpty() && statuses.isEmpty()) {
             Integer flashIdx = GATE_FLASH.get(a.field("gate"));
             if (flashIdx != null) {
-                var task=book.articles.get(flashIdx);
+                var task=book.articles.get(book.resolveBuiltin(flashIdx));
                 jump(RIGHT,rightY+45,task.index(),ui.researchText(task.title()));
             }
         }
@@ -907,7 +1000,8 @@ final class MimiPages {
     }
 
     private int vanilla(Article a,int y) {
-        if (a.chapter()>8 || a.index()==IDX_FIGHT_POISON) return y;
+        int cat = book.chapters.get(a.chapter()).builtinChapter();
+        if (cat < 0 || cat > 8 || a.builtinIndex()==IDX_FIGHT_POISON) return y;
         var effects=new ArrayList<Integer>();
         String input=weakMarkName.isEmpty() ? (a.left()+a.right()) : (a.left()+a.right()).replace(weakMarkName,"");
         var names = ui.effects();
@@ -935,8 +1029,10 @@ final class MimiPages {
 
     private void detail(Article a) {
         int h=a.chapter();
-        tag(LEFT,book.chapters.get(h).title()+"　/　"+a.section());
-        link(LEFT,50,COLUMN,62,ui.headingChapterIndex(),Place.group(h));
+        int cat=book.chapters.get(h).builtinChapter();
+        int tagReserve = a.isBuiltin() ? 0 : sourceBadge(LEFT, book.sourceLabel(a.sourceId()));
+        tag(LEFT,book.chapters.get(h).title()+"　/　"+a.section(), COLUMN - 44 - tagReserve);
+        link(LEFT,50,COLUMN - tagReserve,62,ui.headingChapterIndex(),Place.group(h));
         badge(book.icon(a),LEFT,128,ICON);
         int maxTitle = COLUMN - ICON - 24;
         if (width(a.title(), TITLE) <= maxTitle) {
@@ -956,25 +1052,25 @@ final class MimiPages {
         }
         button(LEFT,128,ICON,ICON,a.title(),Action.HINT);
         boolean grid=a.data().has("grid");
-        tag(RIGHT,grid?(h==2?ui.headingUpgradeRecipe():ui.headingRecipe()):switch (h) {
+        tag(RIGHT,grid?(cat==2?ui.headingUpgradeRecipe():ui.headingRecipe()):switch (cat) {
             case 3 -> ui.headingCards();
             case 4 -> ui.headingChips();
             case 7 -> ui.headingEvents();
             case 11 -> ui.headingTerminal();
-            case 13 -> ui.headingAdvancements();
+            case 13 -> a.isBuiltin() ? ui.headingAdvancements() : ui.headingDetail();
             default -> ui.headingDetail();
         });
         int leftMaxY = 936;
-        int rightStartY = 132 + (grid && h!=2 ? 306 : 0);
-        int rightMaxY = grid && h==2 ? 562 : (book.visible(a.see()) ? 856 : 936);
+        int rightStartY = 132 + (grid && cat!=2 ? 306 : 0);
+        int rightMaxY = grid && cat==2 ? 562 : (book.visible(a.see()) ? 856 : 936);
         int y=body(a,false,252,leftMaxY);
-        if (h==13) {
+        if (a.builtinChapter()==13) {
             related(a);
             extras(a,y,132);
         }
         else {
             int end=body(a,true,rightStartY,rightMaxY);
-            if (grid) grid(a,h==2?end+18:135);
+            if (grid) grid(a,cat==2?end+18:135);
             else end=vanilla(a,end);
             extras(a,y,end);
         }

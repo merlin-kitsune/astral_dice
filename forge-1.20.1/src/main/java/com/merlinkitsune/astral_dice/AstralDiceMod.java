@@ -114,6 +114,8 @@ public class AstralDiceMod {
         modEventBus.register(this);
         // 内容注册表在服务器启动后冻结(KubeJS 服务器脚本此时已加载完成)
         MinecraftForge.EVENT_BUS.addListener(AstralDiceMod::onServerStarted);
+        // 附属立牌卸除回调（不继承 BaseSignItem 的立牌经 CurioChangeEvent 触发）
+        MinecraftForge.EVENT_BUS.addListener(AstralDiceMod::onCurioChange);
         // 在加载器按新配置规格校正文件之前迁移旧值。
         boolean physicalClient = FMLEnvironment.dist == Dist.CLIENT;
         ConfigMigration.prepare(FMLPaths.CONFIGDIR.get(),
@@ -191,5 +193,17 @@ public class AstralDiceMod {
         com.merlinkitsune.starengine.api.astral.AstralDiceApi.freezeContent();
         com.merlinkitsune.astral_dice.compat.XaeroPartyCompat.register(event.getServer());
         LOGGER.info("[Astral Dice] 内容注册表已在服务器启动后冻结。");
+    }
+
+    private static void onCurioChange(top.theillusivec4.curios.api.event.CurioChangeEvent event) {
+        if (!"stand".equals(event.getIdentifier())) return;
+        net.minecraft.world.item.ItemStack from = event.getFrom();
+        if (from.isEmpty() || from.getItem() instanceof com.merlinkitsune.astral_dice.item.sign.BaseSignItem
+                || !com.merlinkitsune.astral_dice.item.sign.AddonSignRegistry.isAddonSign(from)) {
+            return;
+        }
+        var context = new top.theillusivec4.curios.api.SlotContext(
+                event.getIdentifier(), event.getEntity(), event.getSlotIndex(), false, true);
+        com.merlinkitsune.astral_dice.item.sign.BaseSignItem.handleAddonUnequip(context, event.getTo(), from);
     }
 }

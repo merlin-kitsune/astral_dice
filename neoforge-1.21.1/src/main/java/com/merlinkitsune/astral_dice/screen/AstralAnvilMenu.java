@@ -195,7 +195,23 @@ public class AstralAnvilMenu extends ItemCombinerMenu {
     }
 
     private static boolean isMaterial(ItemStack stack) {
-        return SignLevelUpgrade.isMaterial(stack) || (!stack.isEmpty() && denominationOf(stack) > 0);
+        return SignLevelUpgrade.isMaterial(stack)
+                || (!stack.isEmpty() && denominationOf(stack) > 0)
+                || (!stack.isEmpty() && AddonAnvilRegistry.hasHandlers());
+    }
+
+    private boolean canQuickMoveMaterial(ItemStack stack) {
+        if (stack.isEmpty()) {
+            return false;
+        }
+        if (SignLevelUpgrade.isMaterial(stack) || denominationOf(stack) > 0) {
+            return true;
+        }
+        if (!AddonAnvilRegistry.hasHandlers()) {
+            return false;
+        }
+        return AddonAnvilRegistry.isDeclaredMaterial(stack)
+                || AddonAnvilRegistry.findMatch(this.inputSlots.getItem(INPUT_SLOT)).isPresent();
     }
 
     private static int denominationOf(ItemStack stack) {
@@ -233,7 +249,7 @@ public class AstralAnvilMenu extends ItemCombinerMenu {
             if (!this.moveItemStackTo(stack, INPUT_SLOT, INPUT_SLOT + 1, false)) {
                 return ItemStack.EMPTY;
             }
-        } else if (!this.isBound() && isMaterial(stack)) {
+        } else if (!this.isBound() && this.canQuickMoveMaterial(stack)) {
             if (!this.moveItemStackTo(stack, MATERIAL_SLOT_1, MATERIAL_SLOT_2 + 1, false)) {
                 return ItemStack.EMPTY;
             }

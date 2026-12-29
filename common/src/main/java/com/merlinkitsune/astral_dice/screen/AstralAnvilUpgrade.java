@@ -6,7 +6,11 @@ import com.merlinkitsune.astral_dice.item.sign.SignPotentialUpgrade;
 import com.merlinkitsune.astral_dice.item.DiceStarUpgrade;
 import com.merlinkitsune.astral_dice.item.sign.SignLevelUpgrade;
 import com.merlinkitsune.astral_dice.platform.AstralDicePlatforms;
+import com.merlinkitsune.starengine.api.astral.anvil.AnvilUpgradeHandler;
+import com.merlinkitsune.starengine.api.astral.anvil.AnvilUpgradePreview;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
@@ -54,6 +58,8 @@ public final class AstralAnvilUpgrade {
     private int firstUnits;
     private int secondUnits;
     private boolean awakening;
+    private AnvilUpgradeHandler matchedAddonHandler;
+    private String addonHintKey;
 
     public AstralAnvilUpgrade(Player player, Container inputs, Container result, ToIntFunction<ItemStack> denomination,
                               BiPredicate<ItemStack, ItemStack> canStack, Function<String, ItemStack> equipped,
@@ -68,7 +74,9 @@ public final class AstralAnvilUpgrade {
     }
 
     public static boolean acceptsInput(ItemStack stack) {
-        return SignLevelUpgrade.isSign(stack) || DiceStarUpgrade.isDice(stack);
+        return SignLevelUpgrade.isSign(stack)
+                || DiceStarUpgrade.isDice(stack)
+                || AddonAnvilRegistry.findMatch(stack).isPresent();
     }
 
     public List<DataSlot> dataSlots() {
@@ -97,7 +105,39 @@ public final class AstralAnvilUpgrade {
     }
 
     public Component hint() {
-        return Hint.BY_ID[this.hint.get()].text;
+        int id = this.hint.get();
+        if (id < 0 || id >= Hint.BY_ID.length) {
+            return null;
+        }
+        Hint current = Hint.BY_ID[id];
+        if (current == Hint.ADDON_CUSTOM) {
+            if (this.addonHintKey != null) {
+                return Component.translatable(this.addonHintKey);
+            }
+            if (this.player.level().isClientSide()) {
+                return this.clientAddonHint();
+            }
+            return null;
+        }
+        return current.text;
+    }
+
+    private Component clientAddonHint() {
+        ItemStack input = this.inputs.getItem(INPUT);
+        if (input.isEmpty() || SignLevelUpgrade.isSign(input) || DiceStarUpgrade.isDice(input)) {
+            return null;
+        }
+        Optional<AnvilUpgradeHandler> matched = AddonAnvilRegistry.findMatch(input);
+        if (matched.isEmpty()) {
+            return null;
+        }
+        ItemStack first = this.inputs.getItem(FIRST_MATERIAL);
+        ItemStack second = this.inputs.getItem(SECOND_MATERIAL);
+        return matched.get().preview(this.player, input.copy(), first.copy(), second.copy())
+                .map(AnvilUpgradePreview::hintKey)
+                .filter(key -> key != null && !key.isBlank())
+                .map(Component::translatable)
+                .orElse(null);
     }
 
     public int cost() {
@@ -126,6 +166,8 @@ public final class AstralAnvilUpgrade {
         int useSecond = 0;
         int xp = 0;
         boolean awakens = false;
+        AnvilUpgradeHandler addonHandler = null;
+        String customHint = null;
         Hint notice = Hint.NONE;
         if (input.isEmpty()) {
             if (this.isBound()) {
@@ -180,10 +222,48 @@ public final class AstralAnvilUpgrade {
             } else {
                 notice = this.isBound() ? Hint.MATERIALS_MISSING : Hint.NONE;
             }
+        } else if (!this.isBound()) {
+            Optional<AnvilUpgradeHandler> matched = AddonAnvilRegistry.findMatch(input);
+            if (matched.isPresent()) {
+                AnvilUpgradeHandler handler = matched.get();
+                Optional<AnvilUpgradePreview> opt = handler.preview(
+                        this.player, input.copy(), first.copy(), second.copy());
+                if (opt.isPresent()) {
+                    AnvilUpgradePreview addonPreview = opt.get();
+                    preview = addonPreview.output();
+                    xp = addonPreview.xpCost();
+                    price = addonPreview.starCoinCost();
+                    useFirst = addonPreview.firstMaterialCount();
+                    useSecond = addonPreview.secondMaterialCount();
+                    if (useFirst > first.getCount() || useSecond > second.getCount()) {
+                        preview = ItemStack.EMPTY;
+                        xp = 0;
+                        price = 0;
+                        useFirst = 0;
+                        useSecond = 0;
+                        notice = Hint.MATERIALS_MISSING;
+                    } else {
+                        if (!preview.isEmpty()) {
+                            addonHandler = handler;
+                        }
+                        if (addonPreview.hintKey() != null) {
+                            Hint builtIn = Hint.byKey(addonPreview.hintKey());
+                            if (builtIn != null) {
+                                notice = builtIn;
+                            } else {
+                                notice = Hint.ADDON_CUSTOM;
+                                customHint = addonPreview.hintKey();
+                            }
+                        }
+                    }
+                }
+            }
         }
         boolean resultChanged = !ItemStack.matches(this.result.getItem(0), preview);
         boolean quoteChanged = resultChanged || this.materialCost != price || this.cost() != xp
-                || this.firstUnits != useFirst || this.secondUnits != useSecond || this.awakening != awakens;
+                || this.firstUnits != useFirst || this.secondUnits != useSecond || this.awakening != awakens
+                || this.matchedAddonHandler != addonHandler
+                || !Objects.equals(this.addonHintKey, customHint);
         if (this.isBound() && quoteChanged) {
             this.renewConfirmation();
         }
@@ -191,6 +271,8 @@ public final class AstralAnvilUpgrade {
         this.firstUnits = useFirst;
         this.secondUnits = useSecond;
         this.awakening = awakens;
+        this.matchedAddonHandler = addonHandler;
+        this.addonHintKey = customHint;
         this.costLow.set((short) xp);
         this.costHigh.set(xp >>> 16);
         this.hint.set(notice.ordinal());
@@ -315,7 +397,25 @@ public final class AstralAnvilUpgrade {
         int first = this.firstUnits;
         int second = this.secondUnits;
         boolean awakens = this.awakening;
+        AnvilUpgradeHandler addonHandler = this.matchedAddonHandler;
+        ItemStack firstSnapshot = addonHandler == null ? ItemStack.EMPTY : this.inputs.getItem(FIRST_MATERIAL).copy();
+        ItemStack secondSnapshot = addonHandler == null ? ItemStack.EMPTY : this.inputs.getItem(SECOND_MATERIAL).copy();
+        ItemStack outputSnapshot = addonHandler == null ? ItemStack.EMPTY : this.result.getItem(0).copy();
         ItemStack input = this.inputs.removeItemNoUpdate(INPUT);
+        if (addonHandler != null) {
+            if (first > 0) {
+                this.inputs.removeItem(FIRST_MATERIAL, first);
+            }
+            if (second > 0) {
+                this.inputs.removeItem(SECOND_MATERIAL, second);
+            }
+            if (xp > 0 && !this.player.getAbilities().instabuild) {
+                this.player.giveExperienceLevels(-xp);
+            }
+            addonHandler.commit(this.player, input.copy(), firstSnapshot, secondSnapshot, outputSnapshot);
+            this.refreshResult();
+            return;
+        }
         ItemStack refund = xp > 0 && !awakens ? this.signUpgradeRefund(input) : ItemStack.EMPTY;
         if (this.signReservation != null) {
             // A successful bound sign recipe reserved exactly the required units of each item.
@@ -436,13 +536,28 @@ public final class AstralAnvilUpgrade {
         MANUAL_INPUTS("manual_inputs"),
         EQUIPMENT_CHANGED("equipment_changed"),
         POTENTIAL_MATERIAL_MISSING("potential_material_missing"),
-        SIGN_MAXED("sign_max_level");
+        SIGN_MAXED("sign_max_level"),
+        ADDON_CUSTOM(null);
 
         private static final Hint[] BY_ID = values();
+        private final String fullKey;
         private final Component text;
 
         Hint(String key) {
-            this.text = key == null ? null : Component.translatable("gui.astral_dice.astral_anvil." + key);
+            this.fullKey = key == null ? null : "gui.astral_dice.astral_anvil." + key;
+            this.text = this.fullKey == null ? null : Component.translatable(this.fullKey);
+        }
+
+        static Hint byKey(String key) {
+            if (key == null) {
+                return null;
+            }
+            for (Hint hint : BY_ID) {
+                if (key.equals(hint.fullKey)) {
+                    return hint;
+                }
+            }
+            return null;
         }
     }
 }

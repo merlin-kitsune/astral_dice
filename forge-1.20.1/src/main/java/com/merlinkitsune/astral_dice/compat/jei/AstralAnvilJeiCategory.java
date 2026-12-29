@@ -8,6 +8,7 @@ import com.merlinkitsune.astral_dice.item.sign.BaseSignItem;
 import com.merlinkitsune.astral_dice.item.sign.SignLevelUpgrade;
 import com.merlinkitsune.astral_dice.item.sign.SignPotentialUpgrade;
 import com.merlinkitsune.astral_dice.platform.AstralDicePlatforms;
+import com.merlinkitsune.starengine.api.astral.anvil.AnvilJeiEntry;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -127,6 +128,9 @@ public final class AstralAnvilJeiCategory implements IRecipeCategory<AstralAnvil
                     AstralDiceMod.MODID, "astral_anvil/sign/" + path + "_" + recipe.level());
             case SIGN_POTENTIAL -> new ResourceLocation(
                     AstralDiceMod.MODID, "astral_anvil/potential/" + path);
+            case ADDON -> new ResourceLocation(
+                    AstralDiceMod.MODID, "astral_anvil/addon/"
+                    + (key == null ? "unknown" : key.getNamespace()) + "_" + path + "_" + recipe.level());
         };
     }
 
@@ -187,6 +191,31 @@ public final class AstralAnvilJeiCategory implements IRecipeCategory<AstralAnvil
                         .setOutputSlotBackground()
                         .addItemStack(output);
             }
+            case ADDON -> {
+                AnvilJeiEntry entry = recipe.addon();
+                if (entry != null) {
+                    if (!entry.input().isEmpty()) {
+                        builder.addInputSlot(INPUT_X, SLOT_Y)
+                                .setStandardSlotBackground()
+                                .addItemStack(entry.input());
+                    }
+                    if (!entry.firstMaterial().isEmpty()) {
+                        builder.addInputSlot(MAT1_X, SLOT_Y)
+                                .setStandardSlotBackground()
+                                .addItemStack(entry.firstMaterial());
+                    }
+                    if (!entry.secondMaterial().isEmpty()) {
+                        builder.addInputSlot(MAT2_X, SLOT_Y)
+                                .setStandardSlotBackground()
+                                .addItemStack(entry.secondMaterial());
+                    }
+                    if (!entry.output().isEmpty()) {
+                        builder.addOutputSlot(OUT_X, SLOT_Y)
+                                .setOutputSlotBackground()
+                                .addItemStack(entry.output());
+                    }
+                }
+            }
         }
     }
 
@@ -214,6 +243,27 @@ public final class AstralAnvilJeiCategory implements IRecipeCategory<AstralAnvil
                 line1 = Component.translatable(KEY_POTENTIAL);
                 line2 = Component.translatable(KEY_POTENTIAL_COST,
                         recipe.coinCost(), Component.translatable(KEY_XP_LEVELS, recipe.xpCost()));
+            }
+            case ADDON -> {
+                AnvilJeiEntry entry = recipe.addon();
+                if (entry == null) {
+                    return;
+                }
+                line1 = entry.descriptionKey() != null ? Component.translatable(entry.descriptionKey()) : null;
+                line2 = entry.xpCost() > 0
+                        ? Component.translatable(KEY_XP_COST, Component.translatable(KEY_XP_LEVELS, entry.xpCost()))
+                        : null;
+                if (line1 == null && line2 == null) {
+                    return;
+                }
+                if (line1 == null) {
+                    drawWrapped(guiGraphics, font, line2, TEXT_X, TEXT_Y);
+                    return;
+                }
+                if (line2 == null) {
+                    drawWrapped(guiGraphics, font, line1, TEXT_X, TEXT_Y);
+                    return;
+                }
             }
             default -> {
                 return;
@@ -285,6 +335,14 @@ public final class AstralAnvilJeiCategory implements IRecipeCategory<AstralAnvil
                 list.add(new Recipe(Kind.SIGN_POTENTIAL, sign, SignLevelUpgrade.MAX_LEVEL));
             }
         }
+        List<AnvilJeiEntry> addonEntries = AstralAnvilJeiBridge.addonEntries();
+        for (int i = 0; i < addonEntries.size(); i++) {
+            AnvilJeiEntry entry = addonEntries.get(i);
+            if (!entry.input().isEmpty() || !entry.output().isEmpty()) {
+                Item iconItem = !entry.input().isEmpty() ? entry.input().getItem() : entry.output().getItem();
+                list.add(new Recipe(Kind.ADDON, iconItem, i, entry));
+            }
+        }
         return List.copyOf(list);
     }
 
@@ -292,7 +350,11 @@ public final class AstralAnvilJeiCategory implements IRecipeCategory<AstralAnvil
     public static List<Recipe> recipesStartingWith(Recipe first) {
         List<Recipe> list = new ArrayList<>(recipes());
         if (first != null) {
-            list.remove(first);
+            if (first.kind() == Kind.ADDON) {
+                list.removeIf(r -> r.kind() == Kind.ADDON && r.level() == first.level() && r.item() == first.item());
+            } else {
+                list.remove(first);
+            }
             list.add(0, first);
         }
         return List.copyOf(list);
@@ -316,17 +378,31 @@ public final class AstralAnvilJeiCategory implements IRecipeCategory<AstralAnvil
                 return new Recipe(Kind.SIGN_UPGRADE, input.getItem(), level);
             }
         }
+        if (input != null && !input.isEmpty()) {
+            List<AnvilJeiEntry> addonEntries = AstralAnvilJeiBridge.addonEntries();
+            for (int i = 0; i < addonEntries.size(); i++) {
+                AnvilJeiEntry entry = addonEntries.get(i);
+                if (!entry.input().isEmpty() && entry.input().is(input.getItem())) {
+                    return new Recipe(Kind.ADDON, entry.input().getItem(), i, entry);
+                }
+            }
+        }
         return null;
     }
 
     public enum Kind {
         DICE_STAR,
         SIGN_UPGRADE,
-        SIGN_POTENTIAL
+        SIGN_POTENTIAL,
+        ADDON
     }
 
-    /** 一条展示记录：类型 + 物品 + 起始星阶/等级（潜能激发固定为 MAX_LEVEL）。 */
-    public record Recipe(Kind kind, Item item, int level) {
+    /** 一条展示记录：类型 + 物品 + 起始星阶/等级（潜能激发固定为 MAX_LEVEL；附属记录存放索引与快照）。 */
+    public record Recipe(Kind kind, Item item, int level, AnvilJeiEntry addon) {
+        public Recipe(Kind kind, Item item, int level) {
+            this(kind, item, level, null);
+        }
+
         public int coinCost() {
             return switch (this.kind) {
                 case DICE_STAR -> DiceStarUpgrade.starCoinCost(this.level);
@@ -335,6 +411,7 @@ public final class AstralAnvilJeiCategory implements IRecipeCategory<AstralAnvil
                     yield cost == null ? 0 : cost.starCoins();
                 }
                 case SIGN_POTENTIAL -> SignPotentialUpgrade.STAR_COIN_COST;
+                case ADDON -> this.addon == null ? 0 : this.addon.starCoinCost();
             };
         }
 
@@ -346,6 +423,7 @@ public final class AstralAnvilJeiCategory implements IRecipeCategory<AstralAnvil
                     yield cost == null ? 0 : cost.experienceLevels();
                 }
                 case SIGN_POTENTIAL -> SignPotentialUpgrade.XP_COST;
+                case ADDON -> this.addon == null ? 0 : this.addon.xpCost();
             };
         }
     }

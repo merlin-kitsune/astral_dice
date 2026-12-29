@@ -290,8 +290,9 @@ public class PlayerTickEvents {
                 AirbagChipItem.isEquipped(player), ModAttachments.getAirbagCooldownEnd(player));
         refreshIndicatorRemaining(player, ModEffects.ENDER_DICE_GUARD_CD.get(),
                 EnderDiceHandler.hasEnderDie(player), ModAttachments.getEnderDieTotemCooldownEnd(player));
-        boolean signEquipped = com.merlinkitsune.astral_dice.item.sign.BaseSignItem.equippedSignStack(player).getItem()
-                instanceof com.merlinkitsune.astral_dice.item.sign.BaseSignItem;
+        var equippedSign = com.merlinkitsune.astral_dice.item.sign.BaseSignItem.equippedSignStack(player);
+        boolean signEquipped = equippedSign.getItem() instanceof com.merlinkitsune.astral_dice.item.sign.BaseSignItem
+                || com.merlinkitsune.astral_dice.item.sign.AddonSignRegistry.isAddonSign(equippedSign);
         long signCdEnd = com.merlinkitsune.astral_dice.item.sign.BaseSignItem.isSignActiveLocked(player)
                 ? 0L : ModAttachments.getSignActiveCooldownEnd(player);
         refreshIndicatorRemaining(player, ModEffects.SIGN_COOLDOWN.get(), signEquipped, signCdEnd);

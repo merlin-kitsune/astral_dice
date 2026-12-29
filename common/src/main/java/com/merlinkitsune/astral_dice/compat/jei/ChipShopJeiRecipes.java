@@ -2,6 +2,7 @@ package com.merlinkitsune.astral_dice.compat.jei;
 
 import com.merlinkitsune.astral_dice.init.CreativeItemOrder;
 import com.merlinkitsune.astral_dice.research.ResearchTopic;
+import com.merlinkitsune.astral_dice.shop.AddonChipRegistry;
 import com.merlinkitsune.astral_dice.shop.ChipResearch;
 import com.merlinkitsune.astral_dice.shop.ChipShopCatalog;
 import java.util.ArrayList;
@@ -38,6 +39,9 @@ public final class ChipShopJeiRecipes {
             return null;
         }
         ChipResearch required = ChipResearch.required(chip);
+        if (required == null && AddonChipRegistry.isAdvanced(chip)) {
+            required = ChipResearch.ADVANCED;
+        }
         if (required == null) {
             return null;
         }

@@ -1214,6 +1214,8 @@
   "tooltip.astral_dice.chip.electric_glove": "效果牌命中时，对目标及其 §e3§7 格内的敌人造成 §e2§7 点雷击伤害。\n每命中 §e1§7 个目标，充能 §a+1§7。间隔 §91:00§7。",
   "tooltip.astral_dice.chip.electric_sword": "每拥有 §e4§7 层充能：攻击力 §a+1§7\n累计击杀 §e10§7 个敌对目标：充能 §a+2§7",
   "tooltip.astral_dice.chip.elegant_feather": "闪避成功后，攻击力 §a+%s§7，最多增加 §a%s§7 点",
+  "tooltip.astral_dice.chip.equip_scope.maid_only": "仅限女仆装备",
+  "tooltip.astral_dice.chip.equip_scope.owner_only": "仅限主人装备",
   "tooltip.astral_dice.chip.energy_recycler": "每移动 §e200§7 米，充能 §a+1§7。\n当前充能不少于 §e5§7 层时，移动速度 §a+5%%§7。",
   "tooltip.astral_dice.chip.extra_battery": "主动技能冷却时间 §a-%1$s%%§r",
   "tooltip.astral_dice.chip.fine_sword_shield": "攻击力 §a+%s§7。开启§9反击§7时消耗全部反击层数\n每额外消耗 §e1§7 层，本次反击持续时间 §a+%s§7 秒，反击伤害 §a+%s§7",

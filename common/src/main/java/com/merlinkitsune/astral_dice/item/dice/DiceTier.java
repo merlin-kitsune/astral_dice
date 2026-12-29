@@ -22,15 +22,27 @@ import java.util.function.Supplier;
  * @param item      对应骰子物品供应器（用于匹配；运行时才解析）
  * @param chipSlots 筹码栏绝对数量：输入星级返回筹码栏格数
  * @param cardSlots 卡牌栏总格数（按品阶固定，攻防各半；与星级无关）
+ * @param tierLevel 可选显式品阶等级（0..4；-1 表示未指定，回退到物品标签）
  */
 public record DiceTier(String id, Supplier<Item> item,
                        IntUnaryOperator chipSlots,
-                       int cardSlots) {
+                       int cardSlots,
+                       int tierLevel) {
 
     public DiceTier {
         // 在注册时规范化一次。单项查询和列表快照共享同一个算子，保持视图相等。
         IntUnaryOperator raw = java.util.Objects.requireNonNull(chipSlots, "chipSlots");
         chipSlots = star -> Math.max(0, raw.applyAsInt(Math.max(0, star)));
+        if (tierLevel < -1) {
+            throw new IllegalArgumentException("tierLevel must be >= -1: " + tierLevel);
+        }
+    }
+
+    /** 兼容既有 4 参构造：未显式指定品阶时默认 {@code -1}（由标签判定）。 */
+    public DiceTier(String id, Supplier<Item> item,
+                    IntUnaryOperator chipSlots,
+                    int cardSlots) {
+        this(id, item, chipSlots, cardSlots, -1);
     }
 
     /** 筹码栏目标数量（必须佩戴骰子才有；未佩戴时由调用方回退 0）。 */

@@ -5,6 +5,7 @@ import com.merlinkitsune.astral_dice.shop.CardTradeFilter;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
 
 /**
  * JEI 侧的可售卡清单。
@@ -33,7 +34,7 @@ public final class CardShopJeiRecipes {
         List<Item> cards = new ArrayList<>();
         for (CardShopCatalog.PoolEntry entry : CardShopCatalog.entries()) {
             Item item = entry.item().get();
-            if (CardTradeFilter.isSellable(item)) {
+            if (item != null && item != Items.AIR && CardTradeFilter.isSellable(item)) {
                 cards.add(item);
             }
         }

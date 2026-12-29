@@ -2,7 +2,6 @@ package com.merlinkitsune.astral_dice.screen;
 
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.astral_dice.compat.jei.AstralAnvilJeiBridge;
-import com.merlinkitsune.astral_dice.item.DiceStarUpgrade;
 import com.merlinkitsune.astral_dice.item.sign.SignLevelUpgrade;
 import com.merlinkitsune.astral_dice.item.sign.SignPotentialUpgrade;
 import net.minecraft.client.gui.GuiGraphics;
@@ -198,7 +197,7 @@ public class AstralAnvilScreen extends AbstractContainerScreen<AstralAnvilMenu> 
     private boolean showRecipe() {
         ItemStack input = this.menu.getSlot(AstralAnvilMenu.INPUT_SLOT).getItem();
         return AstralAnvilJeiBridge.showRecipes(
-                DiceStarUpgrade.isDice(input) || SignLevelUpgrade.isSign(input) ? input : ItemStack.EMPTY);
+                AstralAnvilUpgrade.acceptsInput(input) ? input : ItemStack.EMPTY);
     }
 
     private boolean hasInvalidInput() {

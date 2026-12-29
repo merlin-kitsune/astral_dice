@@ -2,6 +2,7 @@ package com.merlinkitsune.astral_dice.client;
 
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.starengine.api.astral.event.AstralEvent;
+import com.merlinkitsune.starengine.api.astral.event.AstralEventIcons;
 import com.merlinkitsune.astral_dice.event.AstralEventRegistry;
 import com.merlinkitsune.astral_dice.event.EventCardService;
 import net.minecraft.client.DeltaTracker;
@@ -139,8 +140,8 @@ public final class EventCardOverlay implements GuiLayer {
 
     private void drawCard(GuiGraphicsExtractor g, Minecraft mc, Card card, int centerX, int centerY,
                           float scale, float alpha, long ageMs) {
-        Identifier icon = Identifier.fromNamespaceAndPath(card.eventId().getNamespace(),
-                "textures/gui/event/" + iconPath(card) + ".png");
+        AstralEvent ev = AstralEventRegistry.get(card.eventId()).orElse(null);
+        Identifier icon = resolveIcon(card.eventId(), ev, card.tier());
         // 26.1.2：GUI 的 pose 是 JOML 的 Matrix3x2fStack（纯 2D），推栈/平移/缩放的
         // 方法名分别是 pushMatrix/popMatrix 与两参 translate/scale（旧的 pushPose/三参版本已不存在）。
         g.pose().pushMatrix();
@@ -161,7 +162,6 @@ public final class EventCardOverlay implements GuiLayer {
         // ③ 标题与时间——名称按类型染色，计时器同色
         // ⚠️ a < 4 时跳过文字：原版 Font#adjustColor 会把 alpha≤3 的颜色强制改回不透明。
         if (a >= 4) {
-            AstralEvent ev = AstralEventRegistry.get(card.eventId()).orElse(null);
             int color = (ev == null ? 0xFFFFFF : ev.polarity().color().getColor()) | (a << 24);
             drawTitle(g, mc, card.title(), x + FRAME_W / 2, y + NAME_Y_OFF, color, ageMs - IN_MS, HOLD_MS);
             if (card.durationTicks() > 0) {
@@ -186,14 +186,13 @@ public final class EventCardOverlay implements GuiLayer {
         var eventId = card.eventId();
         int tier = card.tier();
         int durationTicks = card.durationTicks();
-        Identifier icon = Identifier.fromNamespaceAndPath(eventId.getNamespace(),
-                "textures/gui/event/" + iconPath(eventId, tier) + ".png");
+        AstralEvent ev = AstralEventRegistry.get(eventId).orElse(null);
+        Identifier icon = resolveIcon(eventId, ev, tier);
         int a = 255;
         int tint = (a << 24) | 0xFFFFFF;
         g.blit(RenderPipelines.GUI_TEXTURED, frameTex, frameX, frameY, 0.0F, 0.0F,
                 FRAME_W, FRAME_H, FRAME_W, FRAME_H, tint);
         drawFaceCentered(g, icon, frameX, frameY, tint);
-        AstralEvent ev = AstralEventRegistry.get(eventId).orElse(null);
         int color = (ev == null ? 0xFFFFFF : ev.polarity().color().getColor()) | (a << 24);
         drawTitle(g, mc, card.title(), frameX + FRAME_W / 2, frameY + NAME_Y_OFF, color,
                 System.currentTimeMillis() - card.startMs(), titleWindowMs);
@@ -204,11 +203,24 @@ public final class EventCardOverlay implements GuiLayer {
     }
 
     public static Component cardName(Identifier eventId, int tier) {
-        if ("investigation_stage".equals(eventId.getPath()) && tier >= 1) {
+        if (AstralDiceMod.MODID.equals(eventId.getNamespace())
+                && "investigation_stage".equals(eventId.getPath()) && tier >= 1) {
             int clamped = Math.min(4, tier);
             return Component.translatable("event.astral_dice.investigation_stage.tier_" + clamped + ".name");
         }
-        return Component.translatable("event.astral_dice." + eventId.getPath() + ".name");
+        AstralEvent ev = AstralEventRegistry.get(eventId).orElse(null);
+        if (ev != null && ev.nameKey() != null && !ev.nameKey().isBlank()) {
+            return Component.translatable(ev.nameKey());
+        }
+        return Component.translatable("event." + eventId.getNamespace() + "." + eventId.getPath() + ".name");
+    }
+
+    private static Identifier resolveIcon(Identifier eventId, AstralEvent ev, int tier) {
+        String rawIcon = ev != null && ev.icon() != null ? ev.icon().toString() : eventId.toString();
+        String normalized = AstralEventIcons.normalizeTexturePath(eventId.getNamespace(), rawIcon, tier);
+        Identifier parsed = Identifier.tryParse(normalized);
+        return parsed != null ? parsed : Identifier.fromNamespaceAndPath(eventId.getNamespace(),
+                "textures/gui/event/" + iconPath(eventId, tier) + ".png");
     }
 
     private static void drawTitle(GuiGraphicsExtractor g, Minecraft mc, EventCardTitle title, int centerX, int y,

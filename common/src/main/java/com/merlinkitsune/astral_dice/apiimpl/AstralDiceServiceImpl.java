@@ -249,7 +249,13 @@ public final class AstralDiceServiceImpl implements AstralDiceService {
     @Override
     public boolean isContentFrozen() {
         return Signs.isFrozen() && Chips.isFrozen() && DiceTierRegistry.isFrozen()
-                && com.merlinkitsune.astral_dice.research.AddonResearch.INSTANCE.isFrozen();
+                && com.merlinkitsune.astral_dice.research.AddonResearch.INSTANCE.isFrozen()
+                && com.merlinkitsune.astral_dice.shop.AddonChipRegistry.isFrozen()
+                && com.merlinkitsune.astral_dice.shop.AddonCardShopRegistry.isFrozen()
+                && com.merlinkitsune.astral_dice.item.card.AddonCardRegistry.isFrozen()
+                && com.merlinkitsune.astral_dice.item.sign.AddonSignRegistry.isFrozen()
+                && com.merlinkitsune.astral_dice.screen.AddonAnvilRegistry.isFrozen()
+                && com.merlinkitsune.astral_dice.client.guide.AddonGuideRegistry.INSTANCE.isFrozen();
     }
 
     // ------------------------------------------------------------------ 钱包读写的便捷入口
@@ -611,7 +617,8 @@ public final class AstralDiceServiceImpl implements AstralDiceService {
     /** 是否是立牌物品。 */
     @Override
     public boolean isSignItem(ItemStack stack) {
-        return stack != null && stack.getItem() instanceof BaseSignItem;
+        return stack != null && (stack.getItem() instanceof BaseSignItem
+                || com.merlinkitsune.astral_dice.item.sign.AddonSignRegistry.isAddonSign(stack));
     }
 
     /**
@@ -1163,6 +1170,118 @@ public final class AstralDiceServiceImpl implements AstralDiceService {
         DiceTierRegistry.freeze();
         Signs.freeze();
         Chips.freeze();
+        com.merlinkitsune.astral_dice.shop.AddonChipRegistry.freeze();
+        com.merlinkitsune.astral_dice.shop.AddonCardShopRegistry.freeze();
+        com.merlinkitsune.astral_dice.item.card.AddonCardRegistry.freeze();
+        com.merlinkitsune.astral_dice.item.sign.AddonSignRegistry.freeze();
+        com.merlinkitsune.astral_dice.screen.AddonAnvilRegistry.freeze();
+        com.merlinkitsune.astral_dice.client.guide.AddonGuideRegistry.INSTANCE.freeze();
+    }
+
+    // --------------------------------------------------------- 附属内容扩展点
+
+    @Override
+    public com.merlinkitsune.starengine.api.astral.guide.MimiGuideApi guide() {
+        return com.merlinkitsune.astral_dice.client.guide.AddonGuideRegistry.INSTANCE;
+    }
+
+    @Override
+    public void registerAddonChip(com.merlinkitsune.starengine.api.astral.chip.AddonChipSpec spec) {
+        com.merlinkitsune.astral_dice.shop.AddonChipRegistry.register(spec);
+        if (!Chips.isFrozen() && Chips.get(spec.itemId()) == null) {
+            Chips.register(new ChipDescriptor(
+                    spec.itemId(), spec.school(), spec.category(), spec.price(), spec.weight()));
+        }
+    }
+
+    @Override
+    public List<com.merlinkitsune.starengine.api.astral.chip.AddonChipSpec> addonChips() {
+        return com.merlinkitsune.astral_dice.shop.AddonChipRegistry.all();
+    }
+
+    @Override
+    public com.merlinkitsune.starengine.api.astral.chip.ChipEquipScope chipEquipScope(ItemStack stack) {
+        return com.merlinkitsune.astral_dice.shop.AddonChipRegistry.equipScope(stack);
+    }
+
+    @Override
+    public boolean canEquipChip(LivingEntity holder, ItemStack stack) {
+        return com.merlinkitsune.astral_dice.shop.AddonChipRegistry.canEquip(holder, stack);
+    }
+
+    @Override
+    public void registerCardShopOffer(com.merlinkitsune.starengine.api.astral.shop.AddonCardShopSpec spec) {
+        com.merlinkitsune.astral_dice.shop.AddonCardShopRegistry.register(spec);
+    }
+
+    @Override
+    public List<com.merlinkitsune.starengine.api.astral.shop.AddonCardShopSpec> addonCardShopOffers() {
+        return com.merlinkitsune.astral_dice.shop.AddonCardShopRegistry.all();
+    }
+
+    @Override
+    public DiceTierView registerDiceTierView(
+            String id, Supplier<Item> item, int cardSlots, IntUnaryOperator chipSlots, int tierLevel) {
+        var tier = new com.merlinkitsune.astral_dice.item.dice.DiceTier(
+                id, Objects.requireNonNull(item, "item"), chipSlots, cardSlots, tierLevel);
+        DiceTierView view = viewOf(tier);
+        DiceTierRegistry.register(tier);
+        return view;
+    }
+
+    @Override
+    public int diceTierLevel(ItemStack stack) {
+        return DiceTierRegistry.tierLevel(stack);
+    }
+
+    @Override
+    public void registerCombatCard(com.merlinkitsune.starengine.api.astral.card.AddonCombatCardSpec spec) {
+        com.merlinkitsune.astral_dice.item.card.AddonCardRegistry.registerCombat(spec);
+    }
+
+    @Override
+    public void registerEffectCard(com.merlinkitsune.starengine.api.astral.card.AddonEffectCardSpec spec) {
+        com.merlinkitsune.astral_dice.item.card.AddonCardRegistry.registerEffect(spec);
+    }
+
+    @Override
+    public List<com.merlinkitsune.starengine.api.astral.card.AddonCombatCardSpec> addonCombatCards() {
+        return com.merlinkitsune.astral_dice.item.card.AddonCardRegistry.combatCards();
+    }
+
+    @Override
+    public List<com.merlinkitsune.starengine.api.astral.card.AddonEffectCardSpec> addonEffectCards() {
+        return com.merlinkitsune.astral_dice.item.card.AddonCardRegistry.effectCards();
+    }
+
+    @Override
+    public void registerAddonSign(com.merlinkitsune.starengine.api.astral.sign.AddonSignSpec spec) {
+        com.merlinkitsune.astral_dice.item.sign.AddonSignRegistry.register(spec);
+        if (!Signs.isFrozen() && Signs.get(spec.itemId()) == null) {
+            Signs.register(new SignDescriptor(
+                    spec.itemId(), spec.school(), spec.activeCooldownTicks()));
+        }
+    }
+
+    @Override
+    public List<com.merlinkitsune.starengine.api.astral.sign.AddonSignSpec> addonSigns() {
+        return com.merlinkitsune.astral_dice.item.sign.AddonSignRegistry.all();
+    }
+
+    @Override
+    public boolean isAddonSign(ItemStack stack) {
+        return com.merlinkitsune.astral_dice.item.sign.AddonSignRegistry.isAddonSign(stack);
+    }
+
+    @Override
+    public void registerAnvilUpgrade(String id,
+                                     com.merlinkitsune.starengine.api.astral.anvil.AnvilUpgradeHandler handler) {
+        com.merlinkitsune.astral_dice.screen.AddonAnvilRegistry.register(id, handler);
+    }
+
+    @Override
+    public java.util.Map<String, com.merlinkitsune.starengine.api.astral.anvil.AnvilUpgradeHandler> anvilUpgrades() {
+        return com.merlinkitsune.astral_dice.screen.AddonAnvilRegistry.all();
     }
     /** 选卡类型判定：COMBAT/EFFECT 走物品标签，ANY 走任意卡牌。原 {@code CardChoiceType.matches} 的实现。 */
     @Override

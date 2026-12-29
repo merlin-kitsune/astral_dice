@@ -1,9 +1,12 @@
 package com.merlinkitsune.astral_dice.item.dice;
 
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.IntUnaryOperator;
+import java.util.function.Supplier;
 
 /**
  * 骰子阶层注册表：按注册顺序存储全部骰子定义，并提供按物品匹配的查询。
@@ -38,6 +41,22 @@ public final class DiceTierRegistry {
         if (!replaced) {
             TIERS.add(tier);
         }
+    }
+
+    /** 便捷重载：登记带显式品阶等级（{@code -1} 表示未指定）的骰子阶层。 */
+    public static synchronized DiceTier register(String id, Supplier<Item> item,
+                                                 IntUnaryOperator chipSlots,
+                                                 int cardSlots,
+                                                 int tierLevel) {
+        DiceTier tier = new DiceTier(id, item, chipSlots, cardSlots, tierLevel);
+        register(tier);
+        return tier;
+    }
+
+    /** 返回已注册的骰子品阶等级（{@code >= 0}）；未匹配或未指定时返回 {@code -1}。 */
+    public static synchronized int tierLevel(ItemStack stack) {
+        DiceTier tier = get(stack);
+        return tier == null ? -1 : tier.tierLevel();
     }
 
     /** 按物品栈匹配骰子阶层；未匹配返回 {@code null}。 */

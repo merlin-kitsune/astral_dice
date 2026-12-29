@@ -3,7 +3,10 @@ package com.merlinkitsune.astral_dice.item.sign;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
 import com.merlinkitsune.astral_dice.platform.AstralDicePlatform;
 import com.merlinkitsune.astral_dice.platform.AstralDicePlatforms;
+import com.merlinkitsune.starengine.api.astral.sign.AddonSignReward;
+import com.merlinkitsune.starengine.api.astral.sign.AddonSignSpec;
 import java.util.List;
+import java.util.Optional;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -39,7 +42,8 @@ public final class SignLevelUpgrade {
     }
 
     public static boolean isSign(ItemStack stack) {
-        return stack != null && !stack.isEmpty() && stack.getItem() instanceof BaseSignItem;
+        return stack != null && !stack.isEmpty()
+                && (stack.getItem() instanceof BaseSignItem || AddonSignRegistry.isAddonSign(stack));
     }
 
     /** Level zero is the fallback for a sign that predates level storage. */
@@ -73,8 +77,48 @@ public final class SignLevelUpgrade {
         }
     }
 
+    public static Optional<AddonSignReward> addonRewardAt(ItemStack stack, int targetLevel) {
+        if (targetLevel < 1 || targetLevel > MAX_LEVEL || !isSign(stack)) return Optional.empty();
+        AddonSignSpec addon = AddonSignRegistry.find(stack);
+        return addon == null ? Optional.empty() : addonReward(addon, stack, targetLevel);
+    }
+
+    /** Extra chip slots granted by an addon sign's level rewards at its current level. */
+    public static int extraChipSlots(ItemStack stack) {
+        int current = level(stack);
+        if (current <= 0) return 0;
+        AddonSignSpec addon = AddonSignRegistry.find(stack);
+        if (addon == null) return 0;
+        int slots = 0;
+        for (int lv = 1; lv <= current; lv++) {
+            AddonSignReward reward = addonReward(addon, stack, lv).orElse(null);
+            if (reward != null) slots += reward.extraChipSlots();
+        }
+        return slots;
+    }
+
+    private static Optional<AddonSignReward> addonReward(AddonSignSpec addon, ItemStack stack, int targetLevel) {
+        Optional<AddonSignReward> reward = addon.levelReward().apply(stack, targetLevel);
+        return reward == null ? Optional.empty() : reward;
+    }
+
     public static Reward rewardAt(ItemStack stack, int targetLevel) {
         if (!isSign(stack)) return null;
+        AddonSignSpec addon = AddonSignRegistry.find(stack);
+        if (addon != null) {
+            AddonSignReward custom = addonReward(addon, stack, targetLevel).orElse(null);
+            if (custom != null) {
+                if (targetLevel == 1 && custom.descriptionKey() == null
+                        && custom.extraChipSlots() == 0 && custom.extraRefreshes() == 0) {
+                    if (custom.attackBonus() > 0 && custom.defenseBonus() == 0) return Reward.ATTACK_POWER;
+                    if (custom.defenseBonus() > 0 && custom.attackBonus() == 0) return Reward.DEFENSE_POWER;
+                }
+                if (targetLevel == SHOP_REWARD_LEVEL && custom.extraRefreshes() > 0) {
+                    return Reward.CHIP_SHOP_REFRESHES;
+                }
+                return null;
+            }
+        }
         if (targetLevel == 2) return Reward.MAX_HEALTH;
         if (targetLevel == SHOP_REWARD_LEVEL) return Reward.CHIP_SHOP_REFRESHES;
         if (targetLevel != 1) return null;
@@ -119,6 +163,23 @@ public final class SignLevelUpgrade {
         int level = level(stack);
         if (level <= 0) return NO_BONUSES;
 
+        AddonSignSpec addon = AddonSignRegistry.find(stack);
+        if (addon != null) {
+            double attack = 0.0D;
+            double defense = 0.0D;
+            int health = 0;
+            for (int lv = 1; lv <= level; lv++) {
+                AddonSignReward reward = addonReward(addon, stack, lv).orElse(null);
+                if (reward != null) {
+                    attack += reward.attackBonus();
+                    defense += reward.defenseBonus();
+                } else if (lv == Reward.MAX_HEALTH.level) {
+                    health += Reward.MAX_HEALTH.amount;
+                }
+            }
+            return new StatBonuses((int) Math.round(attack), (int) Math.round(defense), health, 0);
+        }
+
         String path = astralSignPath(stack);
         Reward levelOne = levelOneReward(path);
         int attack = levelOne == Reward.ATTACK_POWER ? levelOne.amount : 0;
@@ -138,6 +199,13 @@ public final class SignLevelUpgrade {
 
     public static int shopRefreshesForUpgrade(ItemStack input) {
         int amount = Reward.CHIP_SHOP_REFRESHES.upgradeBonusFrom(input);
+        AddonSignSpec addon = AddonSignRegistry.find(input);
+        if (addon != null && level(input) == SHOP_REWARD_LEVEL - 1) {
+            AddonSignReward custom = addonReward(addon, input, SHOP_REWARD_LEVEL).orElse(null);
+            if (custom != null) {
+                amount = custom.extraRefreshes();
+            }
+        }
         // A legacy LV5 sign already earned this reward when it reached LV5.
         return amount > 0 && AstralDicePlatforms.get().signShopRefreshPending(input) ? amount : 0;
     }
@@ -146,7 +214,21 @@ public final class SignLevelUpgrade {
     public static int shopRefreshesForDiceUpgrade(Player player) {
         if (!CurioSlotUtil.hasDiceEquipped(player)) return 0;
         Reward reward = Reward.DICE_UPGRADE_SHOP_REFRESHES;
-        return CurioSlotUtil.hasAnyCurioMatching(player, stand -> level(stand) >= reward.level) ? reward.amount : 0;
+        int[] bonus = {0};
+        boolean matched = CurioSlotUtil.hasAnyCurioMatching(player, stand -> {
+            if (level(stand) < reward.level) return false;
+            AddonSignSpec addon = AddonSignRegistry.find(stand);
+            if (addon != null) {
+                AddonSignReward custom = addonReward(addon, stand, reward.level).orElse(null);
+                if (custom != null) {
+                    bonus[0] = custom.extraRefreshes();
+                    return true;
+                }
+            }
+            bonus[0] = reward.amount;
+            return true;
+        });
+        return matched ? bonus[0] : 0;
     }
 
     public static boolean matchesMaterial(ItemStack stack, String id) {
@@ -169,6 +251,63 @@ public final class SignLevelUpgrade {
         return rewardStart < 0 ? "" : rowWithMarker.substring(0, rewardStart);
     }
 
+    public static Component rewardText(ItemStack stack, int targetLevel) {
+        if (!isSign(stack)) return null;
+        AddonSignSpec addon = AddonSignRegistry.find(stack);
+        if (addon != null) {
+            AddonSignReward custom = addonReward(addon, stack, targetLevel).orElse(null);
+            if (custom != null) {
+                if (custom.descriptionKey() != null) {
+                    return Component.translatable(custom.descriptionKey());
+                }
+                return formatAddonReward(custom);
+            }
+        }
+        String path = astralSignPath(stack);
+        Reward reward = rewardAt(stack, targetLevel);
+        Component description = reward == null ? null : reward.description();
+        if (targetLevel == SignSkillUpgrade.LEVEL) {
+            SignSkillUpgrade skillUpgrade = SignSkillUpgrade.forStack(stack);
+            if (skillUpgrade != null) description = skillUpgrade.description();
+        }
+        if (targetLevel == STAT_UPGRADE_LEVEL) {
+            StatBonuses stats = attributeBonuses(path);
+            if (stats != NO_BONUSES) description = stats.description();
+        }
+        if (targetLevel == SignLevelSixUpgrade.LEVEL) {
+            Component bonuses = SignLevelSixUpgrade.bonusDescription(path);
+            if (!bonuses.getSiblings().isEmpty()) description = bonuses;
+        }
+        return description;
+    }
+
+    private static Component formatAddonReward(AddonSignReward custom) {
+        MutableComponent line = Component.empty();
+        if (custom.attackBonus() != 0.0D) {
+            appendPart(line, Component.translatable("tooltip.astral_dice.sign_level_reward.attack_power",
+                    SignTooltip.signed((int) Math.round(custom.attackBonus()))));
+        }
+        if (custom.defenseBonus() != 0.0D) {
+            appendPart(line, Component.translatable("tooltip.astral_dice.sign_level_reward.defense_power",
+                    SignTooltip.signed((int) Math.round(custom.defenseBonus()))));
+        }
+        if (custom.extraChipSlots() > 0) {
+            appendPart(line, Component.literal("+" + custom.extraChipSlots() + " chip slots"));
+        }
+        if (custom.extraRefreshes() > 0) {
+            appendPart(line, Component.translatable("tooltip.astral_dice.sign_level_reward.chip_shop_refreshes",
+                    custom.extraRefreshes()));
+        }
+        return line.getSiblings().isEmpty() ? null : line;
+    }
+
+    private static void appendPart(MutableComponent line, Component part) {
+        if (!line.getSiblings().isEmpty()) {
+            line.append(" · ");
+        }
+        line.append(part);
+    }
+
     public static void appendTooltip(ItemStack stack, List<Component> tooltip) {
         int level = level(stack);
         if (level < 0) return;
@@ -182,30 +321,20 @@ public final class SignLevelUpgrade {
         }
         tooltip.add(Component.empty());
 
-        String path = astralSignPath(stack);
-        SignSkillUpgrade skillUpgrade = SignSkillUpgrade.forStack(stack);
+        AddonSignSpec addon = AddonSignRegistry.find(stack);
         boolean shopRewardClaimed = level == SHOP_REWARD_LEVEL - 1 && shopRefreshesForUpgrade(stack) == 0;
         for (int rewardLevel = 1; rewardLevel <= MAX_LEVEL; rewardLevel++) {
-            Reward reward = rewardAt(stack, rewardLevel);
-            Component description = reward == null ? null : reward.description();
-            if (rewardLevel == SignSkillUpgrade.LEVEL && skillUpgrade != null) {
-                description = skillUpgrade.description();
-            }
-            if (rewardLevel == STAT_UPGRADE_LEVEL) {
-                StatBonuses stats = attributeBonuses(path);
-                if (stats != NO_BONUSES) description = stats.description();
-            }
-            if (rewardLevel == SignLevelSixUpgrade.LEVEL) {
-                Component bonuses = SignLevelSixUpgrade.bonusDescription(path);
-                if (!bonuses.getSiblings().isEmpty()) description = bonuses;
-            }
+            Component description = rewardText(stack, rewardLevel);
             if (description == null) {
                 description = Component.translatable("tooltip.astral_dice.sign_level_reward.none");
             }
-            boolean alreadyGranted = rewardLevel == SHOP_REWARD_LEVEL && shopRewardClaimed;
+            AddonSignReward customSix = addon != null && rewardLevel == SHOP_REWARD_LEVEL
+                    ? addonReward(addon, stack, SHOP_REWARD_LEVEL).orElse(null) : null;
+            int refreshAmount = customSix != null ? customSix.extraRefreshes() : Reward.CHIP_SHOP_REFRESHES.amount;
+            boolean alreadyGranted = rewardLevel == SHOP_REWARD_LEVEL && shopRewardClaimed && refreshAmount > 0;
             if (alreadyGranted) {
                 description = Component.translatable("tooltip.astral_dice.sign_level_reward.chip_shop_refreshes_claimed",
-                        Reward.CHIP_SHOP_REFRESHES.amount);
+                        refreshAmount);
             }
             ChatFormatting color = level >= rewardLevel ? ChatFormatting.AQUA : ChatFormatting.GRAY;
             tooltip.add(Component.translatable(REWARD_LINE_KEY, rewardLevel, description)
@@ -225,8 +354,8 @@ public final class SignLevelUpgrade {
     }
 
     private static void appendPotentialTooltip(ItemStack stack, List<Component> tooltip, boolean awakened) {
-        if (!(stack.getItem() instanceof SignPotentialUpgrade.Awakenable potential)) return;
-        List<Component> description = potential.potentialDescription(stack);
+        if (!SignPotentialUpgrade.hasPotential(stack)) return;
+        List<Component> description = SignPotentialUpgrade.potentialDescription(stack);
         boolean eligible = SignPotentialUpgrade.canAwaken(stack);
         if (description.isEmpty() && !eligible) return;
 

@@ -2,16 +2,20 @@ package com.merlinkitsune.astral_dice.shop;
 
 import com.merlinkitsune.astral_dice.data.ShopData;
 import com.merlinkitsune.astral_dice.item.ModItems;
+import com.merlinkitsune.starengine.api.astral.shop.AddonCardShopSpec;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -97,16 +101,66 @@ public final class CardShopCatalog {
             new PoolEntry(ModItems.DIRECTIONAL_BLAST_CARD::get, WEIGHT_LEGENDARY, false, 0)
     );
 
+    private static volatile List<PoolEntry> basePool = DEFAULT_POOL;
+    private static volatile int lastAddonVersion = -1;
     private static volatile List<PoolEntry> activePool = DEFAULT_POOL;
 
     private CardShopCatalog() {}
 
+    private static void syncAddonPool() {
+        int ver = AddonCardShopRegistry.version();
+        if (ver != lastAddonVersion) {
+            synchronized (CardShopCatalog.class) {
+                if (ver != lastAddonVersion) {
+                    rebuildLocked(basePool, ver);
+                }
+            }
+        }
+    }
+
+    private static void rebuildLocked(List<PoolEntry> base, int addonVersion) {
+        List<AddonCardShopSpec> addons = AddonCardShopRegistry.all();
+        if (addons.isEmpty()) {
+            activePool = base;
+            lastAddonVersion = addonVersion;
+            return;
+        }
+        List<PoolEntry> merged = new ArrayList<>(base.size() + addons.size());
+        Set<String> seenIds = new HashSet<>(base.size() + addons.size());
+        for (PoolEntry entry : base) {
+            merged.add(entry);
+            Item item = entry.item().get();
+            if (item != null && item != Items.AIR) {
+                ResourceLocation key = BuiltInRegistries.ITEM.getKey(item);
+                if (key != null) {
+                    seenIds.add(key.toString());
+                }
+            }
+        }
+        for (AddonCardShopSpec spec : addons) {
+            if (spec.weight() <= 0) {
+                continue;
+            }
+            if (!seenIds.add(spec.itemId())) {
+                LOGGER.warn("[shop] 跳过重复附属卡牌商店条目：{}", spec.itemId());
+                continue;
+            }
+            merged.add(new PoolEntry(spec.item(), spec.weight(), spec.combat(), spec.minStarLevel()));
+        }
+        activePool = List.copyOf(merged);
+        lastAddonVersion = addonVersion;
+    }
+
     /** 按星级门槛过滤后的可选池（每次抽池现算，门槛只用开店那一刻的星级） */
     public static List<PoolEntry> availableEntries(int starLevel) {
+        syncAddonPool();
         List<PoolEntry> available = new ArrayList<>();
         for (PoolEntry entry : activePool) {
-            if (starLevel >= entry.minStarLevel()) {
-                available.add(entry);
+            if (starLevel >= entry.minStarLevel() && entry.weight() > 0) {
+                Item item = entry.item().get();
+                if (item != null && item != Items.AIR) {
+                    available.add(entry);
+                }
             }
         }
         return available;
@@ -178,10 +232,11 @@ public final class CardShopCatalog {
 
     /** 卡牌商店候选池。 */
     public static List<PoolEntry> entries() {
+        syncAddonPool();
         return activePool;
     }
 
-    /** 应用数据包池；空列表或全部非法时恢复内置 23 张池。 */
+    /** 应用数据包池；空列表或全部非法时恢复内置 23 张池，并增量合并已注册附属卡牌。 */
     public static synchronized void applyData(ShopData data) {
         List<PoolEntry> next = new ArrayList<>();
         if (data != null) {
@@ -199,7 +254,8 @@ public final class CardShopCatalog {
                 next.add(new PoolEntry(() -> item, card.weight(), card.combat(), card.minStarLevel()));
             }
         }
-        activePool = next.isEmpty() ? DEFAULT_POOL : List.copyOf(next);
+        basePool = next.isEmpty() ? DEFAULT_POOL : List.copyOf(next);
+        rebuildLocked(basePool, AddonCardShopRegistry.version());
     }
 
     /** 由池内权重反查档位 —— 直接复用商店抽卡的权重口径；权重不是三档常量时返回 null。 */

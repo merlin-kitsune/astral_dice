@@ -2,6 +2,7 @@ package com.merlinkitsune.astral_dice.item;
 
 import com.merlinkitsune.astral_dice.item.chip.CompanionChips;
 import com.merlinkitsune.astral_dice.network.ActionBars;
+import com.merlinkitsune.astral_dice.shop.AddonChipRegistry;
 import com.merlinkitsune.astral_dice.shop.ChipResearch;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
@@ -189,15 +190,26 @@ public final class CurioSlotUtil {
         }
     }
 
+    /** Checks addon chip equip scope and optional predicate (unregistered chips return {@code true}). */
+    public static boolean canEquipChip(LivingEntity holder, ItemStack stack) {
+        return AddonChipRegistry.canEquip(holder, stack);
+    }
+
     /** Curios also checks the live stack already in a slot. Never exempt a replacement or copy. */
     public static boolean deniesChipEquip(SlotContext context, ItemStack stack) {
-        if (stack.isEmpty() || ChipResearch.required(stack.getItem()) == null) return false;
+        if (stack.isEmpty()) return false;
         // The owner may not have joined yet. Keep saved chips in place, with effects still gated.
         if (CompanionEquipment.restoringCurio(context, stack)) return false;
+        if (!canEquipChip(context.entity(), stack)) return true;
+        boolean addonAdvanced = AddonChipRegistry.isAdvanced(stack);
+        if (ChipResearch.required(stack.getItem()) == null && !addonAdvanced) return false;
         // Non-player inventories do not synchronize their owner's research to the inspecting client.
         if (!(context.entity() instanceof Player) && context.entity().level().isClientSide()) return false;
         var mask = ChipResearch.loadoutPermissions(context.entity());
-        if (mask.isPresent()) return ChipResearch.locked(mask.getAsInt(), stack.getItem());
+        if (mask.isPresent()) {
+            return ChipResearch.locked(mask.getAsInt(), stack.getItem())
+                    || AddonChipRegistry.isAdvancedLocked(mask.getAsInt(), stack.getItem());
+        }
         if (!"chip".equals(context.identifier()) || context.cosmetic() || context.index() < 0
                 || !CompanionChips.retained(context.entity(), context.index(), stack)) return true;
         return CuriosApi.getCuriosInventory(context.entity())
@@ -264,7 +276,8 @@ public final class CurioSlotUtil {
                 ItemStack stack = stacks.getStackInSlot(i);
                 if (stack.isEmpty()) continue;
                 if (mask == -1) mask = ChipResearch.permissions(player);
-                if (!ChipResearch.locked(mask, stack.getItem())) continue;
+                if (canEquipChip(player, stack) && !ChipResearch.locked(mask, stack.getItem())
+                        && !AddonChipRegistry.isAdvancedLocked(mask, stack.getItem())) continue;
                 stacks.setStackInSlot(i, ItemStack.EMPTY);
                 returnUnequippedChip(player, handler, i, stack);
             }
@@ -287,7 +300,9 @@ public final class CurioSlotUtil {
                 continue;
             }
             School school = ChipResearch.permittedSchool(mask, stack.getItem().builtInRegistryHolder());
-            if (school != null && ChipSchoolRules.tryInclude(schools, school)) {
+            boolean allowed = !AddonChipRegistry.isAdvancedLocked(mask, stack.getItem())
+                    && canEquipChip(holder, stack);
+            if (allowed && school != null && ChipSchoolRules.tryInclude(schools, school)) {
                 CompanionChips.remember(holder, i, stack);
                 continue;
             }
@@ -305,7 +320,7 @@ public final class CurioSlotUtil {
         }
         notifyChipUnequipIfUntracked(holder, handler, index, stack);
         if (holder instanceof Player player) {
-            if (ChipResearch.locked(player, stack)) {
+            if (ChipResearch.locked(player, stack) || AddonChipRegistry.isAdvancedLocked(player, stack)) {
                 // An existing possession is being returned. Do not send it through new-item pickup.
                 var inventory = player.getInventory();
                 int slot = inventory.getFreeSlot();
@@ -341,14 +356,22 @@ public final class CurioSlotUtil {
 
     // 下蹲右键自动装备:将手中物品放入指定饰品栏的第一个空槽位(仅服务端执行)
     public static InteractionResultHolder<ItemStack> tryAutoEquip(Player player, ItemStack stack, String slotId) {
-        if ("chip".equals(slotId) && ChipResearch.locked(player, stack)) {
-            if (player instanceof ServerPlayer sp) {
-                ActionBars.deny(sp, "msg.astral_dice.chip_locked");
+        if ("chip".equals(slotId)) {
+            if (ChipResearch.locked(player, stack) || AddonChipRegistry.isAdvancedLocked(player, stack)) {
+                if (player instanceof ServerPlayer sp) {
+                    ActionBars.deny(sp, "msg.astral_dice.chip_locked");
+                }
+                return InteractionResultHolder.fail(stack);
             }
-            return InteractionResultHolder.fail(stack);
+            if (!AddonChipRegistry.equipScope(stack).allowsOwner()) {
+                return InteractionResultHolder.fail(stack);
+            }
         }
         if (player.level().isClientSide()) {
             return InteractionResultHolder.success(stack);
+        }
+        if ("chip".equals(slotId) && !canEquipChip(player, stack)) {
+            return InteractionResultHolder.fail(stack);
         }
         // 立牌/筹码需要先佩戴骰子
         if (!"dice".equals(slotId) && !hasDiceEquipped(player)) {
