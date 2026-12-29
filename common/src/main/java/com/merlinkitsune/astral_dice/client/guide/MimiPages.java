@@ -382,11 +382,11 @@ final class MimiPages {
         int d=52+width(shown,z), limit = x + 44 + Math.max(40, max);
         if (x+d < limit) rect(x+d,84,limit-(x+d),2,GOLD);
     }
-    private int sourceBadge(int x, String sourceLabel) {
-        int maxText = 180;
-        int z = fitSize(sourceLabel, 20, maxText);
-        String shown = trimTo(sourceLabel, z, maxText);
-        int bw = Math.min(206, width(shown, z) + 22);
+    private int sourceBadge(int x, String badgeText, String sourceLabel) {
+        int maxText = 236;
+        int z = fitSize(badgeText, 20, maxText);
+        String shown = trimTo(badgeText, z, maxText);
+        int bw = Math.min(262, width(shown, z) + 22);
         int bx = x + COLUMN - bw;
         rect(bx, 68, bw, 34, GOLD);
         rect(bx + 2, 70, bw - 4, 30, 0xe8d4a8);
@@ -635,7 +635,14 @@ final class MimiPages {
                 String chapNum = i < 10 ? "0" + i : Integer.toString(i);
                 String full = chapNum+"　"+c.title();
                 icon(c.cover(),x+6,y+6,66);
-                text(trimTo(full, rowZ, maxTitle),x+96,y+51,rowZ,INK);
+                if (c.isBuiltin()) {
+                    text(trimTo(full, rowZ, maxTitle),x+96,y+51,rowZ,INK);
+                } else {
+                    text(trimTo(full, rowZ, maxTitle),x+96,y+39,rowZ,INK);
+                    String addonTag = book.addonBadgeText(c.sourceId());
+                    int az = fitSize(addonTag, 20, maxTitle);
+                    text(trimTo(addonTag, az, maxTitle),x+96,y+72,az,BROWN);
+                }
                 right(pg,x+COLUMN-4,y+49,26,TEAL);
                 rect(x,y+84,COLUMN,2,0xd7b577);
                 link(x,y,464,89,ui.indexSuffix(c.title()),Place.group(i));
@@ -669,7 +676,7 @@ final class MimiPages {
             var a = list.get(n);
             visTitles.add(a.title());
             String sub = book.chapters.get(a.chapter()).title()+"　"+a.section();
-            if (!a.isBuiltin()) sub += "　·　"+book.sourceLabel(a.sourceId());
+            if (!a.isBuiltin()) sub += "　·　"+book.addonBadgeText(a.sourceId());
             visSubs.add(sub);
         }
         int tz = visTitles.isEmpty() ? 34 : uniformSize(visTitles, 34, maxT);
@@ -685,7 +692,7 @@ final class MimiPages {
                 icon(book.icon(a),x,y+11,66);
                 text(trimTo(a.title(), tz, maxT),x+90,y+40,tz,WINE);
                 String sub = book.chapters.get(a.chapter()).title()+"　"+a.section();
-                if (!a.isBuiltin()) sub += "　·　"+book.sourceLabel(a.sourceId());
+                if (!a.isBuiltin()) sub += "　·　"+book.addonBadgeText(a.sourceId());
                 text(trimTo(sub, sz, maxT),x+90,y+78,sz,BROWN);
                 right(pg,x+COLUMN-4,y+52,28,TEAL);
                 rect(x,y+95,COLUMN,2,0xe3c487);
@@ -1030,7 +1037,7 @@ final class MimiPages {
     private void detail(Article a) {
         int h=a.chapter();
         int cat=book.chapters.get(h).builtinChapter();
-        int tagReserve = a.isBuiltin() ? 0 : sourceBadge(LEFT, book.sourceLabel(a.sourceId()));
+        int tagReserve = a.isBuiltin() ? 0 : sourceBadge(LEFT, book.addonBadgeText(a.sourceId()), book.sourceLabel(a.sourceId()));
         tag(LEFT,book.chapters.get(h).title()+"　/　"+a.section(), COLUMN - 44 - tagReserve);
         link(LEFT,50,COLUMN - tagReserve,62,ui.headingChapterIndex(),Place.group(h));
         badge(book.icon(a),LEFT,128,ICON);

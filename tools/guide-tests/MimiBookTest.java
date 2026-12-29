@@ -451,6 +451,7 @@ public final class MimiBookTest {
         check(ext.go(Place.read(1)) && ext.tocPage == 0, "enter TOC page 0");
         extPages.paint(frame, false);
         check(extPages.hits.stream().anyMatch(h -> h.action() == MimiPages.Action.SOURCE), "source tab on TOC");
+        check(extPages.narration.toString().contains("附属：MockAddon"), "TOC shows addon label");
         check(ext.turn(1) && ext.pos.index() == 1 && ext.tocPage == 1, "turn to TOC page 1");
         extPages.paint(frame, false);
         check(extPages.narration.toString().contains("2 / 2"), "TOC page indicator");
@@ -461,7 +462,7 @@ public final class MimiBookTest {
         // Render addon entry with real PNG icon, missing PNG fallback, source badge, and built-in entry without badge.
         ext.set(Place.read(diceAIdx));
         extPages.paint(frame, false);
-        check(extPages.narration.toString().contains("MockAddon"), "source badge narration on addon entry");
+        check(extPages.narration.toString().contains("附属：MockAddon"), "source badge narration on addon entry");
         check(extPages.hits.stream().noneMatch(h -> h.action() == MimiPages.Action.SOURCE), "no source tab in READ detail");
         int pngBlue = 0;
         for (int y = 100; y < 220; y++) for (int x = 180; x < 300; x++) {
@@ -471,6 +472,47 @@ public final class MimiBookTest {
         ext.set(Place.read(goldenIdx));
         extPages.paint(frame, false);
         check(!extPages.narration.toString().contains("MockAddon"), "no source badge on built-in entry");
+
+        // Verify long Chinese addon label ("车万女仆：星骰") fits cleanly without clipping or out-of-bounds hits.
+        var cnReg = new AddonGuideRegistry();
+        cnReg.registerSource(new GuideSource("tlm_sample", "guide.tlm_sample", "车万女仆：星骰", "tlm_sample"));
+        cnReg.registerChapter(new GuideChapter("tlm_sample", "tlm_sample:maid_coop", "g.mc", "", "party", 10, "mimi/ch_cn"));
+        cnReg.freeze();
+        var cnFiles = new HashMap<String, byte[]>(virtual);
+        cnFiles.put("tlm_sample:mimi/ch_cn.json", """
+                {
+                  "title": "女仆协同",
+                  "cover": "star",
+                  "rows": [
+                    {
+                      "id": "cn_one",
+                      "section": "准备",
+                      "title": "装备栏与前置",
+                      "ico": "star",
+                      "l": "附属测试条目",
+                      "r": "正文内容"
+                    }
+                  ]
+                }
+                """.getBytes(StandardCharsets.UTF_8));
+        MimiBook.Source cnSource = compositeSource(baseFiles, cnFiles);
+        MimiBook cnBook = new MimiBook(cnSource, "zh_cn", cnReg, (k, f) -> f);
+        MimiPages cnPages = new MimiPages(cnBook, cnSource);
+        cnBook.set(Place.read(1));
+        cnPages.paint(frame, false);
+        check(cnPages.narration.toString().contains("附属：车万女仆：星骰"), "TOC renders full Chinese addon label");
+        for (var hit : cnPages.hits) {
+            check(hit.x() >= 0 && hit.y() >= 0 && hit.x() + hit.w() <= MimiPages.WIDTH
+                    && hit.y() + hit.h() <= MimiPages.HEIGHT, "cn TOC hit bounds " + hit);
+        }
+        int cnEntryIdx = cnBook.keysToIndex.get("tlm_sample:cn_one");
+        cnBook.set(Place.read(cnEntryIdx));
+        cnPages.paint(frame, false);
+        check(cnPages.narration.toString().contains("附属：车万女仆：星骰"), "detail badge renders full Chinese addon label");
+        for (var hit : cnPages.hits) {
+            check(hit.x() >= 0 && hit.y() >= 0 && hit.x() + hit.w() <= MimiPages.WIDTH
+                    && hit.y() + hit.h() <= MimiPages.HEIGHT, "cn detail hit bounds " + hit);
+        }
 
         // Verify addon sub-entry with missing PNG and chip entry with recipe grid render cleanly.
         int subIdx = ext.keysToIndex.get("mock_addon:sub_one");

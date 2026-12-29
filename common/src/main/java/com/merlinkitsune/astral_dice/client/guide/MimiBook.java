@@ -915,6 +915,17 @@ final class MimiBook {
         };
     }
 
+    String addonBadgeText(String sourceId) {
+        String label = sourceLabel(sourceId);
+        String prefix = switch (locale) {
+            case "zh_tw" -> "附屬：";
+            case "zh_cn" -> "附属：";
+            case "ja_jp" -> "アドオン：";
+            default -> "Addon: ";
+        };
+        return prefix + label;
+    }
+
     private String allSourceLabel() {
         return switch (locale) {
             case "zh_tw" -> "全部來源";
