@@ -498,20 +498,23 @@ public final class MimiBookTest {
         MimiBook.Source cnSource = compositeSource(baseFiles, cnFiles);
         MimiBook cnBook = new MimiBook(cnSource, "zh_cn", cnReg, (k, f) -> f);
         MimiPages cnPages = new MimiPages(cnBook, cnSource);
-        cnBook.set(Place.read(1));
-        cnPages.paint(frame, false);
-        check(cnPages.narration.toString().contains("附属：车万女仆：星骰"), "TOC renders full Chinese addon label");
-        for (var hit : cnPages.hits) {
-            check(hit.x() >= 0 && hit.y() >= 0 && hit.x() + hit.w() <= MimiPages.WIDTH
-                    && hit.y() + hit.h() <= MimiPages.HEIGHT, "cn TOC hit bounds " + hit);
-        }
         int cnEntryIdx = cnBook.keysToIndex.get("tlm_sample:cn_one");
-        cnBook.set(Place.read(cnEntryIdx));
-        cnPages.paint(frame, false);
-        check(cnPages.narration.toString().contains("附属：车万女仆：星骰"), "detail badge renders full Chinese addon label");
-        for (var hit : cnPages.hits) {
-            check(hit.x() >= 0 && hit.y() >= 0 && hit.x() + hit.w() <= MimiPages.WIDTH
-                    && hit.y() + hit.h() <= MimiPages.HEIGHT, "cn detail hit bounds " + hit);
+        for (var cnFrame : new BufferedImage[]{frame, new BufferedImage(1068, 600, BufferedImage.TYPE_INT_ARGB)}) {
+            String dim = cnFrame.getWidth() + "x" + cnFrame.getHeight();
+            cnBook.set(Place.read(1));
+            cnPages.paint(cnFrame, false);
+            check(cnPages.narration.toString().contains("附属：车万女仆：星骰"), "TOC renders full Chinese addon label (" + dim + ")");
+            for (var hit : cnPages.hits) {
+                check(hit.x() >= 0 && hit.y() >= 0 && hit.x() + hit.w() <= MimiPages.WIDTH
+                        && hit.y() + hit.h() <= MimiPages.HEIGHT, "cn TOC hit bounds (" + dim + ") " + hit);
+            }
+            cnBook.set(Place.read(cnEntryIdx));
+            cnPages.paint(cnFrame, false);
+            check(cnPages.narration.toString().contains("附属：车万女仆：星骰"), "detail badge renders full Chinese addon label (" + dim + ")");
+            for (var hit : cnPages.hits) {
+                check(hit.x() >= 0 && hit.y() >= 0 && hit.x() + hit.w() <= MimiPages.WIDTH
+                        && hit.y() + hit.h() <= MimiPages.HEIGHT, "cn detail hit bounds (" + dim + ") " + hit);
+            }
         }
 
         // Verify addon sub-entry with missing PNG and chip entry with recipe grid render cleanly.

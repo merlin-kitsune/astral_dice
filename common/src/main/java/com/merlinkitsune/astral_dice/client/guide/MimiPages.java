@@ -383,16 +383,16 @@ final class MimiPages {
         if (x+d < limit) rect(x+d,84,limit-(x+d),2,GOLD);
     }
     private int sourceBadge(int x, String badgeText, String sourceLabel) {
-        int maxText = 236;
+        int maxText = 296;
         int z = fitSize(badgeText, 20, maxText);
         String shown = trimTo(badgeText, z, maxText);
-        int bw = Math.min(262, width(shown, z) + 22);
+        int bw = Math.min(314, width(shown, z) + 16);
         int bx = x + COLUMN - bw;
         rect(bx, 68, bw, 34, GOLD);
         rect(bx + 2, 70, bw - 4, 30, 0xe8d4a8);
         center(shown, bx + bw / 2, 92, z, TEAL);
         button(bx, 68, bw, 34, book.sourcePrefix() + ": " + sourceLabel, Action.HINT);
-        return bw + 12;
+        return bw + 8;
     }
     private void foot(int x,String label) {
         int z = fitSize(label, 27, COLUMN - 48);
