@@ -94,7 +94,7 @@
 ⚠️ 这条路径是给「文件已发布但漏了 relations」用的；**新版本照常走 `--jar` 上传**即可，无需两次调用。
 
 版本号 / 加载器 / MC 版本一律**从 jar 文件名解析**（``astral_dice-<版本>+<加载器>_<MC版本>.jar``），
-release 类型由版本号里的 ``-alpha`` / ``-beta`` / ``-rc`` 后缀决定（无后缀 ⇒ release）。
+预发布中 ``-alpha`` 对应 alpha，``-beta``、``-pre`` 和 ``-rc`` 对应 beta。开发快照仅供预览。
 可用 ``--mc-version`` / ``--loader`` / ``--release-type`` 显式覆盖。
 
 站点显示名（**2026-11-02 用户规则**）默认**自动推导**为
@@ -162,6 +162,7 @@ CurseForge 上传 API 要点（2026-09-30 实测）
 """
 
 import argparse
+import http.client
 import json
 import os
 import pathlib
@@ -260,8 +261,15 @@ def resolve_token(explicit):
 
 
 # ---------------------------------------------------------------- HTTP
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """API tokens must stay on the configured endpoint."""
+
+    def redirect_request(self, *args):
+        return None
+
+
 def make_opener(proxy):
-    handlers = []
+    handlers = [NoRedirect()]
     if proxy:
         handlers.append(urllib.request.ProxyHandler({"http": proxy, "https": proxy}))
     ctx = ssl.create_default_context()
@@ -272,8 +280,8 @@ def make_opener(proxy):
 # ---------------------------------------------------------------- curl 传输回退
 # 背景（2026-10-23 实测）：Cloudflare 对 python urllib 的 TLS/HTTP 指纹直接回 403
 # 「Just a moment...」（minecraft.curseforge.com/api/**），而系统 curl 直连可用（200）。
-# 故 urllib 命中 Cloudflare 挑战页时自动改用 curl 重试：直连优先（代理出口同样被拦），
-# 直连失败再试一次代理。写请求（上传 / update-file）与读请求（版本表）都要走这条路。
+# 故 urllib 命中 Cloudflare 挑战页时自动改用 curl 重试：遵循显式或环境代理。
+# 写请求（上传 / update-file）与读请求（版本表）都要走这条路。
 CURL_BIN = shutil.which("curl") or "curl"
 CURL_PROXY = None            # 由 make_ctx 注入（--proxy / HTTPS_PROXY），供无 ctx 的 GET 回退使用
 CF_CHALLENGE_MARKERS = ("just a moment", "cf-chl", "attention required", "cf-mitigated")
@@ -290,32 +298,20 @@ def _is_cf_challenge(status, body):
 def _curl_run(argv):
     """跑一次 curl，返回 (status, body)；status=0 表示未执行/未取到状态码。"""
     try:
-        p = subprocess.run([CURL_BIN, "-sS", "-w", "\n__HTTP__%{http_code}"] + argv,
+        p = subprocess.run([CURL_BIN, "-q", "-sS", "-w", "\n__HTTP__%{http_code}"] + argv,
                            capture_output=True, text=True, encoding="utf-8", errors="replace")
     except OSError as e:  # pragma: no cover - 环境缺 curl
         return 0, "curl 启动失败：%s" % e
     out = p.stdout or ""
     m = re.search(r"\n__HTTP__(\d+)\s*$", out)
-    if not m:
-        return 0, (out + (p.stderr or "")).strip()
+    if not m or p.returncode:
+        return 0, f"curl exit {p.returncode}"
     return int(m.group(1)), out[: m.start()]
 
 
-def _curl_attempts(proxy):
-    tries = [["--noproxy", "*"]]
-    if proxy:
-        tries.append(["-x", proxy])
-    return tries
-
-
 def _curl_with_fallback(build_args, proxy):
-    last = (0, "")
-    for base in _curl_attempts(proxy):
-        status, body = _curl_run(base + build_args())
-        if status and not _is_cf_challenge(status, body):
-            return status, body
-        last = (status, body)
-    return last
+    # 不自动重发已送达状态不明的请求，也不绕过用户指定的代理。
+    return _curl_run((["-x", proxy] if proxy else ["--noproxy", "*"]) + build_args())
 
 
 def _hdr_args(headers, drop_content_type=True):
@@ -524,6 +520,7 @@ def resolve_ids(cat, mc, loader):
     out, detail = [], {}
 
     def pick(type_name_exact=None, type_name_prefix=None, version_name=None, ci=False):
+        hits = []
         for v in cat["versions"]:
             tname = types.get(str(v["gameVersionTypeID"]), "")
             if type_name_exact is not None and tname != type_name_exact:
@@ -532,13 +529,17 @@ def resolve_ids(cat, mc, loader):
                 continue
             a, b = (v["name"].lower(), version_name.lower()) if ci else (v["name"], version_name)
             if a == b:
-                return v
-        return None
+                hits.append(v)
+        if len(hits) > 1:
+            raise SystemExit(f"[ERR] CurseForge 版本表中 {version_name!r} 存在重复匹配")
+        return hits[0] if hits else None
 
     for env in ("Client", "Server"):
         v = pick(type_name_exact="Environment", version_name=env)
-        if v:
-            out.append(v["id"]); detail[env] = v["id"]
+        if not v:
+            raise SystemExit(f"[ERR] CurseForge 版本表缺少环境 {env!r}")
+        out.append(v["id"])
+        detail[env] = v["id"]
     v = pick(type_name_prefix="Minecraft ", version_name=mc)
     if not v:
         raise SystemExit(f"[ERR] CurseForge 上没有 MC 版本 {mc!r}（可用 --refresh-versions 重取后再试）")
@@ -570,6 +571,8 @@ def is_lib_jar(name):
 
 def infer_release_type(ver):
     v = ver.lower()
+    if "-snapshot" in v:
+        return "snapshot"
     if "-alpha" in v:
         return "alpha"
     if "-beta" in v or "-rc" in v or "-pre" in v:
@@ -895,7 +898,7 @@ def print_info_plan(ctx, payload, src):
     print(f"项目 projectId = {mod_id}")
     print(f"端点           = PUT /v1/mods/{mod_id}  →  {CORE_API_BASE}/mods/{mod_id}（Core API v1）")
     print(f"凭据           = token: {ctx['token_src']} ；api-key: {ctx['api_key_src']}")
-    print(f"代理           = {ctx['proxy'] or '（直连；若被 Cloudflare 403 请加 --proxy）'}")
+    print(f"代理           = {'已配置' if ctx['proxy'] else '未指定'}")
     print("-" * 72)
     for k in INFO_FIELDS:
         if k not in payload:
@@ -999,11 +1002,11 @@ def report_abort(steps, slug, uploaded, info_attempted, old_info):
     for name, fid in uploaded:
         if fid:
             hints.append(
-                f"{name} 已发布为 fileID={fid}；Core API 没有删除文件的接口 ⇒ "
+                f"{name} 的上传回执为 fileID={fid}；Core API 没有删除文件的接口 ⇒ "
                 f"到 https://www.curseforge.com/minecraft/mc-mods/{slug or '<slug>'}/files "
                 f"后台人工删除（或先用 update-file 改 displayName 打标）")
         else:
-            hints.append(f"{name} 的上传回执里没解析出 fileID ⇒ 先到站点文件列表核对是否已建件，再决定重传")
+            hints.append(f"{name} 的上传没有确认唯一 fileID ⇒ 先到站点文件列表核对是否已建件，再决定重传")
     if info_attempted:
         if old_info:
             hints.append("项目信息可能已被改动：旧值 = summary={!r} / categoryId={!r}；"
@@ -1024,14 +1027,25 @@ def report_abort(steps, slug, uploaded, info_attempted, old_info):
 # ---------------------------------------------------------------- 上传计划（push / 旧式共用）
 def build_jobs(args, binding, cat, offline):
     jobs = []
+    seen = set()
     for raw in args.jar:
         jar = pathlib.Path(raw).resolve()
         if not jar.is_file():
             raise SystemExit(f"[ERR] 找不到 jar：{jar}")
         ver, loader, mc = parse_jar(jar)
+        if jar.name in seen:
+            raise SystemExit(f"[ERR] 同一批次重复指定文件：{jar.name}")
+        if jobs and is_lib_jar(jar.name) != is_lib_jar(jobs[0]["jar"].name):
+            raise SystemExit("[ERR] StarEngine 与 Astral Dice 需要分别上传到各自项目")
+        seen.add(jar.name)
         loader = args.loader or loader
         mc = args.mc_version or mc
-        rtype = args.release_type or infer_release_type(ver)
+        rtype = infer_release_type(ver)
+        if rtype == "snapshot":
+            if not offline:
+                raise SystemExit(f"[ERR] 开发快照仅供预览：{jar.name}")
+        elif args.release_type:
+            rtype = args.release_type
         ids, detail = plan_ids(cat, mc, loader, offline)
         line = find_line(binding, key=args.line, loader=loader, mc=mc)
         rel = relations_payload(line, disabled=args.no_relations)
@@ -1097,18 +1111,64 @@ def upload_metadata(args, job):
     return metadata
 
 
+def unique_object(pairs):
+    """A duplicate key would otherwise silently replace an earlier file ID."""
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("Duplicate key in CurseForge reply")
+    return result
+
+
+def file_id_from_reply(reply):
+    if not isinstance(reply, dict):
+        return None
+    ids = [reply[key] for key in ("id", "fileID", "fileId") if key in reply]
+    data = reply.get("data")
+    if isinstance(data, dict):
+        if "fileID" in data or "fileId" in data:
+            return None  # Only data.id was supported by the legacy uploader.
+        if "id" in data:
+            ids.append(data["id"])
+    if not ids or not all(type(item) in (str, int) and re.fullmatch(r"[1-9][0-9]{0,18}", str(item)) for item in ids):
+        return None
+    parsed = {int(value) for value in ids}
+    return parsed.pop() if len(parsed) == 1 else None
+
+
 def extract_file_id(body):
     try:
-        d = json.loads(body)
-    except Exception:  # noqa: BLE001 - 回执不是 JSON 时按「未知」处理
+        return file_id_from_reply(json.loads(body, object_pairs_hook=unique_object))
+    except (TypeError, ValueError, RecursionError):
         return None
-    if isinstance(d, dict):
-        for k in ("id", "fileID", "fileId"):
-            if d.get(k) is not None:
-                return d[k]
-        if isinstance(d.get("data"), dict):
-            return d["data"].get("id")
-    return None
+
+
+def upload_jobs(ctx, args, jobs, steps, uploaded):
+    """仅收到明确文件 ID 后才继续。回执中断时保留已知文件，交由操作者核对。"""
+    for job in jobs:
+        jar = job["jar"]
+        try:
+            code, body = api_upload(ctx["opener"], ctx["project_id"], ctx["token"],
+                                    upload_metadata(args, job), jar)
+        except (OSError, http.client.HTTPException) as error:
+            # The exception or server body may include private request details.
+            uploaded.append((jar.name, None))
+            steps.fail(f"上传 {jar.name}", f"{type(error).__name__}，回执中断，已中止本批")
+            return False
+        fid = extract_file_id(body) if 200 <= code < 300 else None
+        if fid is None or any(fid == prior for _, prior in uploaded):
+            uploaded.append((jar.name, None))
+            if fid is not None:
+                reason = "同批重复 fileID"
+            elif 200 <= code < 300:
+                reason = "回执缺少有效且唯一的 fileID"
+            else:
+                reason = "请求失败" if code else "传输中断，未确认回执"
+            steps.fail(f"上传 {jar.name}", f"HTTP {code}，{reason}，已中止本批")
+            return False
+        uploaded.append((jar.name, fid))
+        steps.done(f"上传 {jar.name}", f"fileID={fid}  HTTP {code}")
+        steps.done("relations（随上传 payload，同一次 POST）", describe_relations(job["_relations"]))
+    return True
 
 
 def run_update_info(ctx, payload, src):
@@ -1299,7 +1359,7 @@ def cmd_push(args):
     print(f"项目 projectId = {ctx['project_id']}"
           + (f"（slug: {ctx['binding'].get('slug')}，来源 {src_binding}）" if ctx["binding"] else ""))
     print(f"凭据           = token: {ctx['token_src']} ；api-key: {ctx['api_key_src']}")
-    print(f"代理           = {ctx['proxy'] or '（直连；若被 Cloudflare 403 请加 --proxy）'}")
+    print(f"代理           = {'已配置' if ctx['proxy'] else '未指定'}")
     print(f"版本表         = {ver_src}")
     print(f"写请求         = {'是（%s）' % why if write else '否（%s）' % why}")
     print("-" * 72)
@@ -1321,18 +1381,8 @@ def cmd_push(args):
     slug = ctx["binding"].get("slug")
     print("-" * 72)
     print("开始执行：")
-    for j in jobs:
-        metadata = upload_metadata(args, j)
-        code, body = api_upload(ctx["opener"], ctx["project_id"], ctx["token"], metadata, j["jar"])
-        ok = 200 <= code < 300
-        if not ok:
-            steps.fail(f"上传 {j['jar'].name}", f"HTTP {code}  {body[:200]}")
-            # 上传阶段就失败 ⇒ 项目信息 PUT 根本没跑，不能提示「可能已改动」
-            return report_abort(steps, slug, uploaded, False, {})
-        fid = extract_file_id(body)
-        uploaded.append((j["jar"].name, fid))
-        steps.done(f"上传 {j['jar'].name}", f"fileID={fid if fid is not None else '?'}  HTTP {code}")
-        steps.done("relations（随上传 payload，同一次 POST）", describe_relations(j["_relations"]))
+    if not upload_jobs(ctx, args, jobs, steps, uploaded):
+        return report_abort(steps, slug, uploaded, False, {})
 
     old_info = {}
     if payload:
@@ -1349,7 +1399,7 @@ def cmd_push(args):
 
     steps.dump("完成 —— 执行摘要")
     print("-" * 72)
-    print("全部步骤成功。")
+    print("全部请求已收到回执。")
     return 0
 
 
@@ -1436,7 +1486,7 @@ def legacy_main(args, ap):
                 "（CurseForge 会以 1014 'You must specify something to update' 拒绝空更新）")
         print(f"项目 projectId = {project_id}（slug: {binding.get('slug')}，来源 {BINDING_FILE}）")
         print(f"凭据           = token: {ctx['token_src']} ；api-key: {ctx['api_key_src']}")
-        print(f"代理           = {ctx['proxy'] or '（直连；若被 Cloudflare 403 请加 --proxy）'}")
+        print(f"代理           = {'已配置' if ctx['proxy'] else '未指定'}")
         print(f"写请求         = {'是（%s）' % why if write else '否（%s）' % why}")
         print("-" * 72)
         print(f"  模式 = 更新已发布文件（不重传）  fileID = {args.update_file}")
@@ -1485,7 +1535,7 @@ def legacy_main(args, ap):
     src_binding = BINDING_FILE if binding.get("projectId") else "脚本内置兜底值"
     print(f"项目 projectId = {project_id}" + (f"（slug: {slug}，来源 {src_binding}）" if binding else ""))
     print(f"凭据           = token: {ctx['token_src']} ；api-key: {ctx['api_key_src']}")
-    print(f"代理           = {ctx['proxy'] or '（直连；若被 Cloudflare 403 请加 --proxy）'}")
+    print(f"代理           = {'已配置' if ctx['proxy'] else '未指定'}")
     print(f"版本表         = {ver_src}")
     print(f"写请求         = {'是（%s）' % why if write else '否（%s）' % why}")
     print("-" * 72)
@@ -1504,16 +1554,8 @@ def legacy_main(args, ap):
     uploaded = []
     print("-" * 72)
     print("开始执行：")
-    for j in jobs:
-        code, body = api_upload(opener, project_id, token, upload_metadata(args, j), j["jar"])
-        ok = 200 <= code < 300
-        if not ok:
-            steps.fail(f"上传 {j['jar'].name}", f"HTTP {code}  {body[:200]}")
-            return report_abort(steps, slug, uploaded, False, {})
-        fid = extract_file_id(body)
-        uploaded.append((j["jar"].name, fid))
-        steps.done(f"上传 {j['jar'].name}", f"fileID={fid if fid is not None else '?'}  HTTP {code}")
-        steps.done("relations（随上传 payload，同一次 POST）", describe_relations(j["_relations"]))
+    if not upload_jobs(ctx, args, jobs, steps, uploaded):
+        return report_abort(steps, slug, uploaded, False, {})
 
     old_info = {}
     if payload:
