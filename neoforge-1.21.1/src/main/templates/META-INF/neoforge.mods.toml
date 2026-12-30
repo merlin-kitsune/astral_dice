@@ -132,10 +132,10 @@ config="${mod_id}.jade.mixins.json"
     side="BOTH"
 
 # StarEngine 为必需的独立前置，显式下限与 Gradle 编译依赖一致。
-# Maven 按 rc、正式版、带平台后缀的正式版、pre 的顺序比较。prea 是 pre 之后的排他边界。
+# 固定 RC 下限，排除快照和旧 pre，另接受正式版及本平台的正式版后缀。
 [[dependencies.${mod_id}]]
     modId="starengine"
     type="required"
-    versionRange="[2.0.0-rc,2.0.0-snapshot),[2.0.0],[2.0.0+neoforge_1.21.1],[${starengine_version},2.0.0-prea)"
+    versionRange="[${starengine_version},2.0.0-snapshot),[2.0.0],[2.0.0+neoforge_1.21.1]"
     ordering="AFTER"
     side="BOTH"
