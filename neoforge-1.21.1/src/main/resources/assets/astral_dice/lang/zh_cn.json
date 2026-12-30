@@ -569,7 +569,7 @@
   "msg.astral_dice.card_shop_no_coin": "星币不足（需要 %s）",
   "msg.astral_dice.card_shop_no_starlight": "星光不足：至少需要 2 点可支配星光",
   "gui.astral_dice.card_shop.exchange_companion_hint": "兑换随从星光（%s 名，共 %s 点）",
-  "gui.astral_dice.card_shop.exchange_companion_hint_sub": "点击后弹出确认，一次性兑换所有随从星光",
+  "gui.astral_dice.card_shop.exchange_companion_hint_sub": "点击后可勾选随从，预览金额再确认",
   "gui.astral_dice.card_shop.companion_exchange_title": "确认兑换随从星光",
   "gui.astral_dice.card_shop.companion_exchange_summary": "预计获得 %s 枚星币",
   "gui.astral_dice.card_shop.companion_exchange_summary_bonus": "预计获得 %s 枚星币（含经商加成 +%s）",

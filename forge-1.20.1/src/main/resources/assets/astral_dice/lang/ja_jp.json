@@ -559,7 +559,7 @@
   "msg.astral_dice.card_shop_no_coin": "スターコインが足りません（必要：%s）",
   "msg.astral_dice.card_shop_no_starlight": "スターライトが足りません：使用可能なスターライトが 2 以上必要です",
   "gui.astral_dice.card_shop.exchange_companion_hint": "従者のスターライトを交換（%s 人、計 %s）",
-  "gui.astral_dice.card_shop.exchange_companion_hint_sub": "クリックで確認し、全従者の分をまとめて交換",
+  "gui.astral_dice.card_shop.exchange_companion_hint_sub": "従者を選び、交換額を確認してから確定します",
   "gui.astral_dice.card_shop.companion_exchange_title": "従者スターライト交換の確認",
   "gui.astral_dice.card_shop.companion_exchange_summary": "%s スターコインを獲得予定",
   "gui.astral_dice.card_shop.companion_exchange_summary_bonus": "%s スターコインを獲得予定（商売ボーナス +%s）",

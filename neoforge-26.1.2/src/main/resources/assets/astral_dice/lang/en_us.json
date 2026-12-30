@@ -564,7 +564,7 @@
   "msg.astral_dice.card_shop_no_coin": "Not enough Star Coins (need %s)",
   "msg.astral_dice.card_shop_no_starlight": "Not enough Starlight: at least 2 usable Starlight is needed",
   "gui.astral_dice.card_shop.exchange_companion_hint": "Exchange Companion Starlight (%s, total %s)",
-  "gui.astral_dice.card_shop.exchange_companion_hint_sub": "Click to confirm exchanging all loaded companions",
+  "gui.astral_dice.card_shop.exchange_companion_hint_sub": "Choose companions and review the amounts before confirming",
   "gui.astral_dice.card_shop.companion_exchange_title": "Confirm Companion Exchange",
   "gui.astral_dice.card_shop.companion_exchange_summary": "Gain %s Star Coins",
   "gui.astral_dice.card_shop.companion_exchange_summary_bonus": "Gain %s Star Coins (incl. +%s bonus)",
