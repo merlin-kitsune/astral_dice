@@ -14,6 +14,7 @@ import com.merlinkitsune.astral_dice.shop.ChipResearch;
 import com.merlinkitsune.astral_dice.shop.ChipShopCatalog.School;
 import com.merlinkitsune.starengine.combat.PartyRelations;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
@@ -76,15 +77,19 @@ public final class ResearchCombat {
     private static void action(ServerPlayer player, int action) {
         Project p = ResearchTasks.active(player, ADVANCED);
         if (p != null && !p.done(2) && ResearchPlatform.blessing(player) != null) {
-            if (ResearchChallenges.action(p, pair(player), action) && !p.done(2)) {
-                int actions = p.value("actions");
-                ChatNotices.send(player, "terminal.astral_dice.kill_dual",
-                        actions & 1, (actions >> 1) & 1, (actions >> 2) & 1);
-            }
+            recordAction(player, p, pair(player), action);
         }
     }
 
-    private static int pair(ServerPlayer player) {
+    private static void recordAction(ServerPlayer player, Project p, int pair, int action) {
+        if (ResearchChallenges.action(p, pair, action) && !p.done(2)) {
+            int actions = p.value("actions");
+            ChatNotices.send(player, "terminal.astral_dice.kill_dual",
+                    actions & 1, (actions >> 1) & 1, (actions >> 2) & 1);
+        }
+    }
+
+    static int pair(ServerPlayer player) {
         if (!CurioSlotUtil.hasDiceEquipped(player)) return 0;
         int mask = 0;
         for (var school : CurioSlotUtil.equippedChipSchools(player)) {
@@ -156,14 +161,20 @@ public final class ResearchCombat {
                 ChatNotices.send(player, "terminal.astral_dice.kill_surge", charge.progress(2));
             }
         }
-        if (advanced == null || ResearchPlatform.blessing(player) == null || player.level() != level) return;
+        if (advanced == null || player.level() != level) return;
+        boolean blessed = ResearchPlatform.blessing(player) != null;
         if (!advanced.done(2) && rank == MonsterRank.BOSS) {
-            if (ResearchChallenges.action(advanced, pair(player), ResearchChallenges.KILL) && !advanced.done(2)) {
-                int actions = advanced.value("actions");
-                ChatNotices.send(player, "terminal.astral_dice.kill_dual",
-                        actions & 1, (actions >> 1) & 1, (actions >> 2) & 1);
+            int schools = blessed ? pair(player) : 0;
+            if (blessed) recordAction(player, advanced, schools, ResearchChallenges.KILL);
+            if (!advanced.done(2)) {
+                var status = TerminalState.DrillStatus.of(blessed, schools, advanced.value("actionSpent"));
+                if (status != TerminalState.DrillStatus.READY) {
+                    ChatNotices.send(player, "terminal.astral_dice.kill_dual_skipped",
+                            Component.translatable("terminal.astral_dice." + status.key));
+                }
             }
         }
+        if (!blessed) return;
         if (!advanced.done(3) && advanced.value("siegeSpent") == 0) {
             if (SiegeSites.battle(advanced, level, target, player, rank.isEliteOrBoss()) && !advanced.done(3)) {
                 ChatNotices.send(player, "terminal.astral_dice.kill_siege",

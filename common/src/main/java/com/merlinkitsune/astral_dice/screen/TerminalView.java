@@ -574,8 +574,11 @@ final class TerminalView {
             case CHARGE -> job == 1 ? tr("absorbed", state.progress(1)) : tr("surge", d(0), state.progress(2));
             case ADVANCED -> switch (job) {
                 case 1 -> tr("licenses", state.progress(1));
-                case 2 -> d(3) == 1 ? tr("wait")
-                        : tr("actions", d(0) & 1, d(0) >> 1 & 1, d(0) >> 2 & 1);
+                case 2 -> {
+                    var status = state.drillStatus();
+                    yield status == TerminalState.DrillStatus.READY
+                            ? tr("actions", d(0) & 1, d(0) >> 1 & 1, d(0) >> 2 & 1) : tr(status.key);
+                }
                 default -> d(4) == 1 ? tr("wait")
                         : tr("siege", d(1), d(2));
             };

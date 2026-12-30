@@ -3,6 +3,7 @@ package com.merlinkitsune.astral_dice.research;
 import com.merlinkitsune.astral_dice.compat.LootrCompat;
 import com.merlinkitsune.astral_dice.event.MonsterRank;
 import com.merlinkitsune.astral_dice.research.ResearchJournal.Project;
+import com.merlinkitsune.astral_dice.research.TerminalState.DrillStatus;
 import com.merlinkitsune.astral_dice.screen.TerminalLayout;
 import com.merlinkitsune.starengine.api.astral.PackAccess.Mode;
 import net.minecraft.core.BlockPos;
@@ -320,6 +321,36 @@ public final class TerminalTest {
     }
 
     private static void advanced() {
+        var view = new TerminalState();
+        view.set(TerminalState.DRILL_STATUS, DrillStatus.READY.ordinal());
+        check(view.drillStatus() == DrillStatus.NO_BLESSING, "ignore a stale round without a flash");
+        view.set(TerminalState.INSTALLED, ADVANCED.ordinal() + 1);
+        check(view.drillStatus() == DrillStatus.READY, "advanced flash status");
+        view.set(TerminalState.DRILL_STATUS, -1);
+        check(view.drillStatus() == DrillStatus.NO_BLESSING, "negative status");
+        view.set(TerminalState.DRILL_STATUS, 128);
+        check(view.drillStatus() == DrillStatus.NO_BLESSING, "oversized status");
+        check(DrillStatus.of(false, 3, 1) == DrillStatus.NO_BLESSING, "ended blessing hides previous attempt");
+        check(DrillStatus.of(true, 0, 0) == DrillStatus.NEED_PAIR, "no chips");
+        check(DrillStatus.of(true, 4, 0) == DrillStatus.NEED_PAIR, "one school");
+        check(DrillStatus.of(true, 7, 0) == DrillStatus.NEED_PAIR, "too many schools");
+        check(DrillStatus.of(true, 9, 0) == DrillStatus.READY, "two schools ready");
+        check(DrillStatus.of(true, 9, 1) == DrillStatus.PAIR_CHANGED, "switched back still invalid");
+        for (int first : List.of(1, 2, 4)) {
+            for (int second : List.of(1, 2, 4)) {
+                if (first == second) continue;
+                Project trial = start(ADVANCED);
+                ResearchChallenges.startBlessing(trial);
+                check(ResearchChallenges.action(trial, 9, first), "first action");
+                check(!ResearchChallenges.action(trial, 9, first), "no duplicated action");
+                ResearchChallenges.startBlessing(trial);
+                check(ResearchChallenges.action(trial, 9, second), "fresh round");
+                check(ResearchChallenges.action(trial, 9, 7 ^ first ^ second) && !trial.done(2), "no carry-over");
+                check(ResearchChallenges.action(trial, 9, first) && trial.done(2), "all six permutations");
+                check(!ResearchChallenges.action(trial, 9, first) && trial.progress(2) == 1, "single completion");
+            }
+        }
+
         // Task 2: Dual Drills does NOT require Task 1; 1 blessing, 2 schools, any order of KILL/CARD/SIGN.
         Project p = start(ADVANCED);
         check(!ResearchChallenges.action(p, 1, ResearchChallenges.SIGN) && p.value("actions") == 0, "only one school");

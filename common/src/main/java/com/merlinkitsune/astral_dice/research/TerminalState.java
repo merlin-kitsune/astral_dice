@@ -9,13 +9,36 @@ import net.minecraft.world.inventory.SimpleContainerData;
 public final class TerminalState extends SimpleContainerData {
     private static final int ACCEPTED = 0, AUTHORIZED = 1, SEEN = 2, RECORDING = 3;
     private static final int ORDER = 4, READ = 9, PROGRESS = 14, DETAIL = 18;
-    private static final int INSTALLED = 40;
+    static final int DRILL_STATUS = DETAIL + 6;
+    static final int INSTALLED = 40;
 
     private static final int FEEDBACK = INSTALLED + 1;
     public static final int MISSING_ITEMS = 3, FULL = 4;
 
     private static final int ARCHIVED = FEEDBACK + 1, PAUSED = ARCHIVED + 1;
     public TerminalState() { super(PAUSED + 1); }
+
+    /** Keep the status separate from every topic's counters. Zero is also the idle state. */
+    public enum DrillStatus {
+        NO_BLESSING("dual_blessing"), NEED_PAIR("dual_pair"), PAIR_CHANGED("dual_changed"), READY("actions");
+
+        public final String key;
+
+        DrillStatus(String key) { this.key = key; }
+
+        static DrillStatus of(boolean blessed, int pair, int spent) {
+            if (!blessed) return NO_BLESSING;
+            if (spent != 0) return PAIR_CHANGED;
+            return Integer.bitCount(pair) == 2 ? READY : NEED_PAIR;
+        }
+    }
+
+    public DrillStatus drillStatus() {
+        int id = get(DRILL_STATUS);
+        DrillStatus[] statuses = DrillStatus.values();
+        return get(INSTALLED) == ResearchTopic.ADVANCED.ordinal() + 1 && id >= 0 && id < statuses.length
+                ? statuses[id] : DrillStatus.NO_BLESSING;
+    }
 
     public int feedback() { return get(FEEDBACK); }
 
@@ -116,6 +139,10 @@ public final class TerminalState extends SimpleContainerData {
                 set(DETAIL + 2, p.value("elite"));
                 set(DETAIL + 3, p.value("actionSpent"));
                 set(DETAIL + 4, p.value("siegeSpent"));
+                if (!p.done(2)) {
+                    int pair = p.value("actionSpent") == 0 ? ResearchCombat.pair(player) : 0;
+                    set(DRILL_STATUS, DrillStatus.of(true, pair, p.value("actionSpent")).ordinal());
+                }
             }
         }
     }
