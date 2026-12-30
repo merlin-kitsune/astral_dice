@@ -131,7 +131,7 @@ Changes since **1.6.4**. Equip a die, a sign and your battle cards, then take th
 
 ### Hits and damage
 
-- Fixed effect cards dealing more damage than shown when Apothic Attributes rolled a critical hit. Marks and on-hit chip bonuses still apply.
+- Fixed an interaction with an attribute mod that could give effect cards an extra critical hit roll and raise damage above the listed value. Marks and on-hit chip bonuses still apply.
 - Komachi’s new damage stack after every 3 effect cards could apply early to that same delayed hit. Anti-Monster Laser, Anti-Monster Brick, Railgun, Directional Blast and Living Page now lock in flat bonuses when played. The new stack starts with the next card.
 - Holding Living Page, ordinary items or ineligible tools no longer starts dice combat. Switching weapons mid-swing cannot borrow the new weapon’s points. Weapon penalties preserve the player’s base attack.
 - Corrected damage from enchanted mobs, simultaneous Strength and Weakness, opening hits from stealth and mace strikes. Ranged hits, gunfire and extra damage are kept separate from regular melee. Outside spells no longer inherit exclusive armor penetration.
@@ -176,3 +176,5 @@ Back up your world and player data first. Update clients and servers together. I
 * **Minecraft 26.1.2** — Java 25, NeoForge 26.1.2.x and Curios API 15 or newer.
 
 Where available, Patchouli adds in-game guides and JEI offers recipe lookup. Both are optional. Magic Coins and SG-Economy are incompatible even with the Star Coin wallet disabled.
+
+If you use Apothic Attributes (AttributesLib on 1.20.1), it no longer rolls critical hits for direct effect card damage. Normal attacks and chip damage keep their existing rules.

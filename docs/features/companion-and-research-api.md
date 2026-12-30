@@ -41,9 +41,9 @@
 | REQUEST / CONFIRM | 完成后先请求，待玩家另行确认，再在同一会话提交确认。中间的其他操作会消耗待确认状态。 |
 | RECORD / RECEIVE / SKIP | 进阶研究确认后闪存已消耗。RECORD 按当前行 0 至 2 推进，播完后领取或按原流程跳过。 |
 
-### 内置研究契约（2.0.0-pre.5）
+### 内置研究契约（2.0.0-rc.1）
 
-所有 5 项内置研究任务均无先后前置（`prerequisite = -1`），可按任意顺序完成。
+5 条内置研究线共 16 项任务，同一条线内的任务均无先后前置（`prerequisite = -1`），可按任意顺序完成。
 
 | 主题 ID | 任务与目标（`goal` / `requirements`） | `details` 键 |
 | --- | --- | --- |
@@ -53,7 +53,7 @@
 | `charge` | 0: 材料账单；1: 拦截者（`goal=10`, `{}`）；2: 能量突击（`goal=4`, `surge: 1`，不限击杀方式与充能层数） | `surge` |
 | `advanced` | 0: 材料账单；1: 双派许可（`goal=2`）；2: 双派实战（`goal=1`, `actions: 7, schools: 2`，任意方式击杀 1 只首领）；3: 据点决胜（`goal=2`, `total: 6, elite: 1`，兼容原版/模组/数据包结构且不限战斗方式） | `actions`, `total`, `elite`, `actionSpent`, `siegeSpent` |
 
-`crafted`、`signUsed`、`effectCardUsed`、`killed`、`absorbed`、`traded`、`block`、`newborn`、`openedLoot` 只补报附属独立完成且本体看不到的真实事件。不要重报本体已监听的行为，也不要自动把随从行为折成主人研究进度。`killed` 接受 `damage.getEntity() == player` 或 `victim.getKillCredit() == player` 的玩家归属击杀（`mark` 与 `charge` 的特定判定仍按直接击杀类型校验）。管理策略和强制修改留在 `PackAccess`。
+`crafted`、`signUsed`、`effectCardUsed`、`killed`、`absorbed`、`traded`、`block`、`newborn`、`openedLoot` 只补报附属独立完成且本体看不到的真实事件。不要重报本体已监听的行为，也不要自动把随从行为折成主人研究进度。`killed` 接受 `damage.getEntity() == player` 或 `victim.getKillCredit() == player` 的玩家归属击杀。标记研究还须校验本人直接击杀和伤害类型，能量突击须校验技能状态及目标是否被强化拒止吸附。管理策略和强制修改留在 `PackAccess`。
 
 `openedLoot` 只接受当前菜单内、具有持久位置或实体标识的容器。多容器菜单逐个上报。附属上报时传有持久身份的实际方块实体或实体容器，也兼容底层为 `SlotItemHandler` 等外部槽位的自定义容器菜单（关闭时同时检查背包容器与菜单外部槽位）。远程菜单使用来源维度，关闭时必须仍然加载并且来源一致。原生箱子和 Lootr 视图由本体按实际打开的菜单与箱体核对。双箱传实际生成战利品的方块容器，不传没有位置的组合视图。关闭菜单时检查整个可见或已隐藏的库存，双箱两侧都要清空星骰物品。监听回调内不允许重入终端操作，需要继续操作时在下个服务端刻重新校验会话。
 
