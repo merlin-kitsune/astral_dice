@@ -577,6 +577,36 @@ final class MimiBook {
                 }
             }
         }
+        if (out.has("altar") && out.get("altar").isJsonObject()) {
+            JsonObject altar = out.getAsJsonObject("altar");
+            if (altar.has("power_icon") && altar.get("power_icon").isJsonPrimitive()) {
+                String v = altar.get("power_icon").getAsString();
+                if (!v.isBlank()) {
+                    altar.addProperty("power_icon", normalizeAddonIcon(v, namespace, null, sprites));
+                }
+            }
+            if (altar.has("result") && altar.get("result").isJsonArray()) {
+                var res = altar.getAsJsonArray("result");
+                if (res.size() >= 2 && res.get(1).isJsonPrimitive()) {
+                    String v = res.get(1).getAsString();
+                    if (!v.isBlank()) {
+                        res.set(1, new com.google.gson.JsonPrimitive(normalizeAddonIcon(v, namespace, null, sprites)));
+                    }
+                }
+            }
+            if (altar.has("ingredients") && altar.get("ingredients").isJsonArray()) {
+                for (var el : altar.getAsJsonArray("ingredients")) {
+                    if (!el.isJsonArray()) continue;
+                    var pair = el.getAsJsonArray();
+                    if (pair.size() >= 2 && pair.get(1).isJsonPrimitive()) {
+                        String v = pair.get(1).getAsString();
+                        if (!v.isBlank()) {
+                            pair.set(1, new com.google.gson.JsonPrimitive(normalizeAddonIcon(v, namespace, null, sprites)));
+                        }
+                    }
+                }
+            }
+        }
         return out;
     }
 
@@ -715,6 +745,23 @@ final class MimiBook {
             for (var el : data.getAsJsonArray("grid")) {
                 if (el.isJsonArray() && el.getAsJsonArray().size() >= 1 && el.getAsJsonArray().get(0).isJsonPrimitive()) {
                     terms.append(el.getAsJsonArray().get(0).getAsString()).append(' ');
+                }
+            }
+        }
+        if (data.has("altar") && data.get("altar").isJsonObject()) {
+            JsonObject altar = data.getAsJsonObject("altar");
+            terms.append(optStr(altar, "power_label")).append(' ');
+            if (altar.has("result") && altar.get("result").isJsonArray()) {
+                var res = altar.getAsJsonArray("result");
+                if (res.size() >= 1 && res.get(0).isJsonPrimitive()) {
+                    terms.append(res.get(0).getAsString()).append(' ');
+                }
+            }
+            if (altar.has("ingredients") && altar.get("ingredients").isJsonArray()) {
+                for (var el : altar.getAsJsonArray("ingredients")) {
+                    if (el.isJsonArray() && el.getAsJsonArray().size() >= 1 && el.getAsJsonArray().get(0).isJsonPrimitive()) {
+                        terms.append(el.getAsJsonArray().get(0).getAsString()).append(' ');
+                    }
                 }
             }
         }

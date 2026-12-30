@@ -1383,6 +1383,16 @@ public final class AstralDiceServiceImpl implements AstralDiceService {
         return com.merlinkitsune.astral_dice.item.sign.AllyActionBus.register(listener);
     }
 
+    @Override
+    public boolean triggerCompanionWarp(LivingEntity companion, Player owner,
+                                        boolean causedByOwnerFollow, boolean usesPortalCooldown) {
+        if (companion == null) {
+            return false;
+        }
+        return requirePlatform("triggerCompanionWarp").triggerCompanionWarp(
+                companion, owner, causedByOwnerFollow, usesPortalCooldown);
+    }
+
     private static String sanitizeModifierKey(String key) {
         String lower = key.trim().toLowerCase(java.util.Locale.ROOT);
         StringBuilder sb = new StringBuilder("addon_");

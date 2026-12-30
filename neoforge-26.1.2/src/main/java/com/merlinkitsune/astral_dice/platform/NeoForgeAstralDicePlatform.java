@@ -386,5 +386,12 @@ public final class NeoForgeAstralDicePlatform implements AstralDicePlatform {
     public boolean tryAutoEquipDice(Player player, ItemStack stack) {
         return com.merlinkitsune.astral_dice.item.dice.DiceCurioItem.tryAutoEquipDice(player, stack);
     }
+
+    @Override
+    public boolean triggerCompanionWarp(LivingEntity companion, Player owner,
+                                        boolean causedByOwnerFollow, boolean usesPortalCooldown) {
+        return com.merlinkitsune.astral_dice.item.chip.WarpEngineChipItem.triggerCompanionWarp(
+                companion, owner, causedByOwnerFollow, usesPortalCooldown);
+    }
 }
 

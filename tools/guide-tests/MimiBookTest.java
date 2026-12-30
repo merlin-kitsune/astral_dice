@@ -703,7 +703,63 @@ public final class MimiBookTest {
         book.set(Place.read(book.titles.get("调查阶段与奖励")));
         partial.paint(frame, false);
         check(partial.hits.stream().anyMatch(h -> h.label().equals("真相揭露")), "missing art retains the stage");
+        checkAltarLayout(files);
         checkAddonExtensibility(files, book, pages, reader);
         System.out.println(rendered + " composited spreads including chapter lists, permissions, addons and navigation OK");
+    }
+
+    private static void checkAltarLayout(MimiBook.Source baseFiles) throws Exception {
+        var reg = new AddonGuideRegistry();
+        reg.registerSource(new GuideSource("altar_test", "g.altar_test", "AltarTest", "altar_test"));
+        reg.registerChapter(new GuideChapter("altar_test", "altar_ch", "g.altar_ch", "", "party", 1, "mimi/altar_ch"));
+        Map<String, byte[]> vf = Map.of(
+                "altar_test:textures/item/mock.png", samplePng(new Color(0xee, 0xaa, 0x33)),
+                "altar_test:mimi/altar_ch.json", """
+                        {
+                          "title": "Altar Test",
+                          "cover": "altar_test:textures/item/mock.png",
+                          "rows": [
+                            {
+                              "id": "altar_six",
+                              "section": "Craft",
+                              "title": "Altar Six",
+                              "ico": "altar_test:textures/item/mock.png",
+                              "l": "Altar 6 test",
+                              "r": "Details",
+                              "altar": {
+                                "power": "1.00",
+                                "power_label": "P 点",
+                                "power_icon": "altar_test:textures/item/mock.png",
+                                "result": ["Out Item", "altar_test:textures/item/mock.png"],
+                                "ingredients": [
+                                  ["IngA", "altar_test:textures/item/mock.png"],
+                                  ["IngB", "altar_test:textures/item/mock.png"],
+                                  ["IngC", "altar_test:textures/item/mock.png"],
+                                  ["IngD", "altar_test:textures/item/mock.png"],
+                                  ["IngE", "altar_test:textures/item/mock.png"],
+                                  ["IngF", "altar_test:textures/item/mock.png"]
+                                ]
+                              }
+                            }
+                          ]
+                        }
+                        """.getBytes(StandardCharsets.UTF_8)
+        );
+        MimiBook altarBook = new MimiBook(compositeSource(baseFiles, vf), "zh_cn", reg, (k, f) -> f);
+        MimiPages altarPages = new MimiPages(altarBook, compositeSource(baseFiles, vf));
+        check(!altarBook.results(altarBook.search("IngF")).isEmpty(), "altar ingredient searchable");
+        Integer idx = altarBook.keysToIndex.get("altar_test:altar_six");
+        check(idx != null, "altar entry indexed");
+        altarBook.set(Place.read(idx));
+        for (int[] dim : new int[][]{{1600, 900}, {1068, 600}}) {
+            altarPages.paint(new BufferedImage(dim[0], dim[1], BufferedImage.TYPE_INT_ARGB), false);
+            check(altarPages.narration.toString().contains("x1.00"), "altar power rendered");
+            check(altarPages.hits.stream().anyMatch(h -> h.label().equals("IngA")), "altar ingA hit");
+            check(altarPages.hits.stream().anyMatch(h -> h.label().equals("Out Item")), "altar result hit");
+            for (var hit : altarPages.hits) {
+                check(hit.x() >= 0 && hit.y() >= 0 && hit.x() + hit.w() <= MimiPages.WIDTH
+                        && hit.y() + hit.h() <= MimiPages.HEIGHT, "altar hit bounds " + hit);
+            }
+        }
     }
 }

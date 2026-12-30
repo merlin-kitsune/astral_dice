@@ -861,6 +861,96 @@ final class MimiPages {
         if (!key.isEmpty()) icon(key,x+11,y+11,size-22);
     }
 
+    private void altar(Article a, int top) {
+        var altar = a.data().getAsJsonObject("altar");
+        int cx = LEFT + COLUMN / 2;
+        int slotSize = 84;
+        var ingredients = altar.has("ingredients") && altar.get("ingredients").isJsonArray()
+                ? altar.getAsJsonArray("ingredients")
+                : new com.google.gson.JsonArray();
+        int count = Math.min(6, ingredients.size());
+        int[][] positions = switch (count) {
+            case 6 -> new int[][]{
+                {cx - 102, top + 12}, {cx + 18, top + 12},
+                {cx - 224, top + 112}, {cx + 140, top + 112},
+                {cx - 224, top + 216}, {cx + 140, top + 216}
+            };
+            case 5 -> new int[][]{
+                {cx - 102, top + 12}, {cx + 18, top + 12},
+                {cx - 224, top + 112}, {cx + 140, top + 112},
+                {cx - 224, top + 216}
+            };
+            case 4 -> new int[][]{
+                {cx - 102, top + 12}, {cx + 18, top + 12},
+                {cx - 216, top + 150}, {cx + 132, top + 150}
+            };
+            case 3 -> new int[][]{
+                {cx - 42, top + 12},
+                {cx - 216, top + 164}, {cx + 132, top + 164}
+            };
+            case 2 -> new int[][]{
+                {cx - 216, top + 128}, {cx + 132, top + 128}
+            };
+            case 1 -> new int[][]{
+                {cx - 42, top + 12}
+            };
+            default -> new int[0][0];
+        };
+        for (int i = 0; i < count; i++) {
+            var el = ingredients.get(i);
+            if (!el.isJsonArray()) continue;
+            var pair = el.getAsJsonArray();
+            String name = pair.size() >= 1 && pair.get(0).isJsonPrimitive() ? pair.get(0).getAsString() : "";
+            String key = pair.size() >= 2 && pair.get(1).isJsonPrimitive() ? pair.get(1).getAsString() : "";
+            int sx = positions[i][0];
+            int sy = positions[i][1];
+            slot(sx, sy, slotSize, key, false);
+            if (key.isEmpty()) continue;
+            var dest = book.items.get(key);
+            if (dest == null) button(sx, sy, slotSize, slotSize, name, Action.HINT);
+            else if (book.visible(dest)) link(sx, sy, slotSize, slotSize, name, Place.read(dest));
+        }
+
+        // Center power point icon and cost text ("x1.00" / "x0.30")
+        String powerIcon = altar.has("power_icon") && altar.get("power_icon").isJsonPrimitive()
+                ? altar.get("power_icon").getAsString() : "";
+        String powerLabel = altar.has("power_label") && altar.get("power_label").isJsonPrimitive()
+                ? altar.get("power_label").getAsString() : "P";
+        String powerText = altar.has("power") && altar.get("power").isJsonPrimitive()
+                ? altar.get("power").getAsString() : "0.00";
+        if (!powerText.startsWith("x") && !powerText.startsWith("×")) powerText = "x" + powerText;
+        if (!powerIcon.isEmpty()) {
+            icon(powerIcon, cx - 28, top + 130, 56);
+            button(cx - 32, top + 126, 64, 64, powerLabel + " " + powerText, Action.HINT);
+        }
+        center(powerText, cx, top + 220, 28, BROWN);
+
+        // Bottom arrow pointing right into the output slot
+        int resSize = 98;
+        int rx = cx - resSize / 2;
+        int ry = top + 322;
+        int ay = ry + resSize / 2;
+        int ax = rx - 66;
+        rect(ax, ay - 6, 32, 12, INK);
+        for (int i = 0; i < 4; i++) rect(ax + 30 + i * 6, ay - 22 + i * 5, 6, 44 - i * 10, INK);
+
+        String resName = a.title();
+        String resKey = book.icon(a);
+        if (altar.has("result") && altar.get("result").isJsonArray()) {
+            var res = altar.getAsJsonArray("result");
+            if (res.size() >= 1 && res.get(0).isJsonPrimitive() && !res.get(0).getAsString().isBlank()) {
+                resName = res.get(0).getAsString();
+            }
+            if (res.size() >= 2 && res.get(1).isJsonPrimitive() && !res.get(1).getAsString().isBlank()) {
+                resKey = res.get(1).getAsString();
+            }
+        }
+        slot(rx, ry, resSize, resKey, true);
+        var resDest = book.items.get(resKey);
+        if (resDest == null || resDest == a.index()) button(rx, ry, resSize, resSize, resName, Action.HINT);
+        else if (book.visible(resDest)) link(rx, ry, resSize, resSize, resName, Place.read(resDest));
+    }
+
     private void grid(Article a,int top) {
         int x=RIGHT+26, y=top+6, ax=RIGHT+386, mid=y+CELL*3/2;
         rect(x-6,y-6,CELL*3+12,CELL*3+12,0xa58a74);
@@ -1059,6 +1149,7 @@ final class MimiPages {
         }
         button(LEFT,128,ICON,ICON,a.title(),Action.HINT);
         boolean grid=a.data().has("grid");
+        boolean altar=a.data().has("altar") && a.data().get("altar").isJsonObject();
         tag(RIGHT,grid?(cat==2?ui.headingUpgradeRecipe():ui.headingRecipe()):switch (cat) {
             case 3 -> ui.headingCards();
             case 4 -> ui.headingChips();
@@ -1067,10 +1158,15 @@ final class MimiPages {
             case 13 -> a.isBuiltin() ? ui.headingAdvancements() : ui.headingDetail();
             default -> ui.headingDetail();
         });
-        int leftMaxY = 936;
+        int leftMaxY = altar ? 378 : 936;
         int rightStartY = 132 + (grid && cat!=2 ? 306 : 0);
         int rightMaxY = grid && cat==2 ? 562 : (book.visible(a.see()) ? 856 : 936);
-        int y=body(a,false,252,leftMaxY);
+        int y = altar && a.left().isBlank() ? 252 : body(a,false,252,leftMaxY);
+        if (altar) {
+            int altarTop = Math.max(264, Math.min(500, y + 18));
+            altar(a, altarTop);
+            y = altarTop + 436;
+        }
         if (a.builtinChapter()==13) {
             related(a);
             extras(a,y,132);

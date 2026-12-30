@@ -212,4 +212,8 @@ public interface AstralDicePlatform {
 
     /** Attempts to shift-right-click auto-equip a dice stack into the player's dice Curios slot. */
     boolean tryAutoEquipDice(Player player, ItemStack stack);
+
+    /** Notifies the host Warp Engine chip that a registered companion teleported. */
+    boolean triggerCompanionWarp(LivingEntity companion, Player owner,
+                                 boolean causedByOwnerFollow, boolean usesPortalCooldown);
 }
