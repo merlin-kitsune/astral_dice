@@ -541,6 +541,7 @@ public final class TerminalTest {
         farm();
         markAndCharge();
         advanced();
+        SiegeSitesTest.run();
         layout();
         System.out.println("PASS terminal: 16 jobs, one starter, receipt replay, atomic bills, progress copy, layout");
     }

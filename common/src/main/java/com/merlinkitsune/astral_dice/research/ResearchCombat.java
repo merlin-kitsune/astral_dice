@@ -13,7 +13,6 @@ import com.merlinkitsune.astral_dice.research.ResearchJournal.Project;
 import com.merlinkitsune.astral_dice.shop.ChipResearch;
 import com.merlinkitsune.astral_dice.shop.ChipShopCatalog.School;
 import com.merlinkitsune.starengine.combat.PartyRelations;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -24,10 +23,7 @@ import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.ChunkPos;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.UUID;
 
 import static com.merlinkitsune.astral_dice.research.ResearchTopic.ADVANCED;
@@ -125,24 +121,6 @@ public final class ResearchCombat {
         if (charge != null && charge.value("surge") != 0) ResearchChallenges.surge(charge, false);
     }
 
-    private static List<String> structureSites(ServerLevel level, BlockPos targetPos, BlockPos playerPos) {
-        List<String> sites = new ArrayList<>();
-        collectSites(level, targetPos, sites);
-        if (!playerPos.equals(targetPos)) {
-            collectSites(level, playerPos, sites);
-        }
-        return sites;
-    }
-
-    private static void collectSites(ServerLevel level, BlockPos pos, List<String> out) {
-        ChunkPos chunk = new ChunkPos(pos.getX() >> 4, pos.getZ() >> 4);
-        for (var start : level.structureManager().startsForStructure(chunk, structure -> true)) {
-            if (!start.isValid() || !start.getBoundingBox().isInside(pos)) continue;
-            String site = ResearchPlatform.site(level, start);
-            if (site != null && !out.contains(site)) out.add(site);
-        }
-    }
-
     public static void killed(ServerPlayer player, LivingEntity target, DamageSource source) {
         Project mark = ResearchTasks.active(player, MARK);
         Project charge = ResearchTasks.active(player, CHARGE);
@@ -187,8 +165,7 @@ public final class ResearchCombat {
             }
         }
         if (!advanced.done(3) && advanced.value("siegeSpent") == 0) {
-            List<String> sites = structureSites(level, target.blockPosition(), player.blockPosition());
-            if (!sites.isEmpty() && ResearchChallenges.battle(advanced, sites, rank.isEliteOrBoss()) && !advanced.done(3)) {
+            if (SiegeSites.battle(advanced, level, target, player, rank.isEliteOrBoss()) && !advanced.done(3)) {
                 ChatNotices.send(player, "terminal.astral_dice.kill_siege",
                         advanced.value("total"), advanced.value("elite"), advanced.progress(3));
             }
