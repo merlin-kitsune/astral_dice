@@ -122,6 +122,7 @@ This section covers all changes since the 1.6.4 release.
 
 #### Damage & Resolution
 
+- Fixed effect cards dealing more damage than shown when Apothic Attributes rolled a critical hit. Marks and on-hit chip bonuses still apply.
 - Komachi’s new damage stack after every 3 effect cards could apply early to that same delayed hit. Anti-Monster Laser, Anti-Monster Brick, Railgun, Directional Blast and Living Page now lock in flat bonuses when played. The new stack starts with the next card.
 - Holding Living Page, ordinary items or ineligible tools no longer starts dice combat. Switching weapons mid-swing cannot borrow the new weapon’s points. Weapon penalties preserve the player’s base attack.
 - Corrected damage from enchanted mobs, simultaneous Strength and Weakness, opening hits from stealth and mace strikes. Ranged hits, gunfire and extra damage are kept separate from regular melee. Outside spells no longer inherit exclusive armor penetration.

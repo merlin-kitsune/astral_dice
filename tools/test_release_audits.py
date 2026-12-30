@@ -2,6 +2,7 @@
 """离线审计回归。负例仅修改内存副本，无需启动游戏或改动玩家文件。"""
 from contextlib import redirect_stdout
 import io
+import json
 import sys
 import unittest
 from unittest.mock import patch
@@ -9,7 +10,7 @@ from unittest.mock import patch
 import audit_actionbar as bars
 import audit_mixin_injection as mixin
 import verify_sign_display_names as names
-from java_scan import LINES, strip
+from java_scan import JAVA, LINES, strip
 
 sys.path.insert(0, str(bars.ROOT / "scripts/verify"))
 import verify_event_choice_exit as events
@@ -183,6 +184,30 @@ class ExitTests(unittest.TestCase):
             ):
                 with self.subTest(line=line):
                     self.assertTrue(events.inspect(line, *modified))
+
+
+class CardCriticalTests(unittest.TestCase):
+    def test_apothic_exclusion_only_covers_card_spells(self):
+        for line in LINES[1:]:
+            with self.subTest(line=line):
+                root = bars.ROOT / line / "src/main/resources/data/apothic_attributes"
+                tag = root / "tags/damage_type/cannot_critically_strike.json"
+                data = json.loads(tag.read_text(encoding="utf-8"))
+                self.assertIs(data.get("replace", False), False)
+                self.assertEqual(["astral_dice:card_spell"], data["values"])
+
+    def test_forge_skips_only_the_optional_critical_roll(self):
+        root = bars.ROOT / "forge-1.20.1"
+        config = json.loads((root / "src/main/resources/astral_dice.mixins.json").read_text(encoding="utf-8"))
+        self.assertIn("bridge.ApothicCriticalStrikeMixin", config["mixins"])
+        source = (root / JAVA / "mixin/bridge/ApothicCriticalStrikeMixin.java").read_text(encoding="utf-8")
+        code = "".join(strip(source).split())
+        self.assertIn('@Pseudo@Mixin(targets="dev.shadowsoffire.attributeslib.impl.AttributeEvents",', code)
+        method = '"apothCriticalStrike(Lnet/minecraftforge/event/entity/living/LivingHurtEvent;)V"'
+        self.assertIn('@Inject(method=' + method + ',at=@At("HEAD"),cancellable=true,remap=false,require=0)', code)
+        self.assertIn('{if(event.getSource().is(ModDamageTypes.CARD_SPELL)){callback.cancel();}}', code)
+        self.assertIn('@Redirect(method=' + method, code)
+        self.assertIn('event.setAmount(amount);DamageRuleRegistry.captureApothicCritical(', code)
 
 
 class MixinTests(unittest.TestCase):

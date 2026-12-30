@@ -78,6 +78,8 @@
 
 效果牌与筹码的魔法和 `astral_dice:skill_damage` 默认穿透护甲、盾牌格挡、抗性、保护附魔和固定减伤，保留原版受击无敌帧、黄心吸收及保命机制。枪弹和远程仍经过相应的防御机制。来源规则可用 `"bypass_armor": true` 按 ID 开启护甲穿透。
 
+效果牌的 `astral_dice:card_spell` 不参与 Apothic Attributes 的概率暴击。两条 NeoForge 线将该来源追加到 `apothic_attributes:cannot_critically_strike`。Forge 1.20.1 的 AttributesLib 缺少这个标签，只在其暴击回调入口跳过效果牌。近战、筹码伤害 `astral_dice:chip_spell` 和其他模组的法术沿用原规则。牌面显示出牌时的固定伤害，命中时仍计算目标标记、忍术飞镖和贯穿之铳等条件加成。
+
 魔法修饰器在 `magic` 类别的玩家伤害中生效。增伤计入同一次命中，和基础伤害一起参与受击冷却比较。标记和返牌等命中效果在确认伤害后执行。新版移除了枪械魔法增伤的开关。电磁炮雷击与豪华大餐对亡灵的伤害沿用无责任实体的归属。
 
 ### 已绑定的直接伤害
