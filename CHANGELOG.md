@@ -154,6 +154,7 @@ This section covers all changes since the 1.6.4 release.
 #### Text & Handbook
 
 - Resolved conflicts between targeting, attacking, using items and other shortcuts. Invalid targets now give clearer feedback. Owners and companions no longer interrupt each other’s selection.
+- Fixed a stray box at line breaks in the Star Coin Hammer, Living Page and Concealment tooltips.
 - Fixed duplicate attribute lines, missing chip slot hints and inconsistent sign upgrade and cooldown text. Extra tentacle nameplates are hidden and status bars overlap fewer prompts.
 - Filled missing guide glyphs in all four languages. Fixed quotation marks around world names in terminal dialogue, event icons, guide key hints and recipe displays. Reading positions and bookmarks carry over.
 

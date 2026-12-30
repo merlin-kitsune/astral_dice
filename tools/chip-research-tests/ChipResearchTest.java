@@ -64,6 +64,8 @@ public final class ChipResearchTest {
     }
 
     public static void main(String[] args) throws IOException {
+        com.merlinkitsune.astral_dice.event.TooltipLinesTest.run(
+                Path.of(args[0]).resolve("../../../../assets/astral_dice/lang").normalize());
         com.merlinkitsune.astral_dice.loot.FlashLootTest.run();
         com.merlinkitsune.astral_dice.item.DiceUpgradeTest.run();
         com.merlinkitsune.astral_dice.research.TerminalTest.run();

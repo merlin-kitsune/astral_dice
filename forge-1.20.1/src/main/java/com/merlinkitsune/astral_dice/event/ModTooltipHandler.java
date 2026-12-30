@@ -96,12 +96,12 @@ import com.merlinkitsune.astral_dice.item.chip.RevengeHalberdChipItem;
  * <p><b>规则 3（有名称的状态效果）</b>：{@code §9效果名 (M:SS)§7}，名称和时长整段蓝色。
  * 瞬时效果、无固定时限的状态以及只引用效果名时，只给效果名着色。
  *
- * <p><b>规则 4（含 {@code %} 的文案必须走 {@code tt(...)}）</b>：{@code Component.translatable} 会经
+ * <p><b>规则 4（含 {@code %} 的文案先格式化再分行）</b>：{@code Component.translatable} 会经
  * {@code TranslatableContents.decomposeTemplate}（{@code TranslatableContents.java:124-171}）把 {@code %%}
  * 拆成独立的无样式 {@code TEXT_PERCENT} 片段，落在高亮区内的 {@code %} 会掉成行底色（灰）；
  * {@link #translationString(String, Object...)} 先用 {@code String.format} 把 {@code %%} 收成 {@code %}，
  * 再整体放进 {@code Component.literal}，颜色才不会丢。故凡 lang 值内含 {@code %%} 的行必须用
- * {@code tt(...)}，不得直接用 {@code Component.translatable(...)}。
+ * {@code tt(...)} 或对应的多行助手，不得直接用 {@code Component.translatable(...)}。
  *
  * <p><b>规则 5（标点与留空）</b>：专有名直接书写。正文中的数量用阿拉伯数字，数值和相邻汉字之间留空格。
  * 时长后缀使用半角括号，括号前留一个空格
@@ -143,7 +143,7 @@ public class ModTooltipHandler {
     // 行内原有的 §7 会重置为灰色,这里统一替换为 §d,使未单独着色的文本保持备注区粉色。
     private static void addSignNoteLines(List<Component> tooltip, String langKey, Object... args) {
         String text = translationString(langKey, args);
-        for (String line : text.split("\n")) {
+        for (String line : TooltipLines.split(text)) {
             if (line.isBlank()) continue;
             tooltip.add(Component.literal("§d" + line.trim().replace("§7", "§d")));
         }
@@ -156,11 +156,7 @@ public class ModTooltipHandler {
     // ⇒ 组件里的 LF 没有字形,会被渲染成**方块占位符**(且是否出现取决于屏幕宽度/鼠标位置,看着像伪随机)。
     // 故凡 lang 值含 LF 的键都必须在此拆行添加。同型 helper:addChipLines / addSignLines。
     private static void addCardLines(List<Component> tooltip, String langKey, Object... args) {
-        String text = translationString(langKey, args);
-        for (String line : text.split("\n")) {
-            tooltip.add(line.isEmpty() ? Component.empty()
-                    : Component.literal(line).withStyle(ChatFormatting.GRAY));
-        }
+        TooltipLines.append(tooltip, translationString(langKey, args), ChatFormatting.GRAY);
     }
 
     // 读取 lang key 的多行描述,逐行添加(前缀灰色;行内 § 码着色重点)
@@ -168,7 +164,7 @@ public class ModTooltipHandler {
     // 渲染:无缩进;子项加 "§7- " 前缀。
     private static void addSignLines(List<Component> tooltip, String langKey, Object... args) {
         String text = translationString(langKey, args);
-        for (String line : text.split("\n")) {
+        for (String line : TooltipLines.split(text)) {
             if (line.isBlank()) continue;
             if (line.startsWith("  ")) {
                 // 子项:带符号(前缀灰色,行内 § 码覆盖)
@@ -199,14 +195,7 @@ public class ModTooltipHandler {
     // 空白行保留为空行;行内 § 码着色保留;基础色按 style 参数。
     private static void addChipLines(List<Component> tooltip, String langKey, ChatFormatting style,
                                      Object... args) {
-        String text = translationString(langKey, args);
-        for (String line : text.split("\n")) {
-            if (line.isEmpty()) {
-                tooltip.add(Component.empty());
-            } else {
-                tooltip.add(Component.literal(line).withStyle(style));
-            }
-        }
+        TooltipLines.append(tooltip, translationString(langKey, args), style);
     }
 
     // 治愈类 tooltip 统一显示当前治愈点/上限
@@ -1081,10 +1070,7 @@ public class ModTooltipHandler {
         }
         if (stack.is(ModItems.STAR_COIN_HAMMER.get())) {
             tooltip.add(Component.empty());
-            // 必须走 tt():值内含 "%%",Component.translatable 会经 TranslatableContents.decomposeTemplate
-            // 把 "%%" 拆成独立的无样式片段,落在黄色区间里的 % 会掉成行底色(灰)。
-            tooltip.add(tt("tooltip.astral_dice.chip.star_coin_hammer")
-                    .withStyle(ChatFormatting.GRAY));
+            addChipLines(tooltip, "tooltip.astral_dice.chip.star_coin_hammer", ChatFormatting.GRAY);
             if (event.getEntity() != null) {
                 addSignCounter(tooltip, "tooltip.astral_dice.chip.starlight",
                         StarLightManager.get(player), StarLightManager.getCap());
@@ -1277,13 +1263,11 @@ public class ModTooltipHandler {
         }
         if (stack.is(ModItems.LIVING_PAGE.get())) {
             if (event.getEntity() != null) {
-                tooltip.add(tt("tooltip.astral_dice.card.living_page",
-                                com.merlinkitsune.astral_dice.combat.SpellDamageRegistry.livingPageImpactDamage(player) + DragonSkill.shownBonus(player),
-                                LivingPageItem.currentRange(player))
-                        .withStyle(ChatFormatting.GRAY));
+                addCardLines(tooltip, "tooltip.astral_dice.card.living_page",
+                        com.merlinkitsune.astral_dice.combat.SpellDamageRegistry.livingPageImpactDamage(player) + DragonSkill.shownBonus(player),
+                        LivingPageItem.currentRange(player));
             } else {
-                tooltip.add(tt("tooltip.astral_dice.card.living_page", "?", (int) LivingPageItem.LOCK_RANGE)
-                        .withStyle(ChatFormatting.GRAY));
+                addCardLines(tooltip, "tooltip.astral_dice.card.living_page", "?", (int) LivingPageItem.LOCK_RANGE);
             }
             addEffectCardPlayCountTooltip(tooltip, player);
             tooltip.add(Component.translatable("tooltip.astral_dice.card.effect_cooldown",

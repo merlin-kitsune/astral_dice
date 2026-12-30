@@ -1,6 +1,7 @@
 package com.merlinkitsune.astral_dice.mixin.client;
 
 import com.merlinkitsune.astral_dice.effect.ModEffects;
+import com.merlinkitsune.astral_dice.event.TooltipLines;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.screens.inventory.EffectRenderingInventoryScreen;
 import net.minecraft.client.resources.language.I18n;
@@ -99,7 +100,7 @@ public abstract class EffectRenderingInventoryScreenMixin {
         if (id == null) return;
         String key = "effect." + id + ".description";
         if (!I18n.exists(key)) return;
-        tooltip.add(Component.literal(I18n.get(key)).withStyle(ChatFormatting.GRAY));
+        TooltipLines.append(tooltip, I18n.get(key), ChatFormatting.GRAY);
     }
 
     /**
