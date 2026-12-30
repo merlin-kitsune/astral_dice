@@ -75,7 +75,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: merlin-kitsune/StarEngine
-          ref: 74571481fb5956344be75880cdee41f41ac2abc3 # StarEngine 2.0.0-rc.1
+          ref: 414da9b814dd3eafd97810aac07c27d68058a0d1 # StarEngine 2.0.0-rc.1
           path: .ci/StarEngine
           persist-credentials: false
       - name: Verify versions and the StarEngine checkout
@@ -99,6 +99,7 @@ jobs:
           CI_JDK25: ${{ steps.jdk25.outputs.path }}
         run: |
           set -euo pipefail
+          bash .github/prepare-gradle.sh
           ./gradlew "-Porg.gradle.java.installations.paths=$CI_JDK17,$CI_JDK21,$CI_JDK25" --stacktrace --no-configuration-cache \
             build :forge-1.20.1:publishToMavenLocal :neoforge-1.21.1:publishToMavenLocal :neoforge-26.1.2:publishToMavenLocal
           python -B tools/verify_economy.py
@@ -141,6 +142,7 @@ jobs:
           CI_JDK25: ${{ steps.jdk25.outputs.path }}
         run: |
           set -euo pipefail
+          bash .github/prepare-gradle.sh
           ./gradlew "-Porg.gradle.java.installations.paths=$CI_JDK17,$CI_JDK21,$CI_JDK25" --stacktrace --no-configuration-cache \
             -I tools/chip-research-tests/check.gradle -I tools/advancement-tests/check.gradle \
             -I tools/config-tests/check.gradle -I tools/little-slime-tests/check.gradle -I tools/party-tests/check.gradle \
