@@ -829,20 +829,30 @@ def check_jill(line, res):
         require(res, src, r"new MobEffectInstance\(ModEffects\.JILL_SWIFTNESS(?:\.get\(\))?, ticks, 0,",
                 "JIL-2", line, "使用立牌迅捷 I")
 
-    # 同牌型分支之后的 else 才是混搭结算，前面的分类与属性分支不参与。
-    mix = resolve["body"].split("if (allSame)")[-1]
-    coin_scope = guarded_scope(mix, re.compile(r"\belse\s*(?=\{)"))
-    if coin_scope is None:
-        res.run(False, "JIL-2 [%s] 星币未落在 allSame 的 else 分支（星币只在混搭时发放）" % line)
-    else:
-        require(res, src, r"COIN_PER_PROC\s*=\s*3;", "JIL-2", line, "基础奖励 3 星币")
-        require(res, src, r"THREE_TYPE_BONUS\s*=\s*2;", "JIL-2", line, "额外奖励 2 星币")
+    # 玩家和随从两条入口都只在混搭分支发币。给随从的奖励由其主人领取。
+    require(res, src, r"COIN_PER_PROC\s*=\s*3;", "JIL-2", line, "基础奖励 3 星币")
+    require(res, src, r"THREE_TYPE_BONUS\s*=\s*2;", "JIL-2", line, "额外奖励 2 星币")
+    pay = (find_method(src, "depositCoinsForActor") or {}).get("body", "")
+    require(res, pay, r"if\s*\(recipient instanceof ServerPlayer player\)\s*\{\s*"
+            r"StarEngineEconomy\.deposit\(player, amount\);\s*return;\s*\}\s*"
+            r"ServerPlayer owner = ActorAuthority\.owner\(recipient\);\s*if\s*\(owner != null\)\s*\{\s*"
+            r"ResourceConversion\.giveStarCoins\(owner, amount\);",
+            "JIL-2", line, "玩家本人或随从主人收取对应数额")
+    payment = r"\b(?:StarEngineEconomy\.deposit|depositCoinsForActor|ResourceConversion\.giveStarCoins)\s*\("
+    res.run(count_rx(pay, payment) == 2, "JIL-2 [%s] 代领与直发各一处" % line)
+    for method, caster_pay in (("resolve", r"StarEngineEconomy\.deposit"),
+                               ("applyMixForEntity", "depositCoinsForActor")):
+        body = (find_method(src, method, "List<ItemStack>") or {}).get("body", "")
+        speed = guarded_scope(body, re.compile(r"if\s*\(\s*allSame\s*\)"))
+        after_speed = body.partition(speed)[2].lstrip() if speed else ""
+        coin_scope = guarded_scope(after_speed, re.compile(r"^else\s*(?=\{)")) or ""
         require(res, coin_scope, r"allDifferent\s*=\s*attack == 1 && defense == 1 && effect == 1;",
-                "JIL-2", line, "攻击、防御、效果各一张")
-        require(res, coin_scope, r"deposit\(caster, COIN_PER_PROC \+ \(allDifferent \? THREE_TYPE_BONUS : 0\)\);",
-                "JIL-2", line, "仅调酒师领取三种牌型奖励")
-        require(res, coin_scope, r"deposit\(target, COIN_PER_PROC\);", "JIL-2", line, "目标只领基础奖励")
-        res.run(coin_scope.count("StarEngineEconomy.deposit(") == 2, "JIL-2 [%s] 混搭仅发两笔" % line)
+                "JIL-2", line, method + " 混搭分支中攻击、防御、效果各一张")
+        require(res, coin_scope, caster_pay + r"\(caster, COIN_PER_PROC \+ \(allDifferent \? THREE_TYPE_BONUS : 0\)\);",
+                "JIL-2", line, method + " 仅调酒师领取三种牌型奖励")
+        require(res, coin_scope, r"depositCoinsForActor\(target, COIN_PER_PROC\);",
+                "JIL-2", line, method + " 目标只领基础奖励")
+        res.run(count_rx(body, payment) == 2, "JIL-2 [%s] %s 混搭仅发两笔" % (line, method))
     forbid(res, resolve["body"], r"allSame\s*&&\s*!\s*allEffect",
            "JIL-2", line, "迅捷分支不得再带 !allEffect 守卫（2026-10-26 撤回）")
     forbid(res, resolve["body"], r"!\s*allSame\s*\)",
@@ -899,6 +909,12 @@ def check_deepseek_recipe(line, res):
 def check_outsourcing(res):
     stand = strip_comments(read_text(os.path.join(ROOT, "common", DEEPSEEK_ITEM)))
     service = strip_comments(read_text(os.path.join(ROOT, "common", SIGN_REL, "Outsourcing.java")))
+    text = strip_comments(read_text(os.path.join(ROOT, "common", SIGN_REL, "AiSignText.java")))
+    require(res, stand, r"usesListTargetSelector\(\)\s*\{\s*return true;\s*\}",
+            "DEE-1", "common", "大肥鱼使用名单选取目标")
+    require(res, text, r'case "deepseek" -> description\.add\(key \+ "_active", DeepseekSignItem\.RANGE,\s*'
+            r'Outsourcing\.advance\(stack\), Outsourcing\.bonus\(stack\)\);',
+            "DEE-L3", "common", "第 2、3 个参数分别显示预付和绩效奖励")
     for token in ("RANGE = 16", "Outsourcing.start(", "Outsourcing.issued(", "beginActiveLock("):
         require(res, stand, re.escape(token), "DEE-1", "common", token)
     for token in ("DURATION = 2400", "ADVANCE = 3", "PERFORMANCE = 3", "HITS = 3", "WALK_CM = 10_000",
@@ -907,8 +923,11 @@ def check_outsourcing(res):
                   "o.progress.walk(", "o.progress.hit()", "finishTimedSign(",
                   "TokenWallet.pay(", "TokenWallet.credit(", "supports(p, q)", "StarEngineEconomy.getBalance("):
         require(res, service, re.escape(token), "DEE-2", "common", token)
-    for name, call in (("start", "giftCoins(issuer, recipient, advance(stack))"),
-                       ("meal", "giftCoins(p, recipient, MEAL_GIFT)"),
+    start = (find_method(service, "start", "ServerPlayer issuer") or {}).get("body", "")
+    require(res, start, r"int advanceCoins = advance\(stack\);\s*giftCoins\(issuer, recipient, advanceCoins\);",
+            "DEE-4", "common", "按本件立牌的升级值预付")
+    res.run(count_rx(start, r"\bgiftCoins\s*\(") == 1, "DEE-4 [common] 预付只发一次")
+    for name, call in (("meal", "giftCoins(p, recipient, MEAL_GIFT)"),
                        ("settle", "FriendlyHealing.healWithoutBadge(o.issuer, o.recipient, complement)")):
         body = (find_method(service, name) or {}).get("body", "")
         require(res, body, re.escape(call), "DEE-4", "common", name + " " + call)
@@ -990,8 +1009,14 @@ def check_nancy_levels(lang_data, res):
             "NAN-LV", "common", "技能升级说明使用立牌对应的语言键")
     require(res, levels, r"skillUpgrade\s*=\s*SignSkillUpgrade\.forStack\(stack\)\s*;",
             "NAN-LV", "common", "升级页读取当前立牌对应的技能")
-    require(res, levels, r"rewardLevel\s*==\s*SignSkillUpgrade\.LEVEL\s*&&\s*skillUpgrade\s*!=\s*null\s*\)"
-            r"\s*\{\s*description\s*=\s*skillUpgrade\.description\(\)",
+    tooltip = (find_method(levels, "appendTooltip", "ItemStack") or {}).get("body", "")
+    require(res, tooltip, r"for\s*\(int rewardLevel\s*=\s*1;\s*rewardLevel\s*<=\s*MAX_LEVEL;\s*rewardLevel\+\+\)\s*\{\s*"
+            r"Component description\s*=\s*rewardText\(stack,\s*rewardLevel\);",
+            "NAN-LV", "common", "升级页逐级读取本件立牌的奖励说明")
+    reward = (find_method(levels, "rewardText", "int targetLevel") or {}).get("body", "")
+    require(res, reward, r"if\s*\(targetLevel\s*==\s*SignSkillUpgrade\.LEVEL\)\s*\{\s*"
+            r"SignSkillUpgrade skillUpgrade\s*=\s*SignSkillUpgrade\.forStack\(stack\);\s*"
+            r"if\s*\(skillUpgrade\s*!=\s*null\)\s*description\s*=\s*skillUpgrade\.description\(\);",
             "NAN-LV", "common", "升级页在技能解锁等级展示奖励")
     for param, stack, match in (("ItemStack", "stack", "&&matches(stack)"), ("Player", "sign", "")):
         method = find_method(upgrades, "value", param)
@@ -1386,10 +1411,18 @@ def deepseek_lang_specs():
         return _spec(expected(*tokens), expected(*tokens), expected(*tokens), expected(*tokens))
 
     k = "tooltip.astral_dice.sign.deepseek"
+    def active(selector):
+        # Argument 1 is the old cursor range. List selection has no distance in the tooltip.
+        required, _ = expected(selector, "%2$s", "%3$s", "2:00", "1:00", "7 − ")
+        required.append(("只显示预付和绩效奖励，按第 2、3 个参数各一次", r"(?-i:\A[^%]*%2\$s[^%]*%3\$s[^%]*\Z)"))
+        distance = r"\d+\s*[-–]?\s*(?:" + "|".join(RANGE_UNITS.values()) + ")"
+        return required, [("旧准星射程", distance)]
+
     return [
         _key_specs(k + ".active", "DEE-L1", _spec(expected("服务外包"), expected("Outsourcing"), expected("業務委託"), expected("服務外包"))),
         _key_specs(k + ".passive", "DEE-L2", _spec(expected("带薪干饭"), expected("Paid Lunch"), expected("有給ランチ"), expected("帶薪幹飯"))),
-        _key_specs(k + "_active", "DEE-L3", common("%1$s", "%2$s", "%3$s", "2:00", "1:00", "7 − ")),
+        _key_specs(k + "_active", "DEE-L3", _spec(active("从列表中选择自身或"), active("from the list"),
+                                                   active("リストから自身か"), active("從列表中選擇自身或"))),
         _key_specs(k + "_passive", "DEE-L4", common("32", "1:00", "3")),
         _key_specs(k + "_synergy", "DEE-L5", common("100")),
         _key_specs(k + "_tokens", "DEE-L6", common("+1", "+2", "1:00")),

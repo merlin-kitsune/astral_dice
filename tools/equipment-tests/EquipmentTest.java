@@ -4,9 +4,14 @@ import com.merlinkitsune.astral_dice.item.chip.BaseChipItem;
 import com.merlinkitsune.astral_dice.item.chip.CompanionChips;
 import com.merlinkitsune.astral_dice.item.dice.DiceCurioItem;
 import com.merlinkitsune.astral_dice.item.sign.*;
+import com.merlinkitsune.astral_dice.shop.AddonChipRegistry;
 import com.merlinkitsune.astral_dice.shop.ChipResearch;
 import com.merlinkitsune.astral_dice.shop.ChipShopCatalog.School;
 import com.merlinkitsune.starengine.api.astral.EquipmentAccess.*;
+import com.merlinkitsune.starengine.api.astral.chip.AddonChipSpec;
+import com.merlinkitsune.starengine.api.astral.chip.ChipEquipScope;
+import com.merlinkitsune.starengine.api.content.chip.ChipCategory;
+import com.merlinkitsune.starengine.api.content.chip.ChipSchool;
 import java.util.*;
 import top.theillusivec4.curios.api.SlotContext;
 import top.theillusivec4.curios.common.inventory.DynamicStackHandler;
@@ -14,6 +19,7 @@ import top.theillusivec4.curios.common.capability.CurioInventory;
 import top.theillusivec4.curios.common.capability.CurioInventoryCapability;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import static net.minecraft.world.item.ItemStack.EMPTY;
 
@@ -28,6 +34,32 @@ public class EquipmentTest {
         return new Edit(Slot.external(id, index), bag[index], stack);
     }
     static Reason check(Edit... edits) { return api.previewChange(maid, List.of(edits)); }
+
+    static ItemStack addon(String id, ChipEquipScope scope, boolean advanced, boolean allowed) {
+        var item = new Item();
+        AddonChipRegistry.register(new AddonChipSpec("test:" + id, () -> item, 1,
+                ChipSchool.GENERIC, ChipCategory.SUPPORT, advanced, null, scope,
+                holder -> allowed && holder == maid, 0, 1));
+        return new ItemStack(item);
+    }
+
+    static void checkAddons() {
+        var sign = new ItemStack(AddonSignRegistry.sign);
+        var advanced = addon("advanced", ChipEquipScope.MAID_ONLY, true, true);
+        var owner = addon("owner", ChipEquipScope.OWNER_ONLY, false, true);
+        var denied = addon("denied", ChipEquipScope.BOTH, false, false);
+        assert api.classify(sign) == Kind.SIGN && api.classify(advanced) == Kind.CHIP;
+        assert check(edit(2, new ItemStack(new Item()))) == Reason.WRONG_SLOT;
+        assert check(edit(2, sign)) == Reason.OK;
+        assert check(edit(2, sign), edit(3, sign.copy())) == Reason.DUPLICATE;
+        assert check(edit(2, owner)) == Reason.INVALID;
+        assert check(edit(2, denied)) == Reason.INVALID;
+        assert check(edit(2, advanced)) == Reason.LOCKED;
+        ChipResearch.ADVANCED.permitted = maid;
+        assert check(edit(2, advanced)) == Reason.OK;
+        assert check(edit(2, advanced), edit(3, advanced.copy())) == Reason.DUPLICATE;
+        ChipResearch.ADVANCED.permitted = null;
+    }
 
     public static void main(String[] args) {
         Arrays.fill(bag, EMPTY);
@@ -86,6 +118,7 @@ public class EquipmentTest {
             if (size < 30) assert check(edit(size, die)) == Reason.INACTIVE;
         }
         bag[0] = die;
+        checkAddons();
         bag[29] = sign;
         bag[1] = a;
         assert api.loadout(maid).dice() == die && api.loadout(maid).activeSign() == sign;

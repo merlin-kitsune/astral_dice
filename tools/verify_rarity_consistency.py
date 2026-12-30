@@ -41,7 +41,7 @@ LINES = ["neoforge-1.21.1", "forge-1.20.1", "neoforge-26.1.2"]
 ASSETS = Path(ROOT) / "common/src/main/resources/assets/astral_dice"
 BOOKS = ASSETS / "patchouli_books"
 LANGS = ("zh_cn", "zh_tw", "en_us", "ja_jp")
-MIMI_PAGE_COUNT = 900  # docs/features/mimi-design.md 规定的正文页数，每条记录占一个跨页。
+MIMI_PAGE_COUNT = 908  # docs/features/mimi-design.md 与 MimiBookTest 的 454 个正文跨页，不含附属。
 # 与 AstralRarities 的注册方法相对应，按正文首词检查，不匹配技能描述内提到的其他物品。
 TIERS = {
     "rare": ("稀有", "稀有", "Rare", "レア"),

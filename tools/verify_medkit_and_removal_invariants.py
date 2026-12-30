@@ -57,14 +57,15 @@ def read(path):
         return fh.read().decode("utf-8", "replace")
 
 
-def method_body(src, name):
+def method_body(src, name, first_type=None):
     """从方法声明开始配平花括号，找不到时返回 None。
 
     会跳过字符串 / 字符字面量与行/块注释中的花括号（本仓这些文件里没有，但保持稳健）。
     """
     # 找到方法签名（忽略 @SubscribeEvent 等注解）
+    param = r"\s*" + re.escape(first_type) + r"\s+" if first_type else ""
     m = re.search(r"^\s*(?:(?:public|protected|private)\s+(?:static\s+)?|static\s+)\w+\s+"
-                  + re.escape(name) + r"\s*\(", src, re.MULTILINE)
+                  + re.escape(name) + r"\s*\(" + param, src, re.MULTILINE)
     if not m:
         return None
     i = src.find("{", m.end())
@@ -147,12 +148,12 @@ def strip_comments(src):
     return "".join(out)
 
 
-def check_method(path, method, must_have=(), must_not_have=(), label=""):
+def check_method(path, method, must_have=(), must_not_have=(), label="", first_type=None):
     """返回 (ok, message)。"""
     if not os.path.isfile(path):
         return None, "文件不存在: " + os.path.relpath(path, ROOT)
-    src = read(path)
-    body = method_body(src, method)
+    src = strip_comments(read(path))
+    body = method_body(src, method, first_type)
     if body is None:
         return None, "方法未找到: %s#%s" % (os.path.relpath(path, ROOT), method)
     code = strip_comments(body)
@@ -211,22 +212,41 @@ def main():
         and slots.count("!ChipResearch.locked(permissions, stack.getItem())") == 2,
         "发币方只查一次骰子、权限和筹码栏")
     atm = os.path.join(chip_dir, "AtmChipItem.java")
-    run(*check_method(atm, "reward", must_have=("grant(sender);", "grant(recipient);"),
-                      must_not_have=("isSameTeam", "isEquipped", "else"), label="ATM-transfer"))
-    run(*check_method(atm, "grant", must_have=(
+    run(*check_method(atm, "reward", must_have=(
         'int light = com.merlinkitsune.astral_dice.apiimpl.PackParameters.value("chip", "atm_chip", "starlight", TRANSFER_STARLIGHT)',
         'int coins = com.merlinkitsune.astral_dice.apiimpl.PackParameters.value("chip", "atm_chip", "coins", TRANSFER_COINS)',
+        "grant(sender, light, coins);", "grant(recipient, light, coins);"),
+                      must_not_have=("isSameTeam", "isEquipped", "else", "onTransfer("), label="ATM-transfer"))
+    atm_code = strip_comments(read(atm))
+    reward = method_body(atm_code, "reward") or ""
+    run(re.search(r"\bvoid\s+grant\s*\(\s*Player\s+player\s*,\s*int\s+light\s*,\s*int\s+coins\s*\)\s*\{",
+                  atm_code) is not None, "ATM-reward 参数按玩家、星光、星币绑定")
+    run(len(re.findall(r"\bgrant\s*\(", reward)) == 2 and reward.count("PackParameters.value(") == 2
+        and re.search(r"grant\(sender, light, coins\);\s*grant\(recipient, light, coins\);", reward) is not None,
+        "ATM 两人各领一次，使用同一组星光和星币参数")
+    run(*check_method(atm, "grant", must_have=(
         "if (light > 0) StarLightManager.add(player, light)",
         "if (coins > 0) ResourceConversion.giveItem(player, new ItemStack(ModItems.STAR_COIN.get(), coins))"),
                       must_not_have=("onTransfer(",), label="ATM-reward"))
-    run(*check_method(friendly, "giveLayers", must_have=("FriendshipBadgeChipItem.onHealApplied(",),
+    payout = method_body(atm_code, "grant") or ""
+    run(payout.count("StarLightManager.add(") == 1 and payout.count("ResourceConversion.giveItem(") == 1
+        and reward.count("StarLightManager.add(") == reward.count("ResourceConversion.giveItem(") == 0,
+        "ATM-reward 每种奖励只发一次")
+    run(*check_method(friendly, "giveLayers", first_type="Player", label="M1-layer-player",
+                      must_have=("giveLayers((LivingEntity) giver, target, points);",),
+                      must_not_have=("FriendshipBadgeChipItem.",)))
+    run(*check_method(friendly, "giveLayers", first_type="LivingEntity",
+                      must_have=("notifyGiver(giver, () -> FriendshipBadgeChipItem.onHealApplied(giver, target));",),
                       label="M1-layer-only"))
     run(*check_method(friendly, "notifyGiver", must_have=("badge.run()", "CardSettlement.after("),
                       label="M1-giver-passive"))
-    run(*check_method(friendly, "heal", must_have=("applyHealing(giver, target, amount, true)",),
-                      label="M1-heal-with-badge"))
-    run(*check_method(friendly, "healWithoutBadge", must_have=("applyHealing(giver, target, amount, false)",),
-                      label="M1-order-no-badge"))
+    for method, badge_flag in (("heal", "true"), ("healWithoutBadge", "false")):
+        run(*check_method(friendly, method, first_type="Player", label="M1-player-" + method,
+                          must_have=(f"return {method}((LivingEntity) giver, target, amount);",),
+                          must_not_have=("applyHealing(", "FriendshipBadgeChipItem.")))
+        run(*check_method(friendly, method, first_type="LivingEntity", label="M1-entity-" + method,
+                          must_have=(f"return applyHealing(giver, target, amount, {badge_flag});",),
+                          must_not_have=("FriendshipBadgeChipItem.",)))
     run(*check_method(friendly, "applyHealing",
                       must_have=("target.heal(amount)", "WitherChallenge.healed(giver, target, before)",
                                  "notifyBadge && accepted(", "FriendshipBadgeChipItem.onHealingEffect("),
@@ -294,12 +314,15 @@ def main():
             and "AtmChipItem." not in transfer and "ATM_TRANSFER_" not in transfer,
             line + " 转账失败必须在发放转账奖励前返回，成功后只通知一次")
         hanna = strip_comments(read(os.path.join(base, "item", "sign", "HannaSignItem.java")))
-        passing = method_body(hanna, "tickPassing") or ""
-        notify = "TransferRewards.onTransfer(wearer, friend, transferred)"
-        run(hanna.count("TransferRewards.onTransfer(") == 1 and notify in passing
+        passing = method_body(hanna, "tickPassing", "LivingEntity") or ""
+        run("tickPassing((LivingEntity) wearer);" in (method_body(hanna, "tickPassing", "Player") or ""),
+            line + " 人偶师玩家入口委托给统一的路过结算")
+        notify = re.search(r"if\s*\(wearer instanceof Player playerWearer\)\s*\{\s*"
+                           r"TransferRewards\.onTransfer\(playerWearer, friend, transferred\);", passing)
+        run(hanna.count("TransferRewards.onTransfer(") == 1 and notify is not None
             and 0 <= passing.find("int transferred = floating ? COIN_ON_PASS_FLOAT : COIN_ON_PASS")
             < passing.find("giveCoins(friend, transferred)") < passing.find("giveCoins(friend, COIN_ON_COMPLETE)")
-            < passing.find("transferred += COIN_ON_COMPLETE") < passing.find("setHannaPassCooldownEnd(") < passing.index(notify),
+            < passing.find("transferred += COIN_ON_COMPLETE") < passing.find("setHannaPassCooldownEnd(") < notify.start(),
             line + " 人偶师路过基础和额外发币合计只触发一次转账奖励，掷 6 自领不通知")
         run(*check_method(healing, "replenishAfterDeath",
                           must_have=("grantEquippedMedkits(player, false)", "grantAbyssReagentBase(player)"),

@@ -49,6 +49,10 @@ STUBS = {
     }''',
     'net.minecraft.world.entity.player.Player': 'class Player extends LivingEntity {}',
     'net.minecraft.world.item.Item': 'class Item { public School school = School.GENERIC; }',
+    'net.minecraft.world.item.Items': 'class Items { public static final Item AIR = new Item(); }',
+    'com.merlinkitsune.starengine.combat.PartyRelations': '''class PartyRelations {
+        public static java.util.UUID companionOwner(LivingEntity h){return null;}
+    }''',
     'net.minecraft.world.item.ItemStack': '''class ItemStack {
         public static final ItemStack EMPTY = new ItemStack(null);
         public Item item;
@@ -105,8 +109,16 @@ STUBS = {
         public void tickEquipped(SlotContext ctx,ItemStack s){ticks++;}
     }''',
     'item.sign.MimiSignItem': 'class MimiSignItem extends BaseSignItem {}',
+    'item.sign.AddonSignRegistry': '''class AddonSignRegistry {
+        public static final Item sign = new Item();
+        public static boolean isAddonSign(ItemStack s){return s.is(sign);}
+    }''',
     'item.sign.SignDiceState': 'class SignDiceState { public static void suspendEntitySkills(LivingEntity h){} }',
     'shop.ChipResearch': '''class ChipResearch {
+        public static final ChipResearch ADVANCED = new ChipResearch();
+        public LivingEntity permitted;
+        public boolean unlocked(LivingEntity h){return h == permitted;}
+        public boolean unlocked(int mask){return (mask & 16) != 0;}
         public static Item locked;
         public static boolean locked(LivingEntity h,ItemStack s){return s.item==locked;}
     }''',
@@ -134,9 +146,10 @@ def run(folder):
         path = folder / (name.replace('.', '/') + '.java')
         path.parent.mkdir(exist_ok=True, parents=True)
         path.write_text('package ' + name.rsplit('.', 1)[0] + ';\n' + COMMON + 'public ' + body, encoding='utf8')
-    source = JAVA / (ASTRAL.replace('.', '/') + 'item/CompanionEquipment.java')
+    package = JAVA / ASTRAL.replace('.', '/')
     subprocess.run(['javac', '-proc:none', '-encoding', 'UTF-8', '-d', folder, '-cp', artifact,
-                    source, ROOT / 'tools/equipment-tests/EquipmentTest.java', *folder.rglob('*.java')], check=True)
+                    package / 'item/CompanionEquipment.java', package / 'shop/AddonChipRegistry.java',
+                    ROOT / 'tools/equipment-tests/EquipmentTest.java', *folder.rglob('*.java')], check=True)
     import os
     subprocess.run(['java', '-ea', '-cp', os.pathsep.join(map(str, (folder, artifact))), 'EquipmentTest'], check=True)
 
