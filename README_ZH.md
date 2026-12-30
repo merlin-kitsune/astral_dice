@@ -1,48 +1,78 @@
-# Astral Dice（星之骰戏）
+# 星之骰戏 · Astral Dice
 
-[English](README.md) · **中文**
+[English](README.md) · **中文**　|　[玩家更新日志](release/2.0.0-rc.1/PLAYER_CHANGELOG_ZH.md) · [MC 百科介绍稿](release/2.0.0-rc.1/MCMOD.md) · [实机图集](release/2.0.0-rc.1/GALLERY.md)
 
-玩家可佩戴骰子、配置攻防战斗牌，用立牌切换角色，在星愿铁砧升级或激发潜能。通过卡牌商店、筹码商店和派对社区终端构建流派。独立队伍、全体事件和挑战进度支持多人游玩。
+在 Minecraft 生存里，戴上骰子，配好卡牌。近战交锋时，你掷出的点数加到攻击上，对手的点数加到防御上。想让下一击更重，可以把费用留给攻击牌。也可以带上闪避反击，等对方先出手。
 
-## 从哪里开始
+![樱花树下的星愿铁砧，周围陈列着骰子、立牌和卡牌](release/2.0.0-rc.1/screenshots/anvil.jpg)
 
-1. 把骰子装入饰品栏，再装备立牌。用控制设置中的按键打开卡牌栏、发动立牌技能。
-2. 启用 Patchouli 时，从《恋的规则书》学习基本操作，用《米米的设计稿》查阅配方、技能与规则。
-3. 从战利品箱收集谜之闪存，在终端完成委托。详见[研究权限](docs/features/chip-research.md)、[商店](docs/chip-shop-logic-plan.md)与[队伍](docs/features/party-system.md)。
+*2.0.0-rc.1 · 三线本体共用同一套玩法。图中物品为布景陈列。*
 
-## 开发环境
+## 第一局从两枚骰子开始
 
-2.0.0-pre.9 使用 StarEngine 2.0.0-pre.3，支持附属接入随从原生装备栏。附属开发者可查看[随从与派对社区终端 API](docs/features/companion-and-research-api.md)及可独立编译的 Java 示例。
+1. **做骰子。** 工作台中央放 1 个石英块，周围放 8 份红石粉。做两次，一枚装进饰品栏的骰子槽，另一枚留给看板娘立牌。
+2. **试一次骰战。** 拿剑等合适的近战武器，等攻击蓄满后打中一只僵尸。看双方骰点，再找状态栏的「骰神赐福」。用空手或普通镐子主动攻击无法发起骰战。
+3. **请米米帮忙。** 从钱包取出星币。用 8 枚星币围住黏土球做空白立牌，再按下表合成看板娘立牌。与骰子一起佩戴，多出 1 个筹码槽。
+4. **配牌。** 按 **H** 打开卡牌栏。攻防两侧分别计算费用。效果牌留在物品栏，拿在手上使用。按 **J** 发动立牌主动技能，改过键就以控制设置为准。
 
-先构建并核验 StarEngine，再由 Astral Dice 检出固定的库提交，校验三线版本并发布到本机 Maven 后构建主模组。仅正式版主线推送可自动打标签。pre 和 rc 默认仅本地提交，不推送、不投放整合包、不发布 GitHub Release、不上传 CurseForge。得到明确指令后，选取与版本一致的标签手动运行工作流。release_apply 与 cf_apply 分别控制 GitHub Release 与 CurseForge，均默认关闭。cf_only 只选择平台。
+| 看板娘立牌 | 左 | 中 | 右 |
+| --- | --- | --- | --- |
+| 上 | 白色染料 | 白色染料 | 白色染料 |
+| 中 | 星币 | 空白立牌 | 星币 |
+| 下 | 蓝色染料 | 骰子 | 蓝色染料 |
 
-| 子项目 | 加载器 | Java |
-| --- | --- | --- |
-| [Forge 1.20.1](forge-1.20.1/gradle.properties) | 47.1.47 | 17 |
-| [NeoForge 1.21.1](neoforge-1.21.1/gradle.properties) | 21.1.268 | 21 |
-| [NeoForge 26.1.2](neoforge-26.1.2/gradle.properties) | 26.1.2.130 | 25 |
+需要选目标时，默认左键确认，右键取消。允许对自己使用的技能可按 **Ctrl + 左键** 选中自己。
 
-需要单独安装对应平台的 StarEngine 和 Curios API。Forge 1.20.1 还需要 Mixin Booster 或 Sinytra Connector，二者任选其一。三个子项目的 `gradle.properties` 定义开发版本和依赖，StarEngine 集成了对应的 GeckoLib 组件。FFAPI 兼容适用于两条 NeoForge 线。可选联动以各线提供的实现为准。
+## 选一条成长路线
 
-[更新临时总结](docs/2.0.0-draft.md) · [完整开发日志](CHANGELOG_ZH.md) · [工程结构](docs/multiloader-layout.md) · [发布前检查](KNOWN-ISSUES.md) · [已发布版本](https://github.com/merlin-kitsune/astral_dice/releases)
+| 想试什么 | 可以从这里开始 |
+| --- | --- |
+| 换个角色 | 从 42 张立牌中选一张。用摩托车手撞飞敌人，或用魔女向友方赠牌。星愿铁砧可以把立牌升到 LV6，部分角色还能激发潜能。 |
+| 配一套牌 | 13 种骰子、13 张战斗牌、22 张效果牌和 81 枚成品筹码。忍者每打出 3 张效果牌就复制最后一张，后续效果牌和筹码的伤害累计增加 1 点。 |
+| 探索世界 | 从战利品箱找谜之闪存，插入派对社区终端。完成 5 条研究线的 16 项委托，解锁星光、治愈、标记、充能和高阶筹码。[材料与委托条件](docs/features/chip-research.md) |
+| 和朋友组队 | 从物品栏邀请队友、查看名单。一起应对 14 种公共事件，给队友转账，或击败秘密侦探指定的调查目标，触发隐匿调查。[队伍与敌对规则](docs/features/party-system.md) |
 
-## 构建
+![摩托车手立牌在樱花赛道发动技能](release/2.0.0-rc.1/screenshots/luka.jpg)
+
+*摩托车手的骑行从起步开始计时。基础 10 秒，LV3 提高到 12 秒。发动时已装备的战斗牌每点费用再加 1 秒。画面使用展示用赛车服。*
+
+「双派实战」要在**同一次骰神赐福**中发动立牌主动技能、使用效果牌并击败首领，顺序不限。先装好两个已解锁流派的筹码，第一次计入进度后保持这两个流派。「据点决胜」按整座结构计数，同一座末地城的塔、桥和末地船共用进度。
+
+## 安装与联动
+
+**2.0.0-rc.1 是候选版。** 先备份世界和玩家数据，客户端与服务端都安装同一平台的 **Astral Dice 2.0.0-rc.1**、[StarEngine 2.0.0-rc.1](https://github.com/merlin-kitsune/StarEngine) 和下列前置。移除旧版重复文件。
+
+| Minecraft | Java | 加载器 | 其他必需模组 |
+| --- | --- | --- | --- |
+| [1.20.1](forge-1.20.1/gradle.properties) | 17 | Forge 47.1.47 至 47.x | Curios API 5.x，另选 Mixin Booster ≥0.1.3 或 Sinytra Connector |
+| [1.21.1](neoforge-1.21.1/gradle.properties) | 21 | NeoForge 21.1.x | Curios API ≥9 |
+| [26.1.2](neoforge-26.1.2/gradle.properties) | 25 | NeoForge 26.1.2.x | Curios API ≥15 |
+
+- 有对应版本时，可用 Patchouli 阅读入门用的《恋的规则书》和可搜索的《米米的设计稿》，用 JEI 查询配方。两条 NeoForge 线支持 Forgified Fabric API。
+- Astral Dice KubeJS 1.0.0-pre.2 支持三线。女仆附属 TLMDice 1.0.0-pre.5 只支持 Forge 1.20.1 与 NeoForge 1.21.1。它们各自需要对应的基础模组。
+- Magic Coins 和 SG-Economy 与本版不兼容，关闭钱包也无法共用。其他组合见[兼容提醒](KNOWN-ISSUES.md)。
+
+## 开发与构建
+
+准备 Java 17、21、25。按[工作流](.github/workflows/build.yml)固定的提交检出 StarEngine。三线分别解析本地 Maven 中匹配的平台库。
+
+在 StarEngine 仓库中执行
 
 ```bash
-./gradlew assemble
-./gradlew :forge-1.20.1:pushToRootBuild
-./gradlew :neoforge-1.21.1:pushToRootBuild
-./gradlew :neoforge-26.1.2:pushToRootBuild
+./gradlew :forge-1.20.1:publishToMavenLocal :neoforge-1.21.1:publishToMavenLocal :neoforge-26.1.2:publishToMavenLocal
 ```
 
-- 第三方模组（含前端模组）只从 **Curse Maven**（`curse.maven:`）或 **Modrinth Maven**（`maven.modrinth:`）获取。`build.gradle` 的 `exclusiveContent` 在依赖解析时强制这一点，`tools/check_mod_sources.py` 负责静态检查，细则见 `AGENTS.md`。模组 jar 不入库。
-- 库从 mavenLocal 解析。做新版本时先发布：在 StarEngine 仓库里执行 `./gradlew :<platform>:publishToMavenLocal`。
+在星之骰戏仓库中执行
 
-先归集 StarEngine 和星骰到 `build/libs` 并安装配套本地 Maven 依赖，再在主线工作区用 `bash gradlew :packageAddons` 构建并归集三线 KubeJS 与双线 TLMDice。需要 Python 3.11+、同级的两个附属主仓及 TLMDice 本地女仆依赖缓存。两条 NeoForge 线的测试目录均需有 `scripts/test/resources/test-assets.json` 固定的 Rhino。整套打包使用此任务，普通 `build` 和单线任务仍独立构建。
+```bash
+./gradlew :forge-1.20.1:pushToRootBuild :neoforge-1.21.1:pushToRootBuild :neoforge-26.1.2:pushToRootBuild
+```
 
-`:packageAddons` 同时检查三条主线的 `build/libs` 归集包。按各平台的 `starengine_version` 清理旧版 StarEngine，只有当前包与旧包的 SHA-256 均匹配本地 Maven 时才清理。子项目输出和 Maven 缓存保持原样。
+生产包在本仓 `build/libs/`。第三方模组依赖通过 Curse Maven 或 Modrinth Maven 获取，可用 `python tools/check_mod_sources.py` 核查来源。附属开发者可查阅[随从与研究接口](docs/features/companion-and-research-api.md)。`:packageAddons` 是独立的整套打包任务，会检查两个附属的源码依赖版本并更新测试目录。当前两仓仍锁定星骰 pre.12 和库 pre.6，不能用该任务重建这套 RC 的附属。
 
-生产包进入 `build/libs`，三线的 `run/<平台>/mods` 均归集星骰 KubeJS 附属和 KubeJS。仅 Forge 1.20.1 与 NeoForge 1.21.1 额外归集 TLMDice 和车万女仆。NeoForge 26.1.2 用本线的星骰生产包核验。Forge 开发目录使用 Mojmap 包。`run/.astral-addons.json` 记录文件和 SHA-256，发现手工副本或已修改的包会停止。此任务不启动游戏、不投放整合包。
+pre 与 rc 版本默认只构建和校验。发布时先准备 StarEngine，再更新本体。手动发布须从匹配的标签运行，`release_apply` 和 `cf_apply` 分别控制 GitHub Release 和 CurseForge，默认关闭。`cf_only` 仅筛选 CurseForge 平台。
+
+[完整日志](CHANGELOG_ZH.md) · [工程结构](docs/multiloader-layout.md) · [测试规范](scripts/test/TESTING-SPEC.md) · [发布记录](https://github.com/merlin-kitsune/astral_dice/releases)
 
 ## 许可
 

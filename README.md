@@ -1,46 +1,78 @@
 # Astral Dice
 
-**English** · [中文](README_ZH.md)
+**English** · [中文](README_ZH.md)　|　[Player notes](release/2.0.0-rc.1/PLAYER_CHANGELOG.md) · [In-game gallery](release/2.0.0-rc.1/GALLERY.md)
 
-Equip a die and a character stand, load attack and defense cards, and use the anvil to upgrade your stand. Collect flash drives from loot chests and complete assignments at the terminal to unlock chip schools and advanced chips. Parties, shared events and challenges support multiplayer.
+Equip a die and build a deck in Minecraft survival. In a melee exchange, your roll adds to attack and your opponent’s roll adds to defense. Spend your points on attack cards for a heavier hit, or take Dodge Counter and let your opponent swing first.
 
-## Getting started
+![An Astral Anvil beneath cherry blossoms, surrounded by dice, signs and cards](release/2.0.0-rc.1/screenshots/anvil.jpg)
 
-Equip a die and a stand in Curios. Check Controls for your card and skill keys. With Patchouli installed, use the introductory rulebook first and the illustrated reference for recipes, upgrades and combat rules. See the [research guide](docs/features/chip-research.md), [shop catalog](docs/chip-shop-logic-plan.md) and [party guide](docs/features/party-system.md) in Chinese.
+*2.0.0-rc.1 · All three platforms share the same core mechanics. Items were arranged for this shot.*
 
-## Development targets
+## Start with two dice
 
-| Project | Loader | Java |
-| --- | --- | --- |
-| [Forge 1.20.1](forge-1.20.1/gradle.properties) | 47.1.47 | 17 |
-| [NeoForge 1.21.1](neoforge-1.21.1/gradle.properties) | 21.1.268 | 21 |
-| [NeoForge 26.1.2](neoforge-26.1.2/gradle.properties) | 26.1.2.130 | 25 |
+1. **Craft Basic Dice.** Surround a quartz block with 8 redstone dust. Craft twice. Equip one die in your Dice accessory slot and save the other for Mimi.
+2. **Try a roll.** Take a sword, wait for a full swing and hit a zombie. Watch both rolls and look for Dice God’s Blessing in your effects. Bare hands and ordinary pickaxes cannot start dice combat.
+3. **Recruit Mimi.** Withdraw Star Coins from your wallet. Surround a clay ball with 8 coins to craft a Blank Sign. Use the recipe below and equip the Mimi Sign alongside your die for 1 extra chip slot.
+4. **Set up your cards.** Press **H** to open your card inventory. Attack and defense have separate budgets. Keep effect cards in your inventory and play them from your hand. Press **J** to activate your sign skill. Check Controls if you have rebound either key.
 
-Addon developers can use the [companion and terminal research API guide](docs/features/companion-and-research-api.md) and its compile-only Java examples. External equipment sources require Astral Dice 2.0.0-pre.9 and StarEngine 2.0.0-pre.3 or compatible later builds.
+| Mimi Sign | Left | Center | Right |
+| --- | --- | --- | --- |
+| Top | White dye | White dye | White dye |
+| Middle | Star Coin | Blank Sign | Star Coin |
+| Bottom | Blue dye | Basic Dice | Blue dye |
 
-Build StarEngine first. The 2.0.0-pre.9 build uses StarEngine 2.0.0-pre.3. Keep pre and rc builds local unless explicitly authorized. On a matching tag, manual release_apply and cf_apply control GitHub and CurseForge independently. Both default to off.
+When a target selector opens, left-click to confirm or right-click to cancel. Use **Ctrl + left-click** to target yourself when the skill allows it.
 
-Install matching builds of StarEngine and Curios API. Forge 1.20.1 also requires either Mixin Booster or Sinytra Connector. Each loader project defines the required versions in `gradle.properties`. StarEngine supplies the GeckoLib components. Both NeoForge targets support FFAPI compatibility. Optional integrations vary by platform.
+## What to try next
 
-[Development changelog](CHANGELOG.md) · [Repository layout](docs/multiloader-layout.md) · [Release checklist in Chinese](KNOWN-ISSUES.md) · [Published releases](https://github.com/merlin-kitsune/astral_dice/releases)
+| Goal | Where to start |
+| --- | --- |
+| Play a new role | Pick from 42 character signs. Knock enemies airborne with Luka or hand out cards as Ema. Upgrade signs to LV6 at the Astral Anvil. Some characters can also awaken their potential. |
+| Build a deck | Choose from 13 dice, 13 battle cards, 22 effect cards and 81 finished chips. Komachi copies every third effect card you play. Each copy adds 1 damage to subsequent effect cards and chips. |
+| Explore | Look for Mystery Flash Drives in loot chests and insert them into your Party Community Terminal. The 5 research paths offer 16 assignments and unlock Starlight, Healing, Mark, Charge and Advanced chips. [Materials and objectives in Chinese](docs/features/chip-research.md) |
+| Form a party | Invite friends and check the roster from your inventory. Face 14 public events together, send a teammate some coins or defeat Bonnie’s Investigation Target to trigger an Undercover Investigation. [Party rules in Chinese](docs/features/party-system.md) |
 
-## Build
+![Luka riding through a cherry grove](release/2.0.0-rc.1/screenshots/luka.jpg)
+
+*Luka’s timer starts when you move. Base duration rises from 10 to 12 seconds at LV3. Each cost point of battle cards equipped on activation adds 1 second. The rider wears a racing outfit for this shot.*
+
+For **Dual Drills**, equip chips from two unlocked schools. Activate a sign skill, play an effect card and defeat a boss in any order during **one Dice God’s Blessing**. Keep both schools equipped after your first objective counts. In **Site Siege**, towers, bridges and the ship of a single End City all count toward the same site.
+
+## Installation and integrations
+
+**2.0.0-rc.1 is a release candidate.** Back up worlds and player data before upgrading. Install **Astral Dice 2.0.0-rc.1**, [StarEngine 2.0.0-rc.1](https://github.com/merlin-kitsune/StarEngine) and the matching requirements on both client and server. Remove older copies.
+
+| Minecraft | Java | Loader | Additional requirements |
+| --- | --- | --- | --- |
+| [1.20.1](forge-1.20.1/gradle.properties) | 17 | Forge 47.1.47 through 47.x | Curios API 5.x and either Mixin Booster ≥0.1.3 or Sinytra Connector |
+| [1.21.1](neoforge-1.21.1/gradle.properties) | 21 | NeoForge 21.1.x | Curios API ≥9 |
+| [26.1.2](neoforge-26.1.2/gradle.properties) | 25 | NeoForge 26.1.2.x | Curios API ≥15 |
+
+- Where available, Patchouli lets you read *Ren’s Rulebook* and search *Mimi’s Design Notes*. JEI offers recipe lookup. Both NeoForge builds support Forgified Fabric API.
+- Astral Dice KubeJS 1.0.0-pre.2 supports all three platforms. TLMDice 1.0.0-pre.5 supports Forge 1.20.1 and NeoForge 1.21.1 only. Each add-on requires its respective base mod.
+- Magic Coins and SG-Economy are incompatible even with the wallet disabled. See [compatibility notes in Chinese](KNOWN-ISSUES.md).
+
+## Development and builds
+
+Install Java 17, 21 and 25. Check out the StarEngine commit pinned in [the build workflow](.github/workflows/build.yml). Each platform resolves its library from local Maven.
+
+In the StarEngine repository
 
 ```bash
-./gradlew assemble
-./gradlew :forge-1.20.1:pushToRootBuild
-./gradlew :neoforge-1.21.1:pushToRootBuild
-./gradlew :neoforge-26.1.2:pushToRootBuild
+./gradlew :forge-1.20.1:publishToMavenLocal :neoforge-1.21.1:publishToMavenLocal :neoforge-26.1.2:publishToMavenLocal
 ```
 
-- Third-party mods (front-ends included) come only from **Curse Maven** (`curse.maven:`) or **Modrinth Maven** (`maven.modrinth:`). `exclusiveContent` in `build.gradle` enforces this during resolution, and `tools/check_mod_sources.py` checks it statically. Details in `AGENTS.md`. Mod jars are never committed.
-- The library resolves from mavenLocal. Publish it first when working on a new version: `./gradlew :<platform>:publishToMavenLocal` inside the StarEngine repository.
+In the Astral Dice repository
 
-After staging StarEngine and Astral Dice in `build/libs` and installing their matching local Maven artifacts, run `bash gradlew :packageAddons` in the mainline workspace with Python 3.11+, both sibling addon checkouts and the TLMDice local maid dependencies. Both NeoForge test directories must contain the Rhino build pinned in `scripts/test/resources/test-assets.json`. Use this task for combined packaging. Ordinary `build` and single-loader tasks stay independent.
+```bash
+./gradlew :forge-1.20.1:pushToRootBuild :neoforge-1.21.1:pushToRootBuild :neoforge-26.1.2:pushToRootBuild
+```
 
-`:packageAddons` also checks the root `build/libs` for older StarEngine jars across all three host platforms. It removes older releases only when both the pinned jar and the older copy match their local Maven SHA-256 hashes. Subproject outputs and Maven caches stay intact.
+The jars go to `build/libs/`. Third-party mod dependencies come from Curse Maven or Modrinth Maven. Check their sources with `python tools/check_mod_sources.py`. Add-on developers can refer to the [companion and research API guide in Chinese](docs/features/companion-and-research-api.md). The separate `:packageAddons` task checks source dependency versions and updates test directories. Both add-on repositories still pin Astral Dice pre.12 and StarEngine pre.6, so that task cannot rebuild the add-on set against this RC.
 
-Production addons go to `build/libs`. All three `run/<platform>/mods` directories get Astral Dice KubeJS and matching KubeJS. Only Forge 1.20.1 and NeoForge 1.21.1 also get TLMDice and Touhou Little Maid. NeoForge 26.1.2 uses its local host production jar for verification. Forge uses Mojmap in development. The task tracks SHA-256 hashes in `run/.astral-addons.json` and stops on conflicting local copies. It does not launch Minecraft or install into a modpack.
+Pre-release and RC builds default to verification only. Prepare StarEngine before Astral Dice. Run manual publication from the matching tag. `release_apply` controls GitHub Releases and `cf_apply` controls CurseForge uploads. Both default to off. `cf_only` only selects CurseForge platforms.
+
+[Full changelog](CHANGELOG.md) · [Project layout](docs/multiloader-layout.md) · [Test specification](scripts/test/TESTING-SPEC.md) · [Release history](https://github.com/merlin-kitsune/astral_dice/releases)
 
 ## License
 
