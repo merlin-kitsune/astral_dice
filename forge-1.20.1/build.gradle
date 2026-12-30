@@ -95,8 +95,12 @@ base {
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
 legacyForge {
-    // Specify the version of Minecraft Forge to use.
-    version = project.forge_version
+    // Headless tests load the patched Forge classes directly. The CI binary shortcut
+    // can retain the original JAR's digests after remapping IForgeFriendlyByteBuf.
+    enable {
+        forgeVersion = project.forge_version
+        disableRecompilation = false
+    }
 
     parchment {
         minecraftVersion = project.parchment_minecraft_version
