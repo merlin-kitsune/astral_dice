@@ -318,6 +318,14 @@ class CardCriticalTests(unittest.TestCase):
 
 
 class MixinTests(unittest.TestCase):
+    def test_compiled_artifact_matches_loader_and_version(self):
+        for line, prefix, key in zip(LINES, ("forge-", "neoforge-", "minecraft-patched-"),
+                                     ("forge_version", "neo_version", "neo_version")):
+            with self.subTest(line=line), patch.object(mixin.Path, "read_text", return_value=f"{key}=1.2.3\n"):
+                base = mixin.Path(line)
+                self.assertEqual(base / "build/moddev/artifacts" / (prefix + "1.2.3.jar"),
+                                 mixin.artifact(base))
+
     def check(self, methods, selectors, points, minimum=2, maximum=-1, expected=-1):
         with patch.object(mixin, "bytecode", return_value=methods):
             return mixin.validate(None, ["Test"], selectors, points, minimum, maximum, expected)

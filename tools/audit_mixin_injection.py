@@ -45,7 +45,8 @@ def artifact(base):
         name = "forge-" + props["forge_version"]
     else:
         name = ("neoforge-" if base.name == LINES[1] else "minecraft-patched-") + props["neo_version"]
-    return base / "build/moddev/artifacts" / (name + "-merged.jar")
+    # ModDevGradle always provides compiled classes. CI can omit the sources bundle.
+    return base / "build/moddev/artifacts" / (name + ".jar")
 
 
 @lru_cache(maxsize=24)
