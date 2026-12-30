@@ -31,6 +31,13 @@ public class ModEffects {
     public static final DeferredRegister<MobEffect> EFFECTS =
             DeferredRegister.create(Registries.MOB_EFFECT, AstralDiceMod.MODID);
 
+    // Avoid javac copying duplicate parameter names from remapped MobEffect constructors.
+    private static final class MarkerEffect extends MobEffect {
+        private MarkerEffect(MobEffectCategory category, int color) {
+            super(category, color);
+        }
+    }
+
     public static final RegistryObject<MobEffect> KING_POWER =
             EFFECTS.register("king_power", KingPowerEffect::new);
 
@@ -44,16 +51,16 @@ public class ModEffects {
             EFFECTS.register("rally", RallyEffect::new);
 
     public static final RegistryObject<MobEffect> HIRO_START_OVER =
-            EFFECTS.register("hiro_start_over", () -> new MobEffect(MobEffectCategory.BENEFICIAL, 0xB34258) {});
+            EFFECTS.register("hiro_start_over", () -> new MarkerEffect(MobEffectCategory.BENEFICIAL, 0xB34258));
 
     public static final RegistryObject<MobEffect> HIRO_INCORRECT =
             EFFECTS.register("hiro_incorrect", HiroIncorrectEffect::new);
 
     public static final RegistryObject<MobEffect> HIRO_STEALTH =
-            EFFECTS.register("hiro_stealth", () -> new MobEffect(MobEffectCategory.BENEFICIAL, 0x7F8392) {});
+            EFFECTS.register("hiro_stealth", () -> new MarkerEffect(MobEffectCategory.BENEFICIAL, 0x7F8392));
 
     public static final RegistryObject<MobEffect> LUKA_UNSTOPPABLE =
-            EFFECTS.register("luka_unstoppable", () -> new MobEffect(MobEffectCategory.BENEFICIAL, 0xFF7518) {});
+            EFFECTS.register("luka_unstoppable", () -> new MarkerEffect(MobEffectCategory.BENEFICIAL, 0xFF7518));
 
     public static final RegistryObject<MobEffect> DEEPSEEK_ORDER =
             EFFECTS.register("deepseek_order", () -> new AiSignEffect(MobEffectCategory.BENEFICIAL, 0x47B9EF));
@@ -200,7 +207,7 @@ public class ModEffects {
 
     // 立牌冷却：仅在佩戴立牌且处于主动技能冷却时显示，时长跟随当前立牌剩余冷却，摘牌即消失
     public static final RegistryObject<MobEffect> SIGN_COOLDOWN =
-            EFFECTS.register("sign_cooldown", () -> new MobEffect(MobEffectCategory.NEUTRAL, 0x8EA3B0) {});
+            EFFECTS.register("sign_cooldown", () -> new MarkerEffect(MobEffectCategory.NEUTRAL, 0x8EA3B0));
 
     // 对怪激光的旧状态注册
     public static final RegistryObject<MobEffect> MONSTER_LASER =
