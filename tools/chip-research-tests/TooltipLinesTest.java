@@ -20,7 +20,7 @@ public final class TooltipLinesTest {
                 String key = entry.getKey();
                 if (!key.startsWith("tooltip.") && !key.endsWith(".description")) continue;
                 String text = entry.getValue().getAsString();
-                if (!text.contains("\n")) continue;
+                if (!text.matches("(?s).*\\R.*")) continue;
                 verifyRows(key, text);
                 checked++;
             }
@@ -37,7 +37,9 @@ public final class TooltipLinesTest {
             String effect = translations.get("effect.astral_dice.concealment.description").getAsString();
             if (verifyRows("Concealment", effect).size() != 2) throw new AssertionError(locale);
         }
-        verifyRows("Mixed endings", "a\r\n\r\nb\rc\nd\u2028e");
+        verifyRows("Mixed endings", "a\r\n\r\nb\rc\nd\u2028e\u2029f\u0085g\013h\fi");
+        verifyRows("Trailing separators", "a\nb\r\n\n");
+        verifyRows("Sign indentation", "Heading\n  child\n  §e1§7\n\nBody\n");
         verifyRows("Single line", "§e30%§7");
         System.out.println("Tooltip line checks passed: " + checked + " multiline translations across 4 languages");
     }
@@ -45,7 +47,8 @@ public final class TooltipLinesTest {
     private static List<Component> verifyRows(String key, String text) {
         var lines = new ArrayList<Component>();
         TooltipLines.append(lines, text, ChatFormatting.GRAY);
-        String[] expected = text.replace("\r\n", "\n").replace('\r', '\n').replace('\u2028', '\n').split("\n");
+        String[] expected = text.replace("\r\n", "\n").replace('\r', '\n')
+                .replaceAll("[\u2028\u2029\u0085\013\f]", "\n").split("\n");
         if (lines.size() != expected.length) throw new AssertionError(key + " row count " + lines);
         for (int i = 0; i < expected.length; i++) {
             var row = lines.get(i);

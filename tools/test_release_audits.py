@@ -10,6 +10,7 @@ from unittest.mock import patch
 import audit_actionbar as bars
 import audit_mixin_injection as mixin
 import verify_sign_display_names as names
+import verify_tooltip_lines as rows
 from java_scan import JAVA, LINES, strip
 
 sys.path.insert(0, str(bars.ROOT / "scripts/verify"))
@@ -17,6 +18,95 @@ import verify_event_choice_exit as events
 
 sys.path.insert(0, str(bars.ROOT / "scripts/audit"))
 import tooltip_color_audit as colors
+
+
+class TooltipLineTests(unittest.TestCase):
+    def test_literal_callers(self):
+        key = "tooltip.astral_dice.chip.star_coin_hammer"
+        for call in ("Component.translatable", "Component.translatableWithFallback",
+                     "tt", "translationString", "I18n.get", "Language.getInstance().getOrDefault"):
+            with self.subTest(call=call):
+                code = f'{call}(\n/* localized */ "{key}", value)'
+                self.assertEqual([key], rows.single_keys(code))
+                self.assertEqual([], rows.single_keys(f'/* {call}("{key}") */'))
+        self.assertEqual([key], rows.single_keys(f'addSignCounterInline(rows, "{key}");'))
+        self.assertEqual([], rows.single_keys(f'addChipLines(rows, "{key}", style);'))
+
+    def test_split_lookup_is_safe(self):
+        key = "tooltip.astral_dice.chip.star_coin_hammer"
+        call = f'I18n.get("{key}")'
+        for expression in [f"TooltipLines.append(rows, {call}, style)",
+                           f'TooltipLines.append(out(a, b), Component.translatable("{key}").getString(), style)',
+                           f'TooltipLines.split(net.minecraft.client.resources.language.I18n.get("{key}"))',
+                           f"TooltipLines.split( /* desc */ {call})"]:
+            self.assertEqual([], rows.single_keys(expression))
+            self.assertEqual([key], rows.single_keys(expression + "; " + call))
+        dynamic = "Language.getInstance().getOrDefault(utilityCardTooltip)"
+        self.assertEqual([], list(rows.unsplit_keys(f"TooltipLines.append(rows, {dynamic}, style)")))
+        self.assertEqual(["utilityCardTooltip"], list(rows.unsplit_keys(dynamic)))
+        self.assertEqual(["tooltipKey()"], list(rows.unsplit_keys("Component.translatableEscape(tooltipKey())")))
+        self.assertEqual([key], rows.single_keys(f'addSignCounter(getRows(a, b), "{key}");'))
+
+    def test_chip_and_effect(self):
+        chip = 'Component.translatableEscape(tooltipKey()).getString()'
+        self.assertTrue(rows.unsplit_dynamic(chip))
+        self.assertFalse(rows.unsplit_dynamic(f"TooltipLines.split({chip})"))
+        correct = "TooltipLines.append(tooltip, I18n.get(key), style);"
+        wrong = "tooltip.add(Component.literal(I18n.get(key)));"
+        self.assertTrue(rows.split_effect(correct))
+        qualified = "net.minecraft.client.resources.language.I18n.get(key)"
+        self.assertTrue(rows.split_effect(f"TooltipLines.append(out(a,b), {qualified}, style);"))
+        self.assertFalse(rows.split_effect(f"TooltipLines.append(out({qualified}), other, style);"))
+        self.assertFalse(rows.split_effect(wrong))
+        self.assertFalse(rows.split_effect(correct + wrong))
+
+    def test_split_helpers_reject_partial_bypasses(self):
+        text = "translationString(langKey, args)"
+        wrong = "if (args.length == 0) { tooltip.add(Component.translatable(langKey)); return; }"
+        for name in ("addChipLines", "addCardLines", "addSignLines", "addSignNoteLines"):
+            with self.subTest(name=name):
+                if "Sign" in name:
+                    body = f"String text = {text}; for (String line : TooltipLines.split(text)) {{}}"
+                    self.assertFalse(rows.split_helper(body + "rows.add(Component.literal(text));", name))
+                else:
+                    body = f"TooltipLines.append(rows, {text}, style);"
+                self.assertTrue(rows.split_helper(body, name))
+                self.assertFalse(rows.split_helper(wrong + body, name))
+
+    def test_dynamic_callers(self):
+        for line in LINES:
+            source = (bars.ROOT / line / JAVA / "event/ModTooltipHandler.java").read_text(encoding="utf-8")
+            with self.subTest(line=line):
+                self.assertEqual([], rows.dynamic_errors(source))
+                for route in ("appendTokens", "append"):
+                    broken = source.replace(f"AiSignText.{route}(", "single(")
+                    self.assertIn(f"missing AiSignText.{route}", rows.dynamic_errors(broken))
+                for before, after in [
+                        ("addSignNoteLines(tooltip, key, args)",
+                         "{ if (args.length == 0) tooltip.add(Component.translatable(key)); "
+                         "else addSignNoteLines(tooltip, key, args); }"),
+                        ("addSignLines(tooltip, key, args)",
+                         "{ tooltip.add(tt(key, args)); addSignLines(tooltip, key, args); }"),
+                        ("addChipLines(tooltip, chip.tooltipKey()", "single(tooltip, chip.tooltipKey()"),
+                        ("addCardLines(tooltip, utilityCardTooltip)", "single(tooltip, utilityCardTooltip)"),
+                        ("addCardLines(tooltip, utilityCardTooltip,", "single(tooltip, utilityCardTooltip,"),
+                        ("addChipLines(tooltip, chip.tooltipKey()", "tt(chip.tooltipKey()"),
+                        ("addCardLines(tooltip, utilityCardTooltip", "tt(utilityCardTooltip"),
+                        ("addCardLines(tooltip, utilityCardTooltip)",
+                         "tooltip.add(Component.literal(Language.getInstance().getOrDefault(utilityCardTooltip)))"),
+                        ("addSignNoteLines(tooltip, key, args)", "tt(key, args)"),
+                        ("addSignLines(tooltip, key, args)", "tt(key, args)"),
+                        ("TooltipLines.append(", "single("), ("TooltipLines.split(", "single(")]:
+                    self.assertIn(before, source)
+                    offset = 0
+                    while (pos := source.find(before, offset)) >= 0:
+                        offset = pos + len(before)
+                        with self.subTest(before=before, after=after, at=pos):
+                            errors = rows.dynamic_errors(source[:pos] + after + source[offset:])
+                            if after.startswith(("tt(utility", "tt(chip", "tooltip.add(Component.literal")):
+                                self.assertIn("multiline chip or utility card passed to a single row", errors)
+                            else:
+                                self.assertTrue(errors)
 
 
 class TooltipColorTests(unittest.TestCase):
