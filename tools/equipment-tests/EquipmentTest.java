@@ -58,6 +58,59 @@ public class EquipmentTest {
         ChipResearch.ADVANCED.permitted = maid;
         assert check(edit(2, advanced)) == Reason.OK;
         assert check(edit(2, advanced), edit(3, advanced.copy())) == Reason.DUPLICATE;
+        // A registered add-on can use a plain Item. Exercise reconciliation, not only the preview.
+        AddonChipRegistry.freeze();
+        assert api.commitChange(maid, List.of(edit(2, advanced), edit(3, sign)), () -> {
+            bag[2] = advanced;
+            bag[3] = sign;
+            return true;
+        }) == Reason.OK;
+        CompanionEquipment.tick(maid);
+        assert api.loadout(maid).active(advanced) && api.loadout(maid).activeSign() == sign;
+        ChipResearch.ADVANCED.permitted = null;
+        CompanionEquipment.tick(maid);
+        assert !api.loadout(maid).active(advanced) && AddonSignRegistry.removed == 0;
+        ChipResearch.ADVANCED.permitted = maid;
+        CompanionEquipment.tick(maid);
+        assert api.loadout(maid).active(advanced) && BaseChipItem.writes == 0;
+        var die = bag[0];
+        bag[0] = EMPTY;
+        api.changed(maid);
+        assert api.loadout(maid).activeSign().isEmpty() && AddonSignRegistry.removed == 0;
+        bag[0] = die;
+        api.changed(maid);
+        assert api.commitChange(maid, List.of(edit(2, EMPTY), edit(3, EMPTY)), () -> {
+            bag[2] = EMPTY;
+            bag[3] = EMPTY;
+            return true;
+        }) == Reason.OK;
+        assert AddonSignRegistry.removed == 1 && AddonSignRegistry.last == sign;
+        assert AddonSignRegistry.holder == maid && BaseChipItem.writes == 0;
+        // A source may shrink the old stack before it notifies us. The callback still needs a sign.
+        var consumed = sign.copy();
+        bag[3] = consumed;
+        api.changed(maid);
+        consumed.item = null;
+        bag[3] = EMPTY;
+        api.changed(maid);
+        CompanionEquipment.tick(maid);
+        assert AddonSignRegistry.removed == 2 && AddonSignRegistry.last != consumed;
+        assert AddonSignRegistry.last.is(AddonSignRegistry.sign);
+        bag[0] = EMPTY;
+        bag[2] = sign;
+        bag[3] = sign.copy();
+        api.changed(maid);
+        bag[3] = EMPTY;
+        api.changed(maid);
+        assert AddonSignRegistry.removed == 2; // A duplicate was never the equipped sign.
+        AddonSignRegistry.fail = true;
+        bag[2] = EMPTY;
+        api.changed(maid);
+        CompanionEquipment.tick(maid);
+        AddonSignRegistry.fail = false;
+        assert AddonSignRegistry.removed == 3 && AddonSignRegistry.last == sign;
+        bag[0] = die;
+        api.changed(maid);
         ChipResearch.ADVANCED.permitted = null;
     }
 
@@ -191,8 +244,13 @@ public class EquipmentTest {
         api.changed(maid);
         assert BaseChipItem.modifiers.contains(a.item);
         assert BaseChipItem.modifiers.contains(b.item);
+        bag[3] = new ItemStack(AddonSignRegistry.sign);
+        api.changed(maid);
         unregister.run();
         unregister.run();
+        CompanionEquipment.tick(maid);
+        CompanionEquipment.tick(maid);
+        assert AddonSignRegistry.removed == 4 && AddonSignRegistry.last == bag[3];
         assert !api.hasExternalSource(maid);
         System.out.println("PASS merged companion equipment, boundaries, moves, permissions, cleanup");
     }

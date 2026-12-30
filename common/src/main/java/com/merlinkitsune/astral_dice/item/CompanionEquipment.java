@@ -342,8 +342,7 @@ public final class CompanionEquipment implements EquipmentAccess {
             Entry e = before.entries().get(i);
             if (!e.slot().external()) continue; // Curios owns its actual removal events.
             ItemStack previous = old.live().entries().get(i).stack();
-            if (e.kind() == Kind.CHIP) {
-                BaseChipItem chip = (BaseChipItem) e.stack().getItem();
+            if (e.kind() == Kind.CHIP && e.stack().getItem() instanceof BaseChipItem chip) {
                 // An unrelated edit must not briefly remove a health modifier or reset counters.
                 if (e.active() && old.chipsEnabled() && !(chipsEnabled && applied(current, e.slot(), previous))) {
                     BaseChipItem.setChipAttributes(location(holder, e.slot()), e.stack(), false);
@@ -352,8 +351,21 @@ public final class CompanionEquipment implements EquipmentAccess {
                 if (current.entries().stream().noneMatch(now -> now.stack().is(chip)))
                     chip.removedFromSource(holder, e.stack());
             } else if (e.kind() == Kind.SIGN && e.stack() == before.sign() && current.sign() != previous) {
-                ((BaseSignItem) e.stack().getItem()).removedFromSource(holder, previous,
-                        previous.isEmpty() ? e.stack() : previous);
+                ItemStack removed = previous.isEmpty() ? e.stack() : previous;
+                if (e.stack().getItem() instanceof BaseSignItem sign) {
+                    sign.removedFromSource(holder, previous, removed);
+                } else {
+                    var addon = AddonSignRegistry.find(e.stack());
+                    if (addon != null) {
+                        try {
+                            addon.onUnequip().accept(holder, removed);
+                        } catch (RuntimeException failure) {
+                            // Finish reconciliation so the next tick cannot replay this removal.
+                            System.getLogger("AstralDice/Equipment").log(System.Logger.Level.ERROR,
+                                    "Add-on sign removal failed for " + e.stack().getItem(), failure);
+                        }
+                    }
+                }
             }
         }
         if (!before.activeSign().isEmpty() && current.activeSign().isEmpty())

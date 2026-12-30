@@ -83,6 +83,7 @@ STUBS = {
         public static int balance, writes;
         public static final java.util.Set<Item> modifiers = new java.util.HashSet<>();
         public static void setChipAttributes(SlotContext ctx,ItemStack s,boolean on){
+            if (!(s.item instanceof BaseChipItem)) return;
             if (on) modifiers.add(s.item); else modifiers.remove(s.item);
             if(ctx.identifier().contains("/")) {writes++; balance += on?1:-1;}
         }
@@ -111,7 +112,18 @@ STUBS = {
     'item.sign.MimiSignItem': 'class MimiSignItem extends BaseSignItem {}',
     'item.sign.AddonSignRegistry': '''class AddonSignRegistry {
         public static final Item sign = new Item();
+        public static int removed;
+        public static boolean fail;
+        public static ItemStack last;
+        public static LivingEntity holder;
         public static boolean isAddonSign(ItemStack s){return s.is(sign);}
+        public static AddonSignRegistry find(ItemStack s){return isAddonSign(s)?new AddonSignRegistry():null;}
+        public java.util.function.BiConsumer<LivingEntity,ItemStack> onUnequip(){
+            return (h,s)->{
+                removed++; holder=h; last=s;
+                if (fail) throw new IllegalStateException("test unequip failure");
+            };
+        }
     }''',
     'item.sign.SignDiceState': 'class SignDiceState { public static void suspendEntitySkills(LivingEntity h){} }',
     'shop.ChipResearch': '''class ChipResearch {
