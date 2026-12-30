@@ -58,6 +58,6 @@ A Neon drive opens the Advanced research project. Dual Drills lists three object
 
 [![末地船上的第六次击杀 / The sixth kill on an End Ship](screenshots/end-ship.jpg)](screenshots/end-ship.jpg)
 
-在一座末地城的塔楼间累计 5 次击杀，登上同城的船，用轨道炮完成第 6 次。
+在同一座末地城的三座塔顶各击败一只潜影贝，再到末地船上击败三只。图中用轨道炮完成了第六次击杀。
 
-Five kills across the towers of an End City. A Railgun hit on its ship finishes the sixth.
+Three shulkers fell on separate tower tops and three more on the ship of the same End City. This Railgun shot secured the sixth kill.
