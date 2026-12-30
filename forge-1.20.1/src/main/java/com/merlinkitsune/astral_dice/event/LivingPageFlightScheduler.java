@@ -9,6 +9,7 @@ import com.merlinkitsune.astral_dice.damage.ModDamageTypes;
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.astral_dice.combat.AttackFx;
 import com.merlinkitsune.astral_dice.combat.LivingPageImpact;
+import com.merlinkitsune.astral_dice.combat.SpellDamageRegistry;
 import com.merlinkitsune.astral_dice.combat.LivingPageClearance;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -47,6 +48,7 @@ public final class LivingPageFlightScheduler {
         private final LivingEntity caster;
         private final LivingEntity target;
         private final DamageSource damageSource;
+        private final int castDamage;
         private final long startTick;
 
         private final AttackFx.Cue cue;
@@ -60,6 +62,7 @@ public final class LivingPageFlightScheduler {
             this.caster = caster;
             this.target = target;
             this.damageSource = ModDamageTypes.cardSpell(level, caster, card, target);
+            this.castDamage = SpellDamageRegistry.livingPageImpactDamage(caster);
             this.pos = pos;
             this.flightTicks = flightTicks;
             this.cue = AttackFx.launchPage(caster, target, pos, flightTicks);
@@ -170,6 +173,6 @@ public final class LivingPageFlightScheduler {
 
     private static void impact(Pending p, Vec3 center) {
         p.cue.impact(p.target, center);
-        LivingPageImpact.resolve(p.level, p.caster, p.target, p.damageSource, p.page);
+        LivingPageImpact.resolve(p.level, p.caster, p.target, p.damageSource, p.page, p.castDamage);
     }
 }

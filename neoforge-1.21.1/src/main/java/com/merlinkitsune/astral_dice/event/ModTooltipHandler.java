@@ -10,6 +10,7 @@ import com.merlinkitsune.astral_dice.item.dice.DiceLoadoutAccess;
 import com.merlinkitsune.astral_dice.effect.WeaknessRevealEffect;
 import com.merlinkitsune.astral_dice.item.sign.BaseSignItem;
 import com.merlinkitsune.astral_dice.item.sign.SignEquipCheck;
+import com.merlinkitsune.astral_dice.combat.DamageCardFxScheduler;
 import com.merlinkitsune.astral_dice.combat.LivingPageImpact;
 import com.merlinkitsune.astral_dice.item.card.LivingPageItem;
 import com.merlinkitsune.astral_dice.combat.OrbitalBombardmentManager;
@@ -1274,9 +1275,10 @@ public class ModTooltipHandler {
                     : stack.is(ModItems.ORBITAL_STRIKE_CARD.get()) ? "tooltip.astral_dice.card.orbital_strike"
                     : "tooltip.astral_dice.card.directional_blast";
             // 伤害数值显示:基础 + 伤害效果牌统一加成(观看者佩戴忍者立牌/书签时显示加成后的数值)
-            int baseDamage = stack.is(ModItems.MONSTER_LASER_CARD.get()) ? 4
-                    : stack.is(ModItems.MONSTER_BRICK_CARD.get()) ? 6
-                    : stack.is(ModItems.ORBITAL_STRIKE_CARD.get()) ? 8 : 5;
+            int baseDamage = stack.is(ModItems.MONSTER_LASER_CARD.get()) ? DamageCardFxScheduler.LASER_DAMAGE
+                    : stack.is(ModItems.MONSTER_BRICK_CARD.get()) ? DamageCardFxScheduler.BRICK_DAMAGE
+                    : stack.is(ModItems.ORBITAL_STRIKE_CARD.get()) ? DamageCardFxScheduler.ORBITAL_DAMAGE
+                    : DamageCardFxScheduler.BLAST_DAMAGE;
             int effectCardBonus = event.getEntity() instanceof Player p
                     ? com.merlinkitsune.astral_dice.combat.SpellDamageRegistry.effectCardDamageBonus(p) + DragonSkill.shownBonus(p) : 0;
             // 组件基础色为灰(普通文本);行内颜色码:数值=黄 §e、时间=蓝 §9

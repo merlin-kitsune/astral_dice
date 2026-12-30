@@ -241,23 +241,61 @@ def check_a6(verbose):
     return fails
 
 
+def check_a7(verbose):
+    """A7：固定数值在出牌时锁定，标记等目标条件仍在命中时读取。"""
+    fails = []
+    for line in LINES:
+        def compact(rel):
+            return re.sub(r'\s+', '', read_code(os.path.join(ROOT, line, REL, rel + '.java')))
+
+        fx = compact('combat/DamageCardFxScheduler')
+        if (fx.count('SpellDamageRegistry.effectCardDamageBonus(') != 1
+                or 'privatefinalintcastBonus;' not in fx
+                or 'this.castBonus=SpellDamageRegistry.effectCardDamageBonus(caster);' not in fx
+                or 'applySpellDamageAmount(pending,base+pending.castBonus);' not in fx
+                or 'intdamage=BLAST_DAMAGE+p.castBonus;' not in fx
+                or 'applySpellDamageAmount(p,damage);' not in fx
+                or 'e.hurt(source,(float)damage);' not in fx):
+            fails.append(f'A7 {line}: 光束、板砖和爆破（含次目标）须各用一次出牌时的固定加成')
+        page = compact('event/LivingPageFlightScheduler')
+        impact = compact('combat/LivingPageImpact')
+        if (page.count('SpellDamageRegistry.livingPageImpactDamage(') != 1
+                or 'privatefinalintcastDamage;' not in page
+                or 'this.castDamage=SpellDamageRegistry.livingPageImpactDamage(caster);' not in page
+                or 'LivingPageImpact.resolve(p.level,p.caster,p.target,p.damageSource,p.page,p.castDamage);' not in page
+                or impact.count('SpellDamageRegistry.livingPageImpactDamage(') != 1  # immediate overload only
+                or 'effectCardDamageBonus(' in impact
+                or 'intdealt=Math.max(1,castDamage);' not in impact
+                or 'intmarkBefore=MarkManager.getLevel(target);' not in impact):
+            fails.append(f'A7 {line}: 活体书页须固定出牌伤害并在命中时读取标记')
+        tooltip = compact('event/ModTooltipHandler')
+        expected = ('intbaseDamage=stack.is(ModItems.MONSTER_LASER_CARD.get())?DamageCardFxScheduler.LASER_DAMAGE'
+                    ':stack.is(ModItems.MONSTER_BRICK_CARD.get())?DamageCardFxScheduler.BRICK_DAMAGE'
+                    ':stack.is(ModItems.ORBITAL_STRIKE_CARD.get())?DamageCardFxScheduler.ORBITAL_DAMAGE'
+                    ':DamageCardFxScheduler.BLAST_DAMAGE;')
+        if expected not in tooltip or 'tt(tooltipKey,baseDamage+effectCardBonus)' not in tooltip:
+            fails.append(f'A7 {line}: 牌面须与四种命中共用基础伤害常量')
+    return fails
+
+
 def main():
     verbose = '-v' in sys.argv
     fails = []
-    print('== 溅射/扩散伤害不变量（A1 窗口早退 / A2 旧布尔退役 / A3 开窗配对 / A4 不重入法伤链 / A5 紧邻 try / A6 开发线去重链）==')
+    print('== 溅射/扩散伤害不变量（A1 窗口早退 / A2 旧布尔退役 / A3 开窗配对 / A4 不重入法伤链 / A5 紧邻 try / A6 范围去重 / A7 出牌伤害）==')
     fails += check_a1(verbose)
     fails += check_a2(verbose)
     fails += check_a3(verbose)
     fails += check_a4(verbose)
     fails += check_a5(verbose)
     fails += check_a6(verbose)
+    fails += check_a7(verbose)
     if fails:
         print()
         for f in fails:
             print('  [FAIL]', f)
         print(f'\nGATE: FAIL（{len(fails)} 项）')
         return 1
-    print('\nGATE: PASS（三线 A1~A6 全部通过）')
+    print('\nGATE: PASS（三线 A1~A7 全部通过）')
     return 0
 
 

@@ -61,6 +61,7 @@ public final class DamageCardFxScheduler {
         private final LivingEntity caster;
         private final LivingEntity target;
         private final DamageSource damageSource;
+        private final int castBonus;
         private final long startTick;
         private final AttackFx.Cue cue;
         private double brickY;
@@ -72,6 +73,8 @@ public final class DamageCardFxScheduler {
             this.caster = caster;
             this.target = target;
             this.damageSource = ModDamageTypes.cardSpell(level, caster, card, target);
+            // Card-use rewards can change before impact. Keep hit-time modifiers separate.
+            this.castBonus = SpellDamageRegistry.effectCardDamageBonus(caster);
             this.startTick = level.getGameTime();
             Vec3 origin = target.position();
             if (kind == Kind.BRICK) {
@@ -176,7 +179,7 @@ public final class DamageCardFxScheduler {
         p.cue.impact(p.target, p.target.position());
         SoundPlayback.playAt(p.level, center.x, center.y, center.z, ModSounds.DIRECTIONAL_BLAST_HIT.get());
 
-        int damage = BLAST_DAMAGE + SpellDamageRegistry.effectCardDamageBonus(p.caster);
+        int damage = BLAST_DAMAGE + p.castBonus;
         DiceCombatEvents.runAsCardSplashResolution(() -> {
             applySpellDamageAmount(p, damage);
             // ② 范围内其他可命中目标，排除中立玩家及其注册随从
@@ -221,7 +224,7 @@ public final class DamageCardFxScheduler {
     }
 
     private static void applySpellDamage(Pending pending, int base) {
-        applySpellDamageAmount(pending, base + SpellDamageRegistry.effectCardDamageBonus(pending.caster));
+        applySpellDamageAmount(pending, base + pending.castBonus);
     }
 
     private static void applySpellDamageAmount(Pending pending, int amount) {

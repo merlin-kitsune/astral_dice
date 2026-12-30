@@ -33,9 +33,15 @@ public final class LivingPageImpact {
 
     public static void resolve(ServerLevel level, LivingEntity caster, LivingEntity target, DamageSource pageSource, Attempt page) {
         if (level == null || caster == null || target == null || !target.isAlive()) return;
+        resolve(level, caster, target, pageSource, page, SpellDamageRegistry.livingPageImpactDamage(caster));
+    }
+
+    public static void resolve(ServerLevel level, LivingEntity caster, LivingEntity target, DamageSource pageSource,
+                               Attempt page, int castDamage) {
+        if (level == null || caster == null || target == null || !target.isAlive()) return;
 
         int markBefore = MarkManager.getLevel(target);
-        int dealt = Math.max(1, SpellDamageRegistry.livingPageImpactDamage(caster));
+        int dealt = Math.max(1, castDamage);
         DamageSource previous = PAGE_SOURCE.get();
         PAGE_SOURCE.set(pageSource);
         DiceCombatEvents.beginAoe();
