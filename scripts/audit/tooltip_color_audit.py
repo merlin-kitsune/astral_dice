@@ -88,6 +88,7 @@ BENEFICIAL_DECREASES = {
     "effect.astral_dice.holy_sword_guard.description",
     "effect.astral_dice.sherry_reasoning.description",
     "tooltip.astral_dice.chip.extra_battery",
+    "tooltip.astral_dice.chip.little_snake_plush",
     "tooltip.astral_dice.chip.member_recommendation",
     "tooltip.astral_dice.chip.perpetual_motion",
     "tooltip.astral_dice.chip.sensor",

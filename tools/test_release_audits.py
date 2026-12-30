@@ -15,6 +15,23 @@ from java_scan import JAVA, LINES, strip
 sys.path.insert(0, str(bars.ROOT / "scripts/verify"))
 import verify_event_choice_exit as events
 
+sys.path.insert(0, str(bars.ROOT / "scripts/audit"))
+import tooltip_color_audit as colors
+
+
+class TooltipColorTests(unittest.TestCase):
+    def test_damage_reduction_is_a_benefit(self):
+        key = "tooltip.astral_dice.chip.little_snake_plush"
+        for decrease, increase, problems in [
+                ("§a", "§a", 0), ("§c", "§a", 1), ("§a", "§c", 1), ("§c", "§c", 2)]:
+            text = f"受到的伤害 {decrease}-%s§7，攻击力 {increase}+%s§7"
+            with self.subTest(text=text), patch.object(colors, "get_pairs", return_value=[(key, text)]):
+                found = colors.invoke_audit_lang("zh_cn.json", {key: "§7"}, set())
+                self.assertEqual(["R1"] * problems, [row[0] for row in found])
+
+    def test_cost_still_requires_red(self):
+        self.assertEqual("§c", colors.signed_color("tooltip.astral_dice.chip.test_cost", "-%s", 0))
+
 
 class ActionBarTests(unittest.TestCase):
     @classmethod
