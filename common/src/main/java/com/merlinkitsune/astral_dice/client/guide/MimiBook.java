@@ -809,7 +809,7 @@ final class MimiBook {
         var tail = new ArrayList<ChapterDraft>();
         for (ChapterDraft ch : addon) {
             ChapterDraft anchor = findChapter(all, ch.afterChapterId);
-            if (anchor == null || anchor == ch) tail.add(ch);
+            if (anchor == null || anchor.isBuiltin() || anchor == ch) tail.add(ch);
             else byAnchor.computeIfAbsent(anchor, ignored -> new ArrayList<>()).add(ch);
         }
         byAnchor.values().forEach(list -> list.sort(CHAPTER_ORDER));
@@ -873,7 +873,7 @@ final class MimiBook {
             var tail = new ArrayList<ArticleDraft>();
             for (ArticleDraft a : addons) {
                 ArticleDraft anchor = findAnchorEntry(pool, a.afterEntryId, a.sourceId);
-                if (anchor == null || anchor == a) tail.add(a);
+                if (anchor == null || anchor.builtinIndex >= 0 || anchor == a) tail.add(a);
                 else byAnchor.computeIfAbsent(anchor, ignored -> new ArrayList<>()).add(a);
             }
             byAnchor.values().forEach(list -> list.sort(ENTRY_ORDER));
@@ -881,21 +881,9 @@ final class MimiBook {
 
             var out = new ArrayList<ArticleDraft>();
             var emitted = new HashSet<ArticleDraft>();
-            if (ch.builtinChapter == 0 && base.size() >= 3) {
-                // Keep Cover (0), TOC (1), and FAQ (2) pinned at their canonical spread indices.
-                for (int i = 0; i < 3; i++) {
-                    emitted.add(base.get(i));
-                    out.add(base.get(i));
-                }
-                for (int i = 0; i < 3; i++) {
-                    List<ArticleDraft> children = byAnchor.get(base.get(i));
-                    if (children != null) tail.addAll(children);
-                }
-                tail.sort(ENTRY_ORDER);
-                for (int i = 3; i < base.size(); i++) emitEntryTree(base.get(i), byAnchor, emitted, out);
-            } else {
-                for (ArticleDraft b : base) emitEntryTree(b, byAnchor, emitted, out);
-            }
+            // Built-in rows (including the three opening spreads) stay in publication order.
+            // Only anchors between addon entries may rearrange the appended rows.
+            for (ArticleDraft b : base) emitEntryTree(b, byAnchor, emitted, out);
             for (ArticleDraft t : tail) emitEntryTree(t, byAnchor, emitted, out);
             var remaining = addons.stream().filter(a -> !emitted.contains(a)).sorted(ENTRY_ORDER).toList();
             for (ArticleDraft rem : remaining) emitEntryTree(rem, byAnchor, emitted, out);

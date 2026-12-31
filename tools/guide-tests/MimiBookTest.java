@@ -399,30 +399,32 @@ public final class MimiBookTest {
         MimiBook ext = new MimiBook(mixedSource, "zh_cn", reg, (k, f) -> f);
         MimiPages extPages = new MimiPages(ext, mixedSource);
 
-        // Chapter order: cover, dice, ch_a, ch_sub, ch_b, signs, ..., terms, ch_tail (total 19 chapters).
+        // Even old registrations anchored to dice cannot split the built-in chapters.
         check(ext.chapters.size() == 19, "merged chapters count: " + ext.chapters.size());
-        check(ext.chapters.get(1).key().equals("dice"), "chapter 1 is dice");
-        check(ext.chapters.get(2).key().equals("mock_addon:ch_a"), "chapter 2 is ch_a");
-        check(ext.chapters.get(3).key().equals("mock_addon:ch_sub"), "chapter 3 is ch_sub");
-        check(ext.chapters.get(4).key().equals("mock_addon:ch_b"), "chapter 4 is ch_b");
-        check(ext.chapters.get(5).key().equals("signs"), "chapter 5 is signs");
-        check(ext.chapters.get(18).key().equals("other_addon:ch_tail"), "last chapter is ch_tail");
+        for (int i = 0; i < 15; i++) {
+            check(ext.chapters.get(i).key().equals(baseBook.chapters.get(i).key()), "builtin chapter " + i);
+        }
+        check(ext.chapters.get(14).key().equals("terms"), "terms precede addons");
+        check(ext.chapters.get(15).key().equals("other_addon:ch_tail"), "first addon by order");
+        check(ext.chapters.get(16).key().equals("mock_addon:ch_a"), "alpha after terms");
+        check(ext.chapters.get(17).key().equals("mock_addon:ch_sub"), "addon anchor");
+        check(ext.chapters.get(18).key().equals("mock_addon:ch_b"), "beta after alpha subtree");
         check(ext.atlas() == 454 + 7, "merged article count: " + ext.atlas());
 
         // Entry insertion order inside built-in "dice" chapter.
         int goldenIdx = ext.items.get("golden_dice");
         int diceAIdx = ext.keysToIndex.get("mock_addon:dice_a");
         int diceBIdx = ext.keysToIndex.get("mock_addon:dice_b");
-        check(diceAIdx == goldenIdx + 1 && diceBIdx == goldenIdx + 2, "dice insertion order after golden_dice");
+        check(diceAIdx > goldenIdx + 1 && diceBIdx == diceAIdx + 1 && diceBIdx + 1 == ext.chapters.get(2).start(), "addon dice at chapter end");
         check(ext.articles.get(diceAIdx).see() == goldenIdx, "addon string go link resolves to merged golden_dice");
         check(ext.articles.get(ext.statuses.get(0).target()).id().equals(oldStatus0Ref), "status target remapped cleanly");
         check(ext.keysToIndex.get(oldGoldenKey) == goldenIdx, "built-in key remapped cleanly");
 
         // Localization fallback: en_us uses ch_a_en_us.json; ja_jp falls back to ch_a.json.
         MimiBook extEn = new MimiBook(mixedSource, "en_us", reg, (k, f) -> f);
-        check(extEn.chapters.get(2).title().equals("Mock Alpha EN"), "en_us addon chapter localization");
+        check(extEn.chapters.get(16).title().equals("Mock Alpha EN"), "en_us addon chapter localization");
         MimiBook extJa = new MimiBook(mixedSource, "ja_jp", reg, (k, f) -> f);
-        check(extJa.chapters.get(2).title().equals("Mock Alpha"), "ja_jp addon fallback to base JSON");
+        check(extJa.chapters.get(16).title().equals("Mock Alpha"), "ja_jp addon fallback to base JSON");
 
         // Source filtering & search index rebuild (ghost_addon excluded).
         check(ext.hasAddonSources(), "has addon sources");
@@ -437,7 +439,7 @@ public final class MimiBookTest {
         check(ext.results(ext.search("mock_unique_token")).size() == 1, "mock_addon filter keeps own entry");
         check(ext.results(ext.search("金骰子")).isEmpty(), "mock_addon filter hides built-in");
         check(ext.results(ext.search("other_tail_token")).isEmpty(), "mock_addon filter hides other_addon");
-        check(ext.tocChapters().equals(List.of(1, 2, 3, 4, ext.resolveBuiltinChapter(4))),
+        check(ext.tocChapters().equals(List.of(1, 4, 16, 17, 18)),
                 "tocChapters filtered to mock_addon: " + ext.tocChapters());
         check(ext.cycleSourceFilter() && ext.sourceFilter().equals("other_addon"), "cycle -> other_addon");
         check(ext.results(ext.search("other_tail_token")).size() == 1, "other_addon filter keeps own entry");
@@ -451,9 +453,9 @@ public final class MimiBookTest {
         check(ext.go(Place.read(1)) && ext.tocPage == 0, "enter TOC page 0");
         extPages.paint(frame, false);
         check(extPages.hits.stream().anyMatch(h -> h.action() == MimiPages.Action.SOURCE), "source tab on TOC");
-        check(extPages.narration.toString().contains("附属：MockAddon"), "TOC shows addon label");
         check(ext.turn(1) && ext.pos.index() == 1 && ext.tocPage == 1, "turn to TOC page 1");
         extPages.paint(frame, false);
+        check(extPages.narration.toString().contains("附属：MockAddon"), "TOC shows addon label");
         check(extPages.narration.toString().contains("2 / 2"), "TOC page indicator");
         check(ext.turn(1) && ext.pos.index() == 2, "turn from TOC page 1 to FAQ");
         check(ext.turn(-1) && ext.pos.index() == 1 && ext.tocPage == 1, "turn back from FAQ to TOC page 1");
@@ -502,6 +504,7 @@ public final class MimiBookTest {
         for (var cnFrame : new BufferedImage[]{frame, new BufferedImage(1068, 600, BufferedImage.TYPE_INT_ARGB)}) {
             String dim = cnFrame.getWidth() + "x" + cnFrame.getHeight();
             cnBook.set(Place.read(1));
+            check(cnBook.turn(1) && cnBook.tocPage == 1, "addon chapter on second page");
             cnPages.paint(cnFrame, false);
             check(cnPages.narration.toString().contains("附属：车万女仆：星骰"), "TOC renders full Chinese addon label (" + dim + ")");
             var cnTocMiss = new TreeSet<String>();
