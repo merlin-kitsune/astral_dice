@@ -49,7 +49,7 @@
 | [26.1.2](neoforge-26.1.2/gradle.properties) | 25 | NeoForge 26.1.2.x | Curios API ≥15.0.1 |
 
 - 有对应版本时，可用 Patchouli 阅读入门用的《恋的规则书》和可搜索的《米米的设计稿》，用 JEI 查询配方。两条 NeoForge 线支持 Forgified Fabric API。
-- Astral Dice KubeJS ≥1.0.0-pre.3 支持三线。女仆附属 TLMDice ≥1.0.0-pre.5 只支持 Forge 1.20.1 与 NeoForge 1.21.1。它们各自需要对应的基础模组。
+- Astral Dice KubeJS ≥1.0.0-pre.3 支持三线。女仆附属 TLMDice ≥1.0.0-pre.6 只支持 Forge 1.20.1 与 NeoForge 1.21.1。它们各自需要对应的基础模组。
 - Magic Coins 和 SG-Economy 与本版不兼容，关闭钱包也无法共用。其他组合见[兼容提醒](KNOWN-ISSUES.md)。
 
 ## 开发与构建

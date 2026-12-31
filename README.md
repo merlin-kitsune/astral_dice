@@ -49,7 +49,7 @@ For **Dual Drills**, equip chips from two unlocked schools. Activate a sign skil
 | [26.1.2](neoforge-26.1.2/gradle.properties) | 25 | NeoForge 26.1.2.x | Curios API ≥15.0.1 |
 
 - Where available, Patchouli lets you read *Ren’s Rulebook* and search *Mimi’s Design Notes*. JEI offers recipe lookup. Both NeoForge builds support Forgified Fabric API.
-- Astral Dice KubeJS ≥1.0.0-pre.3 supports all three platforms. TLMDice ≥1.0.0-pre.5 supports Forge 1.20.1 and NeoForge 1.21.1 only. Each add-on requires its respective base mod.
+- Astral Dice KubeJS ≥1.0.0-pre.3 supports all three platforms. TLMDice ≥1.0.0-pre.6 supports Forge 1.20.1 and NeoForge 1.21.1 only. Each add-on requires its respective base mod.
 - Magic Coins and SG-Economy are incompatible even with the wallet disabled. See [compatibility notes in Chinese](KNOWN-ISSUES.md).
 
 ## Development and builds

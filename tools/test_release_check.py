@@ -51,7 +51,7 @@ class TestBuild(unittest.TestCase):
             f"minecraft_version={line.split('-')[1]}\n", encoding="utf-8")
 
     def jar(self, line, folder=None, *, built="today", commit=COMMIT, content=b"test", change=None,
-            suffix="", major=None, booster=True):
+            suffix="", major=None, booster=True, maid_minimum=6):
         loader, mc = line.split("-")
         name = self.build.jar(line)
         dest = (folder or self.root / line / "build/libs") / name
@@ -67,8 +67,8 @@ class TestBuild(unittest.TestCase):
         for key, val in deps.items():
             desc += f'[[dependencies.astral_dice]]\nmodId="{key}"\nversionRange="{val}"\n{flag}\nside="BOTH"\n'
         optional = 'mandatory=false' if line == FORGE else 'type="optional"'
-        for addon, minimum in (("astral_dice_kubejs", 3), ("touhou_little_maid_astra_dice", 5)):
-            if line == FUTURE and minimum == 5:
+        for addon, minimum in (("astral_dice_kubejs", 3), ("touhou_little_maid_astra_dice", maid_minimum)):
+            if line == FUTURE and addon == "touhou_little_maid_astra_dice":
                 continue
             spec = f"[1.0.0-rc,1.0.0-snapshot),[1.0.0,1.0.0-pre),[1.0.0-pre.{minimum},)"
             desc += (f'[[dependencies.astral_dice]]\nmodId="{addon}"\nversionRange="{spec}"\n'
@@ -225,6 +225,14 @@ class TestBuild(unittest.TestCase):
             self.assertRaises(ValueError, rc.check_store, self.dist, self.build)
             self.assertRaises(ValueError, rc.check_store, self.dist, rc.plan(self.root, RC, FORGE, targeted=True))
             rc.check_store(self.dist, rc.plan(self.root, RC, NEO, targeted=True))
+
+    def test_tlmdice_minimum(self):
+        for line in (FORGE, NEO):
+            with self.subTest(line=line):
+                rc.check_jar(self.jar(line, maid_minimum=6), self.build, line)
+                with self.assertRaisesRegex(ValueError, "incorrect optional dependency touhou_little_maid_astra_dice"):
+                    rc.check_jar(self.jar(line, maid_minimum=5), self.build, line)
+        rc.check_jar(self.jar(FUTURE), self.build, FUTURE)
 
     def test_wrong_metadata(self):
         for dep in ("forge", "curios", "minecraft", "starengine"):

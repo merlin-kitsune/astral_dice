@@ -195,7 +195,7 @@ def check_jar(file, build, line, source_commit=""):
                     f"{file}: Forge requires Mixin Booster or Connector")
         addons = {"astral_dice_kubejs": 3}
         if mc != "26.1.2":
-            addons["touhou_little_maid_astra_dice"] = 5
+            addons["touhou_little_maid_astra_dice"] = 6
         for mod_id, minimum in addons.items():
             row = by_id.get(mod_id, {})
             expected = f"[1.0.0-rc,1.0.0-snapshot),[1.0.0,1.0.0-pre),[1.0.0-pre.{minimum},)"
