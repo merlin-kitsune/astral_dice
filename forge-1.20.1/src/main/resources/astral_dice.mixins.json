@@ -62,6 +62,7 @@
     "sculk.SculkShriekerVibrationUserMixin",
     "bridge.LivingDamageHitMixin",
     "bridge.SkillRideMixin",
+    "bridge.SkillRideTransferMixin",
     "bridge.ApothicDefenseMixin",
     "bridge.ApothicCriticalStrikeMixin",
     "bridge.EnigmaticCurseMixin",

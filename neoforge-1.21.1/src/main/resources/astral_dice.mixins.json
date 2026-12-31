@@ -21,6 +21,7 @@
     "bridge.LivingDamageHitMixin",
     "bridge.PlayerHealthDamageMixin",
     "bridge.SkillRideMixin",
+    "bridge.SkillRideTransferMixin",
     "bridge.ApothicDefenseMixin",
     "bridge.ApothicCriticalStrikeMixin",
     "bridge.EnigmaticCurseMixin",

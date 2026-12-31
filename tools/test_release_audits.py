@@ -294,6 +294,21 @@ class ExitTests(unittest.TestCase):
 
 
 class AstralDamageTests(unittest.TestCase):
+    def test_skill_rides_block_input_and_transfer_without_blocking_cleanup(self):
+        bridge = bars.ROOT / "common" / JAVA / "mixin/bridge"
+        for entry, target, method in (("SkillRideMixin", "Player", "wantsToStopRiding"),
+                                      ("SkillRideTransferMixin", "Entity", "canRide")):
+            for line in LINES:
+                config = bars.ROOT / line / "src/main/resources/astral_dice.mixins.json"
+                self.assertIn("bridge." + entry, json.loads(config.read_text(encoding="utf-8"))["mixins"])
+            code = "".join(strip((bridge / (entry + ".java")).read_text("utf-8")).split())
+            self.assertIn(f"@Mixin({target}.class)", code)
+            self.assertIn(f'@Inject(method="{method}",at=@At("HEAD"),cancellable=true,require=1)', code)
+            self.assertIn("LukaRide.isRiding(", code)
+            self.assertIn("callback.setReturnValue(false)", code)
+            self.assertEqual(1, code.count("@Inject("))
+
+
     def test_apothic_exclusion_is_scoped_to_non_melee_astral_sources(self):
         for line in LINES:
             root = bars.ROOT / line
@@ -307,7 +322,7 @@ class AstralDamageTests(unittest.TestCase):
                     self.assertIs(values.get("replace", False), False)
                     self.assertEqual(sorted(expected), sorted(values["values"]))
             config = json.loads((root / "src/main/resources/astral_dice.mixins.json").read_text(encoding="utf-8"))
-            for entry in ("bridge.SkillRideMixin", "bridge.ApothicCriticalStrikeMixin", "bridge.ApothicDefenseMixin"):
+            for entry in ("bridge.ApothicCriticalStrikeMixin", "bridge.ApothicDefenseMixin"):
                 self.assertIn(entry, config["mixins"])
             bridge = root / JAVA / "mixin/bridge"
             code = "".join(strip((bridge / "ApothicCriticalStrikeMixin.java").read_text(encoding="utf-8")).split())
