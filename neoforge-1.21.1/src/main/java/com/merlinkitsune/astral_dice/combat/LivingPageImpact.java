@@ -33,7 +33,7 @@ public final class LivingPageImpact {
 
     public static void resolve(ServerLevel level, LivingEntity caster, LivingEntity target, DamageSource pageSource, Attempt page) {
         if (level == null || caster == null || target == null || !target.isAlive()) return;
-        resolve(level, caster, target, pageSource, page, SpellDamageRegistry.livingPageImpactDamage(caster));
+        resolve(level, caster, target, pageSource, page, SpellDamageRegistry.livingPageImpactDamage(caster, pageSource));
     }
 
     public static void resolve(ServerLevel level, LivingEntity caster, LivingEntity target, DamageSource pageSource,

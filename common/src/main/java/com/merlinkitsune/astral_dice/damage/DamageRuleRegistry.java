@@ -418,6 +418,12 @@ public final class DamageRuleRegistry {
         return source instanceof PlayerCriticalSource critical ? critical.astralDice$playerCriticalMultiplier(target, attackCharge) : 1.0F;
     }
 
+    /** Only native Astral secondary damage is isolated. External attacks keep their own rules. */
+    public static boolean skipsApothicAttributes(DamageSource source) {
+        String id = DamageRuleAccess.sourceId(source);
+        return id != null && id.startsWith("astral_dice:") && !"astral_dice:dice_damage".equals(id);
+    }
+
     /** Stores the multiplier already rolled by Apothic Attributes for this hit. */
     public static void captureApothicCritical(DamageSource source, LivingEntity target,
                                               float original, float modified) {
@@ -557,8 +563,23 @@ public final class DamageRuleRegistry {
                 && !source.is(DamageTypeTags.BYPASSES_COOLDOWN);
     }
 
+    private static final StackWalker DAMAGE_CALLERS = StackWalker.getInstance();
+
+    // Apothic redirects vanilla's resistance calculation into a method merged into LivingEntity.
+    // It separately checks this tag before adding Sundering. Answer only that direct call, so
+    // self damage, counters and explosions still receive vanilla resistance when applicable.
+    private static boolean checkingSundering() {
+        return DAMAGE_CALLERS.walk(frames -> frames
+                .dropWhile(f -> f.getClassName().equals(DamageRuleRegistry.class.getName())
+                        || f.getClassName().equals(DamageSource.class.getName()))
+                .findFirst().map(f -> f.getClassName().equals(LivingEntity.class.getName())
+                        && f.getMethodName().endsWith("apoth_sunderingApplyEffect")).orElse(false));
+    }
+
     /** A null return lets the original Minecraft tag answer the question. */
     public static Boolean overrideTag(DamageSource source, TagKey<DamageType> tag) {
+        if (DamageTypeTags.BYPASSES_RESISTANCE.equals(tag) && skipsApothicAttributes(source)
+                && checkingSundering()) return Boolean.TRUE;
         if (!DamageTypeTags.BYPASSES_ARMOR.equals(tag) && !DamageTypeTags.BYPASSES_COOLDOWN.equals(tag)) {
             return null;
         }

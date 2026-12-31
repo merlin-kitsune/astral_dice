@@ -62,7 +62,7 @@ public final class LivingPageFlightScheduler {
             this.caster = caster;
             this.target = target;
             this.damageSource = ModDamageTypes.cardSpell(level, caster, card, target);
-            this.castDamage = SpellDamageRegistry.livingPageImpactDamage(caster);
+            this.castDamage = SpellDamageRegistry.livingPageImpactDamage(caster, damageSource);
             this.pos = pos;
             this.flightTicks = flightTicks;
             this.cue = AttackFx.launchPage(caster, target, pos, flightTicks);

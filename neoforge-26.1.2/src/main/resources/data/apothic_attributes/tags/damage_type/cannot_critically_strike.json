@@ -1,6 +1,15 @@
 {
   "replace": false,
   "values": [
-    "astral_dice:card_spell"
+    "astral_dice:card_cost",
+    "astral_dice:card_spell",
+    "astral_dice:chip_spell",
+    "astral_dice:counter_damage",
+    "astral_dice:extra_damage",
+    "astral_dice:money_bomb",
+    "astral_dice:railgun_lightning",
+    "astral_dice:self_damage",
+    "astral_dice:skill_damage",
+    "astral_dice:unreducible_damage"
   ]
 }

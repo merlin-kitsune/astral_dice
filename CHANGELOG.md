@@ -4,6 +4,14 @@
 > The two files correspond one-to-one by version number: each version appears once in both files, and every change must update both together — never only one side.
 > Convention: later edits to an entry already recorded for this version are merged into that entry — only the final version is kept, no “updated again” follow-ups.
 
+## 2.0.0-rc.2
+
+- Komachi’s Duplicator now boosts Effect Card damage only. The tooltip and Mimi’s Design Notes no longer list chips.
+- Apothic Attributes still applies to Astral Dice melee hits. It no longer modifies other Astral Dice damage, including Effect Cards, skills, chips and counters.
+- Riders can no longer dismount early during Luka’s Unstoppable. The ride still ends when time runs out or a hazard interrupts it.
+- In Mimi’s Design Notes, add-on chapters now follow Terms and Keys. Add-on dice, chips and other entries appear at the end of their respective categories.
+- The loader now checks Curios API and installed Astral Dice add-ons at startup and reports outdated versions.
+
 ## 2.0.0-rc.1
 
 Player-facing changes since **1.6.4**. [Player changelog and installation requirements](release/2.0.0-rc.1/PLAYER_CHANGELOG.md)

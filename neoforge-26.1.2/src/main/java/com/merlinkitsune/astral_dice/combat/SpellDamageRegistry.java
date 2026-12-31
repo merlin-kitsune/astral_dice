@@ -66,6 +66,10 @@ public final class SpellDamageRegistry {
      * <p>伤害计算(本类各修饰器)与 tooltip 显示统一走本方法,保证两处数值一致;
      * 新增"提升伤害效果牌伤害"的筹码/立牌时在本方法内累加,勿散落到各修饰器。
      */
+    public static int effectCardDamageBonus(net.minecraft.world.entity.LivingEntity attacker, DamageSource source) {
+        return source != null && source.is(ModDamageTypes.CARD_SPELL) ? effectCardDamageBonus(attacker) : 0;
+    }
+
     public static int effectCardDamageBonus(net.minecraft.world.entity.player.Player attacker) {
         return effectCardDamageBonus((net.minecraft.world.entity.LivingEntity) attacker);
     }
@@ -110,6 +114,10 @@ public final class SpellDamageRegistry {
      * 页数在**命中结算的最后**才 +1(2026-09-19 用户裁决「先执行伤害,后施加标记,最后使活体书页伤害+1」)
      * ⇒ <b>本值不含本次使用</b>:首张命中 = 2,tooltip 与实际命中数值一致。
      */
+    public static int livingPageImpactDamage(net.minecraft.world.entity.LivingEntity attacker, DamageSource source) {
+        return LivingPageImpact.BASE_DAMAGE + livingPageBonusPages(attacker) + effectCardDamageBonus(attacker, source);
+    }
+
     public static int livingPageImpactDamage(net.minecraft.world.entity.player.Player attacker) {
         return livingPageImpactDamage((net.minecraft.world.entity.LivingEntity) attacker);
     }

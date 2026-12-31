@@ -66,6 +66,13 @@ class TestBuild(unittest.TestCase):
         flag = 'mandatory=true' if line == FORGE else 'type="required"'
         for key, val in deps.items():
             desc += f'[[dependencies.astral_dice]]\nmodId="{key}"\nversionRange="{val}"\n{flag}\nside="BOTH"\n'
+        optional = 'mandatory=false' if line == FORGE else 'type="optional"'
+        for addon, minimum in (("astral_dice_kubejs", 3), ("touhou_little_maid_astra_dice", 5)):
+            if line == FUTURE and minimum == 5:
+                continue
+            spec = f"[1.0.0-rc,1.0.0-snapshot),[1.0.0,1.0.0-pre),[1.0.0-pre.{minimum},)"
+            desc += (f'[[dependencies.astral_dice]]\nmodId="{addon}"\nversionRange="{spec}"\n'
+                     f'{optional}\nordering="NONE"\nside="BOTH"\n')
         with ZipFile(dest, "w") as z:
             if line == FORGE and booster:
                 desc += ('[[dependencies.astral_dice]]\nmodId="mixinbooster"\nversionRange="[0.1.3,)"\n'

@@ -74,7 +74,7 @@ public final class DamageCardFxScheduler {
             this.target = target;
             this.damageSource = ModDamageTypes.cardSpell(level, caster, card, target);
             // Card-use rewards can change before impact. Keep hit-time modifiers separate.
-            this.castBonus = SpellDamageRegistry.effectCardDamageBonus(caster);
+            this.castBonus = SpellDamageRegistry.effectCardDamageBonus(caster, damageSource);
             this.startTick = level.getGameTime();
             Vec3 origin = target.position();
             if (kind == Kind.BRICK) {

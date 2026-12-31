@@ -31,7 +31,7 @@ import java.util.UUID;
 
 /** Server-only cast state, owned by one temporary motorcycle. */
 public final class LukaRide {
-    // A manual dismount detaches the rider before the lock machine runs. Keep only
+    // A forced dismount can detach the rider before the lock machine runs. Keep only
     // the count until settlement, with no strong references to riders or vehicles.
     private static final Map<LivingEntity, Integer> PENDING_HITS = new WeakHashMap<>();
     private final UUID rider;

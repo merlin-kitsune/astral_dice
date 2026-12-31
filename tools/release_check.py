@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 LINES = ("forge-1.20.1", "neoforge-1.21.1", "neoforge-26.1.2")
 LOADERS = dict(zip(LINES, ("[47.1.47,48)", "[21.1,21.2)", "[26.1.0.0,26.2)")))
 CLASS_VERSIONS = dict(zip(LINES, (61, 65, 69)))  # Java 17, 21, 25
-CURIOS = dict(zip(LINES, ("[5,6)", "[9,)", "[15,)")))
+CURIOS = dict(zip(LINES, ("[5.14.1,6)", "[9.6.1,)", "[15.0.1,)")))
 
 
 def require(condition, message):
@@ -193,6 +193,15 @@ def check_jar(file, build, line, source_commit=""):
                     and booster["side"] == "BOTH"
                     and "com/merlinkitsune/astral_dice/init/MixinRuntimeGate.class" in z.namelist(),
                     f"{file}: Forge requires Mixin Booster or Connector")
+        addons = {"astral_dice_kubejs": 3}
+        if mc != "26.1.2":
+            addons["touhou_little_maid_astra_dice"] = 5
+        for mod_id, minimum in addons.items():
+            row = by_id.get(mod_id, {})
+            expected = f"[1.0.0-rc,1.0.0-snapshot),[1.0.0,1.0.0-pre),[1.0.0-pre.{minimum},)"
+            require((row.get("mandatory") is False if forge else row.get("type") == "optional")
+                    and row.get("versionRange") == expected and row.get("ordering") == "NONE"
+                    and row.get("side") == "BOTH", f"{file}: incorrect optional dependency {mod_id}")
         engine = deps["starengine"]["versionRange"]
         require(engine_range_matches(engine, build.engine, line), f"{file}: incorrect StarEngine range")
         if mc != "26.1.2":

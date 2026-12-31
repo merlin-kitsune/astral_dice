@@ -535,15 +535,8 @@ public final class EntityActionService implements EntityActions {
     }
 
     @Override public boolean dismountSignMount(LivingEntity actor) {
-        if (!ActorAuthority.registered(actor)) return false;
-        if (!executing.add(actor)) return false;
-        try {
-            if (!LukaRide.isRiding(actor)) return false;
-            LukaRide.cancel(actor);
-            return true;
-        } finally {
-            executing.remove(actor);
-        }
+        // Skill rides end through the timer, hazards or equipment/lifecycle cleanup only.
+        return false;
     }
 
     // Only the old no-target entry may choose a different placement. Never retry a committed action.

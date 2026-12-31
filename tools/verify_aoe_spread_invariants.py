@@ -251,7 +251,7 @@ def check_a7(verbose):
         fx = compact('combat/DamageCardFxScheduler')
         if (fx.count('SpellDamageRegistry.effectCardDamageBonus(') != 1
                 or 'privatefinalintcastBonus;' not in fx
-                or 'this.castBonus=SpellDamageRegistry.effectCardDamageBonus(caster);' not in fx
+                or 'this.castBonus=SpellDamageRegistry.effectCardDamageBonus(caster,damageSource);' not in fx
                 or 'applySpellDamageAmount(pending,base+pending.castBonus);' not in fx
                 or 'intdamage=BLAST_DAMAGE+p.castBonus;' not in fx
                 or 'applySpellDamageAmount(p,damage);' not in fx
@@ -261,13 +261,18 @@ def check_a7(verbose):
         impact = compact('combat/LivingPageImpact')
         if (page.count('SpellDamageRegistry.livingPageImpactDamage(') != 1
                 or 'privatefinalintcastDamage;' not in page
-                or 'this.castDamage=SpellDamageRegistry.livingPageImpactDamage(caster);' not in page
+                or 'this.castDamage=SpellDamageRegistry.livingPageImpactDamage(caster,damageSource);' not in page
                 or 'LivingPageImpact.resolve(p.level,p.caster,p.target,p.damageSource,p.page,p.castDamage);' not in page
                 or impact.count('SpellDamageRegistry.livingPageImpactDamage(') != 1  # immediate overload only
                 or 'effectCardDamageBonus(' in impact
                 or 'intdealt=Math.max(1,castDamage);' not in impact
                 or 'intmarkBefore=MarkManager.getLevel(target);' not in impact):
             fails.append(f'A7 {line}: 活体书页须固定出牌伤害并在命中时读取标记')
+        registry = compact('combat/SpellDamageRegistry')
+        if ('source!=null&&source.is(ModDamageTypes.CARD_SPELL)?effectCardDamageBonus(attacker):0;' not in registry
+                or 'livingPageBonusPages(attacker)+effectCardDamageBonus(attacker,source);' not in registry
+                or 'SpellDamageRegistry.livingPageImpactDamage(caster,pageSource)' not in impact):
+            fails.append(f'A7 {line}: 仅效果牌伤害源可计入忍者加成')
         tooltip = compact('event/ModTooltipHandler')
         expected = ('intbaseDamage=stack.is(ModItems.MONSTER_LASER_CARD.get())?DamageCardFxScheduler.LASER_DAMAGE'
                     ':stack.is(ModItems.MONSTER_BRICK_CARD.get())?DamageCardFxScheduler.BRICK_DAMAGE'

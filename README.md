@@ -1,6 +1,6 @@
 # Astral Dice
 
-**English** · [中文](README_ZH.md)　|　[Player notes](release/2.0.0-rc.1/PLAYER_CHANGELOG.md) · [In-game gallery](release/2.0.0-rc.1/GALLERY.md)
+**English** · [中文](README_ZH.md)　|　[Player notes](release/2.0.0-rc.2/PLAYER_CHANGELOG.md) · [In-game gallery](release/2.0.0-rc.1/GALLERY.md)
 
 Equip a die and build a deck in Minecraft survival. In a melee exchange, your roll adds to attack and your opponent’s roll adds to defense. Spend your points on attack cards for a heavier hit, or take Dodge Counter and let your opponent swing first.
 
@@ -40,16 +40,16 @@ For **Dual Drills**, equip chips from two unlocked schools. Activate a sign skil
 
 ## Installation and integrations
 
-**2.0.0-rc.1 is a release candidate.** Back up worlds and player data before upgrading. Install **Astral Dice 2.0.0-rc.1**, [StarEngine 2.0.0-rc.1](https://github.com/merlin-kitsune/StarEngine) and the matching requirements on both client and server. Remove older copies.
+**2.0.0-rc.2 is a release candidate.** Back up worlds and player data before upgrading. Install **Astral Dice 2.0.0-rc.2**, [StarEngine 2.0.0-rc.1](https://github.com/merlin-kitsune/StarEngine) and the matching requirements on both client and server. Remove older copies.
 
 | Minecraft | Java | Loader | Additional requirements |
 | --- | --- | --- | --- |
-| [1.20.1](forge-1.20.1/gradle.properties) | 17 | Forge 47.1.47 through 47.x | Curios API 5.x and either Mixin Booster ≥0.1.3 or Sinytra Connector |
-| [1.21.1](neoforge-1.21.1/gradle.properties) | 21 | NeoForge 21.1.x | Curios API ≥9 |
-| [26.1.2](neoforge-26.1.2/gradle.properties) | 25 | NeoForge 26.1.2.x | Curios API ≥15 |
+| [1.20.1](forge-1.20.1/gradle.properties) | 17 | Forge 47.1.47 through 47.x | Curios API ≥5.14.1 (<6) and either Mixin Booster ≥0.1.3 or Sinytra Connector |
+| [1.21.1](neoforge-1.21.1/gradle.properties) | 21 | NeoForge 21.1.x | Curios API ≥9.6.1 |
+| [26.1.2](neoforge-26.1.2/gradle.properties) | 25 | NeoForge 26.1.2.x | Curios API ≥15.0.1 |
 
 - Where available, Patchouli lets you read *Ren’s Rulebook* and search *Mimi’s Design Notes*. JEI offers recipe lookup. Both NeoForge builds support Forgified Fabric API.
-- Astral Dice KubeJS 1.0.0-pre.2 supports all three platforms. TLMDice 1.0.0-pre.5 supports Forge 1.20.1 and NeoForge 1.21.1 only. Each add-on requires its respective base mod.
+- Astral Dice KubeJS ≥1.0.0-pre.3 supports all three platforms. TLMDice ≥1.0.0-pre.5 supports Forge 1.20.1 and NeoForge 1.21.1 only. Each add-on requires its respective base mod.
 - Magic Coins and SG-Economy are incompatible even with the wallet disabled. See [compatibility notes in Chinese](KNOWN-ISSUES.md).
 
 ## Development and builds

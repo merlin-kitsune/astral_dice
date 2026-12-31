@@ -127,7 +127,7 @@ public class KomachiSignItem extends BaseSignItem {
         }
     }
 
-    // 每用 3 张效果牌，复制最后一张，并累计效果牌与筹码的伤害加成。
+    // 每用 3 张效果牌，复制最后一张，并累计效果牌的伤害加成。
     public static void onEffectCardUsed(Player player, String cardType) {
         if (player.level().isClientSide()) return;
         if (!SignEquipCheck.isEquipped(player, ModItems.KOMACHI_SIGN.get())) return;

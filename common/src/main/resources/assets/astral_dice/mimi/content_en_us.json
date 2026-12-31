@@ -1013,7 +1013,7 @@
         {
           "section": "Standard",
           "title": "Komachi Sign",
-          "l": "Epic · Base Cooldown 3:00\n\nActive · Ninja Combo\nCard Plays +1 this round.\n\nPassive · Duplicator\nEvery 3 Effect Cards used, copy the last one used, and gain a cumulative +1 to Effect Card and Chip damage.",
+          "l": "Epic · Base Cooldown 3:00\n\nActive · Ninja Combo\nCard Plays +1 this round.\n\nPassive · Duplicator\nEvery 3 Effect Cards used, copy the last one used, and gain a cumulative +1 to Effect Card damage.",
           "r": "LV1  Defense +2\nLV2  Max Health +2\nLV3  Attack +1, Defense +2, Max Health +2\nLV4  Ranged Damage +2, Bullet Damage +1, Effect Card Damage +2\nLV5  Card Plays +1\nLV6  Chip Shop refreshes +2 on upgrade.\n     While equipped, +1 more whenever your Dice gains a star or tier.",
           "ref": "Card Plays & Cooldown",
           "kw": "Ninja Combo, Duplicator",
@@ -1637,7 +1637,7 @@
         {
           "section": "Standard",
           "title": "Luka Sign",
-          "l": "Epic  Base Cooldown 3:00\n\nActive  Unstoppable\nMount your motorcycle and ram hostile or neutral targets, dealing ATK ×1.2 damage and launching them forward and upward. Duration counts from when you start moving, lasting at least 10 seconds. Each 1 cost of combat cards equipped on cast adds 1 second.\n\nPassive  Raring to Go\nEach distinct hostile target rammed reduces the active skill's cooldown after dismounting by 10%.",
+          "l": "Epic  Base Cooldown 3:00\n\nActive  Unstoppable\nMount your motorcycle and ram hostile or neutral targets, dealing ATK ×1.2 damage and launching them forward and upward. You cannot dismount during the ride. Duration counts from when you start moving, lasting at least 10 seconds. Each 1 cost of combat cards equipped on cast adds 1 second.\n\nPassive  Raring to Go\nEach distinct hostile target rammed reduces the active skill's cooldown after dismounting by 10%.",
           "r": "LV1  DEF +2\nLV2  Max Health +2\nLV3  ATK +2, DEF +1, Movement Speed +5%\nLV4  ATK +3, Max Health +4, Fire Protection I\nLV5  Minimum active duration increases to 12 seconds; ram damage +2\nLV6  Chip Shop refreshes +2 on level up.\n      While equipped, gain +1 more whenever a die stars up or tiers up.",
           "ref": "Riding & Ramming",
           "kw": "Unstoppable, Raring to Go, Riding",

@@ -293,28 +293,46 @@ class ExitTests(unittest.TestCase):
                     self.assertTrue(events.inspect(line, *modified))
 
 
-class CardCriticalTests(unittest.TestCase):
-    def test_apothic_exclusion_only_covers_card_spells(self):
-        for line in LINES[1:]:
-            with self.subTest(line=line):
-                root = bars.ROOT / line / "src/main/resources/data/apothic_attributes"
-                tag = root / "tags/damage_type/cannot_critically_strike.json"
-                data = json.loads(tag.read_text(encoding="utf-8"))
-                self.assertIs(data.get("replace", False), False)
-                self.assertEqual(["astral_dice:card_spell"], data["values"])
-
-    def test_forge_skips_only_the_optional_critical_roll(self):
-        root = bars.ROOT / "forge-1.20.1"
-        config = json.loads((root / "src/main/resources/astral_dice.mixins.json").read_text(encoding="utf-8"))
-        self.assertIn("bridge.ApothicCriticalStrikeMixin", config["mixins"])
-        source = (root / JAVA / "mixin/bridge/ApothicCriticalStrikeMixin.java").read_text(encoding="utf-8")
-        code = "".join(strip(source).split())
-        self.assertIn('@Pseudo@Mixin(targets="dev.shadowsoffire.attributeslib.impl.AttributeEvents",', code)
-        method = '"apothCriticalStrike(Lnet/minecraftforge/event/entity/living/LivingHurtEvent;)V"'
-        self.assertIn('@Inject(method=' + method + ',at=@At("HEAD"),cancellable=true,remap=false,require=0)', code)
-        self.assertIn('{if(event.getSource().is(ModDamageTypes.CARD_SPELL)){callback.cancel();}}', code)
-        self.assertIn('@Redirect(method=' + method, code)
-        self.assertIn('event.setAmount(amount);DamageRuleRegistry.captureApothicCritical(', code)
+class AstralDamageTests(unittest.TestCase):
+    def test_apothic_exclusion_is_scoped_to_non_melee_astral_sources(self):
+        for line in LINES:
+            root = bars.ROOT / line
+            data = root / "src/main/resources/data"
+            if line != LINES[0]:
+                expected = {"astral_dice:" + p.stem for p in (data / "astral_dice/damage_type").glob("*.json")}
+                expected.remove("astral_dice:dice_damage")
+                for name in ("cannot_critically_strike", "is_non_physical"):
+                    tag = data / "apothic_attributes/tags/damage_type" / (name + ".json")
+                    values = json.loads(tag.read_text(encoding="utf-8"))
+                    self.assertIs(values.get("replace", False), False)
+                    self.assertEqual(sorted(expected), sorted(values["values"]))
+            config = json.loads((root / "src/main/resources/astral_dice.mixins.json").read_text(encoding="utf-8"))
+            for entry in ("bridge.SkillRideMixin", "bridge.ApothicCriticalStrikeMixin", "bridge.ApothicDefenseMixin"):
+                self.assertIn(entry, config["mixins"])
+            bridge = root / JAVA / "mixin/bridge"
+            code = "".join(strip((bridge / "ApothicCriticalStrikeMixin.java").read_text(encoding="utf-8")).split())
+            forge = line == LINES[0]
+            package = "attributeslib" if forge else "apothic_attributes"
+            self.assertIn(f'@Pseudo@Mixin(targets="dev.shadowsoffire.{package}.impl.AttributeEvents",', code)
+            prefix = "net/minecraftforge" if forge else "net/neoforged/neoforge"
+            living = prefix + "/event/entity/living/"
+            event = "LivingHurtEvent" if forge else "LivingIncomingDamageEvent"
+            critical = f'"apothCriticalStrike(L{living}{event};)V"'
+            self.assertIn('@Inject(method=' + critical, code)
+            self.assertIn('@Redirect(method=' + critical, code)
+            self.assertIn('event.setAmount(amount);DamageRuleRegistry.captureApothicCritical(', code)
+            self.assertEqual(4 if forge else 5, code.count('at=@At("HEAD"),cancellable=true,remap=false,require=0)'))
+            self.assertEqual(4 if forge else 5, code.count('if(DamageRuleRegistry.skipsApothicAttributes(event.getSource()))callback.cancel();'))
+            attack = "LivingAttackEvent" if forge else event
+            for method in ("meleeDamageAttributes", "dodge"):
+                self.assertIn(f'"{method}(L{living}{attack};)V"', code)
+            post = event if forge else "LivingDamageEvent$Post"
+            self.assertIn(f'"lifeStealOverheal(L{living}{post};)V"', code)
+            if not forge:
+                self.assertIn(f'"projDmg(L{living}{event};)V"', code)
+            defense = (bridge / "ApothicDefenseMixin.java").read_text(encoding="utf-8")
+            self.assertIn(f'dev.shadowsoffire.{package}.api.ALCombatRules', defense)
+            self.assertEqual(2, defense.count("DamageRuleRegistry.skipsApothicAttributes(source)"))
 
 
 class MixinTests(unittest.TestCase):

@@ -108,7 +108,7 @@ config="${mod_id}.jade.mixins.json"
 [[dependencies.${mod_id}]]
     modId="curios"
     type="required"
-    versionRange="[9,)"
+    versionRange="[9.6.1,)"
     ordering="AFTER"
     side="BOTH"
 
@@ -138,4 +138,19 @@ config="${mod_id}.jade.mixins.json"
     type="required"
     versionRange="[${starengine_version},2.0.0-snapshot),[2.0.0],[2.0.0+neoforge_1.21.1]"
     ordering="AFTER"
+    side="BOTH"
+
+# Check installed addons before mod construction. Keep load ordering on the addon side.
+[[dependencies.${mod_id}]]
+    modId="astral_dice_kubejs"
+    type="optional"
+    versionRange="[1.0.0-rc,1.0.0-snapshot),[1.0.0,1.0.0-pre),[1.0.0-pre.3,)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.${mod_id}]]
+    modId="touhou_little_maid_astra_dice"
+    type="optional"
+    versionRange="[1.0.0-rc,1.0.0-snapshot),[1.0.0,1.0.0-pre),[1.0.0-pre.5,)"
+    ordering="NONE"
     side="BOTH"
