@@ -46,9 +46,21 @@ def check(name, sample):
             require(r["source"] == "astral_dice:self_damage" and r["direct"] == r["attacker"] == r["target"],
                     "bomb source or attribution")
         require(all(r["amount"] == 8 for r in post) and not digits, "unmitigated self-hit or digits")
+        require(len({r["tick"] for r in post}) == 1, "expected a single detonation")
+        losses = {int(k): v for k, v in sample["losses"].items()}
+        require(set(losses) >= set(victims) and
+                all(value == (8 if target in victims else 0) for target, value in losses.items()),
+                "post-settlement HP loss or outside victim")
         return
 
     require(len(targets) == 1 and len({r["tick"] for r in post}) == 1, "expected one target and tick")
+    if name == "melee-extras":
+        expected = [("apothic_attributes:current_hp_damage", 17.25),
+                    ("apothic_attributes:fire_damage", 21), ("apothic_attributes:cold_damage", 12),
+                    ("minecraft:player_attack", 1)]
+        require([(r["source"], r["amount"]) for r in post] == expected, "separate melee hits")
+        require(sample["loss"] == 51.25 and digits == [(RED, 1)], "melee HP loss or digits")
+        return
     if name in LASER:
         expected = LASER[name]
         require([r["phase"] for r in rows] == ["INCOMING", "AFTER_ARMOR", "POST"], "duplicate or missing phase")
@@ -60,6 +72,15 @@ def check(name, sample):
         require(digits == [(GREEN, expected[4])], f"laser digits {digits}")
         return
 
+    if name in {"maid-basic", "maid-melee", "maid-arrow"}:
+        require(len(post) == 1 and post[0]["attacker"] == sample["actor"] != sample["owner"], "maid credit")
+        expected_source = "minecraft:arrow" if name == "maid-arrow" else "minecraft:mob_attack"
+        require(post[0]["source"] == expected_source and sample["loss"] > 0, "positive maid hit required")
+        require(math.isclose(post[0]["amount"], sample["loss"], abs_tol=0.0001), "maid HP loss")
+        if name == "maid-arrow":
+            require(sample["loss"] == 4 and post[0]["direct"] not in (None, sample["actor"]), "arrow fixture")
+        require(digits == [(RED, math.floor(sample["loss"] + .5))], "maid attack digits")
+        return
     expected = DIGITS[name]
     require(digits == sorted(expected), f"digits {digits}, expected {expected}")
     require(len(post) == (2 if name in {"dual", "round-zero", "sum"} else 1), "unexpected hit count")
@@ -74,7 +95,7 @@ def check(name, sample):
     if name.startswith("maid-"):
         require(post[0]["attacker"] == sample["actor"] != sample["owner"], "maid credit lost")
     if name == "lethal":
-        require(rows[0]["health"] == 1 and rows[0]["amount"] == 4 and sample["loss"] == 1, "overkill fixture")
+        require(rows[0]["phase"] == "INCOMING" and rows[0]["health"] == 1 and rows[0]["amount"] == 4 and sample["loss"] == 1, "overkill fixture")
 
 
 if __name__ == "__main__":
@@ -82,14 +103,15 @@ if __name__ == "__main__":
     parser.add_argument("capture", type=Path, help="UTF-8 JSON object keyed by case name")
     samples = json.loads(parser.parse_args().capture.read_text(encoding="utf-8"))
     require(isinstance(samples, dict) and samples, "empty or invalid capture")
-    sequence = [samples[k]["rows"] for k in ("red", "green", "red-again") if k in samples]
-    if len(sequence) == 3:
-        hits = [next(r for r in rows if r["phase"] == "POST") for rows in sequence]
-        require(len({r["target"] for r in hits}) == 1 and
-                all(0 < b["tick"] - a["tick"] < 40 for a, b in zip(hits, hits[1:])), "color sequence")
     for case, data in samples.items():
         try:
             check(case, data)
         except (ValueError, KeyError, TypeError) as exc:
             raise SystemExit(f"FAIL {case}: {exc}") from exc
         print("PASS", case)
+    sequence = [samples[k]["rows"] for k in ("red", "green", "red-again") if k in samples]
+    if len(sequence) == 3:
+        hits = [next(r for r in rows if r["phase"] == "POST") for rows in sequence]
+        if len({r["target"] for r in hits}) != 1 or not all(
+                0 < b["tick"] - a["tick"] < 40 for a, b in zip(hits, hits[1:])):
+            raise SystemExit("FAIL color sequence: target changed or incorrect interval")
