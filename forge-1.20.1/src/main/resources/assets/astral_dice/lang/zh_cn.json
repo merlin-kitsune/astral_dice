@@ -903,6 +903,8 @@
   "party.astral_dice.welcome_hint": "队名自动生成，队长可以随机更换",
   "party.astral_dice.welcome_note": "创建队伍并邀请好友，或接受其他队伍的邀请",
   "party.astral_dice.yes": "确认",
+  "subtitles.astral_dice.sword_in_stone_fall": "石中剑破空下落",
+  "subtitles.astral_dice.sword_in_stone_impact": "石中剑击中目标",
   "terminal.astral_dice.absorbed": "不同敌怪 %s/10\n重复吸附同一只不计",
   "terminal.astral_dice.accept": "接受委托",
   "terminal.astral_dice.actions": "本次赐福进度：\n• 立牌主动 %1$s/1\n• 效果牌 %2$s/1\n• 击杀首领 %3$s/1",

@@ -1,4 +1,12 @@
 {
+  "sword_in_stone_fall": {
+    "subtitle": "subtitles.astral_dice.sword_in_stone_fall",
+    "sounds": [{"name": "astral_dice:sword_in_stone_fall", "volume": 0.72}]
+  },
+  "sword_in_stone_impact": {
+    "subtitle": "subtitles.astral_dice.sword_in_stone_impact",
+    "sounds": [{"name": "astral_dice:sword_in_stone_impact", "volume": 0.78}]
+  },
   "wallet_deposit": {
     "sounds": [
       "astral_dice:wallet_deposit"

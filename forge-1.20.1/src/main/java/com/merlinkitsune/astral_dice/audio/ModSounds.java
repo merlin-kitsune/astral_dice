@@ -85,6 +85,10 @@ public final class ModSounds {
     /** 护法的樱花裂空斩成功命中时，在目标位置播放。 */
     public static final RegistryObject<SoundEvent> MISAKI_BLADE = register("misaki_blade");
 
+    /** 石中剑-传说的下落破风声与命中声。 */
+    public static final RegistryObject<SoundEvent> SWORD_IN_STONE_FALL = register("sword_in_stone_fall");
+    public static final RegistryObject<SoundEvent> SWORD_IN_STONE_IMPACT = register("sword_in_stone_impact");
+
     /** 伤害效果牌**释放**时（对怪激光 / 对怪板砖 / 轨道炮 / 定向爆破 共用）。源素材 {@code effect_card_use1.wav}。 */
     public static final RegistryObject<SoundEvent> DAMAGE_EFFECT_CARD_CAST = register("damage_effect_card_cast");
 

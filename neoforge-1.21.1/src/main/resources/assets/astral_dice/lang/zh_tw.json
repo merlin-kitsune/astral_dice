@@ -913,6 +913,8 @@
   "party.astral_dice.welcome_hint": "隊名自動生成，隊長可以隨機更換",
   "party.astral_dice.welcome_note": "建立隊伍並邀請好友，或接受其他隊伍的邀請",
   "party.astral_dice.yes": "確認",
+  "subtitles.astral_dice.sword_in_stone_fall": "石中劍破空落下",
+  "subtitles.astral_dice.sword_in_stone_impact": "石中劍擊中目標",
   "terminal.astral_dice.absorbed": "不同敵怪 %s/10\n重複吸附同一隻不計",
   "terminal.astral_dice.accept": "接受委託",
   "terminal.astral_dice.actions": "本次賜福進度：\n• 立牌主動 %1$s/1\n• 效果牌 %2$s/1\n• 擊殺首領 %3$s/1",

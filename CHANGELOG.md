@@ -6,7 +6,7 @@
 
 ## 2.0.0-rc.3
 
-- Sword in the Stone - Legendary now strikes enemies within 16 blocks, down from 24.
+- Sword in the Stone - Legendary now strikes enemies within 16 blocks, down from 24. Falling swords now whistle through the air and ring on impact.
 - Energy Surge on the LingLing Sign now grants 1 ATK per 2 stacks of Charge without a movement speed bonus. The sign no longer adds 5 damage in dice combat against targets held by an Enhanced Barricade.
 - Enhanced Barricade now pulls enemies within 8 blocks instead of 12 and only applies Slowness. Durability drops from 50 to 30. Every 5 seconds it loses 1 durability per trapped target, up to 5. Its lifetime drops from 20 to 10 minutes.
 - Standard Sight and Eagle Eye Sight now work only in dice combat. During Dice God's Blessing, their mark cooldowns are 10 and 5 seconds respectively and run independently. Eagle Eye Sight deals 2 extra damage per stack after applying marks, including the new stacks. This damage still applies during the cooldown.

@@ -58,11 +58,12 @@ public final class SwordInStoneRainManager {
                 entity -> entity != caster && entity.isAlive() && TeamTargets.isHostileTo(caster, entity));
         if (targets.isEmpty()) return;
 
+        SwordRainSounds sounds = new SwordRainSounds();
         long now = level.getGameTime();
         for (int i = 0; i < targets.size(); i++) {
             // 超出错峰窗口后回绕（i=11 → +0），避免第 11 个起的目标全挤在同一 tick。
             long stagger = (long) i % (MAX_STAGGER_TICKS + 1L);
-            PENDING.add(new Pending(level, caster, targets.get(i), damage, now + stagger));
+            PENDING.add(new Pending(level, caster, targets.get(i), damage, now + stagger, sounds));
         }
     }
 
@@ -96,8 +97,14 @@ public final class SwordInStoneRainManager {
         if (pending.elapsed == 0) {
             pending.cue = AttackFx.SWORD.begin(pending.caster, pending.target, launchOrigin(pending.target));
         }
+        // 与 AttackFxTimeline 的首个下落帧对齐，音源放在剑尖飞向的目标头顶。
+        if (pending.elapsed == CHARGE_TICKS - 1) {
+            pending.sounds.fall(pending.level, impactPoint(pending.target), now);
+        }
         if (++pending.elapsed < CHARGE_TICKS + FALL_TICKS) return true;
-        impact(pending, impactPoint(pending.target));
+        Vec3 center = impactPoint(pending.target);
+        pending.sounds.impact(pending.level, center, now);
+        impact(pending, center);
         return false;
     }
 
@@ -134,15 +141,18 @@ public final class SwordInStoneRainManager {
         private final LivingEntity target;
         private final int damage;
         private final long launchTick;
+        private final SwordRainSounds sounds;
         private int elapsed;
         private AttackFx.Cue cue;
 
-        private Pending(ServerLevel level, Player caster, LivingEntity target, int damage, long launchTick) {
+        private Pending(ServerLevel level, Player caster, LivingEntity target, int damage, long launchTick,
+                        SwordRainSounds sounds) {
             this.level = level;
             this.caster = caster;
             this.target = target;
             this.damage = damage;
             this.launchTick = launchTick;
+            this.sounds = sounds;
         }
     }
 }

@@ -903,6 +903,8 @@
   "party.astral_dice.welcome_hint": "パーティ名は自動生成され、リーダーが引き直せます",
   "party.astral_dice.welcome_note": "パーティを作成するか、届いた招待に応じましょう",
   "party.astral_dice.yes": "決定",
+  "subtitles.astral_dice.sword_in_stone_fall": "石中剣が風を切って落ちる",
+  "subtitles.astral_dice.sword_in_stone_impact": "石中剣が命中する",
   "terminal.astral_dice.absorbed": "別々の敵 %s/10\n同一個体は重複不可",
   "terminal.astral_dice.accept": "受ける",
   "terminal.astral_dice.actions": "今回の加護進捗：\n• スタンド発動 %1$s/1\n• 効果カード %2$s/1\n• ボス撃破 %3$s/1",

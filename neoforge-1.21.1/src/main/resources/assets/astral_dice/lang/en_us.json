@@ -913,6 +913,8 @@
   "party.astral_dice.welcome_hint": "Leaders can reroll a generated name.",
   "party.astral_dice.welcome_note": "Create a party or accept an invitation.",
   "party.astral_dice.yes": "Confirm",
+  "subtitles.astral_dice.sword_in_stone_fall": "Sword whistles through the air",
+  "subtitles.astral_dice.sword_in_stone_impact": "Sword strikes its target",
   "terminal.astral_dice.absorbed": "Targets: %s/10\nSame mob counts once.",
   "terminal.astral_dice.accept": "Accept",
   "terminal.astral_dice.actions": "This Blessing:\n• Sign active %1$s/1\n• Effect card %2$s/1\n• Kill boss %3$s/1",
