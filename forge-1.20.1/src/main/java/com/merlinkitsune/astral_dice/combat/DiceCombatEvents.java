@@ -727,6 +727,7 @@ public class DiceCombatEvents {
                 new com.merlinkitsune.astral_dice.combat.DiceCombatContext(
                         player, target, event, baseDice, diceStack, enhancement,
                         triggeredBlessing, misakiBurst, misakiStar, misakiStacks);
+        ctx.directDiceHit = true;
 
         CombatStatContext statContext = new CombatStatContext(player, target, source, false);
         var attackAttribute = DiceCombatModifiers.diceAttackAttribute(player, player.getAttribute(Attributes.ATTACK_DAMAGE), hit.weapon());
@@ -776,13 +777,9 @@ public class DiceCombatEvents {
                 + DiceCombatModifiers.concealmentMarkDamageBonus(target, source);
         finalDmg *= victimFactor;
 
-        // 怪力乱神立牌「攻击被吸附目标 +5」并入骰战终值。
-        //   该 +5 原本挂在 LivingDamageEvent(LOWEST),与筹码减伤/安全气囊**同档**,先后取决于注册顺序:
-        //   气囊把金额归零之后仍可能被 +5 破防,或 +5 先加 ⇒ 气囊白烧充能(用户裁决:保命必须优先)。
-        // MELEE-06(2026-10-27 用户裁决:限定必须为骰战)⇒骰战路径在此一次并入,且这是**唯一**加点;
-        //   LinglingSignEvents 已不再挂任何伤害事件（非骰战伤害不再叠加）。
-        if (LinglingSignManager.isEquipped(player) && LinglingSignManager.isTrackedByAny(target, player, hit)) {
-            finalDmg += LinglingSignManager.TRACKED_TARGET_BONUS_DAMAGE;
+        // 「请勿越线」仍需记录本次命中与装置的归属。
+        if (LinglingSignManager.isEquipped(player)) {
+            LinglingSignManager.isTrackedByAny(target, player, hit);
         }
 
         // N1 + N2:护盾钳制 + 吸收按终值只扣一次(两条写终值路径的唯一出口,见 settleDiceDamage)
@@ -1194,6 +1191,7 @@ public class DiceCombatEvents {
             WeaponEnhancement enhancement = attackerEnh != null ? attackerEnh : WeaponEnhancement.EMPTY;
             attackContext = new DiceCombatContext(mob, target, null, mobRoll, attackerDie, enhancement,
                     false, false, enhancement.starLevel(), 0);
+            attackContext.directDiceHit = true;
             attackContext.appealBoost = hit.paidSix();
         }
         double fixed = DiceCombatModifiers.builtinAttackPower(attackContext,
@@ -1266,10 +1264,6 @@ public class DiceCombatEvents {
         finalDmg += DiceCombatModifiers.markedTargetDamageBonus(target, source)
                 + DiceCombatModifiers.concealmentMarkDamageBonus(target, source);
         finalDmg *= (float) victimFactor;
-        if (opposed && com.merlinkitsune.astral_dice.item.sign.LinglingSignManager.isEquipped(mob)
-                && com.merlinkitsune.astral_dice.item.sign.LinglingSignManager.isTrackedByAny(target)) {
-            finalDmg += com.merlinkitsune.astral_dice.item.sign.LinglingSignManager.TRACKED_TARGET_BONUS_DAMAGE;
-        }
         finalDmg = (float) applyMeleeWeakMark(finalDmg, target, mob);
         finalDmg *= hit.firstCurseMultiplier();
         finalDmg = DamageRuleRegistry.reduce(target, source, finalDmg);
@@ -1569,7 +1563,7 @@ public class DiceCombatEvents {
         com.merlinkitsune.astral_dice.item.chip.BankCardUnlimitedChipItem.onBlessingEnd(player);
         // 大碗炖肉筹码:赐福结束后,16 格范围内所有友方目标 +1 治愈并恢复 2 点生命值
         com.merlinkitsune.astral_dice.item.chip.BigBowlStewChipItem.onBlessingEnd(player);
-        // 石中剑-传说:赐福结束 → 自身状态层数 × 2 的魔法伤害(24 格内敌对目标,最低 4)
+        // 石中剑-传说在赐福结束时对 16 格内的敌对目标落剑。
         com.merlinkitsune.astral_dice.item.chip.SwordInStoneLegendaryChipItem.onBlessingEnd(player);
         // 骇客立牌:赐福结束刷新被动(攻击/防御,覆盖旧类型);
         // 蛟龙立牌(mamushi):赐福结束清除撕咬加成锁存(立牌 tick 另有"无赐福且锁存为真 ⇒ 清"的兜底)。

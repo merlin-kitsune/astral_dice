@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.entity;
 
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import com.merlinkitsune.astral_dice.network.ActionBars;
 import com.merlinkitsune.astral_dice.effect.ClaudeBanEffect;
 import com.merlinkitsune.astral_dice.item.CurioSlotUtil;
@@ -50,20 +51,20 @@ import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /**
  * 强化拒止以实体呈现。生命值同步承载耐久，目标吸附不接管其仇恨。
- * 每刻维护已吸附目标的位移与重力，定期扫描新目标并施加缓慢和虚弱。耐久按仍在范围内的目标数扣除。
+ * 每刻维护已吸附目标的位移与重力，定期扫描新目标并施加缓慢。耐久按仍在范围内的目标数扣除。
  * 只有玩家直接近战可累计回收次数。回收时将耐久、剩余寿命和已授予充能保存到物品，供再次放置恢复。
  * 被吸附目标以 UUID 持久化。目标不可解析时会清理其记录，等实体重新进入扫描范围后再吸附。
  */
 public class RepulsionEntity extends LivingEntity {
 
-    /** 吸附 / 影响半径（格，球形；用户需求「半径12格」，2026-10-21 由 8 提升）。 */
-    public static final double AFFECT_RADIUS = 12.0D;
+    /** 吸附 / 影响半径（格，球形；用户需求「半径8格」）。 */
+    public static final double AFFECT_RADIUS = 8.0D;
 
     /** 越界目标的「拉回」半径（格，**3D** 距离）：比 {@link #AFFECT_RADIUS} 略小，
-     * 保证拉回后 3D 距离 11.5 ≤ 12，不会每 tick 反复瞬移。 */
-    public static final double CLAMP_RADIUS = 11.5D;
+     * 保证拉回后 3D 距离 7.5 ≤ 8，不会每 tick 反复瞬移。 */
+    public static final double CLAMP_RADIUS = AFFECT_RADIUS - 0.5D;
 
-    /** 遗忘半径（格）：超出即从被吸附集合里剪掉（用户需求「无法逃离影响范围」仍以 12 格为准，
+    /** 遗忘半径（格）：超出即从被吸附集合里剪掉（用户需求「无法逃离影响范围」仍以 8 格为准，
      * 32 格只是「跑太远就彻底不管」的清理阈值）。 */
     public static final double FORGET_RADIUS = 32.0D;
 
@@ -73,7 +74,7 @@ public class RepulsionEntity extends LivingEntity {
      * 新机制：**每 tick 直接改位置**（不经 delta ⇒ 不会被 AI 每 tick 重算抹掉、也绝不会累积成弹射），
      * 位移量按「剩余距离的固定比例」指数收敛，并对单 tick 位移封顶：
      *   步长 = clamp((距离 - PULL_STOP_RADIUS) × PULL_RATE, PULL_MIN_STEP, PULL_MAX_STEP)
-     * 指数收敛 ⇒ 越近越慢、永不越过停止圈（无过冲 ⇒ 无抖动、无甩飞）。12 格 → 1.2 格约 15 tick。
+     * 指数收敛 ⇒ 越近越慢、永不越过停止圈（无过冲 ⇒ 无抖动、无甩飞）。
      */
 
     /** 牵引停止半径（格，3D）：目标与本实体距离缩到该值即「已贴脸」，不再施加位移。 */
@@ -94,13 +95,13 @@ public class RepulsionEntity extends LivingEntity {
     /** 瞬移判定阈值（格 / 单 tick）：超过它且不是自由落体 ⇒ 判为瞬移 / 闪现，拉回上一位置。 */
     private static final double TELEPORT_JUMP = 2.0D;
 
-    /** 扫描 / 施加 缓慢 / 虚弱 的周期（tick；用户需求「以1秒为频率」）。牵引已改为每 tick。 */
+    /** 扫描 / 施加 缓慢 的周期（tick；用户需求「以1秒为频率」）。牵引已改为每 tick。 */
     private static final int SCAN_INTERVAL = 20;
 
-    /** 耐久结算周期（tick；用户需求「每10秒消耗」）。 */
-    private static final int DURABILITY_INTERVAL = 200;
+    /** 耐久结算周期（5 秒）。 */
+    private static final int DURABILITY_INTERVAL = 100;
 
-    /** 缓慢 / 虚弱 的时长（tick；用户需求「缓慢 (0:10)和虚弱 (0:10)」）。 */
+    /** 缓慢 的时长（tick；用户需求「缓慢 (0:10)」）。 */
     private static final int EFFECT_DURATION = 200;
 
     /** 单次耐久结算的最大消耗（点；用户需求「单次最大消耗5点」）。 */
@@ -141,8 +142,8 @@ public class RepulsionEntity extends LivingEntity {
     /** NBT 键：创建时刻（{@code Level#getGameTime()} 绝对值；**不是** tickCount —— 后者重载会归零）。 */
     private static final String TAG_CREATED_AT = "RepulsionCreatedAt";
 
-    /** 一生寿命（tick）：20:00 = 1200 秒 = 24000 tick，到点 {@link #discard()}。 */
-    private static final long LIFETIME_TICKS = 24000L;
+    /** 一生寿命（tick）：10:00 = 600 秒 = 12000 tick，到点 {@link #discard()}。 */
+    private static final long LIFETIME_TICKS = RepulsionItem.LIFETIME_TICKS;
 
     /** {@link #createdAt} 的「尚未记录」哨兵（合法的 gameTime 不会是 Long.MIN_VALUE）。 */
     private static final long CREATED_AT_UNSET = Long.MIN_VALUE;
@@ -166,7 +167,7 @@ public class RepulsionEntity extends LivingEntity {
 
     /**
      * 本生命周期内「已经换过充能」的目标 UUID（**纯内存，不落盘**）。
-     * 只做去重：同一目标反复进出 12 格不重复发充能；只在**发放成功**时写入，
+     * 只做去重：同一目标反复进出 8 格不重复发充能；只在**发放成功**时写入，
      * 因此大小天然有界（≤ {@link #MAX_CHARGE_STACKS}）。
      */
     private final Set<UUID> chargedTargets = new HashSet<>();
@@ -244,10 +245,16 @@ public class RepulsionEntity extends LivingEntity {
     @Override
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
+        // 旧装置会从存档恢复原来的 50 点基础生命值，保留已损耗的耐久并封顶。
+        var maxHealth = getAttribute(Attributes.MAX_HEALTH);
+        if (maxHealth != null && maxHealth.getBaseValue() > RepulsionItem.MAX_DURABILITY) {
+            maxHealth.setBaseValue(RepulsionItem.MAX_DURABILITY);
+        }
+        if (getHealth() > RepulsionItem.MAX_DURABILITY) setHealth(RepulsionItem.MAX_DURABILITY);
         if (tag.contains(TAG_CREATED_AT)) {
             this.createdAt = tag.getLong(TAG_CREATED_AT);
         } else {
-            // 老存档没有寿命字段：回填「当前 gameTime」⇒ 从加载这一刻重新计 20:00，不会被立刻销毁。
+            // 老存档没有寿命字段：回填「当前 gameTime」⇒ 从加载这一刻重新计 10:00，不会被立刻销毁。
             this.createdAt = this.level().getGameTime();
         }
         this.trackedTargets.clear();
@@ -344,7 +351,7 @@ public class RepulsionEntity extends LivingEntity {
         if (this.level().isClientSide) return;
         if (this.isRemoved() || !this.isAlive()) return;
 
-        // 寿命结算（20:00 = 24000 tick）：用 gameTime 差值，不用 tickCount（重载会归零）。
+        // 寿命结算（10:00 = 12000 tick）：用 gameTime 差值，不用 tickCount（重载会归零）。
         // 首 tick（牌放置 / 裸 /summon / 老存档回填失败）先把创建时刻记下来，本 tick 不判生命周期。
         if (this.createdAt == CREATED_AT_UNSET) {
             this.createdAt = this.level().getGameTime();
@@ -399,7 +406,7 @@ public class RepulsionEntity extends LivingEntity {
         // 苦力怕引信压制：每 tick 做（自然膨胀路径；打火石点燃路径由 ExplosionEvent.Start 兜底）
         this.suppressTrackedCreeperFuses();
         if (this.tickCount % SCAN_INTERVAL == 0) {
-            // 每秒一次：刷新吸附集合 + 施加 缓慢 / 虚弱（牵引已改为每 tick，见 tickTrackedTargets）
+            // 每秒一次：刷新吸附集合 + 施加 缓慢（牵引已改为每 tick，见 tickTrackedTargets）
             this.scanAndApplyEffects();
         }
         if (this.tickCount % DURABILITY_INTERVAL == 0) {
@@ -412,8 +419,8 @@ public class RepulsionEntity extends LivingEntity {
      *
      * <p><b>平静即释放（2026-10-18 用户追加规则）</b>：对仍存在且存活的 {@link Mob} 追加同一条
      * {@link #isAttachable(Mob)} 判定 ⇒ 被激怒而吸附的中立生物一旦平静、以及失去仇恨目标的敌对生物
-     * 在**下一个 tick** 被移出集合（不再施加 缓慢 / 虚弱、不再被拉扯 / 钳制、不再计入耐久消耗）。
-     * 已施加的 缓慢 / 虚弱 按原时长自然结束，本方法**不主动清除**。
+     * 在**下一个 tick** 被移出集合（不再施加 缓慢、不再被拉扯 / 钳制、不再计入耐久消耗）。
+     * 已施加的 缓慢 按原时长自然结束，本方法**不主动清除**。
      *
      * <p>判定顺序固定为「alive / removed → &gt; 32 格 → isAttachable → 越界钳制」：32 格是「跑太远就
      * 彻底不管」的清理阈值，先于资格判定；钳制只对仍具备吸附资格的目标生效。
@@ -441,7 +448,7 @@ public class RepulsionEntity extends LivingEntity {
                 continue;
             }
             if (!this.isAttachable(mob)) {
-                // 平静即释放（2026-10-18 用户追加规则）：不再施加 缓慢 / 虚弱、不再拉扯 / 钳制、不计耐久
+                // 平静即释放（2026-10-18 用户追加规则）：不再施加 缓慢、不再拉扯 / 钳制、不计耐久
                 this.releaseControl(id);
                 it.remove();
                 continue;
@@ -481,11 +488,11 @@ public class RepulsionEntity extends LivingEntity {
     /**
      * 把越界目标沿**3D 方向**拉回 {@link #CLAMP_RADIUS} 处并清零速度。
      *
-     * <p>目标点 = 本实体位置 + 归一化 3D 向量 × 11.5（不再只钳水平、y 保持不变）。
+     * <p>目标点 = 本实体位置 + 归一化 3D 向量 × 7.5（不再只钳水平、y 保持不变）。
      * 落点若不可用（{@code level.noCollision} 为假 ⇒ 该处有方块碰撞 / 其他实体碰撞 / 出世界边界），
-     * 依次把 y 上抬 0.5 / 1.0 / 1.5 找无碰撞落点；仍失败则**回退**为「只拉水平到 11.5 格、y 保持」。
+     * 依次把 y 上抬 0.5 / 1.0 / 1.5 找无碰撞落点；仍失败则**回退**为「只拉水平到 7.5 格、y 保持」。
      *
-     * <p>为什么 3D 钳制能消除反复瞬移：钳制后目标与本实体的 **3D** 距离正好 11.5 ≤ 12，下一 tick
+     * <p>为什么 3D 钳制能消除反复瞬移：钳制后目标与本实体的 **3D** 距离正好 7.5 ≤ 8，下一 tick
      * 不会再被判为越界；此前只钳水平时，竖直偏移大的目标会被每 tick 反复瞬移。
      * 回退路径（只钳水平）本身**不做**无碰撞校验，若回退点也嵌在方块里由原版碰撞推挤兜底
      * （宁可留竖直偏移，也不主动塞墙）。
@@ -500,7 +507,7 @@ public class RepulsionEntity extends LivingEntity {
 
         Vec3 landing = this.findFreeLanding(mob, target);
         if (landing == null) {
-            // 回退：只钳水平到 11.5 格，y 保持
+            // 回退：只钳水平到 7.5 格，y 保持
             double dx = mob.getX() - this.getX();
             double dz = mob.getZ() - this.getZ();
             double horizontal = Math.sqrt(dx * dx + dz * dz);
@@ -535,7 +542,7 @@ public class RepulsionEntity extends LivingEntity {
         return null;
     }
 
-    // ── 每秒：扫描 + 施加 缓慢 / 虚弱 ──────────────────────────────────────────
+    // ── 每秒：扫描 + 施加 缓慢 ──────────────────────────────────────────
 
     /**
      * 吸附资格：
@@ -564,7 +571,7 @@ public class RepulsionEntity extends LivingEntity {
     }
 
     /**
-     * 半径 12 格（球形）内**有吸附资格**的目标：加入被吸附集合并持续施加 缓慢 / 虚弱。
+     * 半径 8 格（球形）内**有吸附资格**的目标：加入被吸附集合并持续施加 缓慢。
      *
      * <p>资格判据 = {@link #isAttachable(Mob)}（2026-10-18 用户追加规则：敌对生物 / 中立生物 ＋ 当前
      * 有仇恨目标或被激怒 ＋ 非已驯服宠物；口径与缘由见类 javadoc〈吸附资格〉）。
@@ -584,8 +591,6 @@ public class RepulsionEntity extends LivingEntity {
             this.awardCharge(mob.getUUID());
             // 0:10 = 200 tick、I 级（amplifier 0）；ambient=false、visible=true、showIcon=true
             mob.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN,
-                    EFFECT_DURATION, 0, false, true, true));
-            mob.addEffect(new MobEffectInstance(MobEffects.WEAKNESS,
                     EFFECT_DURATION, 0, false, true, true));
         }
     }
@@ -724,10 +729,10 @@ public class RepulsionEntity extends LivingEntity {
         this.lastPositions.clear();
     }
 
-    // ── 每 10 秒：耐久结算 ────────────────────────────────────────────────────
+    // ── 每 5 秒：耐久结算 ────────────────────────────────────────────────────
 
     /**
-     * 每 10 秒按「当前 12 格内被吸附目标数」扣耐久（单次最多 {@link #MAX_DURABILITY_COST} 点）。
+     * 每 5 秒按「当前 8 格内被吸附目标数」扣耐久（单次最多 {@link #MAX_DURABILITY_COST} 点）。
      * 目标数为 0 时不扣（没有吸附对象就没有消耗）。
      */
     private void consumeDurability() {
@@ -742,7 +747,7 @@ public class RepulsionEntity extends LivingEntity {
         }
     }
 
-    /** 当前仍在 12 格内的被吸附目标数量（耐久结算口径）。 */
+    /** 当前仍在 8 格内的被吸附目标数量（耐久结算口径）。 */
     private int countTrackedWithinAura() {
         if (!(this.level() instanceof ServerLevel serverLevel)) return 0;
         int count = 0;

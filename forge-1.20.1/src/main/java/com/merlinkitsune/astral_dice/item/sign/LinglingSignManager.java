@@ -80,8 +80,6 @@ public final class LinglingSignManager {
     /** 「目标是否被任意强化拒止吸附」查询半径(格) */
     public static final double TRACK_QUERY_RADIUS = 16.0D;
 
-    /** 攻击被吸附目标的额外伤害(点) */
-    public static final float TRACKED_TARGET_BONUS_DAMAGE = 5.0F;
 
     /** 被动刷新间隔(tick) */
     public static final int REFRESH_INTERVAL_TICKS = 10;
@@ -323,7 +321,7 @@ public final class LinglingSignManager {
         return tracked;
     }
 
-    /** 有效充能层 = {@code min(20, ChargeManager.getStacks)};2026-10-21 起不再有「额外加成层」账本 */
+    /** 攻击力加成 = 当前充能层数除以 2 并向下取整;2026-10-21 起不再有「额外加成层」账本 */
     public static int effectiveCharge(Player player) {
         return effectiveCharge((LivingEntity) player);
     }
@@ -370,7 +368,7 @@ public final class LinglingSignManager {
         return holder != null && holder.hasEffect(ModEffects.LINGLING_SURGE.get());
     }
 
-    // ── §5 主动:实时把充能层转成攻击力 / 移速 ─────────────────────────────────
+    // ── §5 主动:实时把充能层转成攻击力 ─────────────────────────────────
 
     /** 按实时有效充能层重挂属性修饰器;无「能量突击」时摘净 */
     public static void refreshActiveModifiers(Player player) {
@@ -386,8 +384,8 @@ public final class LinglingSignManager {
         int charge = effectiveCharge(holder);
         SignAttributeUtil.apply(holder, Attributes.ATTACK_DAMAGE, MODIFIER_ATTACK, charge,
                 AttributeModifier.Operation.ADDITION);
-        SignAttributeUtil.apply(holder, Attributes.MOVEMENT_SPEED, MODIFIER_SPEED, charge / 100.0D,
-                AttributeModifier.Operation.MULTIPLY_TOTAL);
+        // 旧存档中尚未到期的能量突击也要移除旧移速修饰符。
+        SignAttributeUtil.remove(holder, Attributes.MOVEMENT_SPEED, MODIFIER_SPEED);
     }
 
     /** 摘掉本立牌挂上的全部属性修饰器 */

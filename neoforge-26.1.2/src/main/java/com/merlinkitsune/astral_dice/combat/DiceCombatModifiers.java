@@ -667,30 +667,23 @@ public final class DiceCombatModifiers {
             return healing * copies;
         });
 
-        // === 普通瞄具与鹰眼瞄具：赐福期间施加标记，鹰眼另有额外加伤。 ===
-        // ⚠️ 「瞄具类攻击实际上受**骰神赐福门控** —— 不按骰神赐福模式攻击目标
-        //   (近战类)则不应该触发」⇒ 标记与鹰眼的 ×2 都要求 `DICE_BLESSING` 生效;
-        //   普通瞄具的固定 +2 仍**无条件**(与 tooltip 同源:「攻击力 +2。骰神赐福期间攻击时对目标施加 1 层标记」)。
-        //   旧实现只判「是否佩戴」⇒ 未处于赐福期间也会施加标记/加成,与文案不符,本次补齐门控。
+        // 骰战面板预览固定攻击力。随从同步也使用显示口径，须排除以免转成通用加成。
         BUILTIN_ATTACK_MODIFIERS.add((ctx, ap) -> {
-            if (skipOnClient(ctx)) return ap;
-            boolean blessed = ctx.attacker.hasEffect(ModEffects.DICE_BLESSING);
-            if (hasCurio(ctx.attacker, ModItems.SCOPE_CHIP.get())) {
-                ap += 2;
-                if (blessed && ctx.event != null) MarkManager.apply(ctx.target);
-            }
-            if (hasCurio(ctx.attacker, ModItems.EAGLE_SCOPE_CHIP.get())) {
-                if (blessed && !ctx.displaySnapshot) {
-                    ctx.eagleScopeMarkLevel = MarkManager.getLevel(ctx.target);
-                    if (ctx.event != null) MarkManager.apply(ctx.target);
+            if (ctx.counterattack) return ap;
+            if (!ctx.directDiceHit && (!ctx.displaySnapshot || isSnapshotActive())) return ap;
+            boolean normal = hasCurio(ctx.attacker, ModItems.SCOPE_CHIP.get());
+            if (ctx.directDiceHit && !ctx.displaySnapshot && !ctx.attacker.level().isClientSide()
+                    && ctx.attacker.hasEffect(ModEffects.DICE_BLESSING)) {
+                boolean eagle = hasCurio(ctx.attacker, ModItems.EAGLE_SCOPE_CHIP.get());
+                if (normal || eagle) {
+                    ctx.eagleScopeMarkLevel = ScopeMarks.onHit(ctx.attacker, ctx.target, normal, eagle);
                 }
             }
-            return ap;
+            return normal ? ap + 2 : ap;
         });
 
-        // 鹰眼取本次施加标记前的层数计算独立追加伤害。
         registerExtraDamageModifier(ctx -> {
-            if (ctx.attacker.level().isClientSide() || ctx.eagleScopeMarkLevel <= 0) return 0;
+            if (!ctx.directDiceHit || ctx.eagleScopeMarkLevel <= 0) return 0;
             if (!hasCurio(ctx.attacker, ModItems.EAGLE_SCOPE_CHIP.get())) return 0;
             return ctx.eagleScopeMarkLevel * EagleScopeChipItem.DAMAGE_PER_MARK;
         });

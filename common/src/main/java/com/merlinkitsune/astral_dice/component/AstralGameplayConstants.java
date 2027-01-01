@@ -12,7 +12,7 @@ package com.merlinkitsune.astral_dice.component;
  */
 public final class AstralGameplayConstants {
     public static final int STARLIGHT_CAP = 30;
-    public static final int MAX_HEALING = 30;
+    public static final int MAX_HEALING = 20;
     public static final int HEALING_HP_PER_POINT = 2;
     // 标记层数上限(常量:20)
     public static final int MAX_MARKER = 20;

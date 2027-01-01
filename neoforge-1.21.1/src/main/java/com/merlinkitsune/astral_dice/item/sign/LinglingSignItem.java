@@ -19,7 +19,7 @@ import com.merlinkitsune.astral_dice.network.ChatNotices;
  * 怪力乱神立牌（{@code astral_dice:lingling_sign}，史诗）。
  *
  * <p>主动「能量突击」（§5）：立即获得 1 张强化拒止 + 施加 {@link LinglingSurgeEffect}（2400t）；
- * buff 期间攻击力 / 移速跟随**有效充能层数**实时变化（数值刷新在
+ * buff 期间攻击力跟随**有效充能层数**实时变化（数值刷新在
  * {@link LinglingSignManager#refreshActiveModifiers}）。技能链本身完全沿用
  * {@link BaseSignItem}（激活键 → {@code SignActivatePayload} → {@code performSkillForCurio} →
  * {@code performSkill} → 本类 {@link #handleUse}），**不走右键**。

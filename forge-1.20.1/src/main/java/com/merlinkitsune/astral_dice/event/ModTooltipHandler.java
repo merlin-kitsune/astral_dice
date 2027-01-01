@@ -892,13 +892,11 @@ public class ModTooltipHandler {
         }
         if (stack.is(ModItems.SCOPE_CHIP.get())) {
             tooltip.add(Component.empty());
-            tooltip.add(Component.translatable("tooltip.astral_dice.chip.scope")
-                    .withStyle(ChatFormatting.GRAY));
+            addChipLines(tooltip, "tooltip.astral_dice.chip.scope", ChatFormatting.GRAY);
         }
         if (stack.is(ModItems.EAGLE_SCOPE_CHIP.get())) {
             tooltip.add(Component.empty());
-            tooltip.add(Component.translatable("tooltip.astral_dice.chip.eagle_scope")
-                    .withStyle(ChatFormatting.GRAY));
+            addChipLines(tooltip, "tooltip.astral_dice.chip.eagle_scope", ChatFormatting.GRAY);
         }
         if (stack.is(ModItems.MEDKIT_EMERGENCY_CHIP.get())) {
             tooltip.add(Component.empty());
@@ -1000,8 +998,7 @@ public class ModTooltipHandler {
         }
         if (stack.is(ModItems.BANK_CARD_UNLIMITED.get())) {
             tooltip.add(Component.empty());
-            tooltip.add(Component.translatable("tooltip.astral_dice.chip.bank_card_unlimited")
-                    .withStyle(ChatFormatting.GRAY));
+            addChipLines(tooltip, "tooltip.astral_dice.chip.bank_card_unlimited", ChatFormatting.GRAY);
             if (event.getEntity() != null) {
                 addSignCounter(tooltip, "tooltip.astral_dice.chip.starlight",
                         StarLightManager.get(player), StarLightManager.getCap());
@@ -1711,12 +1708,6 @@ public class ModTooltipHandler {
             // 平台差异：forge 1.20.1 的 ItemTooltipEvent#getEntity() 静态类型已是 Player
             // (neo 1.21.1/26.1.2 返回 Entity 故需 instanceof)；本线既有立牌分支均直接传入。
         }
-        // 怪力乱神立牌(lingling):主动「能量突击」(瞬时:立即获得 1 张「强化拒止」+ 施加「能量突击」效果
-        // 1:00,期间每 10t 按**有效充能层数**(真实充能 + 吸附目标数,夹上限)刷新攻击力 / 移速修饰符)
-        // + 被动「拦截者」(首次装备发 2 张「强化拒止」;拾取 / 购买 / 手持的「路障」⇒「强化拒止」;
-        // 「强化拒止」每控制一个新目标提供 1 层额外充能,单座最多 5 层;攻击被吸附目标 +5 伤害,不分归属)
-        // + 备注「路障回流」(充能上限 20 层;手持「路障」自动转换、丢出的「强化拒止」落地变回「路障」)。
-        // 本立牌**无玩家级动态计数器**(有效层数已在主动动作栏播报,不重复进 tooltip),故只出
         if (stack.is(ModItems.LINGLING_SIGN.get())) {
             addSignActiveTitle(tooltip, "tooltip.astral_dice.sign.lingling.active");
             addSignLines(tooltip, "tooltip.astral_dice.sign.lingling_active");

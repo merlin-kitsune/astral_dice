@@ -575,7 +575,7 @@ Forge 1.20.1、NeoForge 1.21.1 和 NeoForge 26.1.2 同属开发与交付范围�
 - 新增或改动筹码需同步物品和商店图标、数据表、显示顺序、说明与公开数值，并核对实际属性和卸下清理。
 ## 治愈流派规范（Healing System）— 必须遵守
 
-`HealingManager` 管理每个目标自己的治愈池。层数范围为 0 至 30，上限取 `AstralGameplayConstants.MAX_HEALING`。
+`HealingManager` 管理每个目标自己的治愈池。层数范围为 0 至 20，上限取 `AstralGameplayConstants.MAX_HEALING`。
 
 ### 点数构成
 

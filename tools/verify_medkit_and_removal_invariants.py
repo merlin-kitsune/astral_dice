@@ -195,7 +195,7 @@ def main():
     print("[M1] 治愈装备发放、死亡和周期结算（P0 三线）")
     common = os.path.join(ROOT, "common", "src/main/java", PKG)
     constants = strip_comments(read(os.path.join(common, "component", "AstralGameplayConstants.java")))
-    run(bool(re.search(r"\bMAX_HEALING\s*=\s*30\s*;", constants)), "治愈上限应为 30 层")
+    run(bool(re.search(r"\bMAX_HEALING\s*=\s*20\s*;", constants)), "治愈上限应为 20 层")
     run(bool(re.search(r"\bHEALING_HP_PER_POINT\s*=\s*2\s*;", constants)), "每层治愈应恢复 2 点生命")
     friendly = os.path.join(common, "item", "FriendlyHealing.java")
     badge = os.path.join(common, "item", "chip", "FriendshipBadgeChipItem.java")

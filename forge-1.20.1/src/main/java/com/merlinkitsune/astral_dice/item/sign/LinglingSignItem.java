@@ -17,7 +17,7 @@ import com.merlinkitsune.astral_dice.event.PlayerEffectProtection;
 import com.merlinkitsune.astral_dice.network.ChatNotices;
 
 /**
- * 「能量突击」生效期间按当前充能计算攻击力与移速，效果结束后开始立牌冷却。
+ * 「能量突击」生效期间按当前充能计算攻击力，效果结束后开始立牌冷却。
  */
 @net.minecraftforge.fml.common.Mod.EventBusSubscriber(modid = AstralDiceMod.MODID)
 public class LinglingSignItem extends BaseSignItem {

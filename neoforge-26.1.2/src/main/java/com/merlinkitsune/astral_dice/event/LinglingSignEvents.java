@@ -11,13 +11,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.item.ItemTossEvent;
 import net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent;
 
-/**
- * 怪力乱神立牌（{@code lingling}）的被动事件面：拾取转换（§4.2）、丢出转换（§4.5）、
- * 「骰战攻击被吸附目标 +5 伤害」（§4.7，2026-10-27 起只在骰战结算里加，非骰战不再叠加）。购买转换（§4.3）在 {@code CardShopMenu}、
- * 手持转换与 10t 被动刷新在 {@code PlayerTickEvents} / {@code LinglingSignItem#onCurioTick}。
- *
- * <p>全部只在服务端落地且幂等；Curios 会重放 equip / 登录，故任何「发牌」都不挂在这里。
- */
+/** 怪力乱神的拾取与丢出转换。 */
 @EventBusSubscriber(modid = AstralDiceMod.MODID)
 public final class LinglingSignEvents {
 
@@ -59,12 +53,4 @@ public final class LinglingSignEvents {
         if (!LinglingSignManager.isRepulsion(stack)) return;
         entity.setItem(LinglingSignManager.toBarricade(stack));
     }
-
-    //  §4.7 攻击被吸附目标 +5 伤害 —— 2026-10-27 用户裁决：限定骰战
-
-    // 该 +5 现在**只**在骰战结算里加（见 combat/DiceCombatEvents 玩家攻击分支的最终伤害段）。
-    // 法伤 / 技能 / 远程 / 环境等非骰战伤害一律不再叠加（2026-10-27 用户裁决：限定必须为骰战，法术、技能等排除）。
-    // 理由：① 骰战路径的 +5 已并入终值，事件侧再加就是 +10（A4 近战审计结论）；
-    //       ② 非骰战叠加与规格不符 —— 三语 tooltip / 手册口径已同步改为「骰战攻击被吸附目标 +5」。
-
 }

@@ -2,6 +2,7 @@ package com.merlinkitsune.astral_dice.combat;
 
 
 
+import com.merlinkitsune.astral_dice.item.sign.LinglingSignManager;
 import com.merlinkitsune.astral_dice.item.CompanionEquipment;
 import com.merlinkitsune.astral_dice.network.ActionBars;
 import com.merlinkitsune.astral_dice.item.sign.FenSignItem;
@@ -525,6 +526,7 @@ public class DiceCombatEvents {
                 new com.merlinkitsune.astral_dice.combat.DiceCombatContext(
                         player, target, event, baseDice, diceStack, enhancement,
                         triggeredBlessing, misakiBurst, misakiStar, misakiStacks);
+        ctx.directDiceHit = true;
 
         CombatStatContext statContext = new CombatStatContext(player, target, source, false);
         var attackAttribute = DiceCombatModifiers.diceAttackAttribute(player, player.getAttribute(Attributes.ATTACK_DAMAGE), hit.weapon());
@@ -581,14 +583,9 @@ public class DiceCombatEvents {
                 + DiceCombatModifiers.concealmentMarkDamageBonus(target, source);
         finalDmg *= victimFactor;
 
-        // 怪力乱神「被吸附目标受到佩戴者伤害 +5」原先由
-        //   LinglingSignEvents(@LOWEST)在事件之后追加 —— 它与 ChipDamageHandler(@LOWEST)先后不可依赖
-        //   (气囊归零后仍 +5 / +5 先加则气囊白烧)。统一改为并入骰战终值。
-        // 仅骰战生效，排除法术和技能。本处是**唯一**加点,
-        //   event/LinglingSignEvents 已不再挂任何伤害事件（非骰战伤害不再叠加）。
-        if (com.merlinkitsune.astral_dice.item.sign.LinglingSignManager.isEquipped(player)
-                && com.merlinkitsune.astral_dice.item.sign.LinglingSignManager.isTrackedByAny(target, player, hit)) {
-            finalDmg += com.merlinkitsune.astral_dice.item.sign.LinglingSignManager.TRACKED_TARGET_BONUS_DAMAGE;
+        // 「请勿越线」仍需记录本次命中与装置的归属。
+        if (LinglingSignManager.isEquipped(player)) {
+            LinglingSignManager.isTrackedByAny(target, player, hit);
         }
 
         finalDmg = DamageRuleRegistry.reduce(target, source, (float) finalDmg);
@@ -995,6 +992,7 @@ public class DiceCombatEvents {
             WeaponEnhancement enhancement = attackerEnh != null ? attackerEnh : WeaponEnhancement.EMPTY;
             attackContext = new DiceCombatContext(mob, target, null, mobRoll, attackerDie, enhancement,
                     false, false, enhancement.starLevel(), 0);
+            attackContext.directDiceHit = true;
             attackContext.appealBoost = hit.paidSix();
         }
         double fixed = DiceCombatModifiers.builtinAttackPower(attackContext,
@@ -1076,10 +1074,6 @@ public class DiceCombatEvents {
         finalDmg += DiceCombatModifiers.markedTargetDamageBonus(target, source)
                 + DiceCombatModifiers.concealmentMarkDamageBonus(target, source);
         finalDmg *= (float) victimFactor;
-        if (opposed && com.merlinkitsune.astral_dice.item.sign.LinglingSignManager.isEquipped(mob)
-                && com.merlinkitsune.astral_dice.item.sign.LinglingSignManager.isTrackedByAny(target)) {
-            finalDmg += com.merlinkitsune.astral_dice.item.sign.LinglingSignManager.TRACKED_TARGET_BONUS_DAMAGE;
-        }
         finalDmg = (float) applyMeleeWeakMark(finalDmg, target, mob);
         finalDmg *= hit.firstCurseMultiplier();
         finalDmg = DamageRuleRegistry.reduce(target, source, finalDmg);
@@ -1373,7 +1367,7 @@ public class DiceCombatEvents {
         com.merlinkitsune.astral_dice.item.chip.BankCardUnlimitedChipItem.onBlessingEnd(player);
         // 大碗炖肉筹码:赐福结束后,16 格范围内所有友方目标 +1 治愈并恢复 2 点生命值
         com.merlinkitsune.astral_dice.item.chip.BigBowlStewChipItem.onBlessingEnd(player);
-        // 石中剑-传说:赐福结束,对 24 格内敌对目标造成状态层数×2 的魔法伤害
+        // 石中剑-传说在赐福结束时对 16 格内的敌对目标落剑。
         com.merlinkitsune.astral_dice.item.chip.SwordInStoneLegendaryChipItem.onBlessingEnd(player);
         // 骇客立牌:赐福结束刷新被动(攻击/防御,覆盖旧类型);
         // 蛟龙立牌(mamushi)「撕咬」:赐福结束清除撕咬加成锁存(加成 = min(觉醒,4) 至此失效)。

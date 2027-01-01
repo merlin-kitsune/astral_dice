@@ -1,5 +1,6 @@
 package com.merlinkitsune.astral_dice.event;
 
+import com.merlinkitsune.astral_dice.item.RepulsionItem;
 import com.merlinkitsune.astral_dice.AstralDiceMod;
 import com.merlinkitsune.astral_dice.entity.ModEntityTypes;
 import net.minecraft.world.entity.LivingEntity;
@@ -31,12 +32,10 @@ public final class ModEntityEvents {
                         .add(Attributes.MAX_HEALTH, 30.0D)
                         .build());
 
-        // 强化拒止(2026-10-18;2026-10-21 总量由 100 调整为 50):50 点耐久。
-        // 耐久直接由 getHealth() 承载,扣到 <= 0 时自毁(见 entity/RepulsionEntity#consumeDurability);
-        // 扣减节奏不变(每 200 tick 扣 min(吸附目标数, 5)),故 50 点 = 最多 10 次满额结算。
+        // 强化拒止的生命值与回收物品的耐久共用上限。
         event.put(ModEntityTypes.REPULSION.get(),
                 LivingEntity.createLivingAttributes()
-                        .add(Attributes.MAX_HEALTH, 50.0D)
+                        .add(Attributes.MAX_HEALTH, RepulsionItem.MAX_DURABILITY)
                         .build());
 
         // 它没有 AI / 掉落 / 生成规则,属性仅用于「能被打、会掉血、受伤播攻击动画」这条最小链路。

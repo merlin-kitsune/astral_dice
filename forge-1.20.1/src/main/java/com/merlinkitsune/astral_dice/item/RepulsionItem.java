@@ -47,11 +47,11 @@ import java.util.UUID;
  */
 public class RepulsionItem extends Item {
 
-    /** 满耐久（点）：必须等于实体注册的 MAX_HEALTH（{@code event/ModEntityEvents} 的 50.0D）。 */
-    public static final int MAX_DURABILITY = 50;
+    /** 满耐久（点）：必须等于实体注册的 MAX_HEALTH（{@code event/ModEntityEvents} 的 30.0D）。 */
+    public static final int MAX_DURABILITY = 30;
 
-    /** 满寿命（tick）：24000 = 20:00，必须等于 {@code RepulsionEntity} 内的 LIFETIME_TICKS。 */
-    public static final long LIFETIME_TICKS = 24000L;
+    /** 满寿命（tick）：12000 = 10:00，必须等于 {@code RepulsionEntity} 内的 LIFETIME_TICKS。 */
+    public static final long LIFETIME_TICKS = 12000L;
 
     public static final String MSG_INVALID = "msg.astral_dice.repulsion_invalid";
     public static final String MSG_PLACED = "msg.astral_dice.repulsion_placed";
@@ -144,6 +144,13 @@ public class RepulsionItem extends Item {
             }
             return InteractionResultHolder.fail(stack);
         }
+        // 旧存档中已回收的装置可能超过当前寿命上限。拒绝放置并保留原物品。
+        if (getRemainingTicks(stack) <= 0L) {
+            if (!level.isClientSide()) {
+                ActionBars.deny(player, "msg.astral_dice.repulsion_expired");
+            }
+            return InteractionResultHolder.fail(stack);
+        }
         // 与效果牌**同一份**落点判据
         BlockPos target = RepulsionPlacement.resolve(level, player);
         if (target == null) {
@@ -194,7 +201,7 @@ public class RepulsionItem extends Item {
     @Override
     public boolean isBarVisible(ItemStack stack) {
         // 原版工具口径：满耐久不显示耐久条，掉血后才出现
-        // （等价于 {@code Item#isBarVisible} 的默认实现 {@code stack.isDamaged()}，本物品的「伤害值」= 50 - 关联血量）
+        // （等价于 {@code Item#isBarVisible} 的默认实现 {@code stack.isDamaged()}，本物品的「伤害值」= 30 - 关联血量）
         return getDurability(stack) < MAX_DURABILITY;
     }
 

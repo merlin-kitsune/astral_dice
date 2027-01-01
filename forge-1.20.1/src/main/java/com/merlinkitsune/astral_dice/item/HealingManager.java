@@ -13,7 +13,7 @@ import net.minecraft.world.entity.player.Player;
 
 /** 玩家级治愈层数。装备发放与一分钟结算共用独立计时器。 */
 public final class HealingManager {
-    /** 治愈点上限(固定 30 点,不再随最大生命值变化) */
+    /** 治愈点上限(固定 20 点,不再随最大生命值变化) */
     public static final int HEALING_POINT_CAP = AstralGameplayConstants.MAX_HEALING;
     public static final int HEALING_TIMER_SECONDS = 60;
     private static final long HEALING_PERIOD_TICKS = HEALING_TIMER_SECONDS * 20L;
@@ -126,7 +126,7 @@ public final class HealingManager {
     }
 
     /**
-     * 治愈点上限 = 固定 30 点(不再随最大生命值变化)。
+     * 治愈点上限 = 固定 20 点(不再随最大生命值变化)。
      */
     public static int getCap(Player player) {
         return HEALING_POINT_CAP;

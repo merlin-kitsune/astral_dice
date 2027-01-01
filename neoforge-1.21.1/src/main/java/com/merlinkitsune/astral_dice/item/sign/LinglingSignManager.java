@@ -57,9 +57,7 @@ import top.theillusivec4.curios.api.CuriosApi;
  *       +1 **真实充能**（{@link ChargeManager#addStacks}），单座最多 5 点、**永久到账**
  *       （玩家走远 / 目标脱离 / 力场碎裂或到期都不回收）。本类**不再**做任何充能增删，
  *       只读 {@link ChargeManager#getStacks} 计算有效层数。</li>
- *   <li><b>能量突击数值</b> —— buff 期间每 {@value #REFRESH_INTERVAL_TICKS} tick 用固定
- *       {@link ResourceLocation} 重刷同两个修饰符（攻击力 {@code ADD_VALUE +有效充能}、
- *       移速 {@code ADD_MULTIPLIED_TOTAL +有效充能/100}），因此重复触发只覆盖数值、不叠加。</li>
+ *   <li>能量突击期间每 2 层当前充能提供 1 点攻击力。</li>
  * </ol>
  */
 public final class LinglingSignManager {
@@ -73,8 +71,6 @@ public final class LinglingSignManager {
     public static final int ACTIVE_GRANT = 1;
     /** §4.7 「被吸附」判定半径（格，从受击目标出发，任意强化拒止都算）。 */
     public static final double TRACK_QUERY_RADIUS = 16.0D;
-    /** §4.7 命中被吸附目标的追加伤害（点）。 */
-    public static final float TRACKED_TARGET_BONUS_DAMAGE = 5.0F;
     /** 佩戴态被动刷新节流（tick）：额外充能层 + 首次装备发放 + 手持转换共用这一档。 */
     public static final int REFRESH_INTERVAL_TICKS = 10;
 
@@ -332,7 +328,7 @@ public final class LinglingSignManager {
     }
 
     /**
-     * 有效充能层 = {@code min(20, ChargeManager.getStacks(player))}。
+     * 攻击力加成 = 当前充能层数除以 2 并向下取整。
      *
      * <p>2026-10-21 起强化拒止给的层数是**真实充能**（{@code ChargeEffect}），这里不再有
      * 「额外加成层」的独立账本 —— 只剩总上限 {@link AstralGameplayConstants#CHARGE_MAX_STACKS} 的夹取。
@@ -356,7 +352,7 @@ public final class LinglingSignManager {
         grantFirstEquip(player);
         convertHeldBarricades(player);
         // 无论 buff 是否还在都刷一遍：buff 已到期时，这一步就是「把两个修饰符摘干净」的唯一时机
-        // （hasSurge = false ⇒ refreshActiveModifiers 走清空分支），漏掉会留下永久攻击力/移速加成。
+        // （hasSurge = false ⇒ refreshActiveModifiers 走清空分支），漏掉会留下永久攻击力加成。
         refreshActiveModifiers(player);
     }
 
@@ -384,9 +380,8 @@ public final class LinglingSignManager {
     }
 
     /**
-     * 按当前 {@link #effectiveCharge} 重刷 buff 的两个修饰符（固定 id，重复调用只改数值）。
-     * 攻击力 = {@code ADD_VALUE +charge}；移速 = {@code ADD_MULTIPLIED_TOTAL +charge/100}
-     * （5 点 = 5%）。buff 已不在身上时走清空分支（不留残余修饰符）。
+     * 按当前 {@link #effectiveCharge} 更新攻击力修饰符。
+     * 每 2 层充能提供 1 点攻击力，效果结束时移除修饰符。
      */
     public static void refreshActiveModifiers(Player player) {
         refreshActiveModifiers((LivingEntity) player);
@@ -401,8 +396,8 @@ public final class LinglingSignManager {
         int charge = effectiveCharge(holder);
         SignAttributeUtil.apply(holder, Attributes.ATTACK_DAMAGE, MODIFIER_ATTACK, charge,
                 AttributeModifier.Operation.ADD_VALUE);
-        SignAttributeUtil.apply(holder, Attributes.MOVEMENT_SPEED, MODIFIER_SPEED, charge / 100.0D,
-                AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+        // 旧存档中尚未到期的能量突击也要移除旧移速修饰符。
+        SignAttributeUtil.remove(holder, Attributes.MOVEMENT_SPEED, MODIFIER_SPEED);
     }
 
     /** 摘掉 buff 用的全部修饰符（buff 结束 / 卸下 / 死亡都必须走到这里）。 */

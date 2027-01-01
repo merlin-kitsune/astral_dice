@@ -20,12 +20,6 @@ public class BankCardUnlimitedChipItem extends BaseChipItem {
     /** 赐福结束后发放的星币数量 */
     public static final int REWARD_COINS = 3;
 
-    /**
-     * 未加入任何队伍时,「自身及友方玩家」的判定半径(格;2026-10-15 用户裁决:
-     * 无队伍一侧由「全服在线玩家」收紧为「自身 32 格内」)。
-     */
-    public static final double ALLY_RANGE = 32.0;
-
     public BankCardUnlimitedChipItem(Properties properties) {
         super(properties);
     }
@@ -58,33 +52,20 @@ public class BankCardUnlimitedChipItem extends BaseChipItem {
         StarLightManager.revokeStarlightOnUnequip(player, StarLightManager.GRANT_BIT_BANK_CARD_UNLIMITED);
     }
 
-    /** 组队时发给同维度队员，单人时改为发给范围内玩家。 */
+    /** 本人始终获得奖励，组队时额外发给同维度队友。 */
     public static void onBlessingEnd(Player player) {
         if (player.level().isClientSide()) return;
         if (!isEquipped(player)) return;
         if (player.isDeadOrDying()) return;
         if (!(player.level() instanceof ServerLevel serverLevel)) return;
-        boolean hasTeam = PartyRelations.hasTeam(player);
-        java.util.List<Player> allies = hasTeam
-                ? PartyRelations.collectTeamPlayers(player)
-                : java.util.List.of();
-        double rangeSqr = ALLY_RANGE * ALLY_RANGE;
-        for (ServerPlayer sp : serverLevel.players()) {
-            if (sp == player) { // 自身恒在列
-                giveCoins(sp);
-                continue;
-            }
-            if (hasTeam) {
-                if (allies.contains(sp)) {
-                    giveCoins(sp);
-                    ChatNotices.sendToOther(player, sp, "msg.astral_dice.bank_card_ally_received",
-                            player.getDisplayName(), REWARD_COINS);
-                }
-            } else if (sp.distanceToSqr(player) <= rangeSqr) {
-                giveCoins(sp);
-                ChatNotices.sendToOther(player, sp, "msg.astral_dice.bank_card_ally_received",
-                        player.getDisplayName(), REWARD_COINS);
-            }
+        giveCoins(player);
+        if (!PartyRelations.hasTeam(player)) return;
+        var allies = PartyRelations.collectTeamPlayers(player);
+        for (ServerPlayer teammate : serverLevel.players()) {
+            if (teammate == player || !allies.contains(teammate)) continue;
+            giveCoins(teammate);
+            ChatNotices.sendToOther(player, teammate, "msg.astral_dice.bank_card_ally_received",
+                    player.getDisplayName(), REWARD_COINS);
         }
     }
 

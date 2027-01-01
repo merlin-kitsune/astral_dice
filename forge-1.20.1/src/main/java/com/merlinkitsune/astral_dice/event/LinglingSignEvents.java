@@ -10,25 +10,7 @@ import net.minecraftforge.event.entity.item.ItemTossEvent;
 import net.minecraftforge.event.entity.player.EntityItemPickupEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
-/**
- * 「怪力乱神立牌」(lingling)被动的事件接线(1.20.1 Forge 移植版)。
- *
- * <p>蓝本 = {@code neoforge-1.21.1/.../event/LinglingSignEvents.java}(只读)。
- *
- * <p><b>平台差异(1.20.1 Forge / 逐条理由)</b>:
- * <ul>
- *   <li><b>§4.2 拾取</b>:1.21.1 用 {@code ItemEntityPickupEvent.Post}(拾取<b>已完成</b>的回调);
- *       1.20.1 Forge <b>没有该事件</b> ⇒ 用 {@code EntityItemPickupEvent}(拾取<b>之前</b>派发,
- *       照 {@code economy/StarCoinPickupHandler} / {@code TeruSignItem} 先例)。<b>只把掉落物本身换成
- *       强化拒止,不取消、不丢弃、不碰玩家背包</b> ⇒ 随后原版拾取照常把那 1 张强化拒止放进背包,
- *       数量守恒、不吞物品、不复制。</li>
- *   <li><b>§4.5 丢出</b>:{@code ItemTossEvent} 在掉落物**入世之前**派发(照
- *       {@code event/TemporaryCardEvents} 用法),此时 {@code entity.setItem(...)} 即完成「入世前替换」。</li>
- *   <li><b>§4.7 攻击被吸附目标 +5</b>：<b>2026-10-27 用户裁决</b> ⇒ 该加成<b>只</b>在骰战结算里加
- *       ({@code combat/DiceCombatEvents} 玩家攻击分支的最终伤害段)，法伤 / 技能 / 远程 / 环境等
- *       非骰战伤害一律不再叠加；本文件不再挂任何伤害事件。</li>
- * </ul>
- */
+/** 怪力乱神的拾取与丢出转换。 */
 @net.minecraftforge.fml.common.Mod.EventBusSubscriber(modid = AstralDiceMod.MODID)
 public final class LinglingSignEvents {
 
@@ -74,9 +56,4 @@ public final class LinglingSignEvents {
         if (!LinglingSignManager.isRepulsion(stack)) return;
         entity.setItem(LinglingSignManager.toBarricade(stack));
     }
-
-    // ── §4.7 攻击被吸附目标 +5：2026-10-27 用户裁决后只在骰战结算里加 ─────────────
-
-    // 本文件只做拾取(§4.2)与丢出(§4.5)两条转换。骰战路径的 +5 已并入骰战终值，
-    // 非骰战（法伤 / 技能 / 远程 / 环境）不再叠加（用户裁决：限定必须为骰战）。
 }
