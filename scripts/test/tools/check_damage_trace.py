@@ -52,9 +52,15 @@ def check(name, sample):
         require(len(post) == 1 and not digits and sample["alive"] is False and sample["loss"] == 1
                 and sample["before"] == 1 and sample["after"] == 0 and sample["accepted"] is True,
                 "lethal bomb result")
-        require(rows[0]["phase"] == "INCOMING" and rows[0]["health"] == 1 and rows[0]["amount"] == 8,
-                "expected 1 HP before the 8 HP self-hit")
-        require(all(r["source"] == "astral_dice:self_damage" and
+        require([r["phase"] for r in rows] == ["INCOMING", "AFTER_ARMOR", "POST"]
+                and rows[0]["tick"] is not None and len({r["tick"] for r in rows}) == 1,
+                "lethal bomb phases or tick")
+        # Forge POST reports HP lost, NeoForge POST reports the full hit in this fixture.
+        expected_post = {"1.20.1": 1, "1.21.1": 8}[sample["mc"]]
+        require(all(r["health"] == 1 and r["amount"] == 8 for r in rows[:2])
+                and post[0]["health"] == 0 and post[0]["amount"] == expected_post,
+                "lethal bomb damage or HP at wrong stage")
+        require(sample["target"] is not None and all(r["source"] == "astral_dice:self_damage" and
                     r["direct"] == r["attacker"] == r["target"] == sample["target"] for r in rows),
                 "lethal bomb attribution")
         return
