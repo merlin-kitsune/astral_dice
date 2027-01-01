@@ -67,6 +67,8 @@
     "bridge.ApothicCriticalStrikeMixin",
     "bridge.EnigmaticCurseMixin",
     "bridge.MaidSpellMoneyBombMixin",
+    "bridge.MaidSpellBombAttackMixin",
+    "bridge.MaidSpellBombHealthMixin",
     "bridge.ArmorCurseMixin",
     "bridge.MobWeaponAttackMixin",
     "bridge.EliteArmorDropMixin",
