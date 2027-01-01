@@ -11,6 +11,7 @@ import com.merlinkitsune.astral_dice.combat.DamageNumberAggregator;
 import com.merlinkitsune.astral_dice.combat.DiceCombatModifiers;
 import com.merlinkitsune.astral_dice.component.ModAttachments;
 import com.merlinkitsune.astral_dice.damage.ModDamageTypes;
+import com.merlinkitsune.astral_dice.damage.MoneyBombSource;
 import com.merlinkitsune.astral_dice.effect.ModEffects;
 import com.merlinkitsune.astral_dice.effect.MoneyBombEffect;
 import com.merlinkitsune.astral_dice.effect.ProblemDeliveryEffect;
@@ -596,7 +597,8 @@ public final class EventEffects {
     /** 金钱炸弹致死时，阻止原版死亡流程复用先前的攻击记录。 */
     @net.neoforged.bus.api.SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST)
     public static void onMoneyBombDeath(net.neoforged.neoforge.event.entity.living.LivingDeathEvent event) {
-        if (event.isCanceled() || !event.getSource().is(ModDamageTypes.MONEY_BOMB)) return;
+        if (event.isCanceled() || !(MoneyBombSource.hitsSelf(event.getSource(), event.getEntity())
+                || event.getSource().is(ModDamageTypes.MONEY_BOMB))) return;
         LivingEntity victim = event.getEntity();
         victim.setLastHurtByMob(null);
         MoneyBombDeathAccessor credit = (MoneyBombDeathAccessor) victim;

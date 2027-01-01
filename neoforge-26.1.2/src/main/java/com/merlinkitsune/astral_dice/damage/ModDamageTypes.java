@@ -95,9 +95,9 @@ public class ModDamageTypes {
             Identifier.fromNamespaceAndPath(AstralDiceMod.MODID, "money_bomb")
     );
 
-    /** 受击者自身是直接来源，爆炸无需记录攻击者。 */
+    /** 每个受击者分别自伤。旧 MONEY_BOMB 注册项只保留给存档和外部引用。 */
     public static DamageSource moneyBomb(Level level, Entity victim) {
-        return new DamageSource(holder(level, MONEY_BOMB), victim, null);
+        return new MoneyBombSource(holder(level, SELF_DAMAGE), victim);
     }
 
     public static DamageSource diceDamage(Level level, Entity source) {

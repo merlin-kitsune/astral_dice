@@ -578,6 +578,7 @@ public final class DamageRuleRegistry {
 
     /** A null return lets the original Minecraft tag answer the question. */
     public static Boolean overrideTag(DamageSource source, TagKey<DamageType> tag) {
+        if (source instanceof MoneyBombSource && DamageTypeTags.NO_ANGER.equals(tag)) return Boolean.TRUE;
         if (DamageTypeTags.BYPASSES_RESISTANCE.equals(tag) && skipsApothicAttributes(source)
                 && checkingSundering()) return Boolean.TRUE;
         if (!DamageTypeTags.BYPASSES_ARMOR.equals(tag) && !DamageTypeTags.BYPASSES_COOLDOWN.equals(tag)) {

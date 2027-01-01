@@ -5712,7 +5712,7 @@
         {
           "section": "Shared",
           "title": "Money Bomb",
-          "l": "Negative Event  3:00\nTriggerer gets the bomb; blast hits holder and players/mobs within 4 blocks\n\nThe triggerer receives a bomb with a 3:00 countdown. Transferring Star Coins passes the bomb and its remaining time to the recipient; if both already hold a bomb, each keeps their own. When it expires, it deals 8 explosion damage credited to each injured target themselves. Dying removes the bomb from its holder.",
+          "l": "Negative Event  3:00\nTriggerer gets the bomb; blast hits holder and players/mobs within 4 blocks\n\nThe triggerer receives a bomb with a 3:00 countdown. Transferring Star Coins passes the bomb and its remaining time to the recipient; if both already hold a bomb, each keeps their own. When it expires, each target in range takes 8 points of self-damage. Dying removes the bomb from its holder.",
           "r": "If only 0:12 remains when you pass it on, the recipient gets 0:12 too. Give them a heads-up, or the counter's going to get complaints!",
           "ref": "Transfers and Money Bomb",
           "kw": "Triggerer gets the bomb; blast hits holder and players/mobs within 4 blocks",

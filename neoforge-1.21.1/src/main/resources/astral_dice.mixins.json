@@ -25,6 +25,7 @@
     "bridge.ApothicDefenseMixin",
     "bridge.ApothicCriticalStrikeMixin",
     "bridge.EnigmaticCurseMixin",
+    "bridge.MaidSpellMoneyBombMixin",
     "bridge.ArmorCurseMixin",
     "bridge.MobWeaponAttackMixin",
     "bridge.EliteArmorDropMixin",
