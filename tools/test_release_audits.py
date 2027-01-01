@@ -4,6 +4,7 @@ from contextlib import redirect_stdout
 import io
 import json
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -475,6 +476,54 @@ class MixinTests(unittest.TestCase):
             self.assertIsNone(mixin.unresolved_rule(mixin.EFFECTS, "Redirect", 2, handler, body))
         self.assertIsNone(mixin.unresolved_rule(mixin.SPELL, "Redirect", 2,
                                                 "void astralDice$completeSpellHit(", body))
+
+    def test_maid_guard_requires_both_methods_and_exact_point(self):
+        for line in LINES[:2]:
+            self.assertIn(mixin.MAID_HEALTH, mixin.required(line))
+            path = bars.ROOT / line / JAVA / "mixin/bridge/MaidSpellBombHealthMixin.java"
+            src = strip(path.read_text(encoding="utf-8"))
+            (match, body, end), = mixin.calls(src, mixin.ANNOTATION)
+            params = mixin.attrs(body)
+            methods = mixin.method_names(params["method"])
+            handler = src[end+1:src.index("{", end+1)]
+            mixin.guard_points(line, match[1], params, methods, handler, src)
+            wrong = params["at"].replace("ordinal = 0", "ordinal = 1").replace("isFriendlyDamage", "other")
+            for changed, targets in (({"at": wrong}, methods), ({"ordinal": "1"}, methods),
+                                     ({"allow": "1"}, methods), ({}, methods[:1]), ({}, methods[1:])):
+                with self.subTest(line=line, changed=changed, targets=targets), self.assertRaises(ValueError):
+                    mixin.guard_points(line, match[1], params | changed, targets, handler, src)
+        self.assertNotIn(mixin.MAID_HEALTH, mixin.required(LINES[2]))
+
+    def test_maid_guard_needs_matching_boolean_store_and_unique_call(self):
+        attempt, death = mixin.GUARD_METHODS
+        code = mixin.MethodCode()
+        code.append((46, mixin.FRIENDLY))
+        code.first_istore = (49, 2)
+        jar = mixin.Path("test.jar")
+        with patch.object(mixin, "bytecode", return_value={attempt: code, death: code}):
+            with self.assertRaises(mixin.Unknown):
+                mixin.verify_guard(jar, LINES[0])
+            code.booleans = [(50, 2, "friendly"), (89, 4, "alreadyCaptured")]
+            mixin.verify_guard(jar, LINES[0])
+            for store in ((49, 3), (87, 4), None):
+                code.first_istore = store
+                with self.assertRaises(ValueError):
+                    mixin.verify_guard(jar, LINES[0])
+        for other in ([], [(10, "wrong")], [(10, mixin.FRIENDLY), (20, mixin.FRIENDLY)]):
+            with patch.object(mixin, "bytecode", return_value={attempt: code, death: other}), self.assertRaises(ValueError):
+                mixin.verify_guard(jar, LINES[1])
+
+    def test_maid_guard_no_implicit_download_or_unverified_cache(self):
+        with tempfile.TemporaryDirectory() as root, patch.object(mixin.subprocess, "check_output") as fetch:
+            base = mixin.Path(root) / LINES[0]
+            with self.assertRaises(mixin.Unknown):
+                mixin.maid_spell_jar(base)
+            fetch.assert_not_called()
+            fetch.return_value = b"incorrect"
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                mixin.maid_spell_jar(base, fetch=True)
+            with self.assertRaises(mixin.Unknown):
+                mixin.maid_spell_jar(base)
 
     def test_missing_evidence(self):
         with self.assertRaises(mixin.Unknown):

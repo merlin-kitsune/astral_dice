@@ -148,7 +148,7 @@ jobs:
             -I tools/config-tests/check.gradle -I tools/little-slime-tests/check.gradle -I tools/party-tests/check.gradle \
             check checkChipResearch checkAstralAdvancements checkConfigSplit checkLittleSlime checkParties \
             :forge-1.20.1:reobfJar :neoforge-1.21.1:jar :neoforge-26.1.2:jar
-          python -B tools/audit_mixin_injection.py --hint-sources
+          python -B tools/audit_mixin_injection.py --hint-sources --fetch-maid-spell
           python -B scripts/verify/verify_resource_integrity.py
       - name: Stage only the requested production jars
         env:

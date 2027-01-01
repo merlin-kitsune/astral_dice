@@ -2,11 +2,14 @@
 """离线审计 Mixin。0 通过，1 发现错误，2 缺少可信字节码或暂不支持该选择器。"""
 from functools import lru_cache
 import argparse
+import hashlib
+import io
 import json
 from pathlib import Path
 import re
 import subprocess
 import sys
+import zipfile
 
 from java_scan import LINES, arguments, calls, strip, utf8
 
@@ -18,9 +21,52 @@ ARMOR = "bridge.ArmorCurseMixin"
 SPELL = "bridge.LivingDamageHitMixin"
 VIBRATIONS = ("sculk.SculkSensorVibrationUserMixin", "sculk.SculkShriekerVibrationUserMixin")
 
+# 仅供 javap 审计，不进入编译或运行时依赖。Forge 的实际模组在外层包内。
+MAID_HEALTH = "bridge.MaidSpellBombHealthMixin"
+GUARD = "com/github/yimeng261/maidspell/utils/FriendlyDamageHealthGuard"
+VICTIM = "Lnet/minecraft/world/entity/LivingEntity;"
+DAMAGE = "Lnet/minecraft/world/damagesource/DamageSource;"
+GUARD_METHODS = (f"onDamageAttempt({VICTIM}{DAMAGE})V", f"shouldBlockDeath({VICTIM}{DAMAGE})Z")
+FRIENDLY = ("Lcom/github/yimeng261/maidspell/compat/MaidSpellAllyResolver;isFriendlyDamage("
+            + VICTIM + "Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/entity/Entity;)Z")
+MAID_SPELL = {
+    LINES[0]: ("NPDEeuCc", "fda0acfeb2068be5422c5f81558c23265860e6000efff3d877e85a34f17089de"),  # 1.9.4.2
+    LINES[1]: ("jdEbkWt1", "42db458669e115a9ab8e011fa1e5772dc991fbcb5f85fd53716fab5fe5273978"),  # 1.9.3-alpha.1
+}
+
 
 class Unknown(Exception):
     """不能依据现有证据给出通过结论。"""
+
+
+def maid_spell_jar(base, fetch=False):
+    version, expected = MAID_SPELL[base.name]
+    folder = base.parent / "build/mixin-audit"
+    file = folder / f"QHB4kBBS-{version}.jar"
+    cached = file.is_file()
+    if not cached:
+        if not fetch:
+            raise Unknown(f"缺少 {file}，首次可用 --fetch-maid-spell 准备审计构件")
+        url = f"https://api.modrinth.com/maven/maven/modrinth/QHB4kBBS/{version}/{file.name}"
+        try:
+            data = subprocess.check_output(["curl", "-fsSL", "--proto", "=https", "--retry", "3",
+                                            "--max-time", "90", url])
+        except (OSError, subprocess.CalledProcessError) as exc:
+            raise Unknown(f"无法取得 {file.name}") from exc
+    else:
+        data = file.read_bytes()
+    if hashlib.sha256(data).hexdigest() != expected:
+        raise ValueError(f"{file.name} SHA-256 不符")
+    if not cached:
+        folder.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(data)
+    if base.name == LINES[0]:
+        with zipfile.ZipFile(io.BytesIO(data)) as outer:
+            inner = outer.read("META-INF/maidspell/maidspell-mod.jar")
+        file = folder / f"maidspell-mod-{version}.jar"
+        if not file.is_file() or file.read_bytes() != inner:
+            file.write_bytes(inner)
+    return file
 
 
 class MethodCode(list):
@@ -29,6 +75,8 @@ class MethodCode(list):
     def __init__(self):
         super().__init__()
         self.opcodes = []
+        self.first_istore = None
+        self.booleans = []
 
     def forwards_to(self, member):
         return (len(self.opcodes) >= 2
@@ -55,7 +103,7 @@ def bytecode(jar, owner):
     if not jar.is_file():
         raise Unknown(f"缺少 {jar}")
     try:
-        proc = subprocess.run(["javap", "-J-Duser.language=en", "-p", "-s", "-c", "-classpath",
+        proc = subprocess.run(["javap", "-J-Duser.language=en", "-p", "-s", "-c", "-l", "-classpath",
                                str(jar), owner.replace("/", ".")], capture_output=True,
                               encoding="utf-8", errors="replace", timeout=45)
     except (OSError, subprocess.TimeoutExpired) as exc:
@@ -77,7 +125,14 @@ def bytecode(jar, owner):
                 methods[method].append((0, "HEAD"))
             opcode = re.match(r"^\s*\d+:\s+(\w+)", line)
             if opcode:
-                methods[method].opcodes.append(opcode[1])
+                code = methods[method]
+                code.opcodes.append(opcode[1])
+                store = re.match(r"^\s*(\d+):\s+istore(?:_|\s+)(\d+)\s*$", line)
+                if store and code.first_istore is None:
+                    code.first_istore = (int(store[1]), int(store[2]))
+            local = re.match(r"^\s*(\d+)\s+\d+\s+(\d+)\s+(\w+)\s+Z\s*$", line)
+            if local:
+                methods[method].booleans.append((int(local[1]), int(local[2]), local[3]))
             m = re.search(r"^\s*(\d+):\s+invoke\w+\s+#\d+.*// (?:Interface)?Method (\S+):(\S+)", line)
             if m:
                 cls, _, member = m[2].rpartition(".")
@@ -224,6 +279,8 @@ LIVING = "net/minecraft/world/entity/LivingEntity"
 
 def required(line):
     rules = {ARMOR}
+    if line in MAID_SPELL:
+        rules.add(MAID_HEALTH)
     if line == LINES[0]:
         rules.update(VIBRATIONS)
         rules.update(RENDER_TARGETS)
@@ -282,7 +339,52 @@ def unresolved_rule(name, kind, minimum, handler, body):
     return None
 
 
-def audit(base, verbose=False):
+def guard_points(line, kind, params, methods, handler, src):
+    """这两个可选入口在已固定的万法皆通版本上必须各命中一次。"""
+    mixin = next(calls(src, re.compile(r"@Mixin\s*\(")), None)
+    if (not mixin or attrs(mixin[1]) != {"targets": f'"{GUARD.replace("/", ".")}"', "remap": "false"}
+            or not re.search(r"@Pseudo\b", strip(src, True)) or params.get("remap") != "false"
+            or params.get("require") != "0" or sorted(methods) != sorted(GUARD_METHODS)
+            or not re.fullmatch(r"\s*private\s+static\s+boolean\s+\w+\$\w+\(\s*boolean\s+\w+,\s*"
+                                r"LivingEntity\s+\w+,\s*DamageSource\s+\w+\s*\)\s*", handler)):
+        raise ValueError("万法皆通伤害保护必须同时覆盖受击和死亡，保留可选布尔回调")
+    at = params.get("at", "")
+    points = list(calls(at, AT))
+    if len(points) != 1 or at.strip() != at[points[0][0].start():points[0][2]+1]:
+        raise ValueError("需要单一 @At")
+    point = attrs(points[0][1])
+    if line == LINES[0]:
+        if (kind != "ModifyVariable" or params.get("ordinal") != "0"
+                or set(params) != {"method", "at", "ordinal", "remap", "require"}
+                or point != {"value": '"STORE"', "ordinal": "0"}):
+            raise ValueError("Forge 只能改写第一个布尔变量的首次 STORE")
+    elif (kind != "ModifyExpressionValue" or set(params) != {"method", "at", "remap", "require"}
+          or point != {"value": '"INVOKE"', "target": f'"{FRIENDLY}"', "remap": "false"}):
+        raise ValueError("NeoForge 必须匹配原始友伤判定调用")
+
+
+def verify_guard(jar, line):
+    methods = bytecode(jar, GUARD)
+    for key in GUARD_METHODS:
+        code = methods.get(key)
+        hits = [pc for pc, member in code or () if member == FRIENDLY]
+        if len(hits) != 1:
+            raise ValueError(f"{key} 友伤判定命中 {len(hits)} 次")
+        if line == LINES[0]:
+            # 两个固定描述符均无布尔形参。invokestatic 占 3 字节，紧随其后的
+            # istore_2 / istore_3 占 1 字节。逐个核实局部变量表，不能误改第二个布尔量。
+            pc = hits[0] + 3
+            if not code.first_istore or code.first_istore[0] != pc:
+                raise ValueError(f"{key} 首次 ISTORE 不对应友伤判定")
+            slot = code.first_istore[1]
+            if not code.booleans:
+                raise Unknown(f"{key} 缺少布尔局部变量表")
+            if slot not in (2, 3) or min(code.booleans) != (pc + 1, slot, "friendly"):
+                raise ValueError(f"{key} 首个布尔变量不是 friendly")
+    return f"{jar.name} onDamageAttempt=1 shouldBlockDeath=1"
+
+
+def audit(base, verbose=False, fetch=False):
     resources = base / "src/main/resources"
     primary = resources / "astral_dice.mixins.json"
     registered = {}
@@ -324,6 +426,18 @@ def audit(base, verbose=False):
                     raise Unknown("无法解析强制注入的 method")
                 maximum = int(params.get("allow", -1))
                 expected = int(params.get("expect", -1))
+                if name == MAID_HEALTH:
+                    if name not in missing:
+                        raise ValueError(f"重复或不适用的注入 {name}")
+                    missing.remove(name)
+                    guard_points(base.name, match[1], params, methods, handler, src)
+                    evidence = verify_guard(maid_spell_jar(base, fetch), base.name)
+                    optional += 1
+                    checked += 1
+                    print(f"OK {loc} require=0 {evidence}")
+                    if verbose:
+                        print(" ", methods, at)
+                    continue
                 rule = critical(base.name, name, match[1], handler, methods, at, minimum)
                 multiple = len(methods) > 1 or len(list(calls(at, AT))) > 1
                 if not minimum:
@@ -364,11 +478,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--hint-sources", action="store_true", help="显示构件、方法和调用描述符")
+    parser.add_argument("--fetch-maid-spell", action="store_true", help="从 Modrinth Maven 补齐审计用万法皆通构件")
     args = parser.parse_args()
     failures, incomplete = [], []
     for line in LINES:
         try:
-            errors, unknown = audit(args.root / line, args.hint_sources)
+            errors, unknown = audit(args.root / line, args.hint_sources, args.fetch_maid_spell)
             failures.extend(errors)
             incomplete.extend(unknown)
         except (OSError, KeyError, ValueError) as exc:
