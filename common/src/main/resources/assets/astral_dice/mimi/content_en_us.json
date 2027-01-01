@@ -4706,8 +4706,8 @@
         {
           "section": "Advanced",
           "title": "Raging Wave Charm",
-          "l": "Rare · Advanced\n\nGain 1 Counterattack charge per effect card played. Above 5 HP, also take 2 damage. Restore 2 HP for each card gained.",
-          "r": "First complete A.L.'s Mystery Flash Drive - Neon commission and the Two Permits requirement, then buy it at the Chip Shop.\n\nHealth is checked for each card. Self-damage bypasses invulnerability frames but can be reduced. You gain the charge even if you take no damage.",
+          "l": "Rare · Advanced\n\nAbove 5 HP, playing an effect card deals 2 damage to you and grants 1 Counterattack charge. Restore 2 HP for each card gained.",
+          "r": "First complete A.L.'s Mystery Flash Drive - Neon commission and the Two Permits requirement, then buy it at the Chip Shop.\n\nHealth is checked for each card. At 5 HP or less, the charm deals no damage and grants no charge. Above 5 HP, self-damage bypasses invulnerability frames. Reducing it to zero still grants the charge.",
           "ref": "Self-Damage & Reduction",
           "kw": "Advanced, Rare",
           "gate": "高阶许可",

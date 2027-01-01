@@ -214,11 +214,10 @@ public final class BattleChipItem extends BaseChipItem {
             if (granted && flag && actor instanceof Player p && Attempt.find(p, "cake") != null)
                 Attempt.current(p, "round").count++;
         }
-        if (equipped(actor, ModItems.SURGING_TIDE_CHARM_CHIP)) {
+        if (equipped(actor, ModItems.SURGING_TIDE_CHARM_CHIP) && TideCharm.canTrigger(actor.getHealth())) {
             charm = CounterStateManager.grantAndCheck(actor, CHARM_CHARGES);
             if (charm && actor instanceof Player p) Attempt.current(p, "charm").count++;
-            int damage = TideCharm.selfDamage(actor.getHealth());
-            if (damage > 0) actor.hurt(ModDamageTypes.tideCharm(actor.level()), damage);
+            actor.hurt(ModDamageTypes.tideCharm(actor.level()), CHARM_COST);
         }
         return flag && charm;
     }
@@ -226,12 +225,12 @@ public final class BattleChipItem extends BaseChipItem {
     static final class TideCharm {
         private static final int SAFE_HEALTH = 5;
 
-        static int selfDamage(float health) {
-            return health > SAFE_HEALTH ? CHARM_COST : 0;
+        static boolean canTrigger(float health) {
+            return health > SAFE_HEALTH;
         }
 
         static Object[] tooltipValues() {
-            return new Object[]{CHARM_CHARGES, SAFE_HEALTH, CHARM_COST, CHARM_HEAL};
+            return new Object[]{SAFE_HEALTH, CHARM_COST, CHARM_CHARGES, CHARM_HEAL};
         }
     }
 
