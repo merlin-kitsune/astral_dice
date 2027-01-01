@@ -36,15 +36,21 @@ def check(name, sample):
     post = [r for r in rows if r["phase"] == "POST"]
     if name == "blocked":
         # Early cancellation can precede the first hook. Require a rejected hurt call and measured HP.
-        require(sample["accepted"] is False and sample["alive"] and sample["loss"] == 0,
+        target = sample["target"]
+        require(target is not None and sample["accepted"] is False and sample["alive"] is True
+                and sample["before"] == sample["after"] == 1 and sample["loss"] == 0,
                 "friendly hit was not blocked")
-        require(not post and not any(d[0] == sample["target"] for d in sample["digits"]), "unexpected hit")
+        require(not post and not any(d[0] == target for d in sample["digits"]), "unexpected hit")
+        require(all(r["source"] == "astral_dice:self_damage" and
+                    r["direct"] == r["attacker"] == r["target"] == target for r in rows),
+                "ordinary self-hit attribution")
         return
     require(post and not any(r["canceled"] for r in rows), "missing POST or canceled hit")
     targets = {r["target"] for r in post}
     digits = sorted((color, value) for target, value, color, _ in sample["digits"] if target in targets)
     if name == "bomb-lethal":
-        require(len(post) == 1 and not digits and not sample["alive"] and sample["loss"] == 1,
+        require(len(post) == 1 and not digits and sample["alive"] is False and sample["loss"] == 1
+                and sample["before"] == 1 and sample["after"] == 0 and sample["accepted"] is True,
                 "lethal bomb result")
         require(rows[0]["phase"] == "INCOMING" and rows[0]["health"] == 1 and rows[0]["amount"] == 8,
                 "expected 1 HP before the 8 HP self-hit")
@@ -124,10 +130,14 @@ if __name__ == "__main__":
             check(case, data)
         except (ValueError, KeyError, TypeError) as exc:
             raise SystemExit(f"FAIL {case}: {exc}") from exc
-        print("PASS", case)
+    if "blocked" in samples and "bomb-lethal" in samples:
+        if samples["blocked"]["target"] != samples["bomb-lethal"]["target"]:
+            raise SystemExit("FAIL protected: different victims")
     sequence = [samples[k]["rows"] for k in ("red", "green", "red-again") if k in samples]
     if len(sequence) == 3:
         hits = [next(r for r in rows if r["phase"] == "POST") for rows in sequence]
         if len({r["target"] for r in hits}) != 1 or not all(
                 0 < b["tick"] - a["tick"] < 40 for a, b in zip(hits, hits[1:])):
             raise SystemExit("FAIL color sequence: target changed or incorrect interval")
+    for case in samples:
+        print("PASS", case)
