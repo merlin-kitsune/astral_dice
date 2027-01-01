@@ -276,7 +276,7 @@ public final class ModNetwork {
      * 若靠客户端取实体就会整条丢数字。
      *
      * <p>⚠️ 与 neo 两线的 {@code network/DamageNumberPayload}(record + StreamCodec)**不可互抄**,
-     * 本线走 SimpleChannel 的 encode/decode。
+     * 本线走 SimpleChannel 的 encode/decode。color 低 24 位为 RGB，第 24 位标识单组。
      */
     public static class DamageNumberMessage {
         private final int entityId;
@@ -317,7 +317,7 @@ public final class ModNetwork {
         }
 
         /**
-         * 向造成这次伤害的玩家本人发送跳数字。全部跳数字发送统一走本方法。
+         * 向攻击玩家或登记随从的同维度在线主人发送跳数字。全部跳数字发送统一走本方法。
          *
          * <p>⚠️ 唯一调用方是 {@code combat/DamageNumberAggregator} —— 各伤害点不再各自发包,
          * 否则仍会在客户端互相覆盖(见该类的类头)。

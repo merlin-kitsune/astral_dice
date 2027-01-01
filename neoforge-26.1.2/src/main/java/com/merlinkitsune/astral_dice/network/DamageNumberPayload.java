@@ -19,8 +19,8 @@ import net.neoforged.neoforge.network.PacketDistributor;
  * 若靠客户端取实体就会整条丢数字。
  *
  * @param entityId     受击者实体 id(仅用作客户端分槽键的第一段)
- * @param bonusDamage  该组别本 tick 的总值(名字沿用历史,语义 = 实际扣血量之和)
- * @param color        组别颜色,同时是分槽键的第二段
+ * @param bonusDamage  该组本 tick 的终值总和，未按剩余生命截断
+ * @param color        低 24 位为组别 RGB，第 24 位标识单组
  * @param x            冻结的世界坐标 X
  * @param y            冻结的世界坐标 Y
  * @param z            冻结的世界坐标 Z
@@ -41,7 +41,7 @@ public record DamageNumberPayload(int entityId, int bonusDamage, int color,
     );
 
     /**
-     * 向造成这次伤害的玩家本人发送跳数字。
+     * 向攻击玩家或登记随从的同维度在线主人发送跳数字。
      * 全部跳数字发送统一走本方法,避免各调用点重复实现分发规则。
      *
      * <p>⚠️ 唯一调用方是 {@code combat/DamageNumberAggregator} —— 各伤害点不再各自发包,
