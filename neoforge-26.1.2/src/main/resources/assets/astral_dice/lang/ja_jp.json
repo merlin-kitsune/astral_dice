@@ -1271,7 +1271,7 @@
   "tooltip.astral_dice.chip.speed_skates_medium": "移動速度 §a+15%%§r",
   "tooltip.astral_dice.chip.star_coin_hammer": "星光 §a+5§7。\n§9ダイス神の加護§7開始時、残高が §e30§7 スターコイン以上なら §e12§7 消費し、支払前残高の §e30%%§7 の追加ダメージを得る（最大 §e60§7、終了まで持続）。",
   "tooltip.astral_dice.chip.starlight": "現在のスターライト：§e%s§7 / §e%s§r",
-  "tooltip.astral_dice.chip.surging_tide_charm": "効果カード使用時、§c%s§7 ダメージを受け、§9反撃§7を §e%s§7 層獲得\nカードを §e1§7 枚獲得するたびに体力を §a%s§7 回復",
+  "tooltip.astral_dice.chip.surging_tide_charm": "効果カード使用時、§9反撃§7を §e%s§7 層獲得。体力が §e%s§7 を超えるときは §c%s§7 ダメージを受ける\nカードを §e1§7 枚獲得するたびに体力を §a%s§7 回復",
   "tooltip.astral_dice.chip.sword_in_stone_epic_chip": "骰神の祝福発動時、自身とチームに§9聖剣の守護 (1:00)§7を付与。\n効果中は攻撃力§a+2§7、受けるダメージ§a-2§7。",
   "tooltip.astral_dice.chip.sword_in_stone_legendary_chip": "自身の§9ダイス神の加護§7が終了すると、§e16§7 ブロック内の敵対対象すべてにダメージ。自身の状態効果の種類数とレベルの合計がダメージになり、最低 §e4§7。",
   "tooltip.astral_dice.chip.sword_shield_pendant": "§9ダイス神の加護§7中に攻撃を受けると、次の被弾から使える§9反撃§7を §e%s§7 層獲得",

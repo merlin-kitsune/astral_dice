@@ -33,7 +33,7 @@ public final class BattleChipItem extends BaseChipItem {
     public static final int SNAKE_ATTACK = 1;
     public static final int CARP_COUNTER = 2;
     public static final int CARP_CHARGES = 1;
-    public static final int CHARM_COST = 1;
+    public static final int CHARM_COST = 2;
     public static final int CHARM_CHARGES = 1;
     public static final int CHARM_HEAL = 2;
     public static final int SOUP_LOW_MAX = 3;
@@ -217,9 +217,22 @@ public final class BattleChipItem extends BaseChipItem {
         if (equipped(actor, ModItems.SURGING_TIDE_CHARM_CHIP)) {
             charm = CounterStateManager.grantAndCheck(actor, CHARM_CHARGES);
             if (charm && actor instanceof Player p) Attempt.current(p, "charm").count++;
-            actor.hurt(ModDamageTypes.tideCharm(actor.level()), CHARM_COST);
+            int damage = TideCharm.selfDamage(actor.getHealth());
+            if (damage > 0) actor.hurt(ModDamageTypes.tideCharm(actor.level()), damage);
         }
         return flag && charm;
+    }
+
+    static final class TideCharm {
+        private static final int SAFE_HEALTH = 5;
+
+        static int selfDamage(float health) {
+            return health > SAFE_HEALTH ? CHARM_COST : 0;
+        }
+
+        static Object[] tooltipValues() {
+            return new Object[]{CHARM_CHARGES, SAFE_HEALTH, CHARM_COST, CHARM_HEAL};
+        }
     }
 
     public static int soupFace(int raw) {
@@ -264,7 +277,7 @@ public final class BattleChipItem extends BaseChipItem {
             case "tea_cake_chip" -> new Object[]{TEA_COUNTER};
             case "little_snake_plush_chip" -> new Object[]{SNAKE_REDUCTION, SNAKE_ATTACK};
             case "little_carp_plush_chip" -> new Object[]{CARP_COUNTER, CARP_CHARGES};
-            case "surging_tide_charm_chip" -> new Object[]{CHARM_COST, CHARM_CHARGES, CHARM_HEAL};
+            case "surging_tide_charm_chip" -> TideCharm.tooltipValues();
             case "psychedelic_seafood_soup_chip" -> new Object[]{SOUP_LOW_MAX, SOUP_LOW_MAX + 1};
             case "ancient_staff_chip" -> new Object[]{STAFF_PLAYS, STAFF_RANGE};
             case "sword_shield_pendant_chip" -> new Object[]{PENDANT_CHARGES};

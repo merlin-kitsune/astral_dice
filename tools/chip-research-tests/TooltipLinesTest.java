@@ -24,6 +24,12 @@ public final class TooltipLinesTest {
                 verifyRows(key, text);
                 checked++;
             }
+            String charm = translations.get("tooltip.astral_dice.chip.surging_tide_charm").getAsString();
+            var rows = verifyRows("Raging Wave Charm", String.format(Locale.ROOT, charm,
+                    com.merlinkitsune.astral_dice.item.chip.TideCharmTest.checkedValues()));
+            if (rows.size() != 2 || !rows.get(0).getString().contains("§e1§7")
+                    || !rows.get(0).getString().contains("§e5§7") || !rows.get(0).getString().contains("§c2§7")
+                    || !rows.get(1).getString().contains("§a2§7")) throw new AssertionError(rows);
             String hammer = translations.get("tooltip.astral_dice.chip.star_coin_hammer").getAsString();
             var bonus = verifyRows("Star Coin Hammer", String.format(Locale.ROOT, hammer));
             if (bonus.size() != 2 || !bonus.get(0).getString().contains("§a+5§7")

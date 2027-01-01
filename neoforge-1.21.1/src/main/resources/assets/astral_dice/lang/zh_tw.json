@@ -1276,7 +1276,7 @@
   "tooltip.astral_dice.chip.speed_skates_medium": "移動速度 §a+15%%§r",
   "tooltip.astral_dice.chip.star_coin_hammer": "星光 §a+5§7。\n§9骰神賜福§7開始時，若餘額不少於 §e30§7 星幣，扣除 §e12§7 星幣，並按扣款前餘額的 §e30%%§7 獲得額外傷害（最多 §e60§7 點），持續至本次賜福結束。",
   "tooltip.astral_dice.chip.starlight": "當前星光：§e%s§7 / §e%s§r",
-  "tooltip.astral_dice.chip.surging_tide_charm": "使用效果牌時，受到 §c%s§7 點傷害並獲得 §e%s§7 層§9反擊§7\n每獲得 §e1§7 張卡牌，恢復 §a%s§7 點生命",
+  "tooltip.astral_dice.chip.surging_tide_charm": "使用效果牌時，獲得 §e%s§7 層§9反擊§7。生命值高於 §e%s§7 時，受到 §c%s§7 點自傷\n每獲得 §e1§7 張卡牌，恢復 §a%s§7 點生命",
   "tooltip.astral_dice.chip.sword_in_stone_epic_chip": "觸發§9骰神賜福§7時，自身與隊伍角色獲得§9聖劍守護 (1:00)§7。\n期間攻擊力 §a+2§7、受到傷害 §a-2§7。",
   "tooltip.astral_dice.chip.sword_in_stone_legendary_chip": "自身§9骰神賜福§7結束時，對 §e16§7 格內所有敵對目標造成傷害，傷害等於自身狀態種數與總層數之和，最低 §e4§7 點。",
   "tooltip.astral_dice.chip.sword_shield_pendant": "§9骰神賜福§7期間受到攻擊後，獲得 §e%s§7 層§9反擊§7，下次受擊時生效",

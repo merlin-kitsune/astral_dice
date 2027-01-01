@@ -1276,7 +1276,7 @@
   "tooltip.astral_dice.chip.speed_skates_medium": "Movement speed §a+15%%§r",
   "tooltip.astral_dice.chip.star_coin_hammer": "Starlight §a+5§7.\nWhen §9Dice God's Blessing§7 starts, if balance is at least §e30§7 Star Coins, spend §e12§7 Star Coins to gain §e30%%§7 of the pre-payment balance as bonus damage (up to §e60§7) until the blessing ends.",
   "tooltip.astral_dice.chip.starlight": "Current Starlight: §e%s§7 / §e%s§r",
-  "tooltip.astral_dice.chip.surging_tide_charm": "Playing an effect card deals §c%s§7 damage to you and grants §e%s§7 §9Counterattack§7 charge\nRestore §a%s§7 health per card received",
+  "tooltip.astral_dice.chip.surging_tide_charm": "Play an effect card to gain §e%s§7 §9Counterattack§7 charge. Above §e%s§7 HP, also take §c%s§7 damage\nRestore §a%s§7 health per card received",
   "tooltip.astral_dice.chip.sword_in_stone_epic_chip": "When you trigger Dice Blessing, you and your team gain §9Holy Sword Guard (1:00)§7.\nAttack Power §a+2§7, damage taken §a-2§7 while active.",
   "tooltip.astral_dice.chip.sword_in_stone_legendary_chip": "When your §9Dice God's Blessing§7 ends, deal damage to all hostile targets within §e16§7 blocks. Damage is the number of your status effects plus their total levels, with a minimum of §e4§7.",
   "tooltip.astral_dice.chip.sword_shield_pendant": "When attacked during §9Dice God's Blessing§7, gain §e%s§7 §9Counterattack§7 charge for the next hit",
