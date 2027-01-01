@@ -32,11 +32,26 @@ def require(ok, message):
 
 def check(name, sample):
     rows = sample["rows"]
-    require(0 < len(rows) < 512 and not any("error" in r for r in rows), "empty, incomplete or invalid trace")
+    require(len(rows) < 512 and not any("error" in r for r in rows), "incomplete or invalid trace")
     post = [r for r in rows if r["phase"] == "POST"]
+    if name == "blocked":
+        # Early cancellation can precede the first hook. Require a rejected hurt call and measured HP.
+        require(sample["accepted"] is False and sample["alive"] and sample["loss"] == 0,
+                "friendly hit was not blocked")
+        require(not post and not any(d[0] == sample["target"] for d in sample["digits"]), "unexpected hit")
+        return
     require(post and not any(r["canceled"] for r in rows), "missing POST or canceled hit")
     targets = {r["target"] for r in post}
     digits = sorted((color, value) for target, value, color, _ in sample["digits"] if target in targets)
+    if name == "bomb-lethal":
+        require(len(post) == 1 and not digits and not sample["alive"] and sample["loss"] == 1,
+                "lethal bomb result")
+        require(rows[0]["phase"] == "INCOMING" and rows[0]["health"] == 1 and rows[0]["amount"] == 8,
+                "expected 1 HP before the 8 HP self-hit")
+        require(all(r["source"] == "astral_dice:self_damage" and
+                    r["direct"] == r["attacker"] == r["target"] == sample["target"] for r in rows),
+                "lethal bomb attribution")
+        return
     if name == "bomb":
         # Supply the in-range ids independently, including the holder. Missing victims must fail.
         victims = sample["victims"]
@@ -48,7 +63,7 @@ def check(name, sample):
         require(all(r["amount"] == 8 for r in post) and not digits, "unmitigated self-hit or digits")
         require(len({r["tick"] for r in post}) == 1, "expected a single detonation")
         losses = {int(k): v for k, v in sample["losses"].items()}
-        require(set(losses) >= set(victims) and
+        require(sample["holder"] in victims and set(losses) > set(victims) and
                 all(value == (8 if target in victims else 0) for target, value in losses.items()),
                 "post-settlement HP loss or outside victim")
         return
@@ -59,6 +74,7 @@ def check(name, sample):
                     ("apothic_attributes:fire_damage", 21), ("apothic_attributes:cold_damage", 12),
                     ("minecraft:player_attack", 1)]
         require([(r["source"], r["amount"]) for r in post] == expected, "separate melee hits")
+        require(all(r["attacker"] == sample["actor"] for r in post), "melee attribution")
         require(sample["loss"] == 51.25 and digits == [(RED, 1)], "melee HP loss or digits")
         return
     if name in LASER:
