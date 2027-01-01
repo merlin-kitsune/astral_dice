@@ -1,6 +1,6 @@
 package com.merlinkitsune.astral_dice.combat;
 
-import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -12,7 +12,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -30,9 +29,9 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 public class DamageNumberAggregator {
 
     /** 攻击力 / 伤害加成类(红)。 */
-    public static final int ATTACK_COLOR = 0xFF5555;
+    public static final int ATTACK_COLOR = DamageNumberColors.ATTACK;
     /** 法伤 / 技能伤害类(绿)。 */
-    public static final int SPELL_COLOR = 0x7CFC00;
+    public static final int SPELL_COLOR = DamageNumberColors.SPELL;
 
     /** 跳数字的两个组别。颜色即客户端的分槽键(见 {@code client/DamageNumberStore})。 */
     public enum Group {
@@ -51,7 +50,7 @@ public class DamageNumberAggregator {
     }
 
     /** (entityId, DamageSource 实例身份) → 该次伤害应归入的组别。 */
-    private static final Map<Long, Group> TAGS = new HashMap<>();
+    private static final Map<DamageSource, Map<Integer, Group>> TAGS = new IdentityHashMap<>();
     /** (entityId, 组别, 收件人, 维度) → 本 tick 的累计值；同一目标同一组别按收件人分槽累计。 */
     private static final Map<PendingKey, Accumulator> PENDING = new HashMap<>();
 
@@ -71,7 +70,7 @@ public class DamageNumberAggregator {
     public static void tag(LivingEntity target, DamageSource source, Group group) {
         if (target == null || source == null || group == null) return;
         if (target.level().isClientSide()) return;
-        TAGS.put(tagKey(target.getId(), source), group);
+        TAGS.computeIfAbsent(source, ignored -> new HashMap<>()).put(target.getId(), group);
     }
 
     @SubscribeEvent
@@ -87,10 +86,12 @@ public class DamageNumberAggregator {
         flush();
     }
 
-    /** 取本次伤害的组别并累计。{@code finalDamage} = 本 tick 该次伤害实际扣掉的生命值。 */
+    /** 取本次伤害的组别并累计。{@code finalDamage} = 管线终值，不按致死前剩余生命截断。 */
     private static void record(LivingEntity target, DamageSource source, float finalDamage) {
-        if (finalDamage <= 0.0f) return;
-        Group group = classify(target, source);
+        Map<Integer, Group> tags = TAGS.get(source);
+        Group tagged = tags == null ? null : tags.remove(target.getId());
+        if (!(finalDamage > 0.0f)) return;
+        Group group = tagged != null ? tagged : classify(source);
         if (group == null) return;
 
         if (!(target.level() instanceof ServerLevel hitLevel)) return;
@@ -108,38 +109,32 @@ public class DamageNumberAggregator {
     }
 
     /** 组别判定:显式标记优先,其次按伤害类型回落,都不命中则返回 {@code null}(不显示)。 */
-    private static Group classify(LivingEntity target, DamageSource source) {
-        Group tagged = TAGS.remove(tagKey(target.getId(), source));
-        if (tagged != null) return tagged;
-
-        // 回落只认「本模组自定义、且由玩家造成」的伤害类型;原版类型一律不显示。
-        boolean byPlayer = source.getEntity() instanceof Player && source.getEntity() != target;
-        if (!byPlayer) return null;
+    private static Group classify(DamageSource source) {
         if (source.is(ModDamageTypes.COUNTER_DAMAGE) || source.is(ModDamageTypes.DICE_DAMAGE) || source.is(ModDamageTypes.EXTRA_DAMAGE)) {
             return Group.ATTACK;
         }
         if (ModDamageTypes.isMagicDamage(source) || ModDamageTypes.isSkillDamage(source)) {
             return Group.SPELL;
         }
-        return null;
+        return DamageNumberRecipient.companionAttack(source) ? Group.ATTACK : null;
     }
 
     /** 每 server tick 末尾结算:每 (目标, 组别) 每个收件人各一条包,取整后为该类型的总值。 */
     private static void flush() {
         TAGS.clear();
         if (PENDING.isEmpty()) return;
-        var snapshot = new ArrayList<Accumulator>(PENDING.values());
+        var snapshot = new HashMap<>(PENDING);
         PENDING.clear();
-        for (Accumulator acc : snapshot) {
+        for (Accumulator acc : snapshot.values()) {
             int total = Math.round(acc.total);
             // Coordinates refer to the dimension at the time of the hit.
             if (total <= 0 || acc.recipient.level() != acc.hitLevel) continue;
-            DamageNumberPayload.send(acc.recipient, acc.target, total, acc.group.color(), acc.x, acc.y, acc.z);
+            Group other = acc.group == Group.ATTACK ? Group.SPELL : Group.ATTACK;
+            Accumulator paired = snapshot.get(new PendingKey(acc.target.getId(), other.ordinal(),
+                    acc.recipient.getId(), acc.hitLevel));
+            int color = DamageNumberColors.forPacket(acc.group.color(), paired == null ? 0 : paired.total);
+            DamageNumberPayload.send(acc.recipient, acc.target, total, color, acc.x, acc.y, acc.z);
         }
-    }
-
-    private static long tagKey(int entityId, DamageSource source) {
-        return ((long) entityId << 32) | (System.identityHashCode(source) & 0xFFFFFFFFL);
     }
 
     private static final class Accumulator {

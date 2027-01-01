@@ -13,6 +13,7 @@
 - Bank Card - Unlimited Balance now pays only you when you have no team. Teammates in your dimension still receive Star Coins.
 - Healing now caps at 20 stacks, down from 30. Item counters and the guide reflect the new cap.
 - Fixed Money Bomb missing nearby targets with Touhou Little Maid Spell installed. The holder and each player or mob within 4 blocks take 8 points of self-damage.
+- Single-type hits now clear lingering damage numbers of the other color. Maid attacks now show damage numbers to their owner in the same dimension.
 - This build targets TLMDice 1.0.0-pre.7 for testing. Players using 1.0.0-pre.6 can keep it installed.
 
 ## 2.0.0-rc.2
