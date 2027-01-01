@@ -1,6 +1,6 @@
 # Astral Dice
 
-**English** · [中文](README_ZH.md)　|　[Player notes](release/2.0.0-rc.2/PLAYER_CHANGELOG.md) · [In-game gallery](release/2.0.0-rc.1/GALLERY.md)
+**English** · [中文](README_ZH.md)　|　[Player notes](release/2.0.0-rc.3/PLAYER_CHANGELOG.md) · [In-game gallery](release/2.0.0-rc.1/GALLERY.md)
 
 Equip a die and build a deck in Minecraft survival. In a melee exchange, your roll adds to attack and your opponent’s roll adds to defense. Spend your points on attack cards for a heavier hit, or take Dodge Counter and let your opponent swing first.
 
@@ -40,7 +40,7 @@ For **Dual Drills**, equip chips from two unlocked schools. Activate a sign skil
 
 ## Installation and integrations
 
-**2.0.0-rc.2 is a release candidate.** Back up worlds and player data before upgrading. Install **Astral Dice 2.0.0-rc.2**, [StarEngine 2.0.0-rc.1](https://github.com/merlin-kitsune/StarEngine) and the matching requirements on both client and server. Remove older copies.
+**2.0.0-rc.3 is a release candidate.** Back up worlds and player data before upgrading. Install **Astral Dice 2.0.0-rc.3**, [StarEngine 2.0.0-rc.1](https://github.com/merlin-kitsune/StarEngine) and the matching requirements on both client and server. Remove older copies.
 
 | Minecraft | Java | Loader | Additional requirements |
 | --- | --- | --- | --- |

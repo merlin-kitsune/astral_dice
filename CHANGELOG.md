@@ -4,6 +4,10 @@
 > The two files correspond one-to-one by version number: each version appears once in both files, and every change must update both together — never only one side.
 > Convention: later edits to an entry already recorded for this version are merged into that entry — only the final version is kept, no “updated again” follow-ups.
 
+## 2.0.0-rc.3
+
+- This build targets TLMDice 1.0.0-pre.7 for testing. Players using 1.0.0-pre.6 can keep it installed.
+
 ## 2.0.0-rc.2
 
 - Komachi’s Duplicator now boosts Effect Card damage only. The tooltip and Mimi’s Design Notes no longer list chips.

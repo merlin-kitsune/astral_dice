@@ -1,6 +1,6 @@
 # 星之骰戏 · Astral Dice
 
-[English](README.md) · **中文**　|　[玩家更新日志](release/2.0.0-rc.2/PLAYER_CHANGELOG_ZH.md) · [MC 百科介绍稿](release/2.0.0-rc.1/MCMOD.md) · [实机图集](release/2.0.0-rc.1/GALLERY.md)
+[English](README.md) · **中文**　|　[玩家更新日志](release/2.0.0-rc.3/PLAYER_CHANGELOG_ZH.md) · [MC 百科介绍稿](release/2.0.0-rc.1/MCMOD.md) · [实机图集](release/2.0.0-rc.1/GALLERY.md)
 
 在 Minecraft 生存里，戴上骰子，配好卡牌。近战交锋时，你掷出的点数加到攻击上，对手的点数加到防御上。想让下一击更重，可以把费用留给攻击牌。也可以带上闪避反击，等对方先出手。
 
@@ -40,7 +40,7 @@
 
 ## 安装与联动
 
-**2.0.0-rc.2 是候选版。** 先备份世界和玩家数据，客户端与服务端都安装同一平台的 **Astral Dice 2.0.0-rc.2**、[StarEngine 2.0.0-rc.1](https://github.com/merlin-kitsune/StarEngine) 和下列前置。移除旧版重复文件。
+**2.0.0-rc.3 是候选版。** 先备份世界和玩家数据，客户端与服务端都安装同一平台的 **Astral Dice 2.0.0-rc.3**、[StarEngine 2.0.0-rc.1](https://github.com/merlin-kitsune/StarEngine) 和下列前置。移除旧版重复文件。
 
 | Minecraft | Java | 加载器 | 其他必需模组 |
 | --- | --- | --- | --- |
